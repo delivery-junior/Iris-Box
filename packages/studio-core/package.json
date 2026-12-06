@@ -33,7 +33,10 @@
     }
   },
   "dependencies": {
-    "typebox": "^1.4.8",
-    "js-tokens": "^10.0.2"
+    "js-tokens": "^10.0.2",
+    "typebox": "^1.4.8"
+  },
+  "devDependencies": {
+    "@delivery-junior/node-iris": "1.8.3"
   }
 }
