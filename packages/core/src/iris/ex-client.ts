@@ -37,9 +37,11 @@ const text = (v: unknown): string =>
 const num = (v: unknown): number => (typeof v === 'number' ? v : 0);
 
 const ID = /^-?\d{1,20}$/;
+const INT64_MIN = -(2n ** 63n);
+const INT64_MAX = 2n ** 63n - 1n;
 
 function checkId(name: string, v: string): void {
-  if (!ID.test(v))
+  if (!ID.test(v) || BigInt(v) < INT64_MIN || BigInt(v) > INT64_MAX)
     throw new IrisBoxError(
       'input',
       `${name} 는 숫자 문자열(64비트 ID)이어야 합니다`
@@ -85,8 +87,33 @@ function parseUrl(raw: string): URL {
   return url;
 }
 
-const isFrame = (v: unknown): v is IrisFrame =>
+const isObject = (v: unknown): v is Dict =>
   typeof v === 'object' && v !== null && !Array.isArray(v);
+
+/**
+ * Iris-EX 가 준 값을 IrisFrame 모양으로 맞춘다 (json 이 객체가 아니면 프레임이 아니다 → null).
+ * json 의 값은 모두 문자열이거나 null 이 되게 한다 — 64비트 ID 가 숫자로 와도 parseJsonLossless 가 원문 문자열로 바꿔 두었고,
+ * 그 밖의 숫자·객체도 글자로 바꾼다. 대화 내용은 신뢰할 수 없는 값이므로 형이 약속한 모양을 여기서 지킨다.
+ */
+export function asIrisFrame(v: unknown): IrisFrame | null {
+  if (!isObject(v) || !isObject(v.json)) return null;
+  const json: Record<string, string | null> = {};
+  for (const [k, x] of Object.entries(v.json))
+    json[k] =
+      x === null ? null : typeof x === 'object' ? JSON.stringify(x) : String(x);
+  return {
+    msg: text(v.msg),
+    room: text(v.room),
+    sender: text(v.sender),
+    json,
+    ...(isObject(v.extension) ? { extension: v.extension } : {}),
+  };
+}
+
+const frames = (v: unknown): IrisFrame[] =>
+  list(v)
+    .map(asIrisFrame)
+    .filter((f): f is IrisFrame => f !== null);
 
 /** 형이 있는 메서드. 낮은 층 클라이언트를 받아 만든다 (테스트에서 낮은 층을 바꿔 끼울 수 있게) */
 export function wrapIrisClient(c: IrisClient): IrisExClient {
@@ -203,7 +230,7 @@ export function wrapIrisClient(c: IrisClient): IrisExClient {
       );
       const p = dict(r.payload);
       return {
-        items: list(p.items).filter(isFrame),
+        items: frames(p.items),
         ...(p.next_cursor === null || p.next_cursor === undefined
           ? {}
           : { nextCursor: String(p.next_cursor) }),
@@ -214,12 +241,13 @@ export function wrapIrisClient(c: IrisClient): IrisExClient {
     async deleted(logId, signal): Promise<IrisDeletedMessage | null> {
       checkId('logId', logId);
       const r = dict(await c.get(`/chat/${logId}/deleted`, undefined, signal));
-      if (!isFrame(r.payload)) return null;
-      const p = dict(r.payload);
+      if (!isObject(r.payload)) return null;
+      const p = r.payload;
+      const original = asIrisFrame(p.original);
       return {
         who: p.who === 'admin' ? 'admin' : 'writer',
         logId: text(p.log_id),
-        ...(isFrame(p.original) ? { original: p.original } : {}),
+        ...(original ? { original } : {}),
       };
     },
 
@@ -237,7 +265,10 @@ export function wrapIrisClient(c: IrisClient): IrisExClient {
     },
 
     subscribe(onFrame, signal) {
-      return c.subscribe((f) => onFrame(f as IrisFrame), signal);
+      return c.subscribe((f) => {
+        const frame = asIrisFrame(f);
+        if (frame) onFrame(frame);
+      }, signal);
     },
   };
 }

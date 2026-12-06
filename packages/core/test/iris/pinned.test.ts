@@ -15,6 +15,7 @@ import {
   createPinnedTransport,
   encodeControlFrame,
   normalizeFingerprint,
+  type IrisRequestInit,
   type IrisSocket,
 } from '@iris-box/core/iris';
 import {
@@ -151,10 +152,11 @@ test('https: 지문이 다르면 아무 요청도 보내지 않는다 (토큰이
 
 test('fetch: http 주소·취소·시간 초과·연결 실패·응답 도중 끊김', async () => {
   const t = createPinnedTransport(cert.fingerprint256);
-  const init = (signal = never()) => ({
+  const init = (signal = never()): IrisRequestInit => ({
     method: 'GET',
     headers: { Authorization: `Bearer ${TOKEN}` },
     signal,
+    redirect: 'manual',
   });
   await assert.rejects(
     t.fetch(new URL('http://127.0.0.1:1/x'), init()),

@@ -38,8 +38,15 @@ type CreateConnection = (
   callback: (err: Error | null, socket?: Duplex) => void
 ) => undefined;
 
-/** TLS 를 맺고 지문이 맞을 때만 소켓을 넘긴다. http.request 의 createConnection 으로 쓴다 */
-function pinnedConnection(url: URL, pin: string): CreateConnection {
+/**
+ * TLS 를 맺고 지문이 맞을 때만 소켓을 넘긴다. http.request 의 createConnection 으로 쓴다.
+ * started 는 소켓을 만들자마자 받는다 — 넘기기 전에 취소·시간 초과가 오면 부르는 쪽이 직접 끊을 수 있게.
+ */
+function pinnedConnection(
+  url: URL,
+  pin: string,
+  started: (socket: tls.TLSSocket) => void
+): CreateConnection {
   return (_options, callback) => {
     const host = url.hostname.replace(/^\[|\]$/g, '');
     const socket = tls.connect({
@@ -51,6 +58,7 @@ function pinnedConnection(url: URL, pin: string): CreateConnection {
       rejectUnauthorized: false,
       ALPNProtocols: ['http/1.1'],
     });
+    started(socket);
     // 넘기기 전의 오류만 여기서 받는다. 넘긴 뒤에는 http 가 자기 처리기를 붙인다 (그 사이에 I/O 사건은 끼어들지 않는다)
     const onError = (e: Error): void => callback(e);
     socket.on('error', onError);
@@ -75,13 +83,14 @@ function requestOptions(
   url: URL,
   pin: string,
   method: string,
-  headers: Record<string, string>
+  headers: Record<string, string>,
+  started: (socket: tls.TLSSocket) => void
 ): http.RequestOptions {
   return {
     method,
     path: `${url.pathname}${url.search}`,
     headers: { ...headers, Host: url.host },
-    createConnection: pinnedConnection(url, pin) as never,
+    createConnection: pinnedConnection(url, pin, started) as never,
   };
 }
 
@@ -98,8 +107,22 @@ export interface PinnedTransport {
   WebSocket: IrisWebSocketConstructor;
 }
 
-/** fingerprint 는 normalizeFingerprint 를 거친다 */
-export function createPinnedTransport(fingerprint: string): PinnedTransport {
+/** 응답 본문 하나의 최대 크기. Iris-EX 의 응답은 이보다 훨씬 작다 */
+export const MAX_RESPONSE_BYTES = 16 * 1024 * 1024;
+
+export interface PinnedTransportOptions {
+  /** 기본 MAX_RESPONSE_BYTES. 넘으면 연결을 끊고 IrisError */
+  maxResponseBytes?: number;
+}
+
+/**
+ * fingerprint 는 normalizeFingerprint 를 거친다. 이 전송은 넘겨주기(3xx)를 따라가지 않는다 —
+ * 3xx 는 그대로 돌려주고, 클라이언트가 "HTTP 3xx 로 답했습니다" 오류로 바꾼다.
+ */
+export function createPinnedTransport(
+  fingerprint: string,
+  { maxResponseBytes = MAX_RESPONSE_BYTES }: PinnedTransportOptions = {}
+): PinnedTransport {
   const pin = normalizeFingerprint(fingerprint);
 
   const fetch: IrisFetch = (url, init) =>
@@ -110,10 +133,15 @@ export function createPinnedTransport(fingerprint: string): PinnedTransport {
         reject(signal.reason);
         return;
       }
+      let tlsSocket!: tls.TLSSocket;
       const req = http.request(
-        requestOptions(url, pin, init.method, init.headers)
+        requestOptions(url, pin, init.method, init.headers, (s) => {
+          tlsSocket = s;
+        })
       );
       const onAbort = (): void => {
+        // 아직 지문을 비교하는 중(http 에 넘기기 전)이면 req 를 없애도 TLS 소켓이 남는다. 직접 끊는다.
+        tlsSocket.destroy();
         req.destroy();
         reject(signal.reason);
       };
@@ -125,7 +153,20 @@ export function createPinnedTransport(fingerprint: string): PinnedTransport {
       req.on('error', fail);
       req.on('response', (res: IncomingMessage) => {
         const chunks: Buffer[] = [];
-        res.on('data', (c: Buffer) => chunks.push(c));
+        let size = 0;
+        res.on('data', (c: Buffer) => {
+          size += c.length;
+          if (size > maxResponseBytes) {
+            req.destroy();
+            fail(
+              new IrisError(
+                `Iris-EX 응답이 너무 큽니다 (${maxResponseBytes}바이트 넘음)`
+              )
+            );
+            return;
+          }
+          chunks.push(c);
+        });
         res.on('error', fail);
         res.on('end', () => {
           signal.removeEventListener('abort', onAbort);
@@ -147,6 +188,7 @@ export function createPinnedTransport(fingerprint: string): PinnedTransport {
     onerror: (() => void) | null = null;
     onclose: (() => void) | null = null;
     #req: http.ClientRequest;
+    #tls!: tls.TLSSocket;
     #socket: Duplex | null = null;
     #closing = false;
 
@@ -157,13 +199,21 @@ export function createPinnedTransport(fingerprint: string): PinnedTransport {
         .update(`${key}258EAFA5-E914-47DA-95CA-C5AB0DC85B11`)
         .digest('base64');
       this.#req = http.request(
-        requestOptions(url, pin, 'GET', {
-          ...init.headers,
-          Connection: 'Upgrade',
-          Upgrade: 'websocket',
-          'Sec-WebSocket-Version': '13',
-          'Sec-WebSocket-Key': key,
-        })
+        requestOptions(
+          url,
+          pin,
+          'GET',
+          {
+            ...init.headers,
+            Connection: 'Upgrade',
+            Upgrade: 'websocket',
+            'Sec-WebSocket-Version': '13',
+            'Sec-WebSocket-Key': key,
+          },
+          (s) => {
+            this.#tls = s;
+          }
+        )
       );
       this.#req.on('error', () => this.#end(true));
       this.#req.on('response', (res: IncomingMessage) => {
@@ -208,6 +258,8 @@ export function createPinnedTransport(fingerprint: string): PinnedTransport {
       this.#closing = true;
       const socket = this.#socket;
       if (!socket) {
+        // 핸드셰이크 전이면 지문을 비교하는 중인 TLS 소켓도 함께 끊는다
+        this.#tls.destroy();
         this.#req.destroy();
         return;
       }

@@ -23,6 +23,8 @@ export interface RouteReply {
   json?: unknown;
   /** 있으면 json 대신 이 글자를 그대로 보낸다 (64비트 정수를 JSON 숫자로 보낼 때) */
   raw?: string;
+  /** 더할 응답 헤더 (넘겨주기의 Location 같은 것) */
+  headers?: Record<string, string>;
 }
 
 /** 'GET /rooms' 같은 키에 붙는 처리기. 없는 경로는 404 */
@@ -140,7 +142,10 @@ export async function startFakeIris(
       }
       const r = await h({ url, body, headers: req.headers });
       res
-        .writeHead(r.status ?? 200, { 'content-type': 'application/json' })
+        .writeHead(r.status ?? 200, {
+          'content-type': 'application/json',
+          ...r.headers,
+        })
         .end(r.raw ?? JSON.stringify(r.json));
     });
   };

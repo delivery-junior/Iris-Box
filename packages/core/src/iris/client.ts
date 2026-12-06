@@ -1,6 +1,8 @@
 // Iris-EX HTTP/WebSocket 클라이언트의 낮은 층. 정책이 허용한 경로만 부를 수 있다.
 // lib/mcp/iris.mjs 의 createIrisClient 를 옮겼다 — get/post/waitFor 의 동작(요청 모양, 오류 문구, 시간 초과)은 그대로다.
 // 더한 것: 경로 정책을 고를 수 있다(기본 'mcp' = 옛 동작), health(), subscribe().
+// 옛 것과 다른 두 곳(정상적인 Iris-EX 와의 주고받기는 같다): 3xx 넘겨주기를 따라가지 않고 오류로 끝내며,
+// waitFor 의 match 가 던지면 프로세스를 죽이지 않고 그 오류로 reject 한다.
 // 명세: https://github.com/delivery-junior/Iris-EX/blob/main/docs/API.md
 import type { IrisRoutePolicy } from '../api/iris-ex.ts';
 import { IrisError } from './errors.ts';
@@ -18,6 +20,11 @@ export interface IrisRequestInit {
   headers: Record<string, string>;
   body?: string;
   signal: AbortSignal;
+  /**
+   * 넘겨주기(3xx)를 따라가지 않는다. 허용한 경로의 응답이 금지 경로(/aot 등)로 넘겨 같은 토큰으로 다시 요청하게 만들 수
+   * 없게 하려는 것이다. 3xx 는 "HTTP 3xx 로 답했습니다" 오류가 된다.
+   */
+  redirect: 'manual';
 }
 export type IrisFetch = (
   url: URL,
@@ -145,6 +152,7 @@ export function createIrisClient({
             : { ...auth, 'Content-Type': 'application/json' },
         body,
         signal: AbortSignal.any(signals),
+        redirect: 'manual',
       });
     } catch (e) {
       throw new IrisError(
@@ -205,7 +213,15 @@ export function createIrisClient({
           } catch {
             return;
           }
-          if (match(frame)) finish(resolve, frame);
+          // match 는 부르는 쪽의 코드다. 던지면 이벤트 처리기 밖으로(프로세스를 죽이게) 내보내지 않고 그 오류로 끝낸다
+          let matched: boolean;
+          try {
+            matched = match(frame);
+          } catch (e) {
+            finish(reject, e);
+            return;
+          }
+          if (matched) finish(resolve, frame);
         };
         ws.onerror = () =>
           finish(
@@ -231,6 +247,7 @@ export function createIrisClient({
           method: 'GET',
           headers: {},
           signal: AbortSignal.any(signals),
+          redirect: 'manual',
         });
         await res.text();
         return res.ok;
