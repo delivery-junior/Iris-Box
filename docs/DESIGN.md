@@ -109,6 +109,35 @@ redroid 는 속성을 컨테이너 실행 인자로 받으므로 시스템 이�
 카카오톡의 DB 키는 `/data/misc/keystore/persistent.sqlite` 에 소프트웨어 keymaster blob 으로 있고 앱 데이터와
 함께 있어야 하므로, 백업은 컨테이너를 끈 뒤 볼륨 전체를 tar 로 묶는다. 부분 백업은 지원하지 않는다.
 
+- 끌 때는 안드로이드에게 먼저 정상 종료(`setprop sys.powerctl shutdown`)를 요청한다. 안드로이드 init 은 컨테이너 안에서
+  `CAP_SYS_BOOT` 가 있으면(특권 컨테이너) SIGTERM 처리기를 달지 않으므로
+  ([init.cpp](https://android.googlesource.com/platform/system/core/+/refs/heads/android14-release/init/init.cpp) 의
+  `IsRebootCapable()` · `HandleSigtermSignal`) docker 의 종료 신호로는 정상 종료하지 않고, `stop_signal` 을 바꿔도 소용없다.
+  그래서 `down`·`restart`·`backup` 은 `docker exec -d … 'sleep 2; setprop sys.powerctl shutdown'` 으로 요청을 걸어 두고
+  `docker compose stop -t 30` 으로 꺼질 때까지 기다린다. 요청을 2초 늦추는 것은 `docker stop` 이 먼저 시작돼야
+  `restart: unless-stopped` 정책이 꺼진 컨테이너를 다시 켜지 않기 때문이다. 30초 안에 꺼지지 않으면 docker 가 강제로 끝낸다.
+  `stop_grace_period` 는 바꾸지 않았다 — 요청 없이 끄는 경로(실패 시 대체 경로, `restore`)까지 30초씩 기다리게 되기 때문이다.
+  **실제 기기에서 아직 확인하지 않았다** ([VERIFICATION.md](VERIFICATION.md#확인-기록)).
+- `restore` 는 볼륨을 `docker compose create` 로 먼저 만든다. `docker run -v` 가 볼륨을 만들면 Compose 의 라벨
+  (`com.docker.compose.project` 등)이 없어서 그 뒤로 켤 때마다 "volume … already exists but was not created by Docker Compose"
+  경고가 난다 (Compose 는 이미 있는 볼륨의 프로젝트 라벨을 확인한다 — [`external`](https://docs.docker.com/reference/compose-file/volumes/#external)
+  을 쓰지 않은 볼륨은 Compose 가 만들고 관리한다). 이미 라벨 없이 만들어진 볼륨은 라벨을 나중에 붙일 수 없으므로 경고가 남는다.
+  없애려면 `iris-box backup` → `docker compose -p iris-box down` → `docker volume rm iris-box_android-data` → `iris-box restore --yes`.
+  `backup` 은 볼륨이 없으면(빈 볼륨을 새로 만들지 않도록) 멈춘다.
+- 백업·복원에 쓰는 도우미 컨테이너는 `busybox` 를 digest 로 고정한다 ([`lib/cli.mjs`](../lib/cli.mjs) 의 `HELPER_IMAGE` 한 곳).
+  Dependabot 은 코드 안의 문자열을 따라가지 못하므로 손으로 올린다. 여러 CPU 구조를 담은 목록의 digest 를 쓰고,
+  docker 없이도 다음처럼 확인할 수 있다 (`1.38.0` 을 원하는 태그로):
+
+  ```bash
+  TOKEN=$(curl -s "https://auth.docker.io/token?service=registry.docker.io&scope=repository:library/busybox:pull" | jq -r .token)
+  curl -sI -H "Authorization: Bearer $TOKEN" \
+    -H "Accept: application/vnd.oci.image.index.v1+json" -H "Accept: application/vnd.docker.distribution.manifest.list.v2+json" \
+    https://registry-1.docker.io/v2/library/busybox/manifests/1.38.0 | grep -i docker-content-digest
+  ```
+
+  올린 뒤에는 `backup` → `restore --yes` 를 실제로 한 번 돌려 본다 (`tar --numeric-owner`, `find -delete` 를 씀).
+  (`busybox:stable` 은 2023년의 1.36.1 이라 쓰지 않았다.)
+
 ### 6. 화면은 scrcpy 로 (계획)
 
 로그인은 사람이 화면을 보고 해야 한다. 처음에는 Iris-EX 대시보드에 `screencap` 기반 화면 탭을 넣으려 했지만,
@@ -152,6 +181,9 @@ SDK 를 쓰지 않은 이유, 확인한 것과 못 한 것은 [MCP.md](MCP.md) �
    → `iris-ex` 시작.
 3. `run-iris.sh` 는 카카오톡 DB 폴더가 생길 때까지 기다렸다가(= 설치 + 로그인 후) Iris-EX 를 실행한다.
    폴더는 있는데 DB 파일이 아직 없으면 Iris-EX 는 이유를 로그에 남기고 끝나고, init 이 다시 띄운다.
+   로그(`/data/iris-ex/iris.log`)는 시작할 때마다 크기를 보고 5 MB 를 넘으면 `iris.log.1` 로 넘긴다(한 세대만).
+   데몬이 파일을 연 채 쓰므로 실행 중에는 돌리지 않는다 — 오래 켜 두면 다음 (재)시작까지 5 MB 를 넘을 수 있다.
+   `iris-box logs` 는 지금 파일(`iris.log`)만 읽는다.
 4. 사용자가 `install-kakao` 로 설치하고 화면에서 로그인한다.
 5. Iris-EX 가 뜨면 `iris-box status` 에 버전과 감지 방식이 나온다.
 
