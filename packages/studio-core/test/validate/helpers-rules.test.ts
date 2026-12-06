@@ -23,6 +23,15 @@ describe('hasNestedRepetition (F008 겹친 반복)', () => {
     '(x(a+)y)+',
     '^(\\d+\\s?)+$',
     '((ab)*c)+',
+    // 갈래가 같은 글자로 시작할 수 있는 묶음의 반복
+    '^(a|aa)+$',
+    '(a|a)*',
+    '(?:a|ab)+',
+    '(.|x)+',
+    '(A|a)+',
+    '([ab]|[ab])+',
+    '(\\d|\\d){2,}',
+    '((a)|b)+',
   ])('걸린다: %s', (pattern) => {
     expect(hasNestedRepetition(pattern)).toBe(true);
   });
@@ -44,6 +53,16 @@ describe('hasNestedRepetition (F008 겹친 반복)', () => {
     '(?<!a)b+',
     '(?!a)b',
     '안녕|ㅎㅇ',
+    'a|a', // 묶음 밖의 갈래는 반복되지 않음
+    '(a|b)+',
+    '(\\d|x)+',
+    '(안녕|하이)+',
+    '([ab]|c)+',
+    '(x|[\\]a])+',
+    '(a|b|)+',
+    '(a|aa){2}', // 횟수가 정해진 반복
+    '(a|aa)?',
+    '^(a|b)$',
   ])('걸리지 않는다: %s', (pattern) => {
     expect(hasNestedRepetition(pattern)).toBe(false);
   });
@@ -129,12 +148,17 @@ describe('urlProblem (F012)', () => {
     'http://[2001:db8::1]/',
     'http://[::ffff:8.8.8.8]/',
     'https://localhost.example.com/',
+    'http://198.20.0.1/',
+    'http://223.255.255.255/',
   ])('막지 않는다: %s', (url) => {
     expect(urlProblem(url, config)).toBeNull();
   });
 
   it.each([
     ['{args}', REASONS.urlVariableHost],
+    ['https:///{args}', REASONS.urlVariableHost],
+    ['https:{args}', REASONS.urlVariableHost],
+    ['https://example.com\\{args}', REASONS.urlVariableHost],
     ['https://{args}.example.com/', REASONS.urlVariableHost],
     ['{config.missing}/x', REASONS.urlVariableHost],
     ['{config.apiBase.x}/x', REASONS.urlVariableHost],
@@ -165,6 +189,12 @@ describe('urlProblem (F012)', () => {
     ['http://[fd12:3456::1]/', REASONS.urlPrivate],
     ['http://[fe80::1]/', REASONS.urlPrivate],
     ['http://[::ffff:10.0.0.1]/', REASONS.urlPrivate],
+    ['http://[64:ff9b::127.0.0.1]/', REASONS.urlLocal],
+    ['http://[ff02::1]/', REASONS.urlPrivate],
+    ['http://198.18.0.1/', REASONS.urlPrivate],
+    ['http://198.19.255.255/', REASONS.urlPrivate],
+    ['http://224.0.0.1/', REASONS.urlPrivate],
+    ['http://255.255.255.255/', REASONS.urlPrivate],
     ['{config.local}/x', REASONS.urlPrivate],
   ])('%s → 막는다', (url, reason) => {
     expect(urlProblem(url, config)).toBe(reason);

@@ -94,6 +94,8 @@ export const MESSAGES = {
   F012: (reason: string) => `이 주소로는 요청할 수 없습니다: ${reason}`,
   F013: (name: string, step: number) =>
     `변수 \`${name}\` 은 ${step}번째 단계에서 만들어집니다. 그 앞에서는 쓸 수 없습니다.`,
+  F013branch: (name: string, step: number) =>
+    `변수 \`${name}\` 은 ${step}번째 단계의 한 갈래 안에서만 만들어집니다. 그 갈래 밖에서는 쓸 수 없습니다.`,
   F013duplicate: (name: string, step: number) =>
     `변수 \`${name}\` 은 이미 ${step}번째 단계에서 만들어집니다. 다른 이름을 써 주세요.`,
   F013reserved: (name: string) =>

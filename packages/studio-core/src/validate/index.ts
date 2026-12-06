@@ -77,6 +77,23 @@ function shapeIssues(
   }));
 }
 
+/** http(s) 의 출처(origin) 하나: 아이디·비밀번호·경로·?·# 없이. 끝의 / 하나는 된다 */
+function isWebOrigin(text: string): boolean {
+  let url: URL;
+  try {
+    url = new URL(text);
+  } catch {
+    return false;
+  }
+  return (
+    (url.protocol === 'http:' || url.protocol === 'https:') &&
+    url.username === '' &&
+    url.password === '' &&
+    url.pathname === '/' &&
+    !/[?#]/.test(text)
+  );
+}
+
 function projectIssues(project: ProjectValue): ValidationIssue[] {
   const issues: ValidationIssue[] = [];
   const p001 = (path: string[], item: string, reason: string) =>
@@ -97,7 +114,7 @@ function projectIssues(project: ProjectValue): ValidationIssue[] {
         PROJECT_ITEMS.kakaoLinkKey,
         REASONS.secretMissing(link.appKeySecret)
       );
-    if (!/^https?:\/\/[^/?#\s]+\/?$/i.test(link.origin))
+    if (!isWebOrigin(link.origin))
       p001(
         ['kakaoLink', 'origin'],
         PROJECT_ITEMS.kakaoLinkOrigin,

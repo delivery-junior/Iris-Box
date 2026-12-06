@@ -224,6 +224,15 @@ describe('F003 — 이 트리거에서 값이 없는 변수 (경고)', () => {
     ]);
   });
 
+  it('onLimited 문구를 다른 곳에서도 쓰면 {seconds} 는 거기서 빈 칸', () => {
+    const f = edit(hello, (f) => {
+      f.steps.push({ type: 'reply', template: 'throttled' });
+    });
+    expect(only('F003', f)).toEqual([
+      ['/templates/throttled', MESSAGES.F003('throttled', 'seconds')],
+    ]);
+  });
+
   it('걸리지 않는 가장 가까운 예: 명령 기능의 {args}, 입장의 {nickname}, onLimited 의 {seconds}, 있는 상수, 공통 변수', () => {
     expect(only('F003', lookupScore)).toEqual([]);
     expect(only('F003', welcome)).toEqual([]);
@@ -568,7 +577,7 @@ describe('F012 — http 주소', () => {
 describe('F013 — 단계의 결과 변수', () => {
   it('만들기 전에 씀: 조건 문구, 그 단계 자신의 onError, 단계 자신의 주소', () => {
     const f = edit(lookupScore, (f) => {
-      f.templates.quota = '{result.count}회 썼어요.';
+      f.templates.quota = '{result.count}/{result.max}회 썼어요.';
       f.templates.error = '{result.message}';
       (f.steps[0] as { url: string }).url =
         'https://api.example.com/{result.x}';
@@ -643,6 +652,34 @@ describe('F013 — 단계의 결과 변수', () => {
     });
     expect(only('F013', f)).toEqual([
       ['/steps/0/output', MESSAGES.F013reserved(name)],
+    ]);
+  });
+
+  it('분기의 한 갈래에서 만든 변수를 다른 갈래나 분기 뒤에서 씀', () => {
+    const f = edit(lookupScore, (f) => {
+      const branch = f.steps[1] as { cases: { do: unknown[] }[] };
+      (branch.cases[0] as { do: unknown[] }).do = [
+        {
+          type: 'code',
+          ref: 'src/hooks/a.ts#b',
+          output: 'extra',
+          onError: 'error',
+        },
+        { type: 'reply', template: 'notFound' },
+      ];
+      (branch.cases[1] as { do: unknown[] }).do = [
+        { type: 'reply', template: 'multiple' },
+        { type: 'stop' },
+      ];
+      f.templates.notFound = '{extra.text}';
+      f.templates.multiple = '{extra.text}';
+      (f.steps[2] as { args: Record<string, string> }).args.SCORE = '{extra.n}';
+    });
+    const message =
+      '변수 `extra` 은 2번째 단계의 한 갈래 안에서만 만들어집니다. 그 갈래 밖에서는 쓸 수 없습니다.';
+    expect(only('F013', f)).toEqual([
+      ['/templates/multiple', message],
+      ['/steps/2/args/SCORE', message],
     ]);
   });
 
@@ -866,6 +903,36 @@ describe('P001 — 프로젝트 값', () => {
       '/kakaoLink/appKeySecret',
       '/kakaoLink/origin',
     ]);
+  });
+
+  it.each([
+    'https://user:pw@example.com',
+    'https://example.com:abc',
+    'https://example.com/path',
+    'https://example.com/?',
+    'https://example.com#x',
+    'ftp://example.com',
+  ])('카카오링크 도메인으로 쓸 수 없음: %s', (origin) => {
+    const p = structuredClone(project);
+    (p.kakaoLink as { origin: string }).origin = origin;
+    expect(p001(p)).toEqual([
+      [
+        'P001',
+        'error',
+        '/kakaoLink/origin',
+        '카카오링크 도메인: http:// 나 https:// 로 시작하는 주소여야 합니다.',
+      ],
+    ]);
+  });
+
+  it.each([
+    'https://example.com:8443',
+    'https://카카오.kr',
+    'HTTPS://EXAMPLE.COM',
+  ])('카카오링크 도메인으로 쓸 수 있음: %s', (origin) => {
+    const p = structuredClone(project);
+    (p.kakaoLink as { origin: string }).origin = origin;
+    expect(p001(p)).toEqual([]);
   });
 
   it('걸리지 않는 가장 가까운 예: 끝 / 가 있는 도메인, 카카오링크 없음', () => {

@@ -22,22 +22,29 @@ interface StepAt {
   path: Path;
   order: number;
   top: number;
+  /** 들어 있는 단계 목록 (맨 위는 'steps', 분기 안은 'steps/1/cases/0/do' 처럼) */
+  list: string;
+}
+
+/** 글자를 쓰는 때와 곳 — 결과 변수를 쓸 수 있는지 판단한다 */
+interface Use {
+  /** 실행 순서. 조건(가드)의 문구는 -1 (어느 단계보다 먼저) */
+  order: number;
+  list: string;
 }
 
 /** 문구 키를 쓰는 곳 */
-interface TemplateRef {
+interface TemplateRef extends Use {
   key: string;
   path: Path;
-  order: number;
   /** onLimited 문구는 {seconds} 를 쓸 수 있다 */
   limited: boolean;
 }
 
 /** 변수를 쓸 수 있는 글자(문구 말고 단계 안의 값) */
-interface TextField {
+interface TextField extends Use {
   text: string;
   path: Path;
-  order: number;
 }
 
 /** Studio 가 값을 채우는 변수 — output 이름으로 쓸 수 없다 */
@@ -59,7 +66,13 @@ function listSteps(steps: readonly Step[]): {
     { steps, path: ['steps'] },
   ];
   steps.forEach((step, top) => {
-    all.push({ step, path: ['steps', String(top)], order: all.length, top });
+    all.push({
+      step,
+      path: ['steps', String(top)],
+      order: all.length,
+      top,
+      list: 'steps',
+    });
     if (step.type !== 'branch') return;
     const nested: { steps: readonly LeafStep[]; path: Path }[] = step.cases.map(
       (c, i) => ({
@@ -80,6 +93,7 @@ function listSteps(steps: readonly Step[]): {
           path: [...list.path, String(i)],
           order: all.length,
           top,
+          list: list.path.join('/'),
         })
       );
     }
@@ -96,6 +110,7 @@ function templateRefs(feature: Feature, steps: StepAt[]): TemplateRef[] {
         key: guard.onDenied,
         path: [...at, 'onDenied'],
         order: -1,
+        list: 'guards',
         limited: false,
       });
     if ('onLimited' in guard && guard.onLimited !== undefined)
@@ -103,12 +118,13 @@ function templateRefs(feature: Feature, steps: StepAt[]): TemplateRef[] {
         key: guard.onLimited,
         path: [...at, 'onLimited'],
         order: -1,
+        list: 'guards',
         limited: true,
       });
   });
-  for (const { step, path, order } of steps) {
+  for (const { step, path, order, list } of steps) {
     const ref = (field: string, key: string) =>
-      refs.push({ key, path: [...path, field], order, limited: false });
+      refs.push({ key, path: [...path, field], order, list, limited: false });
     if (step.type === 'reply' || step.type === 'send')
       ref('template', step.template);
     if (step.type === 'kakaolink') ref('fallback', step.fallback);
@@ -120,9 +136,9 @@ function templateRefs(feature: Feature, steps: StepAt[]): TemplateRef[] {
 
 function textFields(steps: StepAt[]): TextField[] {
   const fields: TextField[] = [];
-  for (const { step, path, order } of steps) {
+  for (const { step, path, order, list } of steps) {
     const add = (text: string, ...at: string[]) =>
-      fields.push({ text, path: [...path, ...at], order });
+      fields.push({ text, path: [...path, ...at], order, list });
     if (step.type === 'reply' && step.imageUrl !== undefined)
       add(step.imageUrl, 'imageUrl');
     if (step.type === 'kakaolink')
@@ -191,7 +207,6 @@ export function featureIssues(
   }
 
   // F002 · F003 · F013 — 문구와 단계 안의 글자에 쓴 변수
-  const limitedKeys = new Set(refs.filter((r) => r.limited).map((r) => r.key));
   const allowed = new Set<string>(COMMON_VARS);
   if (PEOPLE_TRIGGERS.includes(trigger.type))
     SENDER_VARS.forEach((v) => allowed.add(v));
@@ -202,7 +217,7 @@ export function featureIssues(
     text: string,
     label: string,
     path: Path,
-    usedAt: number | undefined,
+    uses: readonly Use[],
     seconds: boolean
   ) => {
     const { parts, errors } = parseTemplate(text);
@@ -223,8 +238,16 @@ export function featureIssues(
       const variable = part.path.join('.');
       const output = outputs.get(root);
       if (output !== undefined) {
-        if (usedAt !== undefined && usedAt <= output.order)
+        if (warned.has(root)) continue;
+        warned.add(root);
+        // 만들기 전에 쓰는 곳이 하나라도 있으면 그것을, 아니면 다른 갈래에서 쓰는 곳을 알린다
+        if (uses.some((use) => use.order <= output.order))
           error('F013', path, MESSAGES.F013(root, output.top + 1));
+        else if (
+          output.list !== 'steps' &&
+          uses.some((use) => use.list !== output.list)
+        )
+          error('F013', path, MESSAGES.F013branch(root, output.top + 1));
         continue;
       }
       const known =
@@ -240,18 +263,13 @@ export function featureIssues(
   };
 
   for (const [key, text] of templates) {
-    const uses = refs.filter((r) => r.key === key).map((r) => r.order);
-    const usedAt = uses.length === 0 ? undefined : Math.min(...uses);
-    checkText(text, key, ['templates', key], usedAt, limitedKeys.has(key));
+    const uses = refs.filter((r) => r.key === key);
+    // {seconds} 는 onLimited 로만 쓰는 문구에서 값이 있다 (다른 곳에서도 쓰면 거기서는 빈 칸)
+    const seconds = uses.length > 0 && uses.every((r) => r.limited);
+    checkText(text, key, ['templates', key], uses, seconds);
   }
   for (const field of textFields(steps))
-    checkText(
-      field.text,
-      itemLabel(field.path),
-      field.path,
-      field.order,
-      false
-    );
+    checkText(field.text, itemLabel(field.path), field.path, [field], false);
 
   // F004 · F010 · F011 · F012 · F014 — 단계마다
   const secrets = new Set(project.secrets ?? []);
