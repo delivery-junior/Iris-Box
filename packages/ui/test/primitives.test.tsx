@@ -61,6 +61,13 @@ describe('Button', () => {
     expect(button.hasAttribute('disabled')).toBe(true);
     expect(BUTTON_VARIANTS).toEqual(['ink', 'line', 'accent']);
   });
+
+  it('작은 단추(32px)', () => {
+    render(<Button size="sm">닫기</Button>);
+    expect(screen.getByRole('button', { name: '닫기' }).className).toBe(
+      'dj-btn dj-btn-line dj-btn-sm'
+    );
+  });
 });
 
 describe('Card', () => {

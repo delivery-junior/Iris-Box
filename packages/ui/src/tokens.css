@@ -1,7 +1,14 @@
 /* "배차 전표" 디자인 토큰 — 딜리버리 막내 제품군이 함께 쓰는 값.
    종이·잉크 뉴트럴 위에 신호 주황 하나. 각진 면, 헤어라인, 모노 숫자.
    규칙: 화면의 색·글꼴은 이 변수로만 쓴다 (값을 직접 적지 않는다 — docs/ARCHITECTURE.md "디자인 규칙 지키기").
-   주황(--app-accent)은 강조·포커스·선택 표시에만 쓰고 상태색으로 쓰지 않는다. 상태는 good / warn / bad 만. */
+   주황(--app-accent)은 강조·포커스·선택 표시에만 쓰고 상태색으로 쓰지 않는다. 상태는 good / warn / bad 만.
+   kochat-web 의 값을 그대로 옮겼다 (packages/ui/test/tokens.test.ts 가 값이 바뀌지 않았는지 본다).
+   이 저장소가 더한 것은 둘뿐이다:
+   - --app-on-accent: 주황 면 위의 글자. kochat-web 은 두 테마 모두 #fff 인데, 어두운 테마의 주황(#ea5413) 위
+     흰 글자는 3.6:1 이라 WCAG AA(4.5:1)에 못 미친다 → 어두운 테마만 잉크색(4.9:1).
+   - --app-scrim: 모달·서랍 뒤 덮개 (kochat-web 의 bg-black/50). */
+@import './fonts.css';
+
 :root {
   color-scheme: light dark;
   --app-bg: #f9f7f3;
@@ -20,6 +27,8 @@
   --app-good: #0f7a4d;
   --app-warn: #a15c00;
   --app-bad: #c81e1e;
+  --app-on-accent: #ffffff;
+  --app-scrim: rgba(0, 0, 0, 0.5);
   --font-sans:
     'Pretendard', 'Apple SD Gothic Neo', 'Malgun Gothic', system-ui, sans-serif;
   --font-mono:
@@ -45,6 +54,7 @@
     --app-good: #3ecf8e;
     --app-warn: #f0a63a;
     --app-bad: #f87171;
+    --app-on-accent: #1a1815;
   }
 }
 
@@ -66,6 +76,7 @@
   --app-good: #3ecf8e;
   --app-warn: #f0a63a;
   --app-bad: #f87171;
+  --app-on-accent: #1a1815;
 }
 
 :root[data-theme='light'] {
