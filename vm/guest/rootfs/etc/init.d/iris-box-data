@@ -1,0 +1,19 @@
+#!/sbin/openrc-run
+description="Iris-Box data disk (/var/lib/iris-box)"
+
+depend() {
+	need localmount dev
+}
+
+start() {
+	ebegin "Mounting Iris-Box data disk"
+	/usr/local/lib/iris-box/mount-data
+	eend $?
+}
+
+stop() {
+	ebegin "Unmounting Iris-Box data disk"
+	sync
+	umount /var/lib/iris-box
+	eend $?
+}

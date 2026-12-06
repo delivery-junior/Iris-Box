@@ -1,0 +1,23 @@
+#!/bin/sh
+# 데이터 디스크(QEMU 에서 serial=irisbox-data 로 붙인 virtio 디스크)를 /var/lib/iris-box 에 붙인다.
+# 비어 있으면 ext4 로 만들고, 디스크를 키웠으면 파일시스템도 키운다.
+set -u
+MNT=/var/lib/iris-box
+. /usr/local/lib/iris-box/disk
+dev=$(disk_by_serial irisbox-data)
+if [ -z "$dev" ]; then echo "iris-box: data disk (serial=irisbox-data) not found" >&2; exit 1; fi
+
+# 맨 앞 1MiB 가 전부 0 일 때만 "새 디스크"로 보고 포맷한다. 깨진 디스크를 빈 디스크로 착각해 지우지 않기 위해서다.
+if [ "$(head -c 1048576 "$dev" | tr -d '\0' | wc -c)" = 0 ]; then
+	echo "iris-box: formatting empty data disk $dev"
+	mkfs.ext4 -q -L irisbox-data -m 0 "$dev" || exit 1
+fi
+# 갑자기 꺼졌던 경우 저널을 되돌리고 고칠 수 있는 것은 고친다. 0·1 은 정상.
+e2fsck -p "$dev"; rc=$?
+if [ "$rc" -gt 1 ]; then echo "iris-box: e2fsck exit $rc on $dev" >&2; fi
+mkdir -p "$MNT"
+mount -t ext4 -o noatime "$dev" "$MNT" || exit 1
+resize2fs "$dev" >/dev/null 2>&1
+mkdir -p "$MNT/containers" "$MNT/android-data" "$MNT/tmp"
+# 이전 실행이 남긴 임시 파일(올리다 만 APK, 받다 만 이미지 조각)을 지운다.
+rm -rf "$MNT/tmp"/*

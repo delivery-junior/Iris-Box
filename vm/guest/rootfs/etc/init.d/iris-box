@@ -1,0 +1,30 @@
+#!/sbin/openrc-run
+description="Iris-Box Android container (redroid + Iris-EX)"
+
+depend() {
+	need iris-box-data net cgroups
+	after chronyd
+}
+
+start() {
+	ebegin "Starting Iris-Box Android container (in background)"
+	mkdir -p /run/iris-box
+	rm -f /run/iris-box/stopping
+	/usr/local/lib/iris-box/android-up >> /var/log/iris-box.log 2>&1 &
+	echo $! > /run/iris-box/supervisor.pid
+	eend 0
+}
+
+stop() {
+	ebegin "Stopping Iris-Box Android container"
+	. /usr/local/lib/iris-box/env
+	touch "$RUN/stopping"
+	echo stopping > "$RUN/state"
+	[ -f "$RUN/supervisor.pid" ] && kill "$(cat "$RUN/supervisor.pid")" 2>/dev/null
+	# 안드로이드 init 은 SIGTERM 에 반응하지 않는다. 디스크에 쓸 것을 먼저 내보내고, 잠깐 기다린 뒤 끈다.
+	# 앱 프로세스는 강제로 끝나지만(안드로이드에서는 흔한 일) 파일시스템은 이어서 정상적으로 내려간다.
+	$PODMAN exec "$NAME" /system/bin/sync >/dev/null 2>&1
+	$PODMAN stop -t 5 "$NAME" >/dev/null 2>&1
+	sync
+	eend 0
+}

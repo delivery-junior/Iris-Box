@@ -1,0 +1,11 @@
+# QEMU 에서 -device virtio-blk-pci,serial=<이름> 으로 붙인 디스크의 장치 경로를 찾는다. 없으면 빈 줄.
+disk_by_serial() {
+	for s in /sys/block/vd*/serial; do
+		[ -r "$s" ] || continue
+		if [ "$(cat "$s")" = "$1" ]; then
+			echo "/dev/$(basename "$(dirname "$s")")"
+			return 0
+		fi
+	done
+	return 0
+}
