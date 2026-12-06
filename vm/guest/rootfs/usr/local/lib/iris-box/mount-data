@@ -1,0 +1,29 @@
+#!/bin/sh
+# 데이터 디스크(QEMU 에서 serial=irisbox-data 로 붙인 virtio 디스크)를 /var/lib/iris-box 에 붙인다.
+# 비어 있으면 ext4 로 만들고, 디스크를 키웠으면 파일시스템도 키운다.
+set -u
+MNT=/var/lib/iris-box
+. /usr/local/lib/iris-box/disk
+dev=$(disk_by_serial irisbox-data)
+if [ -z "$dev" ]; then echo "iris-box: data disk (serial=irisbox-data) not found" >&2; exit 1; fi
+
+# 호스트는 데이터 디스크를 빈 qcow2 로 만든다(qemu-img create). 맨 앞 1MiB 가 전부 0 으로 읽힐 때만 "새 디스크"로 보고 포맷한다.
+# 깨지거나 읽히지 않는 디스크를 빈 디스크로 착각해 지우지 않기 위해서다 (disk_is_blank).
+if disk_is_blank "$dev"; then
+	echo "iris-box: formatting empty data disk $dev"
+	mkfs.ext4 -q -L irisbox-data -m 0 "$dev" || exit 1
+fi
+# 갑자기 꺼졌던 경우 저널을 되돌리고 고칠 수 있는 것은 고친다.
+# 종료 코드는 비트 묶음이다: 0 문제 없음 · 1 고침 · 2 고침(재부팅 권함 — 루트가 아니므로 해당 없음) · 4 이상 고치지 못함/실행 오류.
+# 고치지 못한 파일시스템은 붙이지 않는다 — 붙여서 더 쓰면 토큰·로그인 데이터가 더 망가질 수 있다.
+e2fsck -p "$dev"; rc=$?
+if [ "$rc" -ge 4 ]; then
+	echo "iris-box: e2fsck could not repair $dev (exit $rc); not mounting. The data disk needs manual repair." >&2
+	exit 1
+fi
+mkdir -p "$MNT"
+mount -t ext4 -o noatime "$dev" "$MNT" || exit 1
+resize2fs "$dev" >/dev/null 2>&1
+mkdir -p "$MNT/containers" "$MNT/android-data" "$MNT/tmp"
+# 이전 실행이 남긴 임시 파일(올리다 만 APK, 받다 만 이미지 조각)을 지운다.
+rm -rf "${MNT:?}/tmp"/*

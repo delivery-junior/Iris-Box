@@ -1,10 +1,20 @@
-/* 기본 부품 (dj-*). 모서리는 각지게(radius 0), 그림자 대신 1px 헤어라인. */
+/* "배차 전표" 기본 부품 (dj-*). kochat-web 의 design-v2.css · globals.css 관리자 화면 규칙을 Tailwind 없이 옮겼다.
+   - 모서리는 각지게(radius 0). 둥근 것은 상태 점(.dj-live) 하나뿐.
+   - 그림자 대신 1px 헤어라인. box-shadow 는 입력 칸 포커스 테두리와 "지금 위치" 막대 두 가지만.
+   - 주황(--app-accent)은 구획 머리 선 · 포커스 · 지금 위치 · 잉크 버튼 hover · "저장 전" 표시에만. 상태색이 아니다.
+   - 숫자·ID·시각은 모노 + tabular-nums.
+   이 규칙은 scripts/check-design-rules.mjs 가 검사한다 (판정 함수: src/design-rules.ts). */
 @import './tokens.css';
 
 *,
 *::before,
 *::after {
   box-sizing: border-box;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
 }
 
 body {
@@ -14,8 +24,19 @@ body {
   font-family: var(--font-sans);
   font-size: 0.875rem;
   line-height: 1.5;
+  letter-spacing: -0.011em;
   word-break: keep-all;
+  overflow-wrap: anywhere;
   -webkit-font-smoothing: antialiased;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  letter-spacing: inherit;
+  color: inherit;
 }
 
 :focus-visible {
@@ -23,17 +44,41 @@ body {
   outline-offset: 2px;
 }
 
+::selection {
+  background: var(--app-accent-soft);
+  color: var(--app-text);
+}
+
+.dj-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* ---------- 글자 ---------- */
 .dj-num {
-  font-family: var(--font-mono);
+  font-family: var(--font-mono), var(--font-sans);
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.03em;
+}
+
+.dj-mono {
+  font-family: var(--font-mono), var(--font-sans);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0;
 }
 
 .dj-kicker {
   display: inline-flex;
   align-items: center;
   gap: 0.625rem;
-  font-family: var(--font-mono);
+  font-family: var(--font-mono), var(--font-sans);
   font-size: 0.6875rem;
   font-weight: 500;
   letter-spacing: 0.14em;
@@ -47,6 +92,11 @@ body {
   background: var(--app-accent);
 }
 
+.dj-muted {
+  color: var(--app-text-muted);
+}
+
+/* ---------- 면 ---------- */
 .dj-card {
   background: var(--app-surface);
   border: 1px solid var(--app-border);
@@ -55,38 +105,69 @@ body {
   background: var(--app-surface-muted);
   border: 1px solid var(--app-border);
 }
+.dj-grid-bg {
+  background-image:
+    linear-gradient(var(--app-grid) 1px, transparent 1px),
+    linear-gradient(90deg, var(--app-grid) 1px, transparent 1px);
+  background-size: 32px 32px;
+}
 
+/* ---------- 버튼 (관리 화면 크기: 높이 36px, 글자 13px) ---------- */
 .dj-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 0.5rem;
+  gap: 0.375rem;
   min-height: 2.25rem;
-  padding: 0 1rem;
+  padding: 0 0.875rem;
   font: inherit;
   font-size: 0.8125rem;
   font-weight: 600;
   letter-spacing: -0.01em;
+  line-height: 1;
   border: 1px solid transparent;
   border-radius: 0;
+  background: transparent;
+  color: var(--app-text);
   cursor: pointer;
   white-space: nowrap;
+  text-decoration: none;
   transition:
     background-color 0.15s,
     border-color 0.15s,
     color 0.15s;
 }
+.dj-btn svg {
+  width: 1rem;
+  height: 1rem;
+  flex-shrink: 0;
+}
 .dj-btn:disabled {
   opacity: 0.45;
   cursor: not-allowed;
 }
+.dj-btn-sm {
+  min-height: 2rem;
+  padding: 0 0.75rem;
+  font-size: 0.75rem;
+}
+/* 아이콘만 있는 네모 버튼 (36×36). 이름은 aria-label 로 */
+.dj-btn-icon {
+  width: 2.25rem;
+  padding: 0;
+}
+.dj-btn-icon.dj-btn-sm {
+  width: 2rem;
+}
 .dj-btn-ink {
   background: var(--app-ink);
+  border-color: var(--app-ink);
   color: var(--app-ink-contrast);
 }
 .dj-btn-ink:hover:not(:disabled) {
   background: var(--app-accent);
-  color: #fff;
+  border-color: var(--app-accent);
+  color: var(--app-on-accent);
 }
 .dj-btn-line {
   background: transparent;
@@ -98,18 +179,34 @@ body {
 }
 .dj-btn-accent {
   background: var(--app-accent);
-  color: #fff;
+  border-color: var(--app-accent);
+  color: var(--app-on-accent);
+}
+.dj-btn-accent:hover:not(:disabled) {
+  background: var(--app-accent-hover);
+  border-color: var(--app-accent-hover);
+}
+.dj-spin {
+  animation: dj-spin 0.9s linear infinite;
+}
+@keyframes dj-spin {
+  to {
+    transform: rotate(360deg);
+  }
 }
 
+/* ---------- 태그 ---------- */
 .dj-tag {
   display: inline-flex;
   align-items: center;
   gap: 0.375rem;
   padding: 0.1875rem 0.5rem;
   border: 1px solid var(--app-border-strong);
-  font-family: var(--font-mono);
+  /* 태그 글은 한국어라 본문 글꼴 (kochat-web 의 "dj-tag !font-sans", edge 의 state-tag). 숫자는 안에서 .dj-num */
+  font-family: var(--font-sans);
   font-size: 0.6875rem;
   font-weight: 500;
+  line-height: 1rem;
   letter-spacing: 0.04em;
   color: var(--app-text-muted);
   white-space: nowrap;
@@ -126,8 +223,1323 @@ body {
   border-color: color-mix(in srgb, var(--app-bad) 45%, transparent);
   color: var(--app-bad);
 }
+/* "저장 전" — 상태가 아니라 주의를 끄는 표시라서 주황 채움 (kochat-web 의 [data-ai-pending] 이름표와 같은 모양) */
+.dj-tag-dirty {
+  border-color: var(--app-accent);
+  background: var(--app-accent);
+  color: var(--app-on-accent);
+}
 
-/* 쪽 배치: 화면 폴더에는 CSS 를 두지 않으므로 배치에 쓰는 것도 여기에 둔다 */
+/* 상태 점: 이 디자인에서 둥근 것은 이것 하나 */
+.dj-live {
+  position: relative;
+  display: inline-block;
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 999px;
+  background: var(--app-text-muted);
+  flex-shrink: 0;
+}
+.dj-live-good {
+  background: var(--app-good);
+}
+.dj-live-warn {
+  background: var(--app-warn);
+}
+.dj-live-bad {
+  background: var(--app-bad);
+}
+.dj-live-pulse::after {
+  content: '';
+  position: absolute;
+  inset: -3px;
+  border-radius: 999px;
+  border: 1px solid currentColor;
+  color: inherit;
+  animation: dj-ping 1.8s ease-out infinite;
+}
+.dj-live-good.dj-live-pulse::after {
+  border-color: var(--app-good);
+}
+.dj-live-warn.dj-live-pulse::after {
+  border-color: var(--app-warn);
+}
+.dj-live-bad.dj-live-pulse::after {
+  border-color: var(--app-bad);
+}
+@keyframes dj-ping {
+  0% {
+    opacity: 0.9;
+    transform: scale(0.6);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.9);
+  }
+}
+
+/* ---------- 탭 막대 · 고르기 단추 (AdminSegmentedTabs · SettingSegment) ---------- */
+.dj-tab-bar {
+  display: inline-flex;
+  max-width: 100%;
+  padding: 2px;
+  gap: 0;
+  background: var(--app-surface);
+  border: 1px solid var(--app-border-strong);
+  overflow-x: auto;
+}
+.dj-tab {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.375rem;
+  min-height: calc(2.25rem - 6px);
+  padding: 0 0.75rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  color: var(--app-text-muted);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 0;
+  cursor: pointer;
+  transition:
+    color 0.15s,
+    background-color 0.15s;
+}
+.dj-tab:hover {
+  color: var(--app-text);
+  background: var(--app-surface-muted);
+}
+.dj-tab[aria-selected='true'],
+.dj-tab[aria-checked='true'] {
+  background: var(--app-ink);
+  border-color: var(--app-ink);
+  color: var(--app-ink-contrast);
+}
+.dj-tab-count {
+  font-size: 0.6875rem;
+  opacity: 0.7;
+}
+
+/* ---------- 입력 (FIELD_INPUT · FIELD_SELECT: 높이 36px, 글자 13px, 좌우 12px) ---------- */
+.dj-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+  min-width: 0;
+}
+.dj-label {
+  font-size: 0.8125rem;
+  font-weight: 500;
+  line-height: 1rem;
+  color: var(--app-text);
+}
+.dj-hint {
+  margin: 0;
+  font-size: 0.75rem;
+  color: var(--app-text-muted);
+}
+.dj-error {
+  margin: 0;
+  font-size: 0.75rem;
+  color: var(--app-bad);
+}
+.dj-input {
+  display: block;
+  width: 100%;
+  min-height: 2.25rem;
+  padding: 0 0.75rem;
+  font-size: 0.8125rem;
+  color: var(--app-text);
+  background: var(--app-surface);
+  border: 1px solid var(--app-border-strong);
+  border-radius: 0;
+  appearance: none;
+}
+textarea.dj-input {
+  min-height: 5rem;
+  padding: 0.5rem 0.75rem;
+  line-height: 1.6;
+  resize: vertical;
+}
+.dj-input::placeholder {
+  color: var(--app-text-muted);
+}
+.dj-input:focus-visible {
+  outline: none;
+  border-color: var(--app-accent);
+  box-shadow: 0 0 0 1px var(--app-accent);
+}
+.dj-input[aria-invalid='true'] {
+  border-color: var(--app-bad);
+}
+.dj-input:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.dj-input[type='search']::-webkit-search-cancel-button {
+  appearance: none;
+}
+.dj-input-mono {
+  font-family: var(--font-mono), var(--font-sans);
+  font-variant-numeric: tabular-nums;
+}
+.dj-select {
+  position: relative;
+  display: block;
+  min-width: 0;
+}
+.dj-select > select {
+  padding-right: 2.25rem;
+  cursor: pointer;
+}
+.dj-select > svg,
+.dj-search > svg {
+  position: absolute;
+  top: 50%;
+  width: 0.875rem;
+  height: 0.875rem;
+  transform: translateY(-50%);
+  color: var(--app-text-muted);
+  pointer-events: none;
+}
+.dj-select > svg {
+  right: 0.75rem;
+}
+.dj-search {
+  position: relative;
+  display: block;
+  min-width: 0;
+}
+.dj-search > svg {
+  left: 0.625rem;
+  width: 1rem;
+  height: 1rem;
+}
+.dj-search > input {
+  padding-left: 2rem;
+}
+
+/* 네모 체크 상자: 켜지면 잉크 채움 + 체크 */
+.dj-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 2.25rem;
+  font-size: 0.8125rem;
+  cursor: pointer;
+}
+.dj-check > input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  opacity: 0;
+}
+.dj-check-box {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.125rem;
+  height: 1.125rem;
+  flex-shrink: 0;
+  background: var(--app-surface);
+  border: 1px solid var(--app-border-strong);
+  color: transparent;
+  transition:
+    background-color 0.15s,
+    border-color 0.15s;
+}
+.dj-check-box > svg {
+  width: 0.8rem;
+  height: 0.8rem;
+}
+.dj-check:hover .dj-check-box {
+  border-color: var(--app-text);
+}
+.dj-check > input:checked + .dj-check-box {
+  background: var(--app-ink);
+  border-color: var(--app-ink);
+  color: var(--app-ink-contrast);
+}
+.dj-check > input:focus-visible + .dj-check-box {
+  outline: 2px solid var(--app-accent);
+  outline-offset: 2px;
+}
+.dj-check > input:disabled + .dj-check-box {
+  opacity: 0.45;
+}
+.dj-check:has(> input:disabled) {
+  cursor: not-allowed;
+}
+
+/* 각진 토글: 켜짐은 잉크, 꺼짐은 흐린 면 */
+.dj-switch {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.25rem;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  cursor: pointer;
+}
+.dj-switch:focus-visible {
+  outline: none;
+}
+.dj-switch-track {
+  position: relative;
+  display: block;
+  width: 2.75rem;
+  height: 1.5rem;
+  flex-shrink: 0;
+  background: var(--app-surface-muted);
+  border: 1px solid var(--app-border-strong);
+  transition:
+    background-color 0.15s,
+    border-color 0.15s;
+}
+.dj-switch-knob {
+  position: absolute;
+  top: 50%;
+  left: 0.1875rem;
+  width: 1rem;
+  height: 1rem;
+  background: var(--app-text-muted);
+  transform: translateY(-50%);
+  transition:
+    left 0.15s,
+    background-color 0.15s;
+}
+.dj-switch[aria-checked='true'] .dj-switch-track {
+  background: var(--app-ink);
+  border-color: var(--app-ink);
+}
+.dj-switch[aria-checked='true'] .dj-switch-knob {
+  left: calc(100% - 1.1875rem);
+  background: var(--app-ink-contrast);
+}
+.dj-switch:focus-visible .dj-switch-track {
+  outline: 2px solid var(--app-accent);
+  outline-offset: 2px;
+}
+.dj-switch:disabled {
+  cursor: not-allowed;
+}
+.dj-switch:disabled .dj-switch-track {
+  opacity: 0.5;
+}
+
+/* ---------- 탭 머리 카드 (TabHeader) ---------- */
+.dj-tabhead {
+  margin-bottom: 1rem;
+  padding: 1rem;
+}
+.dj-tabhead-row {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+.dj-tabhead-titles {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.375rem 0.75rem;
+}
+.dj-tabhead-title {
+  margin: 0;
+  font-size: 1.25rem;
+  font-weight: 700;
+  line-height: 1.75rem;
+  letter-spacing: -0.025em;
+  color: var(--app-text);
+}
+.dj-tabhead-desc {
+  margin-top: 0.25rem;
+  font-size: 0.75rem;
+  color: var(--app-text-muted);
+}
+.dj-tabhead-actions {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+.dj-tabhead-foot {
+  margin-top: 0.75rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--app-border);
+}
+@media (min-width: 640px) {
+  .dj-tabhead {
+    padding: 1.25rem;
+  }
+  .dj-tabhead-foot {
+    margin-top: 1rem;
+    padding-top: 1rem;
+  }
+}
+@media (min-width: 1024px) {
+  .dj-tabhead-row {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .dj-tabhead-actions {
+    flex-shrink: 0;
+  }
+}
+
+/* ---------- 설정 묶음 (SettingSection · SettingRow) ---------- */
+.dj-setsec-head {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding: 0.75rem 1rem;
+}
+.dj-setsec-heading {
+  display: flex;
+  min-width: 0;
+  gap: 0.625rem;
+  text-align: left;
+}
+button.dj-setsec-heading {
+  flex: 1;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  cursor: pointer;
+}
+.dj-setsec-heading > svg {
+  width: 1rem;
+  height: 1rem;
+  margin-top: 0.125rem;
+  flex-shrink: 0;
+  color: var(--app-text-muted);
+}
+.dj-setsec-titles {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.5rem;
+}
+.dj-setsec-title {
+  margin: 0;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--app-text);
+}
+.dj-setsec-desc {
+  margin: 0.125rem 0 0;
+  font-size: 0.75rem;
+  color: var(--app-text-muted);
+}
+.dj-setsec-action {
+  display: flex;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+.dj-setsec-body {
+  border-top: 1px solid var(--app-border);
+}
+.dj-setsec-body > * + * {
+  border-top: 1px solid var(--app-border);
+}
+.dj-setrow {
+  padding: 0.75rem 1rem;
+}
+.dj-setrow-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+.dj-setrow-stack .dj-setrow-line,
+.dj-setrow-block .dj-setrow-line {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.5rem;
+}
+.dj-setrow-label {
+  min-width: 0;
+  flex: 1;
+}
+.dj-setrow-dim .dj-setrow-label {
+  opacity: 0.6;
+}
+.dj-setrow-title {
+  display: flex;
+  align-items: center;
+  margin: 0;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  line-height: 1rem;
+  color: var(--app-text);
+}
+.dj-setrow-desc {
+  margin: 0.25rem 0 0;
+  font-size: 0.75rem;
+  color: var(--app-text-muted);
+}
+.dj-setrow-control {
+  display: flex;
+  min-height: 2.25rem;
+  flex-shrink: 0;
+  align-items: center;
+}
+.dj-setrow-stack .dj-setrow-control,
+.dj-setrow-block .dj-setrow-control {
+  display: block;
+  width: 100%;
+}
+.dj-setrow-extra {
+  margin-top: 0.75rem;
+}
+.dj-setsub {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.375rem 1rem;
+  background: var(--app-surface-muted);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  color: var(--app-text-muted);
+}
+@media (min-width: 640px) {
+  .dj-setsec-head {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0.75rem 1.25rem;
+  }
+  .dj-setrow {
+    padding: 0.75rem 1.25rem;
+  }
+  .dj-setsub {
+    padding: 0.375rem 1.25rem;
+  }
+  .dj-setrow-stack .dj-setrow-line {
+    flex-direction: row;
+    align-items: center;
+    gap: 1.5rem;
+  }
+  .dj-setrow-stack .dj-setrow-control {
+    width: 20rem;
+    flex-shrink: 0;
+  }
+}
+
+/* 줄 목록에서 하나 고르기 (SettingChoiceList) */
+.dj-choices {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--app-border);
+}
+.dj-choice {
+  display: flex;
+  width: 100%;
+  min-height: 2.5rem;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.5rem 0.75rem;
+  font-size: 0.875rem;
+  text-align: left;
+  color: var(--app-text);
+  background: var(--app-surface);
+  border: 0;
+  border-radius: 0;
+  cursor: pointer;
+  transition: background-color 0.15s;
+}
+.dj-choice + .dj-choice {
+  border-top: 1px solid var(--app-border);
+}
+.dj-choice:hover {
+  background: var(--app-surface-muted);
+}
+.dj-choice[aria-checked='true'] {
+  background: var(--app-surface-muted);
+  font-weight: 600;
+}
+.dj-choice-label {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.375rem;
+}
+.dj-choice-muted {
+  color: var(--app-text-muted);
+}
+.dj-choice-meta {
+  flex-shrink: 0;
+  font-size: 0.75rem;
+  font-weight: 400;
+  color: var(--app-text-muted);
+}
+.dj-choice > svg {
+  width: 1rem;
+  height: 1rem;
+  flex-shrink: 0;
+  visibility: hidden;
+}
+.dj-choice[aria-checked='true'] > svg {
+  visibility: visible;
+}
+
+/* 빈 상태 (SettingEmpty) */
+.dj-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 2.5rem 1rem;
+  text-align: center;
+}
+.dj-empty-compact {
+  padding: 1.5rem 1rem;
+}
+.dj-empty-title {
+  margin: 0;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: var(--app-text);
+}
+.dj-empty-desc {
+  max-width: 28rem;
+  margin: 0;
+  font-size: 0.75rem;
+  line-height: 1.6;
+  color: var(--app-text-muted);
+}
+.dj-empty-action {
+  margin-top: 0.25rem;
+}
+
+/* 물음표 도움말 (SettingHelp): 동그라미 대신 네모 테두리 */
+.dj-help {
+  position: relative;
+  display: inline-flex;
+  vertical-align: middle;
+}
+.dj-help-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.25rem;
+  height: 1.25rem;
+  margin-left: 0.25rem;
+  padding: 0;
+  color: var(--app-text-muted);
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  cursor: pointer;
+}
+.dj-help-btn:hover {
+  color: var(--app-text);
+}
+.dj-help-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 0.875rem;
+  height: 0.875rem;
+  border: 1px solid currentColor;
+  font-family: var(--font-sans);
+  font-size: 0.5625rem;
+  font-weight: 700;
+  line-height: 1;
+}
+.dj-tip {
+  position: absolute;
+  top: calc(100% + 0.375rem);
+  left: 0;
+  z-index: 50;
+  width: 18rem;
+  max-width: calc(100vw - 1.5rem);
+  padding: 0.5rem 0.75rem;
+  font-size: 0.75rem;
+  font-weight: 400;
+  line-height: 1.6;
+  color: var(--app-text);
+  background: var(--app-surface);
+  border: 1px solid var(--app-border-strong);
+}
+
+/* ---------- 표: 가로선만, 머리글은 작은 흐린 글자 ---------- */
+.dj-table-wrap {
+  overflow-x: auto;
+}
+.dj-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+}
+.dj-table caption {
+  padding: 0 0 0.5rem;
+  text-align: left;
+  font-size: 0.75rem;
+  color: var(--app-text-muted);
+}
+.dj-table th {
+  padding: 0.5rem 0.75rem;
+  text-align: left;
+  font-size: 0.6875rem;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+  color: var(--app-text-muted);
+  background: var(--app-surface-muted);
+  border-bottom: 1px solid var(--app-border-strong);
+}
+.dj-table td {
+  padding: 0.625rem 0.75rem;
+  border-bottom: 1px solid var(--app-border);
+  /* 좁으면 낱말을 쪼개지 않고 표가 옆으로 스크롤된다 (dj-table-wrap) */
+  overflow-wrap: normal;
+}
+.dj-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+.dj-table tbody tr:hover td {
+  background: var(--app-surface-muted);
+}
+.dj-table .dj-cell-num {
+  text-align: right;
+}
+/* 머리글은 본문 글꼴 그대로, 값만 모노 */
+.dj-table td.dj-cell-num {
+  font-family: var(--font-mono), var(--font-sans);
+  letter-spacing: -0.03em;
+  white-space: nowrap;
+}
+.dj-table .dj-cell-empty {
+  padding: 0;
+}
+
+/* ---------- 숫자 띠 (dj-kpi-grid): 칸 사이는 1px 선 ---------- */
+.dj-kpi-grid {
+  --dj-kpi-cols: 4;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1px;
+  background: var(--app-border);
+  border: 1px solid var(--app-border);
+}
+@media (min-width: 640px) {
+  .dj-kpi-grid {
+    grid-template-columns: repeat(var(--dj-kpi-cols), minmax(0, 1fr));
+  }
+}
+.dj-kpi {
+  position: relative;
+  min-width: 0;
+  padding: 1rem 1.125rem;
+  background: var(--app-surface);
+}
+.dj-kpi-label {
+  margin: 0;
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: var(--app-text-muted);
+}
+.dj-kpi-value {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0.5rem 0 0;
+  font-family: var(--font-mono), var(--font-sans);
+  font-variant-numeric: tabular-nums;
+  font-size: 1.375rem;
+  font-weight: 600;
+  letter-spacing: -0.05em;
+  line-height: 1.1;
+  white-space: nowrap;
+}
+.dj-kpi-sub {
+  margin: 0.5rem 0 0;
+  font-size: 0.75rem;
+  color: var(--app-text-muted);
+}
+
+/* ---------- 진행 막대 ---------- */
+.dj-meter {
+  height: 6px;
+  background: color-mix(in srgb, var(--app-text) 9%, transparent);
+  overflow: hidden;
+}
+.dj-meter > span {
+  display: block;
+  height: 100%;
+  background: var(--app-ink);
+  transition: width 0.7s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.dj-meter[data-level='warn'] > span {
+  background: var(--app-warn);
+}
+.dj-meter[data-level='bad'] > span {
+  background: var(--app-bad);
+}
+.dj-job {
+  padding: 0.625rem 0.75rem;
+}
+.dj-job-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+.dj-job-label {
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+.dj-job-count {
+  font-size: 0.75rem;
+  color: var(--app-text-muted);
+}
+.dj-job .dj-meter {
+  margin-top: 0.5rem;
+}
+.dj-job-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-top: 0.5rem;
+}
+.dj-job-note {
+  margin: 0;
+  font-size: 0.75rem;
+  line-height: 1.6;
+  color: var(--app-text-muted);
+}
+
+/* ---------- 불러오는 중: 옅은 면 한 가지 + 느린 숨쉬기 ---------- */
+.dj-skel {
+  display: block;
+  background: color-mix(in srgb, var(--app-text) 9%, transparent);
+  animation: dj-skel-pulse 2.8s ease-in-out infinite;
+}
+@keyframes dj-skel-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.68;
+  }
+}
+/* 0.3초 안에 끝나는 불러오기에서는 보이지 않는다 (docs/STUDIO.md "상태") */
+.dj-skel-screen {
+  animation: dj-fade-in 0.28s ease-out 0.3s both;
+}
+.dj-enter {
+  animation: dj-fade-in 0.32s ease-out both;
+}
+@keyframes dj-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+.dj-skel-gap {
+  margin-top: 0.75rem;
+}
+.dj-skel-row {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  padding: 0.875rem 0.75rem;
+  border-bottom: 1px solid var(--app-border);
+}
+.dj-skel-row:last-child {
+  border-bottom: 0;
+}
+.dj-skel-head {
+  background: var(--app-surface-muted);
+  border-bottom-color: var(--app-border-strong);
+}
+.dj-skel-row > .dj-skel + .dj-skel {
+  margin-left: auto;
+}
+
+/* ---------- 모달 · 서랍 (DjModal): 위 3px 잉크 선, 서랍은 왼쪽 3px 잉크 선 ---------- */
+.dj-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.75rem;
+  background: var(--app-scrim);
+}
+.dj-modal {
+  display: flex;
+  width: 100%;
+  max-width: 32rem;
+  max-height: 100%;
+  flex-direction: column;
+  color: var(--app-text);
+  background: var(--app-bg);
+  border-top: 3px solid var(--app-ink);
+}
+.dj-modal:focus {
+  /* 창 자신은 포커스를 받아 두는 자리일 뿐 누르는 곳이 아니다 — 고리를 그리지 않는다 (안의 단추는 그린다) */
+  outline: none;
+}
+.dj-modal-sm {
+  max-width: 28rem;
+}
+.dj-modal-lg {
+  max-width: 42rem;
+}
+.dj-modal-xl {
+  max-width: 56rem;
+}
+.dj-modal-head {
+  display: flex;
+  flex-shrink: 0;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 1rem 1rem 1rem;
+}
+.dj-modal-titles {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.5rem;
+}
+.dj-modal-title {
+  margin: 0;
+  font-size: 1.125rem;
+  font-weight: 700;
+  line-height: 1.5rem;
+  letter-spacing: -0.025em;
+}
+.dj-modal-subtitle {
+  margin: 0.25rem 0 0;
+  font-size: 0.75rem;
+  color: var(--app-text-muted);
+}
+.dj-modal-body {
+  min-height: 0;
+  flex: 1;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0 1rem 1rem;
+}
+.dj-modal-foot {
+  display: flex;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  padding: 0.75rem 1rem;
+  border-top: 1px solid var(--app-border);
+}
+.dj-overlay-drawer {
+  align-items: stretch;
+  justify-content: flex-end;
+  padding: 0;
+}
+.dj-drawer {
+  height: 100%;
+  max-height: none;
+  border-top: 0;
+  border-left: 3px solid var(--app-ink);
+  animation: dj-drawer-in 220ms cubic-bezier(0.22, 0.8, 0.3, 1);
+}
+.dj-drawer.dj-modal-sm {
+  max-width: 30rem;
+}
+.dj-drawer.dj-modal-md {
+  max-width: 36rem;
+}
+.dj-drawer.dj-modal-lg {
+  max-width: 48rem;
+}
+.dj-drawer.dj-modal-xl {
+  max-width: 64rem;
+}
+@keyframes dj-drawer-in {
+  from {
+    transform: translateX(100%);
+  }
+  to {
+    transform: translateX(0);
+  }
+}
+@media (min-width: 640px) {
+  .dj-overlay:not(.dj-overlay-drawer) {
+    padding: 2rem;
+  }
+  .dj-modal-head {
+    padding: 1.25rem 1.5rem 1rem;
+  }
+  .dj-modal-body {
+    padding: 0 1.5rem 1.5rem;
+  }
+  .dj-modal-foot {
+    padding: 1rem 1.5rem;
+  }
+}
+/* 저장 줄 (ModalSaveFooter) */
+.dj-savebar {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+.dj-savebar-status {
+  min-width: 0;
+  font-size: 0.75rem;
+  color: var(--app-text-muted);
+}
+.dj-savebar-status[data-error='true'] {
+  color: var(--app-bad);
+}
+.dj-savebar-actions {
+  display: flex;
+  flex-shrink: 0;
+  gap: 0.5rem;
+}
+
+/* ---------- 토스트: 오른쪽 아래, 헤어라인 상자 + 왼쪽 3px 상태 막대 (그림자 없음) ---------- */
+.dj-toasts {
+  position: fixed;
+  right: 1rem;
+  bottom: 1rem;
+  z-index: 1100;
+  display: flex;
+  width: min(24rem, calc(100vw - 2rem));
+  flex-direction: column-reverse;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  pointer-events: none;
+}
+.dj-toast {
+  --dj-tone: var(--app-text-muted);
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  padding: 0.75rem 0.75rem 0.75rem 1rem;
+  color: var(--app-text);
+  background: var(--app-surface);
+  border: 1px solid var(--app-border-strong);
+  border-left: 3px solid var(--dj-tone);
+  pointer-events: auto;
+  animation: dj-fade-in 0.2s ease-out both;
+}
+.dj-toast-good {
+  --dj-tone: var(--app-good);
+}
+.dj-toast-warn {
+  --dj-tone: var(--app-warn);
+}
+.dj-toast-bad {
+  --dj-tone: var(--app-bad);
+}
+.dj-toast-text {
+  min-width: 0;
+  flex: 1;
+  padding-top: 0.375rem;
+}
+.dj-toast-title {
+  margin: 0;
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+.dj-toast-message {
+  margin: 0.25rem 0 0;
+  font-size: 0.75rem;
+  color: var(--app-text-muted);
+  white-space: pre-line;
+}
+
+/* ---------- Studio: 블록 줄 · 변수 칩 · 줄 비교 · "직접 수정됨" 카드 ---------- */
+.dj-block-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.dj-block-head {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: 2.75rem;
+  padding: 0.25rem 0.5rem 0.25rem 0.75rem;
+  border-bottom: 1px solid var(--app-border);
+}
+.dj-block-index {
+  min-width: 1.25rem;
+  font-size: 0.75rem;
+  color: var(--app-text-muted);
+}
+.dj-block-title {
+  margin: 0;
+  min-width: 0;
+  flex: 1;
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+.dj-block-actions {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 0.25rem;
+}
+.dj-block-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding: 0.75rem;
+}
+.dj-block[data-invalid='true'] {
+  border-color: color-mix(in srgb, var(--app-bad) 55%, var(--app-border));
+}
+.dj-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+}
+.dj-chip {
+  display: inline-flex;
+  align-items: center;
+  min-height: 1.75rem;
+  padding: 0 0.5rem;
+  font-family: var(--font-mono), var(--font-sans);
+  font-size: 0.75rem;
+  letter-spacing: 0;
+  color: var(--app-text);
+  background: var(--app-surface);
+  border: 1px solid var(--app-border-strong);
+  border-radius: 0;
+  cursor: pointer;
+  transition: border-color 0.15s;
+}
+.dj-chip:hover:not(:disabled) {
+  border-color: var(--app-text);
+}
+.dj-chip:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.dj-diff {
+  margin: 0;
+  overflow: auto;
+  font-family: var(--font-mono), var(--font-sans);
+  font-size: 0.75rem;
+  line-height: 1.6;
+  letter-spacing: 0;
+  background: var(--app-surface);
+  border: 1px solid var(--app-border);
+}
+.dj-diff-line {
+  display: grid;
+  grid-template-columns: 2.75rem 2.75rem 1.25rem minmax(0, 1fr);
+  white-space: pre;
+}
+.dj-diff-no {
+  padding-right: 0.5rem;
+  text-align: right;
+  color: var(--app-text-muted);
+  user-select: none;
+}
+.dj-diff-sign {
+  user-select: none;
+}
+.dj-diff-add {
+  color: var(--app-good);
+}
+.dj-diff-del {
+  color: var(--app-bad);
+}
+.dj-diff-empty {
+  padding: 0.75rem;
+  color: var(--app-text-muted);
+}
+.dj-handedit {
+  padding: 1.25rem;
+}
+.dj-handedit-title {
+  margin: 0.75rem 0 0;
+  font-size: 0.9375rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+.dj-handedit-body {
+  margin: 0.375rem 0 0;
+  font-size: 0.8125rem;
+  line-height: 1.7;
+  color: var(--app-text-muted);
+}
+.dj-handedit-body code {
+  font-family: var(--font-mono), var(--font-sans);
+  color: var(--app-text);
+}
+.dj-handedit-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 1rem;
+}
+
+/* ---------- 화면 틀: 왼쪽 사이드바(지금 위치에 주황 막대) + 위 막대 + 본문 ---------- */
+.dj-shell {
+  display: grid;
+  min-height: 100vh;
+  grid-template-columns: 13.5rem minmax(0, 1fr);
+}
+.dj-sidebar {
+  display: flex;
+  flex-direction: column;
+  background: var(--app-surface);
+  border-right: 1px solid var(--app-border);
+}
+.dj-sidebar-head {
+  display: flex;
+  height: 4rem;
+  align-items: center;
+  gap: 0.625rem;
+  padding: 0 1rem;
+  font-size: 0.875rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  border-bottom: 1px solid var(--app-border);
+}
+.dj-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+  padding: 0.75rem 0.5rem;
+}
+.dj-nav-group {
+  padding: 0.75rem 0.5rem 0.25rem;
+}
+.dj-nav-item {
+  position: relative;
+  display: flex;
+  min-height: 2.25rem;
+  align-items: center;
+  gap: 0.625rem;
+  padding: 0 0.75rem;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  text-align: left;
+  text-decoration: none;
+  color: var(--app-text-muted);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 0;
+  cursor: pointer;
+}
+.dj-nav-item:hover {
+  color: var(--app-text);
+  background: var(--app-surface-muted);
+}
+.dj-nav-item[aria-current='page'] {
+  color: var(--app-text);
+  font-weight: 600;
+  background: var(--app-surface-muted);
+  border-color: var(--app-border);
+}
+.dj-nav-item[aria-current='page']::before {
+  content: '';
+  position: absolute;
+  top: -1px;
+  bottom: -1px;
+  left: -1px;
+  width: 3px;
+  background: var(--app-accent);
+}
+.dj-topbar {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  display: flex;
+  height: 4rem;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0 1.5rem;
+  background: color-mix(in srgb, var(--app-bg) 88%, transparent);
+  backdrop-filter: blur(10px);
+  border-bottom: 1px solid var(--app-border);
+}
+.dj-topbar-status {
+  display: inline-flex;
+  min-width: 0;
+  flex: 1;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+.dj-main {
+  padding: 1.5rem;
+}
+@media (max-width: 959px) {
+  .dj-shell {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .dj-sidebar {
+    display: none;
+  }
+}
+
+/* 테마 버튼 (시스템 → 밝게 → 어둡게) */
+.dj-theme {
+  display: inline-flex;
+  min-height: 2rem;
+  align-items: center;
+  justify-content: center;
+  gap: 0.375rem;
+  padding: 0 0.625rem;
+  font-size: 0.75rem;
+  line-height: 1;
+  color: var(--app-text-muted);
+  background: var(--app-surface);
+  border: 1px solid var(--app-border-strong);
+  border-radius: 0;
+  cursor: pointer;
+  transition:
+    color 0.15s,
+    border-color 0.15s;
+}
+.dj-theme:hover {
+  color: var(--app-text);
+  border-color: var(--app-text);
+}
+.dj-theme > svg {
+  width: 0.9375rem;
+  height: 0.9375rem;
+  flex-shrink: 0;
+}
+
+/* ---------- 쪽 배치: 화면 폴더에는 CSS 를 두지 않으므로 배치에 쓰는 것도 여기에 둔다 ---------- */
 .dj-page {
   max-width: 44rem;
   margin: 0 auto;
@@ -145,6 +1557,7 @@ body {
 .dj-lead {
   margin: 0;
   color: var(--app-text-muted);
+  line-height: 1.7;
 }
 .dj-pad {
   padding: 1.25rem;
@@ -158,8 +1571,44 @@ body {
   align-items: center;
   gap: 0.75rem;
 }
+.dj-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+.dj-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+.dj-split {
+  display: grid;
+  gap: 1rem;
+  grid-template-columns: repeat(auto-fit, minmax(20rem, 1fr));
+}
 .dj-note {
   margin: 0;
   font-size: 0.8125rem;
   color: var(--app-text-muted);
+}
+
+/* ---------- 움직임 줄이기: 전환·반복 움직임을 모두 끈다 ---------- */
+@media (prefers-reduced-motion: reduce) {
+  /* 퍼지는 고리는 멈춘 모양이 오히려 눈에 띄므로 아예 감춘다 (edge 의 hero-dot 과 같다) */
+  .dj-live-pulse::after,
+  .dj-spin {
+    animation: none !important;
+  }
+  .dj-live-pulse::after {
+    opacity: 0;
+  }
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

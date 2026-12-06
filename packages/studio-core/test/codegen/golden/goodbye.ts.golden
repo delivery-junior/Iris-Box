@@ -1,0 +1,24 @@
+// @studio-managed v1 — Iris-Box Studio 가 만든 파일입니다. 직접 고치면 Studio 는 이 기능을 "GUI 로 읽을 수 없습니다" 로 표시하고 다시 덮어쓰지 않습니다.
+// @studio-feature goodbye
+// @studio-source sha256:3156f476d7e455e64cac0050e854c2767e42bf2616fc4ddd78aca7dddab9b1b9
+// @studio-hash sha256:2132772e2bd3684010851a75677b272ebbd296d4b6ba6842bfda9d846f41eb21
+import {
+  ChatContext,
+  Command,
+  DeleteMemberController,
+} from "@delivery-junior/node-iris";
+import { studio } from "@iris-box/studio-runtime";
+
+const F = studio.feature("goodbye");
+
+// 퇴장 알림 — 누가 나가면 운영진 방에 알립니다
+@DeleteMemberController
+export class Studio_goodbye {
+  @Command
+  async run(context: ChatContext) {
+    if (!F.matches(context)) return;
+    if (!(await F.allows(context))) return;
+    const vars = await F.vars(context);
+    await F.send(context, "steps/0", vars);
+  }
+}

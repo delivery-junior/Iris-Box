@@ -1,0 +1,24 @@
+// @studio-managed v1 — Iris-Box Studio 가 만든 파일입니다. 직접 고치면 Studio 는 이 기능을 "GUI 로 읽을 수 없습니다" 로 표시하고 다시 덮어쓰지 않습니다.
+// @studio-feature hello
+// @studio-source sha256:8ff4bb7df9e8c2937b5ca96f98d7a3f1df6a6e67e0698f2a8b0b2c5ae622349c
+// @studio-hash sha256:3bb5d1a771a1a8743ebc23abc0dd3d800473842b79d69d873a06e43ac548a87e
+import {
+  ChatContext,
+  MessageController,
+  OnMessage,
+} from "@delivery-junior/node-iris";
+import { studio } from "@iris-box/studio-runtime";
+
+const F = studio.feature("hello");
+
+// 인사 — 인사에 답합니다
+@MessageController
+export class Studio_hello {
+  @OnMessage
+  async run(context: ChatContext) {
+    if (!F.matches(context)) return;
+    if (!(await F.allows(context))) return;
+    const vars = await F.vars(context);
+    await F.reply(context, "steps/0", vars);
+  }
+}

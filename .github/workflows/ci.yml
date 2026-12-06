@@ -81,9 +81,9 @@ jobs:
             coverage/lcov.info
           if-no-files-found: error
           retention-days: 7
-      - name: Shell syntax (image/*.sh)
+      - name: Shell syntax (image/*.sh, vm/guest)
         run: |
-          for f in image/*.sh; do
+          for f in image/*.sh vm/guest/*.sh vm/guest/rootfs/usr/local/bin/* vm/guest/rootfs/usr/local/lib/iris-box/* vm/guest/rootfs/etc/init.d/*; do
             sh -n "$f"
           done
       - name: CLI help runs
