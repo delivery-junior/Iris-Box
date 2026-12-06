@@ -2,8 +2,9 @@
 //   direct — 호스트 Linux 커널에 binder 가 있을 때 호스트의 docker 로 직접
 //   vm     — 그 밖의 모든 경우. QEMU 로 작은 Linux VM 을 띄우고 그 안에서 실행 (가속: KVM / WHPX / HVF)
 //
-// 초안입니다. vm 드라이버 시제품(lib/, 진행 중)이 병합되면 그 모양에 맞춰 고칩니다 (docs/WORK-BREAKDOWN.md WP-02).
-// CLI, 데스크톱 백엔드, MCP 는 모두 이 인터페이스만 봅니다.
+// 구현: packages/core/src/driver (direct · vm 시제품을 옮긴 것). 데스크톱 백엔드는 이 인터페이스만 본다.
+// CLI 는 같은 드라이버를 설정(.env) 단위 함수로 직접 부른다 — 옛 CLI 와 출력 글자를 같게 두려는 것이고, 하는 일은 같은 코드다.
+// 시제품과 이 인터페이스의 차이(설정 인자, 진행 알림, 상태 이름)는 드라이버가 맞춘다 (driver/runtime.ts).
 import type { CaptureResult } from './system.ts';
 
 export const DRIVER_IDS = ['direct', 'vm'] as const;
@@ -99,9 +100,14 @@ export interface RuntimeDriver {
   readonly id: DriverId;
   /** 이 컴퓨터에서 이 드라이버를 쓸 수 있는지. 아무것도 바꾸지 않는다. */
   probe(): Promise<DriverProbe>;
-  /** 한 번만 하면 되는 준비 (이미지 빌드, 게스트 이미지·QEMU 내려받기와 무결성 검사) */
+  /**
+   * 켜기 전의 준비. 여러 번 불러도 된다. direct: 이미지 빌드 · vm: 디스크와 게스트에 넘길 파일.
+   * Iris-EX APK 를 내려받아야 하면 고정한 SHA-256 으로 확인한다 (고정 값이 아직 없으면 받지 않고 IrisBoxError('download')).
+   */
   prepare(onProgress?: ProgressListener): Promise<void>;
+  /** 켠다. 이미 켜져 있으면 아무것도 하지 않는다. 이 컴퓨터에서 쓸 수 없으면 IrisBoxError('host') */
   up(onProgress?: ProgressListener): Promise<void>;
+  /** 안드로이드를 정상 종료시키며 끈다. 이미 꺼져 있으면 아무것도 하지 않는다 */
   down(): Promise<void>;
   status(): Promise<RuntimeStatus>;
   endpoints(): Promise<RuntimeEndpoints>;
@@ -110,18 +116,31 @@ export interface RuntimeDriver {
    * (사용자 입력을 끼워 넣지 않는다). 화면(renderer)과 MCP 에는 이 메서드를 노출하지 않는다.
    */
   android(shellCommand: string): Promise<CaptureResult>;
-  /** 사용자가 직접 받은 APK 설치. 여러 파일이면 분할 APK */
+  /**
+   * 사용자가 직접 받은 카카오톡 APK 설치. 여러 파일이면 분할 APK. 설치한 것이 카카오톡(com.kakao.talk)이 아니면
+   * IrisBoxError('input') — pm 은 어떤 APK 든 설치하므로 "설치했다"고 잘못 알리지 않으려는 것.
+   */
   installApk(
     files: readonly string[],
     onProgress?: ProgressListener
   ): Promise<void>;
+  /**
+   * 최근 로그를 줄 단위로. 지금은 한 번 읽어 돌려주고 끝난다(흘려 읽기는 아직 없다). signal 이 멈추면 더 내보내지 않는다.
+   * 'vm' 은 vm 드라이버에만 있다 (게스트 콘솔).
+   */
   logs(source: LogSource, signal: AbortSignal): AsyncIterable<string>;
+  /** vm 드라이버에는 아직 없다 (IrisBoxError('runtime') — 끈 뒤 data.qcow2 를 복사하라는 안내) */
   backup(file: string, onProgress?: ProgressListener): Promise<void>;
+  /** 지금 데이터를 지우고 백업으로 바꾼다. vm 드라이버에는 아직 없다 */
   restore(file: string, onProgress?: ProgressListener): Promise<void>;
+  /** 아직 어느 드라이버에도 없다 (IrisBoxError('runtime')). adb 는 지금 호스트로 넘기지 않는다 */
   openAdb(): Promise<AdbLease>;
 }
 
-/** 쓸 수 있는 드라이버를 고른다: direct 가 되면 direct, 아니면 vm. 둘 다 안 되면 두 결과를 함께 돌려준다. */
+/**
+ * 쓸 수 있는 드라이버를 고른다: direct 가 되면 direct, 아니면 vm, 둘 다 안 되면 null.
+ * probes 에는 늘 두 드라이버의 점검 결과가 모두 있다 (doctor 가 둘 다 보여 준다).
+ */
 export interface DriverSelector {
   select(): Promise<{ driver: RuntimeDriver | null; probes: DriverProbe[] }>;
 }
