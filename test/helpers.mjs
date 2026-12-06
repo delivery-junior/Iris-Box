@@ -22,6 +22,8 @@ export function hostCapture(cmd, args) {
   if (cmd === 'getconf') return ok('4096');
   if (args[0] === 'info') return ok('Ubuntu 24.04|6.8.0|aarch64');
   if (args[0] === 'compose') return ok('Docker Compose version v2');
+  // 설치 뒤 확인: 카카오톡 패키지가 있다고 답한다
+  if (args[0] === 'exec' && args.at(-1).startsWith('pm list packages')) return ok('package:com.kakao.talk');
   return null;
 }
 
@@ -48,6 +50,11 @@ export function fakeSys(t, over = {}) {
     arch: 'arm64',
     root,
     fs: fakeHostFs(),
+    isTTY: true,
+    owner: '1000:1000',
+    async sleep(ms) {
+      calls.push({ kind: 'sleep', ms });
+    },
     out: (s) => lines.out.push(s),
     err: (s) => lines.err.push(s),
     run(cmd, args, opts) {

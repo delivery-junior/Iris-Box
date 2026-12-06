@@ -20,14 +20,17 @@
 <a href="#목표">목표</a> · <a href="docs/DESIGN.md">설계</a> · <a href="docs/ROADMAP.md">로드맵</a> · <a href="docs/VERIFICATION.md">검증 현황</a> · <a href="docs/HOSTS.md">돌릴 수 있는 곳</a> · <a href="https://github.com/delivery-junior/Iris-EX">Iris-EX</a> · <a href="https://github.com/delivery-junior/node-iris">node-iris</a>
 </p>
 
-> **설계 단계 — 아직 동작 확인 전입니다.**
-> 이 저장소에는 설계 문서, 이미지 정의, CLI 시제품(0.0.1)이 있습니다. **실제 컴퓨터에서 안드로이드를 띄워 확인한 것은
-> 아직 하나도 없습니다.** CLI 의 단위 테스트는 docker 를 가짜로 바꿔 명령 로직만 확인합니다. 운영에 쓰지 마세요.
-> 확인하지 못한 가정은 [docs/DESIGN.md](docs/DESIGN.md#아직-확인하지-못한-것) 에, 순서는 [docs/ROADMAP.md](docs/ROADMAP.md) 에 있습니다.
+> **시제품 단계 — 카카오톡으로는 아직 확인하지 못했습니다.**
+> 이 저장소에는 설계 문서, 이미지 정의, CLI 시제품(0.0.1)이 있습니다. binder 가 있는 Linux(x86_64) 한 곳에서
+> 안드로이드 부팅, Iris-EX 자동 실행, APK 설치, 백업·복원까지는 실제로 돌려 확인했습니다
+> ([docs/VERIFICATION.md](docs/VERIFICATION.md)). **카카오톡 로그인, 메시지 수신·전송은 아직 확인하지 못했습니다.**
+> 운영에 쓰지 마세요. 남은 가정은 [docs/DESIGN.md](docs/DESIGN.md#아직-확인하지-못한-것) 에, 순서는 [docs/ROADMAP.md](docs/ROADMAP.md) 에 있습니다.
 
 > **English** — Iris-Box aims to bring up everything a KakaoTalk bot needs (an Android instance,
 > the [Iris-EX](https://github.com/delivery-junior/Iris-EX) daemon and a bot project) with one command on Windows,
-> macOS and Linux. **It is at the design stage: nothing here has been verified on a real machine yet.** The repository
+> macOS and Linux. **It is a prototype.** On one Linux x86_64 host with binder, booting Android, auto-starting Iris-EX,
+> installing an APK and backup/restore have been run for real ([docs/VERIFICATION.md](docs/VERIFICATION.md));
+> **logging in to KakaoTalk and receiving or sending messages have not been verified.** The repository
 > holds the design, an image definition and a CLI prototype for Linux hosts whose kernel has binder. The rest of this
 > README is in Korean; issues, pull requests and security reports in English are welcome
 > (see [CONTRIBUTING.md](./CONTRIBUTING.md) and [SECURITY.md](./SECURITY.md)).
@@ -53,8 +56,8 @@
 | 항목 | 상태 |
 |---|---|
 | 설계 문서 ([DESIGN](docs/DESIGN.md), [HOSTS](docs/HOSTS.md), [ROADMAP](docs/ROADMAP.md)) | 있음. 조사한 사실에는 출처를 적었습니다 |
-| 이미지 정의 ([`image/`](image), [`compose.yaml`](compose.yaml)) — redroid 14 + Iris-EX + init 서비스 | 작성만 함. **빌드·부팅 미확인** |
-| CLI 시제품 ([`bin/`](bin), [`lib/`](lib)) — *direct 드라이버*: 호스트 Linux 커널에 binder 가 있을 때 docker 로 직접 실행 | 명령 로직은 단위 테스트로 확인(커버리지 100%). **실제 docker·안드로이드로는 미확인** |
+| 이미지 정의 ([`image/`](image), [`compose.yaml`](compose.yaml)) — redroid 14 + Iris-EX + init 서비스 | Linux x86_64 한 곳에서 빌드·부팅·자동 실행 확인 ([검증 현황](docs/VERIFICATION.md)). ARM64 미확인 |
+| CLI 시제품 ([`bin/`](bin), [`lib/`](lib)) — *direct 드라이버*: 호스트 Linux 커널에 binder 가 있을 때 docker 로 직접 실행 | 단위 테스트(커버리지 100%) + 같은 곳에서 모든 명령을 실제로 실행. **카카오톡 설치·로그인은 미확인** |
 | *vm 드라이버* — binder 가 있는 작은 Linux VM 을 CLI 가 직접 띄워 그 안에서 같은 컨테이너 실행 (Windows·macOS·binder 없는 Linux 용) | **없음** (설계만) |
 | scrcpy 연결, `iris-box mcp` | **없음** (설계만) |
 | npm 배포, 미리 빌드한 이미지 | **없음** |
@@ -65,7 +68,7 @@
 
 | 운영체제 | 실행 방식 | 상태 |
 |---|---|---|
-| Linux (x86_64) | direct (호스트 커널의 binder) | 진행 중 |
+| Linux (x86_64) | direct (호스트 커널의 binder) | **일부** — 확인 항목 1~5 통과 (2026-12-07, Ubuntu 26.04 · 커널 7.0), 6~8 남음 |
 | Linux (x86_64) | vm (QEMU + KVM) | 진행 중 |
 | Linux (ARM64) | direct | 미검증 |
 | macOS (Apple Silicon · Intel) | vm (QEMU + Hypervisor.framework) | 미검증 |
@@ -84,7 +87,7 @@
 
 | 드라이버 | 언제 | 하는 일 | 상태 |
 |---|---|---|---|
-| `direct` | 호스트가 Linux 이고 커널에 binder 가 있을 때 | 안드로이드 컨테이너를 호스트의 docker 로 직접 실행 | CLI 시제품 있음, 실기 미확인 |
+| `direct` | 호스트가 Linux 이고 커널에 binder 가 있을 때 | 안드로이드 컨테이너를 호스트의 docker 로 직접 실행 | CLI 시제품 있음. Linux x86_64 에서 카카오톡 없이 할 수 있는 데까지 확인 |
 | `vm` | 그 밖의 모든 경우 (Windows, macOS, binder 없는 Linux) | CLI 가 binder 를 넣은 작은 Linux VM 을 QEMU(KVM / WHPX / HVF 가속)로 띄우고 그 안에서 같은 컨테이너를 실행 | 설계만 |
 
 공식 Android Emulator 를 쓰는 방법도 검토했지만, 시스템 이미지를 고치지 않고는 기기 모델을 바꿀 수 없고 재배포에
@@ -92,7 +95,8 @@
 
 ## CLI 시제품 (direct 드라이버)
 
-지금 있는 명령입니다. **실제 환경에서 끝까지 실행해 본 적이 없으므로**, 아래는 "이렇게 동작하도록 작성했다"는 뜻입니다.
+지금 있는 명령입니다. Linux x86_64 한 곳에서 모두 실제로 실행해 봤습니다 (`install-kakao` 는 카카오톡이 아닌 다른 APK 로,
+`bot` 은 제외). 확인한 범위는 [docs/VERIFICATION.md](docs/VERIFICATION.md) 에 있습니다.
 
 ```bash
 node bin/iris-box.mjs help            # 아직 npm 에 배포하지 않았습니다
@@ -108,10 +112,27 @@ iris-box bot my-bot                   # 이 환경에 연결된 봇 프로젝트
 
 그 밖에 `status`, `token`, `logs`, `shell`, `iris-restart`, `backup`, `restore`, `down`, `restart` 가 있습니다.
 
-- **이미지 하나.** `redroid/redroid:14.0.0` 위에 Iris-EX APK 와 안드로이드 init 서비스 정의를 얹습니다.
+- **이미지 하나.** `redroid/redroid:14.0.0` (digest 로 고정) 위에 Iris-EX APK 와 안드로이드 init 서비스 정의를 얹습니다.
 - **포트는 `127.0.0.1:3000` 하나.** Iris-EX 의 토큰은 `init` 때 만들어 컨테이너에 넣습니다.
 - **데이터는 docker 볼륨 하나**(`/data`). `backup`/`restore` 가 통째로 다룹니다.
 - 의존성이 없는 Node.js(22 이상) 스크립트입니다.
+
+### 얼마나 가벼운가 (측정값)
+
+2026-12-07, Ubuntu 26.04 · 커널 7.0 · x86_64 (32 vCPU, KVM 없는 Hyper-V 게스트), 카카오톡을 설치하지 않은 상태에서 잰 값입니다.
+카카오톡을 설치하고 로그인하면 더 늘어납니다 (그 값은 아직 재지 못했습니다).
+
+| 항목 | 값 |
+|---|---|
+| 이미지 | 내려받는 크기 약 0.87 GB, 풀린 크기 약 3.0 GB (redroid 2.98 GB + Iris-EX APK 20 MB) |
+| 이미지 빌드 (`iris-box build`) | 약 2초 (`RUN` 이 없어 복사만 함) |
+| 부팅 (`docker run` → `sys.boot_completed=1`) | 8.3 ~ 8.6초 (새 볼륨, 3회) |
+| 가만히 있을 때 메모리 | 약 725 MiB (그중 프로세스 메모리 약 495 MiB) |
+| 가만히 있을 때 CPU | 코어 하나의 약 0.5% |
+| 첫 부팅 뒤 데이터 볼륨 | 약 30 MB |
+| Iris-EX 데몬 | 약 160 MiB (위 메모리와 별도, 카카오톡 DB 가 생긴 뒤에 뜸) |
+
+쓰지 않는 기본 앱 18개를 꺼 보았지만 메모리가 약 35 MiB(5%) 줄어드는 데 그쳐 기본 설정에 넣지 않았습니다.
 
 ## 꼭 알아야 할 것
 
@@ -121,7 +142,8 @@ iris-box bot my-bot                   # 이 환경에 연결된 봇 프로젝트
 - **계정 제한 위험.** 카카오톡 데이터를 읽고 자동으로 메시지를 보내는 일은 카카오 운영정책에 어긋날 수 있습니다.
   잃어도 되는 계정으로 시작하세요. 이 프로젝트는 카카오와 관계가 없습니다.
 - **전용 서버나 VM 을 권합니다.** 안드로이드 컨테이너는 특권(`--privileged`) 컨테이너이고, redroid 14 이미지는
-  2024-05 이후 보안 패치가 없습니다. 범위와 제보 방법은 [SECURITY.md](SECURITY.md) 에 있습니다.
+  2024-05 이후 보안 패치가 없습니다. 또 안드로이드가 부팅하면서 **호스트의 커널 설정을 바꿉니다** (모듈 자동 적재 끔,
+  `perf`·BPF 제한 풀림 등 — [docs/HOSTS.md](docs/HOSTS.md#안드로이드가-호스트에-남기는-것)). 범위와 제보 방법은 [SECURITY.md](SECURITY.md) 에 있습니다.
 
 ## 개발
 

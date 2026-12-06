@@ -40,9 +40,12 @@ Iris-Box 는 사용자의 컴퓨터에서 **특권 컨테이너(계획: 가상 �
 
 - 안드로이드 컨테이너는 `--privileged` 로 실행됩니다. 컨테이너 안의 root 는 호스트에 큰 권한을 가집니다.
   다른 서비스와 섞지 말고 전용 서버나 VM 에서 돌리세요.
+- 안드로이드가 부팅하면서 호스트의 커널 설정을 바꿉니다. 그중에는 보호를 푸는 것도 있습니다
+  (`kernel.perf_event_paranoid=-1`, `kernel.unprivileged_bpf_disabled=0`, `kernel.modprobe` 비움, `kernel.panic_on_oops=1`).
+  컨테이너를 꺼도 재부팅 전까지 그대로입니다 ([docs/HOSTS.md](docs/HOSTS.md#안드로이드가-호스트에-남기는-것)).
 - 베이스 이미지 redroid 14 는 2024-05 빌드 이후 갱신이 없어 그 뒤의 안드로이드 보안 패치가 들어 있지 않습니다.
 - redroid 는 SELinux 를 무력화한 이미지입니다.
-- 백업 파일은 암호화되지 않으며 카카오톡 로그인 정보가 그대로 들어 있습니다.
+- 백업 파일은 암호화되지 않으며 카카오톡 로그인 정보가 그대로 들어 있습니다 (만든 사용자만 읽는 권한 600 으로 만듭니다).
 - `iris-box build` 는 Iris-EX APK 를 GitHub 릴리스에서 HTTPS 로 받지만 아직 해시·서명을 확인하지 않습니다
   ([ROADMAP](docs/ROADMAP.md)).
 

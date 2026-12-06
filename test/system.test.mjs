@@ -34,6 +34,22 @@ test('주입한 프로세스 정보와 출력 스트림을 그대로 쓴다', ()
   assert.deepEqual(written, { out: '한 줄\n', err: '오류 줄\n' });
 });
 
+test('터미널 여부와 파일 주인: 주입한 프로세스에서 읽고, 없으면 터미널 아님 · 0:0', async () => {
+  const bare = make().sys;
+  assert.equal(bare.isTTY, false);
+  assert.equal(bare.owner, '0:0');
+
+  const proc = { env: {}, platform: 'linux', arch: 'x64', stdout: { write() {} }, stderr: { write() {} }, stdin: { isTTY: true }, getuid: () => 1001, getgid: () => 1002 };
+  const sys = createSystem(proc, '/pkg');
+  assert.equal(sys.isTTY, true);
+  assert.equal(sys.owner, '1001:1002');
+  assert.equal(createSystem({ ...proc, stdin: {} }, '/pkg').isTTY, false);
+
+  const began = Date.now();
+  await sys.sleep(20);
+  assert.ok(Date.now() - began >= 15);
+});
+
 test('run: 종료 코드를 돌려주고, 신호로 죽으면 1, 실행하지 못하면 CliError', () => {
   const { sys } = make();
   assert.equal(sys.run(node, ['-e', 'process.exit(0)'], { stdio: 'ignore' }), 0);
