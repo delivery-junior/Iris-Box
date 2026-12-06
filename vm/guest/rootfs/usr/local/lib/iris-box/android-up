@@ -24,7 +24,7 @@ if [ -z "$payload" ]; then state "error: payload disk (serial=irisbox-payload) n
 tar -xf "$payload" -C "$RUN/files" || { state "error: could not read payload disk"; exit 1; }
 
 # 기본값. 호스트가 준 config(KEY=VALUE)가 있으면 덮어쓴다. 아는 이름만 받는다.
-IMAGE=docker.io/redroid/redroid:14.0.0-latest
+IMAGE=
 WIDTH=1200 HEIGHT=1920 DPI=240 MODEL=SM-T970 BRAND=Samsung
 if [ -r "$RUN/files/config" ]; then
 	while IFS='=' read -r k v || [ -n "$k" ]; do
@@ -34,15 +34,28 @@ if [ -r "$RUN/files/config" ]; then
 		esac
 	done < "$RUN/files/config"
 fi
+
+for f in Dockerfile NOTICE Iris-EX.apk run-iris.sh firstboot.sh iris-ex.rc; do
+	if [ ! -r "$RUN/files/$f" ]; then state "error: $f is missing from the payload disk"; exit 1; fi
+done
+
+# 바탕 이미지는 따로 정하지 않으면 Dockerfile 에 적힌 것(digest 로 고정된 redroid)을 쓴다 — direct 드라이버와 같은 이미지다.
+if [ -z "$IMAGE" ]; then IMAGE=$(sed -n 's/^ARG REDROID_IMAGE=//p' "$RUN/files/Dockerfile" | head -n 1); fi
+if [ -z "$IMAGE" ]; then state "error: no base image (ARG REDROID_IMAGE) in the Dockerfile"; exit 1; fi
 # podman 은 레지스트리 이름이 없는 짧은 이름을 받지 않는다. "redroid/redroid:태그" 는 Docker Hub 로 본다.
 case "$IMAGE" in
 	*/*/*) ;;
 	*) IMAGE=docker.io/$IMAGE ;;
 esac
-
-for f in Dockerfile NOTICE Iris-EX.apk run-iris.sh firstboot.sh iris-ex.rc; do
-	if [ ! -r "$RUN/files/$f" ]; then state "error: $f is missing from the payload disk"; exit 1; fi
-done
+# "이름:태그@sha256:…" 처럼 태그와 digest 가 함께 있으면 digest 만 남긴다 (둘 다 있는 이름을 받지 않는 도구가 있다).
+case "$IMAGE" in
+	*@sha256:*)
+		digest=${IMAGE##*@}
+		name=${IMAGE%%@*}
+		case "${name##*/}" in *:*) name=${name%:*} ;; esac
+		IMAGE=$name@$digest
+		;;
+esac
 
 # 접속 토큰 등 Iris-EX 환경 파일. 컨테이너가 뜨기 전에 데이터 디스크에 직접 쓴다.
 if [ -r "$RUN/files/env" ]; then

@@ -14,6 +14,9 @@ ALPINE_BRANCH=${ALPINE_BRANCH:-v3.23}
 ALPINE_MIRROR=${ALPINE_MIRROR:-https://dl-cdn.alpinelinux.org/alpine}
 ARCH=${ARCH:-$(uname -m)}                 # x86_64 | aarch64 (macOS 는 arm64 라고 답한다)
 ROOTFS_SIZE=${ROOTFS_SIZE:-640M}
+# 빌드에 쓰는 alpine 컨테이너. 태그가 아니라 digest 로 고정한다 (amd64·arm64 를 함께 담은 목록의 digest, alpine:3.23).
+# 이 컨테이너는 apk 를 돌리는 도구일 뿐이고, 게스트에 들어가는 패키지는 ALPINE_BRANCH 저장소에서 받는다 (서명은 apk 가 검사).
+BUILDER_IMAGE=${BUILDER_IMAGE:-alpine@sha256:469c9ea410b9215eaee7976ba6c0639039b444be8e5d638f7abbada189971eb2}
 HERE=$(cd "$(dirname "$0")" && pwd)
 OUT=$(mkdir -p "${1:-$HERE/dist}" && cd "${1:-$HERE/dist}" && pwd)
 
@@ -27,7 +30,7 @@ docker run --rm --platform "$PLATFORM" \
   -e ALPINE_BRANCH="$ALPINE_BRANCH" -e ALPINE_MIRROR="$ALPINE_MIRROR" -e ROOTFS_SIZE="$ROOTFS_SIZE" \
   -e OWNER="$(id -u):$(id -g)" \
   -v "$HERE/rootfs:/overlay:ro" -v "$HERE/provision.sh:/provision.sh:ro" -v "$OUT:/out" \
-  "alpine:${ALPINE_BRANCH#v}" /bin/sh /provision.sh
+  "$BUILDER_IMAGE" /bin/sh /provision.sh
 
 qemu-img convert -f raw -O qcow2 -c "$OUT/rootfs.img" "$OUT/rootfs.qcow2"
 rm -f "$OUT/rootfs.img"
