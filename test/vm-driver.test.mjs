@@ -188,6 +188,9 @@ test('prepare: 실패하는 경우들', async (t) => {
   await assert.rejects(make(t, { capture: (cmd) => (cmd === 'qemu-img' ? missing() : null) }).driver.prepare(CONFIG), isCli(/QEMU 가 없습니다.*apt install/));
   await assert.rejects(make(t, { capture: (cmd) => (cmd.startsWith('qemu-system') ? missing() : null) }).driver.prepare(CONFIG), isCli(/QEMU 가 없습니다/));
   await assert.rejects(make(t).driver.prepare({}), isCli(/IRIS_TOKEN/));
+  for (const image of ['redroid/redroid:14\nIMAGE=evil', 'a b', "x'y", 'Redroid/X']) {
+    await assert.rejects(make(t).driver.prepare({ ...CONFIG, IRIS_BOX_VM_ANDROID_IMAGE: image }), isCli(/IRIS_BOX_VM_ANDROID_IMAGE 가 이미지 이름이 아닙니다/));
+  }
   await assert.rejects(make(t, { guest: false }).driver.prepare(CONFIG), isCli(/게스트 이미지 파일이 없습니다: .*vmlinuz/));
   const imgFails = (text) => (cmd, args) => (cmd === 'qemu-img' && args[0] === 'create' ? text : null);
   await assert.rejects(make(t, { capture: imgFails(bad('no space left')) }).driver.prepare(CONFIG), isCli(/디스크 이미지를 만들지 못했습니다: no space left/));
