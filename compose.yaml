@@ -1,0 +1,34 @@
+# iris-box 가 쓰는 구성. `iris-box up` 이 이 파일로 컨테이너를 띄웁니다.
+# 값은 .env (iris-box init 이 만듭니다) 에서 옵니다.
+name: iris-box
+
+services:
+  android:
+    image: ${IRIS_BOX_IMAGE:-iris-box:local}
+    container_name: ${IRIS_BOX_NAME:-iris-box}
+    privileged: true
+    restart: unless-stopped
+    command:
+      - androidboot.redroid_width=1200
+      - androidboot.redroid_height=1920
+      - androidboot.redroid_dpi=240
+      - androidboot.redroid_gpu_mode=guest
+      - androidboot.use_memfd=1
+      - ro.product.model=SM-T970
+      - ro.product.brand=Samsung
+      - ro.build.characteristics=tablet
+    volumes:
+      - android-data:/data
+    ports:
+      # Iris-EX 만 엽니다. adb(5555)는 인증 없는 root 셸이라 열지 않습니다.
+      - "${IRIS_BOX_BIND:-127.0.0.1}:${IRIS_BOX_PORT:-3000}:3000"
+    mem_limit: ${IRIS_BOX_MEMORY:-4g}
+    healthcheck:
+      test: ["CMD", "/system/bin/sh", "-c", "test \"$(getprop sys.boot_completed)\" = 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 120s
+
+volumes:
+  android-data:

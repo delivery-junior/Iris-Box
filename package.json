@@ -1,0 +1,11 @@
+{
+  "name": "iris-box",
+  "version": "0.0.1",
+  "private": true,
+  "description": "카카오톡 봇 환경(redroid + Iris-EX)을 docker 만으로 한 번에",
+  "type": "module",
+  "bin": { "iris-box": "bin/iris-box.mjs" },
+  "engines": { "node": ">=20" },
+  "scripts": { "test": "node --test test/*.test.mjs" },
+  "license": "MIT"
+}

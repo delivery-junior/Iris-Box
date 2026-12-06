@@ -1,0 +1,18 @@
+# 안드로이드 init 이 읽는 서비스 정의. 부팅이 끝나면 Iris-EX 를 root 로 띄우고, 죽으면 다시 띄웁니다.
+# init 의 자식으로 떠야 BOOTCLASSPATH 등 런타임 환경을 물려받습니다 (docker exec 로는 물려받지 못함).
+
+service iris-firstboot /system/bin/sh /system/etc/iris-ex/firstboot.sh
+    user root
+    group root
+    oneshot
+    disabled
+
+service iris-ex /system/bin/sh /system/etc/iris-ex/run-iris.sh
+    class late_start
+    user root
+    group root
+    disabled
+
+on property:sys.boot_completed=1
+    start iris-firstboot
+    start iris-ex

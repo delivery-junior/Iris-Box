@@ -1,0 +1,11 @@
+iris-box image
+
+This image is derived from redroid (https://github.com/remote-android/redroid-doc),
+which is built from the Android Open Source Project. Third-party notices of the base
+image are in /system/etc/NOTICE.xml.gz and /vendor/etc/NOTICE.xml.gz.
+
+Added files (/system/etc/iris-ex, /system/etc/init/iris-ex.rc):
+  Iris-EX — https://github.com/delivery-junior/Iris-EX — MIT License
+  based on Iris — https://github.com/dolidolih/Iris — MIT License, Copyright (c) dolidolih
+
+KakaoTalk is not included. This project is not affiliated with Kakao Corp.
