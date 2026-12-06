@@ -12,6 +12,7 @@
 set -u
 . /usr/local/lib/iris-box/env
 . /usr/local/lib/iris-box/disk
+. /usr/local/lib/iris-box/image
 state() { echo "$1" > "$RUN/state"; echo "$(date -Iseconds) $1"; }
 
 rm -rf "$RUN/files"
@@ -42,20 +43,8 @@ done
 # 바탕 이미지는 따로 정하지 않으면 Dockerfile 에 적힌 것(digest 로 고정된 redroid)을 쓴다 — direct 드라이버와 같은 이미지다.
 if [ -z "$IMAGE" ]; then IMAGE=$(sed -n 's/^ARG REDROID_IMAGE=//p' "$RUN/files/Dockerfile" | head -n 1); fi
 if [ -z "$IMAGE" ]; then state "error: no base image (ARG REDROID_IMAGE) in the Dockerfile"; exit 1; fi
-# podman 은 레지스트리 이름이 없는 짧은 이름을 받지 않는다. "redroid/redroid:태그" 는 Docker Hub 로 본다.
-case "$IMAGE" in
-	*/*/*) ;;
-	*) IMAGE=docker.io/$IMAGE ;;
-esac
-# "이름:태그@sha256:…" 처럼 태그와 digest 가 함께 있으면 digest 만 남긴다 (둘 다 있는 이름을 받지 않는 도구가 있다).
-case "$IMAGE" in
-	*@sha256:*)
-		digest=${IMAGE##*@}
-		name=${IMAGE%%@*}
-		case "${name##*/}" in *:*) name=${name%:*} ;; esac
-		IMAGE=$name@$digest
-		;;
-esac
+# podman 은 레지스트리 이름이 없는 짧은 이름을 받지 않는다. 이름 다듬기는 image 파일의 normalize_image 를 본다.
+IMAGE=$(normalize_image "$IMAGE")
 
 # 접속 토큰 등 Iris-EX 환경 파일. 컨테이너가 뜨기 전에 데이터 디스크에 직접 쓴다.
 if [ -r "$RUN/files/env" ]; then
@@ -83,10 +72,13 @@ wait_boot() {
 }
 
 # 재료(Dockerfile·Iris-EX·스크립트)나 바탕 이미지가 바뀌었을 때만 다시 만든다. COPY 뿐이라 몇 초면 끝난다.
+# 바탕 이미지는 이름뿐 아니라 받아 둔 이미지의 ID 도 열쇠에 넣는다 — 태그로 지정한 이미지를 다시 받아 내용이 바뀌어도 다시 만든다.
+# (기본값은 digest 로 고정된 이름이라 내용이 바뀌지 않는다. 태그를 직접 지정했을 때 새로 받으려면 데이터 디스크의 이미지를 지워야 한다.)
+base_id=$($PODMAN image inspect --format '{{.Id}}' "$IMAGE" 2>/dev/null) || { state "error: could not inspect $IMAGE"; exit 1; }
 build_dir=$RUN/build
 rm -rf "$build_dir" && mkdir -p "$build_dir"
 for f in Dockerfile NOTICE Iris-EX.apk run-iris.sh firstboot.sh iris-ex.rc; do cp "$RUN/files/$f" "$build_dir/$f"; done
-tag=localhost/iris-box:$( (echo "$IMAGE"; cat "$build_dir"/*) | sha256sum | cut -c1-16)
+tag=localhost/iris-box:$( (echo "$IMAGE $base_id"; cat "$build_dir"/*) | sha256sum | cut -c1-16)
 if ! $PODMAN image exists "$tag"; then
 	state building
 	$PODMAN build -q --build-arg "REDROID_IMAGE=$IMAGE" -t "$tag" "$build_dir" || { state "error: could not build the Iris-Box image"; exit 1; }

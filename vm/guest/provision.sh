@@ -29,7 +29,9 @@ grep -q '^kernel.unprivileged_bpf_disabled = 2$' "$R/usr/lib/sysctl.d/00-alpine.
 
 # 쓰지 않는 커널 모듈을 지운다 (실기기용 드라이버). 가상 머신에서 쓰는 것은 virtio·네트워크 필터·파일시스템뿐이다.
 KVER=$(ls "$R/lib/modules")
-M="$R/lib/modules/$KVER/kernel"
+# 커널이 정확히 하나여야 한다. 비어 있거나 둘 이상이면 아래 경로가 엉뚱한 곳을 가리키므로 멈춘다.
+case "$KVER" in '' | *[[:space:]]*) echo "커널 버전을 하나로 정하지 못했습니다: '$KVER'" >&2; exit 1 ;; esac
+M="${R:?}/lib/modules/${KVER:?}/kernel"
 rm -rf "$M/sound" "$M/drivers/gpu" "$M/drivers/media" "$M/drivers/net/wireless" "$M/drivers/net/ethernet" \
   "$M/drivers/infiniband" "$M/drivers/iio" "$M/drivers/staging" "$M/drivers/usb" "$M/drivers/scsi" \
   "$M/drivers/bluetooth" "$M/net/bluetooth" "$M/net/wireless" "$M/net/mac80211" "$M/drivers/hwmon" \
@@ -64,7 +66,7 @@ apk info --root "$R" -v 2>/dev/null | sort > /out/manifest.txt
 echo "kernel $KVER" >> /out/manifest.txt
 cp "$R/boot/vmlinuz-lts" /out/vmlinuz
 cp "$R/boot/initramfs-lts" /out/initramfs
-rm -rf "$R/boot"/* "$R/var/cache/apk"/*
+rm -rf "${R:?}/boot"/* "${R:?}/var/cache/apk"/*
 du -sh "$R" "$R/lib/modules" "$R/usr/bin" 2>/dev/null || true
 
 apk add --no-cache -q e2fsprogs

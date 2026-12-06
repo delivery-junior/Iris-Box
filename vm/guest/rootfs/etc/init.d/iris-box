@@ -25,6 +25,14 @@ stop() {
 	# 앱 프로세스는 강제로 끝나지만(안드로이드에서는 흔한 일) 파일시스템은 이어서 정상적으로 내려간다.
 	$PODMAN exec "$NAME" /system/bin/sync >/dev/null 2>&1
 	$PODMAN stop -t 5 "$NAME" >/dev/null 2>&1
+	# 데이터 디스크를 내리기 전에(iris-box-data 가 이 서비스 다음에 멈춘다) 그 디스크를 쓰는 podman 이 하나도 남지 않게 한다.
+	# 감시 스크립트가 받던 중이던 이미지(pull)·만들던 이미지(build)가 있으면 그 podman 도 끝낸다. 최대 10초 기다린다.
+	i=0
+	while pgrep -f "podman --root $STORE" >/dev/null 2>&1 && [ "$i" -lt 20 ]; do
+		[ "$i" = 4 ] && pkill -TERM -f "podman --root $STORE" 2>/dev/null
+		sleep 0.5; i=$((i + 1))
+	done
+	pkill -KILL -f "podman --root $STORE" 2>/dev/null
 	sync
 	eend 0
 }
