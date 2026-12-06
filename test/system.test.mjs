@@ -16,6 +16,7 @@ function make() {
     env: { A: '1' },
     platform: 'testos',
     arch: 'testarch',
+    stdin: { fake: 'stdin' },
     stdout: { write: (s) => (written.out += s) },
     stderr: { write: (s) => (written.err += s) },
   };
@@ -29,6 +30,8 @@ test('주입한 프로세스 정보와 출력 스트림을 그대로 쓴다', ()
   assert.equal(sys.arch, 'testarch');
   assert.equal(sys.root, '/pkg');
   assert.equal(typeof sys.fs.existsSync, 'function');
+  assert.equal(sys.stdin, proc.stdin);
+  assert.equal(sys.WebSocket, globalThis.WebSocket);
   sys.out('한 줄');
   sys.err('오류 줄');
   assert.deepEqual(written, { out: '한 줄\n', err: '오류 줄\n' });

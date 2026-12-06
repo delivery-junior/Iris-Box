@@ -31,7 +31,8 @@
 > macOS and Linux. **It is a prototype.** On one Linux x86_64 host with binder, booting Android, auto-starting Iris-EX,
 > installing an APK and backup/restore have been run for real ([docs/VERIFICATION.md](docs/VERIFICATION.md));
 > **logging in to KakaoTalk and receiving or sending messages have not been verified.** The repository
-> holds the design, an image definition and a CLI prototype for Linux hosts whose kernel has binder. The rest of this
+> holds the design, an image definition, a CLI prototype for Linux hosts whose kernel has binder, and a read-only-by-default
+> MCP server (`iris-box mcp`, see [docs/MCP.md](docs/MCP.md)) not yet tried against a live Iris-EX. The rest of this
 > README is in Korean; issues, pull requests and security reports in English are welcome
 > (see [CONTRIBUTING.md](./CONTRIBUTING.md) and [SECURITY.md](./SECURITY.md)).
 
@@ -59,7 +60,8 @@
 | 이미지 정의 ([`image/`](image), [`compose.yaml`](compose.yaml)) — redroid 14 + Iris-EX + init 서비스 | Linux x86_64 한 곳에서 빌드·부팅·자동 실행 확인 ([검증 현황](docs/VERIFICATION.md)). ARM64 미확인 |
 | CLI 시제품 ([`bin/`](bin), [`lib/`](lib)) — *direct 드라이버*: 호스트 Linux 커널에 binder 가 있을 때 docker 로 직접 실행 | 단위 테스트(커버리지 100%) + 같은 곳에서 모든 명령을 실제로 실행. **카카오톡 설치·로그인은 미확인** |
 | *vm 드라이버* — binder 가 있는 작은 Linux VM 을 CLI 가 직접 띄워 그 안에서 같은 컨테이너 실행 (Windows·macOS·binder 없는 Linux 용) | **없음** (설계만) |
-| scrcpy 연결, `iris-box mcp` | **없음** (설계만) |
+| `iris-box mcp` — AI 도구용 MCP 서버 (stdio, 기본 읽기 전용) | 있음. 단위 테스트(가짜 Iris-EX)와 Claude Code 실제 연결로 확인. **실제 Iris-EX·카카오톡으로는 미확인** |
+| scrcpy 연결 | **없음** (설계만) |
 | npm 배포, 미리 빌드한 이미지 | **없음** |
 
 ## 실행 검증 현황
@@ -110,7 +112,7 @@ iris-box open                         # 대시보드 주소
 iris-box bot my-bot                   # 이 환경에 연결된 봇 프로젝트 만들기
 ```
 
-그 밖에 `status`, `token`, `logs`, `shell`, `iris-restart`, `backup`, `restore`, `down`, `restart` 가 있습니다.
+그 밖에 `status`, `token`, `logs`, `shell`, `iris-restart`, `backup`, `restore`, `down`, `restart`, `mcp` 가 있습니다.
 
 - **이미지 하나.** `redroid/redroid:14.0.0` (digest 로 고정) 위에 Iris-EX APK 와 안드로이드 init 서비스 정의를 얹습니다.
 - **포트는 `127.0.0.1:3000` 하나.** Iris-EX 의 토큰은 `init` 때 만들어 컨테이너에 넣습니다.
@@ -133,6 +135,18 @@ iris-box bot my-bot                   # 이 환경에 연결된 봇 프로젝트
 | Iris-EX 데몬 | 약 160 MiB (위 메모리와 별도, 카카오톡 DB 가 생긴 뒤에 뜸) |
 
 쓰지 않는 기본 앱 18개를 꺼 보았지만 메모리가 약 35 MiB(5%) 줄어드는 데 그쳐 기본 설정에 넣지 않았습니다.
+
+## MCP 서버 (`iris-box mcp`)
+
+AI 도구(Claude Code 등)가 Iris-EX 를 도구 호출로 읽을 수 있게 하는 [MCP](https://modelcontextprotocol.io) 서버입니다.
+기본은 읽기 전용(상태, 방, 메시지 읽기·검색, 새 메시지 기다리기)이고, 메시지 전송은 `--allow-send` 와 허용 방
+목록(`--send-room`)이 있을 때만 생깁니다. 채팅 내용은 신뢰할 수 없는 데이터로 다룹니다.
+
+```bash
+claude mcp add --transport stdio iris-box -- node /path/to/Iris-Box/bin/iris-box.mjs mcp
+```
+
+**아직 실제 Iris-EX + 로그인한 카카오톡으로는 확인하지 않았습니다.** 도구 목록, 안전장치, 남는 위험은 [docs/MCP.md](docs/MCP.md) 에 있습니다.
 
 ## 꼭 알아야 할 것
 

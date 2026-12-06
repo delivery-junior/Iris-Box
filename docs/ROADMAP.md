@@ -15,6 +15,7 @@
   빌드, 부팅, init 서비스, APK 설치, 백업·복원을 실제로 돌리고 찾은 문제 7가지를 고침.
   [DESIGN.md 의 가정](DESIGN.md#아직-확인하지-못한-것) 1·2·4 확인, 3·6 일부, 5 는 남음.
 - 저장소 기본 틀: CI, CodeQL, Scorecard, Dependabot, 보안 제보 절차, 운영 문서.
+- MCP 서버 `iris-box mcp` ([MCP.md](MCP.md)) — stdio, 읽기 도구 8개와 허용 목록 기반 `send_message`. 단위 테스트와 Claude Code 실제 연결(가짜 Iris-EX 상대)로 확인, 실제 Iris-EX·카카오톡으로는 미확인.
 
 ## 할 것
 
@@ -27,7 +28,8 @@
    세 운영체제에서 `iris-box up` 하나로 안드로이드가 뜨는 것이 목표입니다.
 4. **scrcpy 연결** — adb 를 `127.0.0.1` 에만, 필요할 때만 여는 방법을 정하고 `iris-box screen`(가칭)으로 화면을 엽니다(가정 9).
    이 단계가 되어야 로그인까지 한 흐름으로 이어집니다.
-5. **MCP 서버** — `iris-box mcp`. 읽기 전용 도구(상태·로그·점검)부터, 그다음 허용 목록 기반 전송.
+5. **MCP 서버 보강** — 실제 Iris-EX·카카오톡으로 도구와 전송 확인(`/ws` 메아리)을 확인하고, Claude Desktop 에서 확인.
+   그다음 Streamable HTTP 전송(원격 클라이언트용 — 인증 설계가 먼저), 자체 서명 인증서 지문 고정, 컨테이너·VM 상태 도구(`doctor`·`status` 결과).
 6. **봇 연결** — `iris-box bot` 이 만든 프로젝트에 주소와 토큰을 자동으로 넣기.
 7. **백업 보강** — 백업 암호화, 메타데이터(이미지 digest·속성·아키텍처)와 복원 시 불일치 검사.
 8. **배포** — npm 배포(`npx iris-box …`), 릴리스 서명·출처 증명. 이미지·VM 이미지를 배포할 수 있는지는
@@ -52,7 +54,7 @@ host research, the v0 design, an image definition, a unit-tested CLI prototype o
 of that driver on one Linux x86_64 host without KakaoTalk (boot, init service, APK install, backup/restore). Next, in
 order: finish verifying the direct driver with a KakaoTalk account and on ARM64; prototype the *vm* driver (a small Linux VM with binder
 booted by the CLI through QEMU with KVM/WHPX/HVF); pick the driver automatically so that one command works on Windows,
-macOS and Linux; connect scrcpy for the login screen; add the MCP server (`iris-box mcp`, read-only first, sending
-only to an explicit allow-list); wire up bot projects; harden backups; publish to npm. **Not planned**: bundling or
+macOS and Linux; connect scrcpy for the login screen; harden the MCP server (`iris-box mcp`, already implemented over stdio: read-only tools plus an allow-listed
+`send_message`; still to verify against a live Iris-EX, then Streamable HTTP); wire up bot projects; harden backups; publish to npm. **Not planned**: bundling or
 downloading the KakaoTalk APK, automating login, spoofing device properties beyond upstream practice, opening adb or
 Iris-EX ports beyond 127.0.0.1 by default, sending messages through MCP without an allow-list.

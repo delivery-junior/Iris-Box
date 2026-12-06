@@ -25,13 +25,10 @@ GitHub 조직 `delivery-junior` 의 소유자(owner)는 두 계정(@delivery-jr,
   - 리뷰 스레드가 모두 해결(resolve)됨.
   - 선형 이력(squash·rebase 병합만). `main` 에 대한 직접 push, 강제 push, 삭제는 금지됩니다.
   - **우회 없음** — 이 규칙은 조직·저장소 관리자에게도 똑같이 적용됩니다.
-- **승인(리뷰)은 지금 필수가 아닙니다 (현재 상태, 사실).** 다른 저장소처럼 [CODEOWNERS](./.github/CODEOWNERS)
-  (@delivery-jr, @delivery-jr-automate) 승인 1건을 필수로 하려면 @delivery-jr-automate 의 AI 자동 검토
-  ([`ai-review.yml`](./.github/workflows/ai-review.yml))가 돌아야 하는데, 이 저장소에는 그 워크플로가 쓰는 비밀값
-  (`REVIEW_BOT_TOKEN`, `CLAUDE_CODE_OAUTH_TOKEN`)이 아직 등록되지 않아 검토가 건너뛰어집니다. 메인테이너가 한 명이라
-  자기 PR 을 스스로 승인할 수 없으므로, 그때까지는 필수 검사와 [CONTRIBUTING.md](./CONTRIBUTING.md#코드-리뷰-기준) 의
-  기준을 메인테이너가 직접 확인하고 병합합니다. 비밀값이 등록되고 AI 검토가 동작하는 것을 확인하면
-  "CODEOWNERS 승인 1건(마지막 push 뒤의 승인)"을 필수로 바꾸고 이 문서를 고칩니다.
+- **[CODEOWNERS](./.github/CODEOWNERS)(@delivery-jr, @delivery-jr-automate) 승인 1건이 필수입니다.** 승인은 마지막 push
+  뒤의 것이어야 합니다. 메인테이너가 올린 PR 은 보통 @delivery-jr-automate 의 AI 자동 검토
+  ([`ai-review.yml`](./.github/workflows/ai-review.yml))가 승인합니다. AI 검토가 돌지 않는 PR(포크에서 온 PR 등)은
+  @delivery-jr 가 직접 검토하고 승인합니다.
 - @delivery-jr-automate 가 남기는 리뷰는 **AI 자동 검토**이고 리뷰 본문에 그렇게 적힙니다. 사람인 다른 개발자의 독립
   리뷰가 아닙니다. 포크에서 온 PR 에는 AI 검토가 돌지 않으며 메인테이너가 직접 검토합니다.
 - 기능 추가·동작 변경·방향 결정은 메인테이너가 합니다. 큰 변경은 먼저 이슈로 제안해 주세요.
@@ -66,7 +63,7 @@ and the maintenance team, is a GitHub org owner, so work can continue if the pri
 change (including the maintainer's own) goes through a pull request to `main`, protected by a ruleset with no bypass:
 required checks (CI `test (22)`/`(24)`/`(26)` and CodeQL for `javascript-typescript` and `actions`) on an up-to-date
 branch, resolved review threads, linear history (squash or rebase), no direct or force push, no deletion.
-**An approving review is not required yet**: the AI-automated reviewer that posts as @delivery-jr-automate needs two
-secrets that are not registered for this repository, so it skips; once it is working, one CODEOWNER approval given
-after the last push will be required and this document updated. Reviews by @delivery-jr-automate are AI-automated,
+**One CODEOWNER approval, given after the last push, is required**; for the maintainer's pull requests it is normally
+the AI-automated review posted as @delivery-jr-automate, and pull requests it does not run on (forks) are approved by
+@delivery-jr. Reviews by @delivery-jr-automate are AI-automated,
 say so in the review body, and are not an independent human review.
