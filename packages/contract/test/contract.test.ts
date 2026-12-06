@@ -7,6 +7,7 @@ import {
   METHODS,
   PROTOCOL_VERSION,
   event,
+  isClientFrame,
   method,
   type MethodInput,
   type MethodOutput,
@@ -111,6 +112,33 @@ describe('계약', () => {
         confirm: true,
       })
     ).toBe(true);
+  });
+
+  it('봉투의 모양만 통과시킨다 (화면에서 온 값을 그대로 믿지 않는다)', () => {
+    for (const frame of [
+      { t: 'req', id: 1, method: 'app.ping', params: {} },
+      { t: 'sub', id: 2, event: 'app.log', params: {} },
+      { t: 'unsub', id: 2 },
+    ]) {
+      expect(isClientFrame(frame)).toBe(true);
+    }
+    for (const frame of [
+      null,
+      undefined,
+      'req',
+      42,
+      [],
+      {},
+      { t: 'req', id: '1', method: 'app.ping' },
+      { t: 'req', id: 1.5, method: 'app.ping' },
+      { t: 'req', id: 1 },
+      { t: 'req', id: 1, method: 7 },
+      { t: 'sub', id: 1, method: 'app.log' },
+      { t: 'res', id: 1, ok: true },
+      { t: 'hello', id: 1 },
+    ]) {
+      expect(isClientFrame(frame), JSON.stringify(frame)).toBe(false);
+    }
   });
 
   it('도우미는 준 스키마를 그대로 묶는다', () => {
