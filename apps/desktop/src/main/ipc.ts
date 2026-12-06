@@ -5,7 +5,11 @@
 //   iris-box:window         화면 → main  창 최소화·닫기·테마
 // 화면 → main 의 처리기는 보낸 쪽이 우리 창의 최상위 프레임(app://iris-box)인지 먼저 확인한다.
 import { randomUUID } from 'node:crypto';
-import { PICK_KINDS, type PickKind } from '../backend-host/protocol.ts';
+import {
+  GRANT_LIMIT,
+  PICK_KINDS,
+  type PickKind,
+} from '../backend-host/protocol.ts';
 import type { BackendState } from './backend-supervisor.ts';
 import type { SecretProtection } from './secrets.ts';
 import { isAppUrl } from './security.ts';
@@ -126,7 +130,7 @@ export class GrantTable {
   private readonly limit: number;
   private readonly newId: () => string;
 
-  constructor(limit = 200, newId: () => string = randomUUID) {
+  constructor(limit = GRANT_LIMIT, newId: () => string = randomUUID) {
     this.limit = limit;
     this.newId = newId;
   }

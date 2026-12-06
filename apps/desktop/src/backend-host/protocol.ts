@@ -6,6 +6,9 @@ import type { BackendEnvironment } from '@iris-box/backend';
 export const PICK_KINDS = ['apk', 'project-dir', 'backup-file'] as const;
 export type PickKind = (typeof PICK_KINDS)[number];
 
+/** main 과 백엔드가 기억하는 고른 경로의 수. 넘으면 오래된 것부터 잊는다 (두 쪽이 같은 순서로) */
+export const GRANT_LIMIT = 200;
+
 /**
  * 백엔드 → main 의 비밀값 요청. @iris-box/backend 의 channelSecretStore 가 보내는 모양과 같다.
  * 답: get → { value?: string }, set · delete → {}, list → { names: string[] }

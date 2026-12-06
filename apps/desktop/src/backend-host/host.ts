@@ -5,11 +5,12 @@ import type {
   BackendEnvironment,
   BackendPort,
 } from '@iris-box/backend';
-import type {
-  HostMessage,
-  HostReport,
-  PickKind,
-  SecretRequest,
+import {
+  GRANT_LIMIT,
+  type HostMessage,
+  type HostReport,
+  type PickKind,
+  type SecretRequest,
 } from './protocol.ts';
 
 export type { HostMessage, HostReport } from './protocol.ts';
@@ -112,6 +113,10 @@ export function startBackendHost(
       else waiting.push(port);
     } else if (message?.type === 'grant') {
       grants.set(message.grant, { kind: message.kind, path: message.path });
+      for (const oldest of grants.keys()) {
+        if (grants.size <= GRANT_LIMIT) break;
+        grants.delete(oldest);
+      }
     } else if (message?.type === 'secret-answer') {
       const pending = secrets.get(message.id);
       secrets.delete(message.id);

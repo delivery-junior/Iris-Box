@@ -111,7 +111,9 @@ export class SafeStorageSecrets {
       case 'list':
         return { names: Object.keys(entries).sort() };
       case 'get': {
-        const stored = entries[request.name];
+        const stored = Object.hasOwn(entries, request.name)
+          ? entries[request.name]
+          : undefined;
         if (stored === undefined) return {};
         try {
           return {
@@ -130,7 +132,7 @@ export class SafeStorageSecrets {
         await this.save(entries);
         return {};
       case 'delete':
-        if (request.name in entries) {
+        if (Object.hasOwn(entries, request.name)) {
           delete entries[request.name];
           await this.save(entries);
         }
@@ -140,7 +142,9 @@ export class SafeStorageSecrets {
 
   private async load(): Promise<Record<string, string>> {
     const text = await this.files.read(this.file);
-    if (text === undefined) return {};
+    // 프로토타입이 없는 객체: 'constructor' 같은 이름이 상속된 값으로 읽히지 않게
+    if (text === undefined)
+      return Object.create(null) as Record<string, string>;
     let parsed: unknown;
     try {
       parsed = JSON.parse(text);
@@ -161,7 +165,10 @@ export class SafeStorageSecrets {
         '비밀값 파일(secrets.json)을 읽을 수 없습니다. 파일을 옮기고 다시 시도해 주세요.'
       );
     }
-    return { ...(entries as Record<string, string>) };
+    return Object.assign(
+      Object.create(null) as Record<string, string>,
+      entries
+    );
   }
 
   private save(entries: Record<string, string>): Promise<void> {

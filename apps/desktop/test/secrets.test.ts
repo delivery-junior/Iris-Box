@@ -120,6 +120,25 @@ describe('SafeStorageSecrets', () => {
     });
   });
 
+  it('constructor · toString 같은 이름도 그냥 없는 이름이다 (상속된 값을 읽지 않는다)', async () => {
+    const { files } = memoryFiles(
+      JSON.stringify({ version: 1, entries: { a: 'ZW5jOnY=' } })
+    );
+    const secrets = new SafeStorageSecrets('/home', fakeStorage(), files);
+    for (const name of ['constructor', 'toString', 'hasOwnProperty']) {
+      await expect(secrets.answer({ op: 'get', name })).resolves.toEqual({});
+      await expect(secrets.answer({ op: 'delete', name })).resolves.toEqual({});
+    }
+    expect(files.write).not.toHaveBeenCalled();
+    await secrets.answer({ op: 'set', name: 'constructor', value: 'x' });
+    await expect(
+      secrets.answer({ op: 'get', name: 'constructor' })
+    ).resolves.toEqual({ value: 'x' });
+    await expect(secrets.answer({ op: 'list' })).resolves.toEqual({
+      names: ['a', 'constructor'],
+    });
+  });
+
   it('동시에 온 요청을 차례로 처리한다 (서로의 값을 지우지 않는다)', async () => {
     const { files } = memoryFiles();
     const secrets = new SafeStorageSecrets('/home', fakeStorage(), files);

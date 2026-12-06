@@ -11,6 +11,7 @@ import {
   type ParentPortLike,
   type PortLike,
 } from '../src/backend-host/host.ts';
+import { GRANT_LIMIT } from '../src/backend-host/protocol.ts';
 
 const environment: BackendEnvironment = {
   version: '1.2.3',
@@ -208,6 +209,29 @@ describe('startBackendHost', () => {
     expect(services.resolveGrant('g-1', 'apk')).toBe('/x/a.apk');
     expect(services.resolveGrant('g-1', 'project-dir')).toBeUndefined();
     expect(services.resolveGrant('g-2', 'apk')).toBeUndefined();
+  });
+
+  it('고른 경로는 main 과 같은 한도까지만 기억하고 오래된 것부터 잊는다', async () => {
+    const host = fakeParent();
+    let services!: HostServices;
+    startBackendHost(
+      host.parent,
+      async (_environment, given) => {
+        services = given;
+        return fakeBackend().backend;
+      },
+      vi.fn()
+    );
+    host.send({ type: 'init', environment });
+    await settle();
+    for (let i = 0; i <= GRANT_LIMIT; i += 1) {
+      host.send({ type: 'grant', grant: `g${i}`, kind: 'apk', path: `/${i}` });
+    }
+    expect(services.resolveGrant('g0', 'apk')).toBeUndefined();
+    expect(services.resolveGrant('g1', 'apk')).toBe('/1');
+    expect(services.resolveGrant(`g${GRANT_LIMIT}`, 'apk')).toBe(
+      `/${GRANT_LIMIT}`
+    );
   });
 
   it('모르는 메시지는 버린다', async () => {
