@@ -89,7 +89,7 @@ jobs:
       - name: CLI help runs
         run: node bin/iris-box.mjs help
 
-  # 데스크톱 앱: 실제 Electron 을 띄워 창 → preload → MessagePort → 백엔드(utilityProcess)까지 왕복하는지 본다.
+  # 데스크톱 앱: 실제 Electron 을 띄워 창 → preload → MessagePort → 백엔드(utilityProcess)까지 왕복하는지 본다. ubuntu 에서는 화면 비교도.
   # 커버리지에는 들어가지 않는다 (단위 테스트만으로 100% 다). 필수 검사가 아니다 — 안정되면 올린다 (docs/ARCHITECTURE.md "CI/CD").
   desktop:
     name: desktop (${{ matrix.os }})
@@ -123,6 +123,19 @@ jobs:
       - name: E2E
         if: runner.os != 'Linux'
         run: npm run e2e
+      # 화면 비교: 부품 모음을 밝은·어두운 테마로 찍어 apps/desktop/e2e/visual/*.png 와 비교한다 (글꼴 렌더링 때문에 Linux 만).
+      # 기준 그림을 고치는 법: apps/desktop/e2e/visual/README.md
+      - name: Visual comparison (Linux, xvfb)
+        if: runner.os == 'Linux'
+        run: xvfb-run -a node apps/desktop/e2e/visual.mjs
+      - name: Keep visual differences
+        if: failure() && runner.os == 'Linux'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: visual-actual
+          path: apps/desktop/e2e/visual/.actual/
+          if-no-files-found: ignore
+          retention-days: 7
 
   # Codecov 업로드. OIDC 토큰(id-token: write)이 필요한 이 작업에만 권한을 줍니다.
   # codecov.io 에서 저장소가 활성화되지 않았을 때도 CI 를 막지 않습니다 (fail_ci_if_error: false).

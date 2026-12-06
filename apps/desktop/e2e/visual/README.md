@@ -1,0 +1,26 @@
+# 화면 비교 기준 그림
+
+`@iris-box/ui` 의 부품 모음(`packages/ui/test/gallery`)을 Electron 의 Chromium 으로 찍은 그림입니다.
+밝은·어두운 테마 × (모음 전체, 서랍을 연 것, 모달을 연 것) = 6장. 비교 스크립트는 [`../visual.mjs`](../visual.mjs) 입니다.
+
+- **CI**: `desktop (ubuntu-latest)` 작업이 찍어 이 그림들과 비교합니다. 글꼴 렌더링이 운영체제마다 달라 Windows·macOS 에서는 비교하지 않습니다.
+- **고정한 것**: 창 1280×900, 배율 1, 글꼴은 `packages/ui/src/fonts` 의 것만(CSP 가 다른 글꼴을 막습니다), 움직임 끔, 입력 커서 숨김.
+- **허용하는 차이**: 화소의 채널 차이 32 까지는 같다고 보고, 다른 화소가 0.2% 를 넘을 때만 실패합니다.
+- **실패하면**: 실제 그림과 차이 그림(다른 화소가 빨강)이 `e2e/visual/.actual/` 에 남고, CI 는 `visual-actual` 산출물로 올립니다.
+
+## 기준 그림을 고치는 법
+
+화면이 **의도해서** 바뀐 경우에만 고칩니다. 그림이 PR 의 diff 에 보이므로 검토자가 함께 봅니다.
+
+1. 가장 확실한 길: 실패한 CI 실행의 `visual-actual` 산출물을 받아 `*.png`(`.diff.png` 가 아닌 것)를 이 폴더에 덮어씁니다.
+   CI 와 같은 Ubuntu 실행기에서 찍은 그림이라 다음 실행에서 그대로 맞습니다.
+2. Linux 에서 직접: 저장소 맨 위에서
+
+   ```sh
+   npm ci && node node_modules/electron/install.js
+   xvfb-run -a node apps/desktop/e2e/visual.mjs --update
+   ```
+
+   다른 배포판·글꼴 래스터라이저에서 찍으면 CI 와 조금 다를 수 있습니다. 그때는 1번으로 고칩니다.
+
+찍는 화면을 더하거나 빼려면 `visual.mjs` 의 `SHOTS` 를 고치고 위처럼 새로 찍습니다.
