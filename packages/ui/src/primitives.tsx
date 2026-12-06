@@ -55,12 +55,15 @@ export function Kicker({ className, children, ...rest }: KickerProps) {
 
 export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   variant?: ButtonVariant;
+  /** md: 높이 36px (기본), sm: 32px (창 머리의 "닫기" 같은 작은 단추) */
+  size?: 'md' | 'sm';
   children: ReactNode;
 }
 
-/** 아이콘과 글자를 함께 넣을 때 글자는 <span> 으로 감싼다 */
+/** 아이콘과 글자를 함께 넣을 때 글자는 <span> 으로 감싼다. 아이콘만이면 aria-label 과 className="dj-btn-icon" */
 export function Button({
   variant = 'line',
+  size = 'md',
   type = 'button',
   className,
   children,
@@ -70,7 +73,12 @@ export function Button({
     <button
       {...rest}
       type={type}
-      className={join('dj-btn', `dj-btn-${variant}`, className)}
+      className={join(
+        'dj-btn',
+        `dj-btn-${variant}`,
+        size === 'sm' ? 'dj-btn-sm' : undefined,
+        className
+      )}
     >
       {children}
     </button>
