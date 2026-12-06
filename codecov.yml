@@ -1,9 +1,7 @@
-# Codecov 설정. 커버리지는 CI(ci.yml)가 만든 lcov 두 개에서 올라옵니다.
-# 범위:
-# - 옛 CLI(bin/, lib/) — Node 내장 커버리지 → lcov.info
-# - 새 패키지(packages/*/src, apps/*/src 의 모든 .ts/.tsx) — vitest(V8) → coverage/lcov.info
-# image/ 의 셸 스크립트와 compose.yaml 은 안드로이드 안에서 도는 것이라 여기에 들어 있지 않습니다.
-# 기준: 100%. CI 도 같은 기준을 강제합니다 (package.json 의 --test-coverage-*=100, vitest.config.ts 의 thresholds).
+# Codecov 설정. 커버리지는 CI(ci.yml)가 만든 lcov 하나에서 올라옵니다.
+# 범위: packages/*/src, apps/*/src 의 모든 .ts/.tsx — vitest(V8) → coverage/lcov.info
+# image/ · vm/guest/ 의 셸 스크립트와 compose.yaml 은 안드로이드·게스트 안에서 도는 것이라 여기에 들어 있지 않습니다.
+# 기준: 100%. CI 도 같은 기준을 강제합니다 (vitest.config.ts 의 thresholds).
 # 대상을 빼는 설정은 docs/ARCHITECTURE.md "테스트와 커버리지 100%" 의 표에 있는 것(*.d.ts)뿐입니다.
 coverage:
   precision: 2
@@ -20,5 +18,3 @@ coverage:
 comment:
   layout: "condensed_header, diff, files"
   require_changes: true
-ignore:
-  - "test/**"
