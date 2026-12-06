@@ -36,11 +36,14 @@ export const missing = () => ({ ok: false, out: '', err: '', missing: true });
 /**
  * vm 드라이버용 가짜 sys. helpers.mjs 의 fakeSys 에 QEMU 쪽 가짜를 더한다.
  *   kvm: 'rw' | 'denied' | 'none'      /dev/kvm 상태
- *   agent / qmp: 명령 → 응답 함수 표. null 이면 붙지 못한다
+ *   agent / qmp: 명령 → 응답 함수 표(또는 붙을 때마다 그 표를 돌려주는 함수). null 이면 붙지 못한다. qmp 기본값은 "우리 QEMU"
  *   alive: (pid, 몇 번째 물음) => boolean
  * 띄운 것처럼 보이게 spawnDetached 는 -pidfile 자리에 pid 를 적는다. 실제 QEMU 는 띄우지 않는다.
  */
-export function vmSys(t, { platform = 'linux', arch = 'x64', kvm = 'rw', capture, fetch, agent = {}, qmp = {}, alive = () => true, guest = true, apk = true } = {}) {
+/** 우리 QEMU 처럼 답하는 QMP */
+export const ourQmp = (extra = {}) => ({ qmp_capabilities: () => ({}), 'query-name': () => ({ name: 'iris-box' }), ...extra });
+
+export function vmSys(t, { platform = 'linux', arch = 'x64', kvm = 'rw', capture, fetch, agent = {}, qmp = ourQmp(), alive = () => true, guest = true, apk = true } = {}) {
   const state = { agent, qmp, sockets: [], sleeps: [], killed: [], asked: 0 };
   const exists = ['/dev/dma_heap/system', ...(kvm === 'none' ? [] : ['/dev/kvm'])];
   const sys = fakeSys(t, {

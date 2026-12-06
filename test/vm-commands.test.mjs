@@ -21,6 +21,7 @@ function fakeDriver(over = {}) {
     log,
     paths: { apk: '/nowhere/Iris-EX.apk' },
     detect: () => okChecks,
+    async isRunning() { return false; },
     async prepare() { log.push('prepare'); },
     async start() { log.push('start'); return true; },
     async stop() { log.push('stop'); return true; },
@@ -54,9 +55,11 @@ test('up: 점검 → 준비 → 켜기', async (t) => {
   assert.deepEqual(c.driver.log, ['prepare', 'start']);
   assert.match(c.sys.lines.out[0], /VM 을 켰습니다/);
 
-  const again = ctx(t, { async start() { return false; } });
+  // 켜져 있으면 쓰고 있는 디스크를 건드리지 않도록 준비(prepare)도 하지 않는다.
+  const again = ctx(t, { async isRunning() { return true; } });
   assert.equal(await vmCommands.up(again), 0);
   assert.equal(again.sys.lines.out[0], '이미 켜져 있습니다.');
+  assert.deepEqual(again.driver.log, []);
 });
 
 test('up: 점검에서 불가가 나오면 준비하지 않고 이유를 보여 준다', async (t) => {

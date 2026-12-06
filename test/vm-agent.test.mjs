@@ -66,11 +66,14 @@ test('createChannel: send 는 답을 기다리지 않고, close 는 소켓을 �
   assert.equal(socket.destroyed, true);
 });
 
-test('openQmp: qmp_capabilities 를 먼저 보낸다', async () => {
+test('openQmp: qmp_capabilities 를 먼저 보낸다. 답이 없으면 소켓을 닫고 reject', async () => {
   const socket = fakeSocket({ qmp_capabilities: () => ({}) });
   const channel = await openQmp(socket);
   assert.equal(socket.sent[0].execute, 'qmp_capabilities');
   assert.equal(typeof channel.call, 'function');
+  const silent = fakeSocket();
+  await assert.rejects(openQmp(silent, 5), /응답하지 않습니다/);
+  assert.equal(silent.destroyed, true);
 });
 
 test('openAgent: ping 에 답하면 채널, 답이 없으면 소켓을 닫고 reject', async () => {
@@ -113,7 +116,8 @@ test('guestExec: 정한 시간 안에 끝나지 않으면 오류', async () => {
 });
 
 test('guestWriteFile: 열고, 조각마다 쓰고, 닫는다. 쓰다 실패해도 닫는다', async () => {
-  const socket = fakeSocket({ 'guest-file-open': () => 5, 'guest-file-write': () => ({ count: 1 }), 'guest-file-close': () => ({}) });
+  const whole = (a) => ({ count: Buffer.from(a['buf-b64'], 'base64').length });
+  const socket = fakeSocket({ 'guest-file-open': () => 5, 'guest-file-write': whole, 'guest-file-close': () => ({}) });
   await guestWriteFile(createChannel(socket), '/run/x.apk', [Buffer.from('ab'), Buffer.from('c')]);
   assert.deepEqual(socket.sent.map((m) => [m.execute, m.arguments]), [
     ['guest-file-open', { path: '/run/x.apk', mode: 'w' }],
@@ -125,4 +129,22 @@ test('guestWriteFile: 열고, 조각마다 쓰고, 닫는다. 쓰다 실패해�
   const broken = fakeSocket({ 'guest-file-open': () => 6, 'guest-file-write': () => { throw new Error('disk full'); }, 'guest-file-close': () => ({}) });
   await assert.rejects(guestWriteFile(createChannel(broken), '/run/y', [Buffer.from('a')]), /disk full/);
   assert.equal(broken.sent.at(-1).execute, 'guest-file-close');
+});
+
+test('guestWriteFile: 덜 쓰고 돌아오면 남은 부분을 이어 보내고, 한 바이트도 못 쓰면 멈춘다', async () => {
+  const written = [];
+  const twoAtATime = (a) => {
+    const part = Buffer.from(a['buf-b64'], 'base64').subarray(0, 2);
+    written.push(part.toString());
+    return { count: part.length };
+  };
+  const socket = fakeSocket({ 'guest-file-open': () => 1, 'guest-file-write': twoAtATime, 'guest-file-close': () => ({}) });
+  await guestWriteFile(createChannel(socket), '/run/z', [Buffer.from('abcde')]);
+  assert.deepEqual(written, ['ab', 'cd', 'e']);
+
+  for (const answer of [{ count: 0 }, {}]) {
+    const stuck = fakeSocket({ 'guest-file-open': () => 1, 'guest-file-write': () => answer, 'guest-file-close': () => ({}) });
+    await assert.rejects(guestWriteFile(createChannel(stuck), '/run/z', [Buffer.from('abc')]), /게스트에 파일을 쓰지 못했습니다: \/run\/z/);
+    assert.equal(stuck.sent.at(-1).execute, 'guest-file-close');
+  }
 });

@@ -6,7 +6,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, statSync, utimesSync, writ
 import { join } from 'node:path';
 import { CliError } from '../lib/errors.mjs';
 import { createVmDriver } from '../lib/vm/driver.mjs';
-import { bad, execAgent, missing, ok, vmSys } from './vm-helpers.mjs';
+import { bad, execAgent, missing, ok, ourQmp, vmSys } from './vm-helpers.mjs';
 
 const RELEASE = 'https://example.invalid/Iris-EX.apk';
 const endpoint = (config) => ({ host: '127.0.0.1', port: config.IRIS_BOX_PORT || '3000' });
@@ -31,7 +31,7 @@ test('detect: Linux x86_64 + KVM + QEMU + 게스트 이미지가 있으면 통�
 });
 
 test('detect: 지원하지 않는 운영체제·CPU 구조', (t) => {
-  for (const opts of [{ platform: 'freebsd' }, { arch: 'riscv64' }]) {
+  for (const opts of [{ platform: 'freebsd' }, { arch: 'riscv64' }, { platform: 'win32', arch: 'arm64' }]) {
     const checks = make(t, opts).driver.detect({});
     assert.equal(checks.length, 1);
     assert.equal(checks[0].level, 'fail');
@@ -64,7 +64,7 @@ test('detect: 게스트 이미지가 없으면 빠진 파일과 만드는 방법
   const other = join(sys.base, 'other-guest');
   mkdirSync(other);
   for (const f of ['vmlinuz', 'initramfs']) writeFileSync(join(other, f), '');
-  assert.match(driver.detect({ IRIS_BOX_VM_GUEST: other })[2].detail, new RegExp(`${other} 에 rootfs\\.qcow2 이`));
+  assert.ok(driver.detect({ IRIS_BOX_VM_GUEST: other })[2].detail.startsWith(`${other} 에 rootfs.qcow2 이`));
   sys.env.IRIS_BOX_VM_GUEST = other;
   writeFileSync(join(other, 'rootfs.qcow2'), '');
   assert.equal(driver.detect({})[2].detail, other);
@@ -90,18 +90,35 @@ test('detect: macOS 는 sysctl 로 HVF 를 확인하고, PATH 에 없으면 Home
   assert.equal(levels(failed)['가상화 가속'], 'fail');
 });
 
+const WIN = { IRIS_BOX_VM_TCP_CONTROL: '1' };
+
 test('detect: Windows 는 QEMU 에게 whpx 지원을 묻고, QEMU 가 없으면 가속은 따지지 않는다', (t) => {
   const withWhpx = (cmd, args) => (args[0] === '-accel' ? ok('Accelerators supported in QEMU binary:\ntcg\nwhpx') : null);
   const { sys, driver } = make(t, { platform: 'win32', capture: withWhpx });
-  assert.equal(levels(driver.detect({}))['가상화 가속'], 'ok');
+  assert.equal(levels(driver.detect(WIN))['가상화 가속'], 'ok');
   assert.equal(sys.calls.find((c) => c.args[0] === '-accel').cmd, 'qemu-system-x86_64.exe');
 
-  const without = make(t, { platform: 'win32', capture: (cmd, args) => (args[0] === '-accel' ? ok('tcg') : null) }).driver.detect({});
+  const without = make(t, { platform: 'win32', capture: (cmd, args) => (args[0] === '-accel' ? ok('tcg') : null) }).driver.detect(WIN);
   assert.match(without.find((c) => c.title === '가상화 가속').detail, /WHPX 가속을 지원하지 않습니다/);
 
-  const noQemu = make(t, { platform: 'win32', capture: (cmd) => (cmd.includes('qemu-system') ? missing() : null) }).driver.detect({});
+  const noQemu = make(t, { platform: 'win32', capture: (cmd) => (cmd.includes('qemu-system') ? missing() : null) }).driver.detect(WIN);
   assert.equal(levels(noQemu).QEMU, 'fail');
   assert.equal('가상화 가속' in levels(noQemu), false);
+});
+
+test('인증 없는 TCP 제어 채널(Windows)은 설정으로 직접 허용해야만 쓴다', async (t) => {
+  const withWhpx = (cmd, args) => (args[0] === '-accel' ? ok('whpx') : null);
+  const { sys, driver } = make(t, { platform: 'win32', capture: withWhpx, agent: pingOnly });
+  const refused = driver.detect({}).find((c) => c.title === '제어 채널');
+  assert.equal(refused.level, 'fail');
+  assert.match(refused.detail, /127\.0\.0\.1 TCP.*인증이 없어.*IRIS_BOX_VM_TCP_CONTROL=1 을 넣으세요/);
+  await assert.rejects(driver.start(CONFIG), isCli(/IRIS_BOX_VM_TCP_CONTROL=1/));
+  assert.equal(sys.calls.some((c) => c.kind === 'spawn'), false);
+
+  const allowed = driver.detect(WIN).find((c) => c.title === '제어 채널');
+  assert.equal(allowed.level, 'warn');
+  assert.match(allowed.detail, /허용함/);
+  assert.equal(levels(make(t).driver.detect({}))['제어 채널'], undefined, '유닉스 소켓을 쓰는 곳에는 이 항목이 없다');
 });
 
 test('detect·start: IRIS_BOX_VM_ACCEL·IRIS_BOX_VM_CPU 로 가속과 CPU 모델을 바꿀 수 있다 (시험용)', async (t) => {
@@ -235,8 +252,30 @@ test('start: 이미 켜져 있으면 아무것도 하지 않는다', async (t) =
   const { sys, driver } = make(t);
   mkdirSync(sys.vmDir, { recursive: true });
   writeFileSync(driver.paths.pid, '777\n');
+  assert.equal(await driver.isRunning(CONFIG), true);
   assert.equal(await driver.start(CONFIG), false);
   assert.equal(sys.calls.some((c) => c.kind === 'spawn'), false);
+});
+
+test('isRunning: pid 파일만 믿지 않는다 — 살아 있는 pid 여도 우리 QMP 에서 iris-box 라고 답해야 켜진 것', async (t) => {
+  const cases = [
+    { qmp: null }, // QMP 소켓에 붙지 못함 (지난 실행의 pid 파일 + 그 번호를 쓰는 다른 프로세스)
+    { qmp: {} }, // 붙었지만 답이 없음
+    { qmp: { qmp_capabilities: () => ({}), 'query-name': () => ({ name: 'someone-else' }) } },
+    { qmp: { qmp_capabilities: () => ({}), 'query-name': () => null } },
+    { alive: () => false },
+  ];
+  for (const opts of cases) {
+    const { sys, driver } = make(t, { agent: pingOnly, ...opts });
+    mkdirSync(sys.vmDir, { recursive: true });
+    writeFileSync(driver.paths.pid, '777\n');
+    assert.equal(await driver.isRunning(CONFIG), false);
+    assert.equal(await driver.stop(CONFIG), false);
+    assert.deepEqual(sys.vm.killed, [], '확인하지 못한 pid 에는 신호를 보내지 않는다');
+    assert.equal(existsSync(driver.paths.pid), false, '지난 실행의 pid 파일은 치운다');
+  }
+  assert.equal(await make(t, { platform: 'freebsd' }).driver.isRunning(CONFIG), false);
+  assert.deepEqual(await make(t, { arch: 'riscv64' }).driver.status(CONFIG), { running: false });
 });
 
 test('start: QEMU 가 바로 죽으면 로그 위치를, 게스트가 끝내 답하지 않으면 콘솔 로그 위치를 알려 준다', async (t) => {
@@ -250,14 +289,19 @@ test('start: QEMU 가 바로 죽으면 로그 위치를, 게스트가 끝내 답
 
 test('start: Windows 는 127.0.0.1 TCP 포트로 붙는다 (기본값과 설정값)', async (t) => {
   const { sys, driver } = make(t, { platform: 'win32', agent: pingOnly });
-  await driver.start(CONFIG);
+  await driver.start({ ...CONFIG, ...WIN });
   assert.deepEqual(sys.calls.find((c) => c.kind === 'connect').target, { host: '127.0.0.1', port: 47611 });
   assert.equal(sys.calls.find((c) => c.kind === 'spawn').cmd, 'qemu-system-x86_64.exe');
 
   const custom = make(t, { platform: 'win32', agent: pingOnly });
-  await custom.driver.start({ ...CONFIG, IRIS_BOX_VM_QMP_PORT: '5000', IRIS_BOX_VM_AGENT_PORT: '5001' });
+  await custom.driver.start({ ...CONFIG, ...WIN, IRIS_BOX_VM_QMP_PORT: '5000', IRIS_BOX_VM_AGENT_PORT: '5001' });
   assert.deepEqual(custom.sys.calls.find((c) => c.kind === 'connect').target, { host: '127.0.0.1', port: 5001 });
   assert.ok(custom.sys.calls.find((c) => c.kind === 'spawn').args.includes('socket,id=qmp0,host=127.0.0.1,port=5000,server=on,wait=off'));
+
+  for (const value of ['abc', '0', '70000', '80.5']) {
+    await assert.rejects(make(t, { platform: 'win32' }).driver.start({ ...CONFIG, ...WIN, IRIS_BOX_VM_AGENT_PORT: value }), isCli(/IRIS_BOX_VM_AGENT_PORT 은\(는\) 1~65535/));
+  }
+  await assert.rejects(make(t, { platform: 'win32' }).driver.start({ ...CONFIG, ...WIN, IRIS_BOX_VM_QMP_PORT: '-1' }), isCli(/IRIS_BOX_VM_QMP_PORT/));
 });
 
 function running(t, opts) {
@@ -276,32 +320,35 @@ test('stop: 꺼져 있으면 false (pid 파일 없음 · 죽은 pid · 엉뚱한
 });
 
 test('stop: 게스트에 종료를 요청하고 QEMU 가 끝날 때까지 기다린다', async (t) => {
-  const { sys, driver } = running(t, { agent: pingOnly, alive: (pid, n) => n < 3 });
+  const { sys, driver } = running(t, { agent: pingOnly, alive: (pid, n) => n < 4 });
   assert.equal(await driver.stop(CONFIG), true);
-  assert.deepEqual(sys.vm.sockets[0].socket.sent.map((m) => m.execute), ['guest-ping', 'guest-shutdown', 'guest-ping']);
+  const agent = sys.vm.sockets.find((s) => s.name === 'agent').socket;
+  assert.deepEqual(agent.sent.map((m) => m.execute), ['guest-ping', 'guest-shutdown', 'guest-ping']);
   assert.equal(existsSync(driver.paths.pid), false);
   assert.deepEqual(sys.vm.killed, []);
-  assert.equal(sys.calls.some((c) => c.kind === 'connect' && c.target === driver.paths.qmp), false);
+  assert.deepEqual(sys.vm.sockets.filter((s) => s.name === 'qmp').map((s) => s.socket.sent.at(-1).execute), ['query-name'], 'QMP 로는 우리 VM 인지만 확인했다');
 });
 
 test('stop: 종료 요청 뒤 ping 에 답이 없어도 괜찮다 (게스트가 이미 내려가는 중)', async (t) => {
   let pings = 0;
   const agent = { 'guest-ping': () => { if (++pings > 1) throw new Error('going down'); return {}; } };
-  const { driver } = running(t, { agent, alive: (pid, n) => n < 1 });
+  const { driver } = running(t, { agent, alive: (pid, n) => n < 2 });
   assert.equal(await driver.stop(CONFIG), true);
 });
 
 test('stop: 게스트가 답하지 않으면 기다리다가 QMP 로 끝낸다', async (t) => {
   let quit = false;
-  const { sys, driver } = running(t, { agent: null, qmp: { qmp_capabilities: () => ({}), quit: () => { quit = true; return {}; } }, alive: () => !quit });
+  const { sys, driver } = running(t, { agent: null, qmp: ourQmp({ quit: () => { quit = true; return {}; } }), alive: () => !quit });
   assert.equal(await driver.stop(CONFIG), true);
   assert.equal(sys.vm.sleeps.length, 120);
-  assert.deepEqual(sys.vm.sockets[0].socket.sent.map((m) => m.execute), ['qmp_capabilities', 'quit']);
+  assert.deepEqual(sys.vm.sockets.at(-1).socket.sent.map((m) => m.execute), ['qmp_capabilities', 'quit']);
+  assert.equal(sys.vm.sockets.at(-1).socket.destroyed, true);
   assert.deepEqual(sys.vm.killed, []);
 });
 
-test('stop: QMP 도 답하지 않으면 강제로 끝낸다', async (t) => {
-  const { sys, driver } = running(t, { agent: null, qmp: null });
+test('stop: 우리 VM 임을 확인한 뒤 QMP 도 답하지 않게 되면 강제로 끝낸다', async (t) => {
+  let connects = 0;
+  const { sys, driver } = running(t, { agent: null, qmp: () => (++connects === 1 ? ourQmp() : {}) });
   assert.equal(await driver.stop(CONFIG), true);
   assert.deepEqual(sys.vm.killed, [4242]);
   assert.equal(sys.vm.sleeps.length, 130);
@@ -312,7 +359,7 @@ test('status: 꺼짐 · 게스트가 적은 상태 · 아직 답이 없으면 bo
   assert.deepEqual(await make(t).driver.status(CONFIG), { running: false });
   const up = running(t, { agent: execAgent((path, args) => ({ out: 'pulling redroid/redroid:14.0.0-latest\n' })) });
   assert.deepEqual(await up.driver.status(CONFIG), { running: true, state: 'pulling redroid/redroid:14.0.0-latest' });
-  assert.deepEqual(up.sys.vm.sockets[0].socket.sent[1].arguments, { path: '/bin/cat', arg: ['/run/iris-box/state'], 'capture-output': true });
+  assert.deepEqual(up.sys.vm.sockets.find((x) => x.name === 'agent').socket.sent[1].arguments, { path: '/bin/cat', arg: ['/run/iris-box/state'], 'capture-output': true });
   const early = running(t, { agent: execAgent(() => ({ code: 1, err: 'No such file' })) });
   assert.deepEqual(await early.driver.status(CONFIG), { running: true, state: 'booting' });
   assert.deepEqual(await running(t, { agent: null }).driver.status(CONFIG), { running: true, state: 'booting' });
@@ -336,8 +383,11 @@ test('기본 ping 제한 시간으로도 만들어진다', (t) => {
   assert.equal(createVmDriver(sys, sys.home, { irisRelease: RELEASE, endpoint }).name, 'vm');
 });
 
-test('exec: VM 에 붙지 못하면 CliError', async (t) => {
+test('exec: VM 에 붙지 못하거나 게스트가 답하지 않으면 스택 대신 한 줄 오류(CliError)', async (t) => {
   await assert.rejects(running(t, { agent: null }).driver.exec(CONFIG, ['true']), isCli(/VM 에 붙지 못했습니다/));
+  await assert.rejects(running(t, { agent: {} }).driver.exec(CONFIG, ['true']), isCli(/VM 안의 작업이 실패했습니다: VM 이 응답하지 않습니다 \(guest-ping\)/));
+  const broken = execAgent(() => ({}), { 'guest-exec': () => { throw new Error('guest-exec is disabled'); } });
+  await assert.rejects(running(t, { agent: broken }).driver.exec(CONFIG, ['true']), isCli(/VM 안의 작업이 실패했습니다: guest-exec is disabled/));
 });
 
 test('guestExec·upload·forward', async (t) => {
@@ -345,7 +395,7 @@ test('guestExec·upload·forward', async (t) => {
   const writes = [];
   const agent = execAgent((path, args) => void seen.push([path, ...args]), {
     'guest-file-open': (a) => { writes.push(a.path); return 9; },
-    'guest-file-write': (a) => { writes.push(Buffer.from(a['buf-b64'], 'base64').toString()); return {}; },
+    'guest-file-write': (a) => { const b = Buffer.from(a['buf-b64'], 'base64'); writes.push(b.toString()); return { count: b.length }; },
     'guest-file-close': () => ({}),
   });
   const { sys, driver } = running(t, { agent });
