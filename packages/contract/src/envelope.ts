@@ -8,7 +8,8 @@ export const PROTOCOL_VERSION = 1;
 export type RpcErrorCode =
   | ErrorCode
   | 'invalid' // 요청이 계약의 모양과 다름
-  | 'unknown-method'
+  | 'unknown-method' // 계약에 없는 이름
+  | 'not-implemented' // 계약에는 있지만 이 판의 백엔드가 아직 처리하지 않는 이름 (자리 표시 영역)
   | 'internal'; // 예상하지 못한 오류. 자세한 내용은 백엔드 로그에만 남긴다
 
 export interface RpcError {
