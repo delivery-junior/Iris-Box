@@ -1,5 +1,5 @@
-// 자리 표시 홈. 화면 ↔ 백엔드 왕복(app.ping)이 되는지만 보여 준다.
-// 진짜 화면 틀(사이드바, 위 막대, 화면들)은 docs/WORK-BREAKDOWN.md WP-11 ~ WP-13.
+// 자리 표시 홈. 화면 ↔ 백엔드 왕복(app.ping)이 되는지만 보여 준다. 화면 틀(Shell.tsx)의 본문에 들어간다.
+// 진짜 홈(실행 상태)은 docs/WORK-BREAKDOWN.md WP-12.
 import type { RpcClient } from '@iris-box/contract';
 import { Card, Kicker, Tag, type Tone } from '@iris-box/ui';
 import { useEffect, useState } from 'react';
@@ -56,7 +56,7 @@ export function App({ connection }: { connection: Connection }) {
     LABEL[connection.state === 'unavailable' ? 'unavailable' : shown.state];
 
   return (
-    <main className="dj-page">
+    <section className="dj-stack" aria-label="홈">
       <Kicker>Iris-Box</Kicker>
       <h1 className="dj-title">설계 단계</h1>
       <p className="dj-lead">
@@ -86,6 +86,6 @@ export function App({ connection }: { connection: Connection }) {
           </p>
         )}
       </Card>
-    </main>
+    </section>
   );
 }

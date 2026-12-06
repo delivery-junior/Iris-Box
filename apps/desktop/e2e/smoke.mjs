@@ -36,6 +36,14 @@ try {
   assert.match(version ?? '', /^\d+\.\d+\.\d+/, '백엔드 버전이 보여야 합니다');
   console.log(`ok  app.ping 왕복 (backend ${version})`);
 
+  // 1-1. 화면 틀: 사이드바로 화면을 옮기고(주소는 그대로) 홈으로 돌아온다
+  await page.getByRole('button', { name: '설정' }).click();
+  await page.getByText('아직 만들지 않은 화면입니다').waitFor();
+  assert.ok(page.url().startsWith('app://iris-box/index.html'));
+  await page.getByRole('button', { name: '홈' }).click();
+  await state.filter({ hasText: '백엔드 연결됨' }).waitFor({ timeout: 15_000 });
+  console.log('ok  화면 틀: 사이드바로 화면을 옮긴다');
+
   // 2. 화면에는 Node 도 Electron 도 없다. 내놓은 것은 irisBox 의 네 함수뿐이다
   const exposed = await page.evaluate(() => ({
     require: typeof globalThis.require,
