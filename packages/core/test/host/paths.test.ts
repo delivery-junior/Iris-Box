@@ -45,6 +45,17 @@ it('redact: 비밀값을 모두 가리고, 긴 값부터 바꾼다', () => {
   // 빈 값·없는 값·너무 짧은 값은 건너뛴다 (흔한 글자까지 지우지 않게)
   assert.equal(redact('abc def', ['', undefined, 'abc']), 'abc def');
   assert.equal(redact('no secrets here', []), 'no secrets here');
+  // 두 값이 서로 걸쳐 있어도 어느 쪽 조각도 남지 않는다 (긴 것부터 바꾸면 뒤쪽 값의 끝이 남는 경우)
+  assert.equal(
+    redact('xx abcdefghi yy', ['abcdef', 'defghi']),
+    `xx ${REDACTED} yy`
+  );
+  // 맞닿은 두 값은 하나로, 떨어진 두 값은 따로
+  assert.equal(redact('abcdwxyz', ['abcd', 'wxyz']), REDACTED);
+  assert.equal(
+    redact('abcd-wxyz', ['abcd', 'wxyz']),
+    `${REDACTED}-${REDACTED}`
+  );
   // 같은 값이 여러 번 와도 된다
   assert.equal(
     redact('pw=hunter22', new Set(['hunter22', 'hunter22'])),

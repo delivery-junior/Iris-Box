@@ -147,6 +147,19 @@ it('pipeFile: 파일을 표준 입력으로 흘려 넣는다', async () => {
   );
   // 실행할 수 없는 명령
   assert.equal(await sys.pipeFile(small, NOPE, []), 1);
+  // 파일을 읽지 못하면 명령이 0 으로 끝나도 실패 (덜 넘긴 입력을 성공으로 알리지 않는다)
+  assert.equal(
+    await sys.pipeFile(join(dir, 'missing.bin'), node, [
+      '-e',
+      'process.stdin.resume()',
+    ]),
+    1
+  );
+  // 폴더는 열리지만 읽을 수 없다 (EISDIR)
+  assert.equal(
+    await sys.pipeFile(dir, node, ['-e', 'process.stdin.resume()']),
+    1
+  );
 });
 
 it('fetch: 전역 fetch 로 넘긴다', async () => {

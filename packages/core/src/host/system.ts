@@ -70,10 +70,21 @@ export function createSystem(proc: ProcessLike, root: string): HostSystem {
         const child = spawn(cmd, args, {
           stdio: ['pipe', 'inherit', 'inherit'],
         });
-        child.on('error', () => done(1));
-        child.on('close', (code) => done(code ?? 1));
+        // 파일을 끝까지 읽지 못했으면(지워짐, 권한) 명령이 0 으로 끝나도 실패로 본다 — 덜 넘긴 입력을 성공으로 알리지 않게.
+        let unreadable = false;
+        const input = fs.createReadStream(file);
+        input.on('error', (e: NodeJS.ErrnoException) => {
+          // 명령이 먼저 끝나서 난 EPIPE(쓰기 쪽)가 아니라, 파일을 열거나 읽다가 난 오류만
+          if (e.syscall === 'open' || e.syscall === 'read') unreadable = true;
+        });
+        child.on('error', () => {
+          done(1);
+        });
+        child.on('close', (code) => {
+          done(unreadable ? 1 : (code ?? 1));
+        });
         // 명령이 입력을 다 읽기 전에 끝나면 EPIPE 가 난다. 결과는 종료 코드로 판단하므로 여기서는 삼킨다.
-        pipeline(fs.createReadStream(file), child.stdin, () => {});
+        pipeline(input, child.stdin, () => {});
       });
     },
 
@@ -86,14 +97,14 @@ export function createSystem(proc: ProcessLike, root: string): HostSystem {
           windowsHide: true,
         });
         fs.closeSync(log);
-        child.once('error', (e) =>
+        child.once('error', (e) => {
           reject(
             new IrisBoxError(
               'host',
               `${cmd} 를 실행하지 못했습니다: ${e.message}`
             )
-          )
-        );
+          );
+        });
         child.once('spawn', () => {
           child.unref();
           resolve(child.pid as number);
