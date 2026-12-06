@@ -14,5 +14,11 @@
   },
   "dependencies": {
     "@iris-box/studio-core": "0.0.1"
+  },
+  "peerDependencies": {
+    "@delivery-junior/node-iris": "^1.8.3"
+  },
+  "devDependencies": {
+    "@delivery-junior/node-iris": "1.8.3"
   }
 }
