@@ -80,6 +80,19 @@ Dependabot 같은 자동화 PR 에는 적용하지 않습니다. 현재 CI 에�
 - 워크플로를 바꿨다면 액션이 커밋 SHA 로 고정되어 있고 권한이 필요한 만큼만이다.
 - 봇이 남긴 리뷰 코멘트는 실제로 고친 뒤에만 해결(resolve) 처리한다.
 
+## 배너 이미지
+
+README 맨 위 이미지(`.github/assets/og-iris-box.png`, 1280×640)는 [`.github/assets/src/`](./.github/assets/src) 의
+HTML·CSS 를 headless Chromium 으로 찍은 것입니다. 문구를 바꾸면 다시 만들어 함께 커밋해 주세요.
+
+```bash
+cd .github/assets/src
+PLAYWRIGHT_CORE=<playwright-core 의 index.js 경로> node render.mjs   # → ../og-iris-box.png
+```
+
+글꼴(Pretendard, JetBrains Mono)은 `src/fonts/` 에 두면 그것을 쓰고, 없으면 CDN 에서 받습니다.
+저장소 Settings 의 Social preview 는 자동으로 바뀌지 않으므로 메인테이너가 같은 파일을 올립니다.
+
 ## 행동 강령
 
 이 프로젝트는 [Contributor Covenant 2.1](./CODE_OF_CONDUCT.md) 을 따릅니다. 운영 방식과 역할은 [GOVERNANCE.md](./GOVERNANCE.md) 에 있습니다.
