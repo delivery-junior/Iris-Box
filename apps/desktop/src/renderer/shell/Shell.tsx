@@ -1,0 +1,146 @@
+// 화면 틀: 왼쪽 사이드바 + 위 막대 + 백엔드 상태 띠 + 본문 (docs/STUDIO.md 7장의 그림).
+// 길 찾기는 상태 하나(route)로 한다. 실행 화면(WP-12)·Studio 화면(WP-13)이 생기면 SCREENS 의 자리 표시를 바꾼다.
+import { Kicker, Tag } from '@iris-box/ui';
+import {
+  LiveDot,
+  SettingEmpty,
+  ThemeToggle,
+  useTheme,
+  type Theme,
+} from '@iris-box/ui/components';
+import { Fragment, useEffect, useState } from 'react';
+import type { BackendStatus } from '../rpc/connect.ts';
+import { App, type Connection } from './App.tsx';
+import {
+  BACKEND_STATE,
+  BAND,
+  BRAND,
+  NAV,
+  PLACEHOLDER,
+  ROUTE_LABEL,
+  type Route,
+} from './copy.ts';
+
+export type { Connection } from './App.tsx';
+
+export interface ShellProps {
+  connection: Connection;
+  /** main 이 알려 준 백엔드 상태. 아직 받지 못했거나 앱 밖에서 열렸으면 undefined */
+  status: BackendStatus | undefined;
+  /** 테마를 main 에도 알린다 — 처음 그릴 때와 바꿀 때. 같은 함수를 계속 넘겨야 한 번씩만 불린다. 앱 밖이면 없음 */
+  onTheme?: (theme: Theme) => void;
+  /** 처음 화면 (테스트용). 기본은 홈 */
+  initialRoute?: Route;
+}
+
+/** 백엔드가 멈췄거나 비밀값을 제대로 지킬 수 없을 때만 보이는 띠 */
+export function BackendBand({ status }: { status: BackendStatus | undefined }) {
+  if (!status) return null;
+  const lines: { tone: 'bad' | 'warn'; tag: string; text: string }[] = [];
+  if (status.state === 'restarting') {
+    lines.push({ tone: 'bad', tag: '다시 시작 중', text: BAND.restarting });
+  } else if (status.state === 'failed') {
+    lines.push({ tone: 'bad', tag: '멈춤', text: BAND.failed });
+  }
+  if (status.secretProtection !== 'os') {
+    lines.push({
+      tone: 'warn',
+      tag: '비밀값',
+      text: BAND[status.secretProtection],
+    });
+  }
+  return (
+    <>
+      {lines.map((line) => (
+        <div
+          key={line.tag}
+          className="dj-card dj-pad"
+          role={line.tone === 'bad' ? 'alert' : 'status'}
+          data-testid={`band-${line.tone}`}
+        >
+          <p className="dj-inline">
+            <Tag tone={line.tone}>{line.tag}</Tag>
+            <span className="dj-note">{line.text}</span>
+          </p>
+        </div>
+      ))}
+    </>
+  );
+}
+
+function Placeholder({ route }: { route: Route }) {
+  return (
+    <section className="dj-card" aria-label={ROUTE_LABEL[route]}>
+      <SettingEmpty
+        title={PLACEHOLDER.title}
+        description={PLACEHOLDER.description}
+      />
+    </section>
+  );
+}
+
+export function Shell({
+  connection,
+  status,
+  onTheme,
+  initialRoute = 'home',
+}: ShellProps) {
+  const [route, setRoute] = useState<Route>(initialRoute);
+  const [theme, setTheme] = useTheme();
+  const state = BACKEND_STATE[status?.state ?? 'starting'];
+  // 저장해 둔 테마도 처음 그릴 때 main 에 알린다 (창 테두리·고르기 창이 따라오게)
+  useEffect(() => {
+    onTheme?.(theme);
+  }, [theme, onTheme]);
+
+  return (
+    <div className="dj-shell">
+      <aside className="dj-sidebar" aria-label="메뉴">
+        <div className="dj-sidebar-head">{BRAND}</div>
+        <nav className="dj-nav" aria-label="화면">
+          {NAV.map((group) => (
+            <Fragment key={group.group ?? 'etc'}>
+              {group.group ? (
+                <span className="dj-nav-group">
+                  <Kicker>{group.group}</Kicker>
+                </span>
+              ) : (
+                <span className="dj-nav-group" aria-hidden="true" />
+              )}
+              {group.items.map((item) => (
+                <button
+                  key={item.route}
+                  type="button"
+                  className="dj-nav-item"
+                  aria-current={route === item.route ? 'page' : undefined}
+                  onClick={() => {
+                    setRoute(item.route);
+                  }}
+                >
+                  {item.label}
+                </button>
+              ))}
+            </Fragment>
+          ))}
+        </nav>
+      </aside>
+      <div>
+        <header className="dj-topbar">
+          <span className="dj-topbar-status" data-testid="topbar-status">
+            <LiveDot tone={state.tone} pulse={status?.state === 'restarting'} />
+            <span>{state.text}</span>
+          </span>
+          <ThemeToggle theme={theme} onChange={setTheme} />
+        </header>
+        <main className="dj-main dj-stack" aria-label={ROUTE_LABEL[route]}>
+          <BackendBand status={status} />
+          {route === 'home' ? (
+            <App connection={connection} />
+          ) : (
+            <Placeholder route={route} />
+          )}
+        </main>
+      </div>
+    </div>
+  );
+}
