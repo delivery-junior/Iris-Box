@@ -1,0 +1,5 @@
+#!/bin/sh
+# 안드로이드 안에서 root 로 명령을 실행한다 (표준 입력을 넘긴다). 호스트의 CLI 가 게스트 에이전트로 이 명령을 부른다.
+# 호스트는 게스트가 어떤 컨테이너 런타임을 쓰는지 몰라도 된다.
+. /usr/local/lib/iris-box/env
+exec $PODMAN exec -i "$NAME" "$@"

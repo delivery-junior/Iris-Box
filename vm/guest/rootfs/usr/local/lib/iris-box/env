@@ -1,0 +1,7 @@
+# 게스트 안의 스크립트가 함께 쓰는 값. 컨테이너 저장소와 임시 파일은 데이터 디스크에 둔다 (OS 디스크는 작다).
+RUN=/run/iris-box
+STORE=/var/lib/iris-box
+DATA=$STORE/android-data
+NAME=iris-box
+export TMPDIR=$STORE/tmp
+PODMAN="podman --root $STORE/containers"
