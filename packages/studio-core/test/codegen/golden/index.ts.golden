@@ -1,0 +1,28 @@
+// @studio-managed v1 — Iris-Box Studio 가 만든 파일입니다. 직접 고치면 Studio 는 이 기능을 "GUI 로 읽을 수 없습니다" 로 표시하고 다시 덮어쓰지 않습니다.
+// @studio-feature index
+// @studio-source sha256:9791017543378742b9f697c1be337608b91f29f64048f734db040c3bb9ac3b82
+// @studio-hash sha256:83d9c7fb88f17f9a22217928a5346d6fb22176a1e4f6b04414127ed3db9c4727
+import { studio } from "@iris-box/studio-runtime";
+import { Studio_all_steps } from "./all-steps";
+import { Studio_escapes } from "./escapes";
+import { Studio_goodbye } from "./goodbye";
+import { Studio_hello } from "./hello";
+import { Studio_hourly } from "./hourly";
+import { Studio_lookup_score } from "./lookup-score";
+import { Studio_morning_notice } from "./morning-notice";
+import { Studio_settle } from "./settle";
+import { Studio_welcome } from "./welcome";
+
+// studio.controllers: 런타임이 가진 컨트롤러 (방별 대화 수 세기 등)
+export const studioControllers = [
+  ...studio.controllers,
+  Studio_all_steps,
+  Studio_escapes,
+  Studio_goodbye,
+  Studio_hello,
+  Studio_hourly,
+  Studio_lookup_score,
+  Studio_morning_notice,
+  Studio_settle,
+  Studio_welcome,
+];

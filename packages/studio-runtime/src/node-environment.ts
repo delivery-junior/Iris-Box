@@ -1,0 +1,280 @@
+// 실제 봇 프로세스의 Environment: Node 내장 모듈과 node-iris 의 KakaoLink.
+import { createHash } from 'node:crypto';
+import { lookup as dnsLookup, type LookupAddress } from 'node:dns';
+import { watch as fsWatch } from 'node:fs';
+import { mkdir, open, readFile, readdir, rename, rm } from 'node:fs/promises';
+import { request as httpRequest, type IncomingMessage } from 'node:http';
+import { request as httpsRequest } from 'node:https';
+import { isIP, type LookupFunction } from 'node:net';
+import { basename, dirname, join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { KakaoLink } from '@delivery-junior/node-iris';
+import { BOT_ENV, type FromBot } from '@iris-box/studio-core';
+import type {
+  CardOptions,
+  CardSender,
+  Environment,
+  HttpRequest,
+  HttpResponse,
+  Ipc,
+} from './environment.ts';
+
+/** IPC 에 필요한 process 의 일부 (테스트에서 가짜를 넣는다) */
+export interface ProcessLike {
+  env: Record<string, string | undefined>;
+  cwd(): string;
+  exit(code: number): void;
+  send?: (message: unknown) => boolean;
+  on(event: 'message', listener: (message: unknown) => void): unknown;
+  on(event: 'disconnect', listener: () => void): unknown;
+}
+
+export interface Timers {
+  setTimeout(callback: () => void, ms: number): unknown;
+  clearTimeout(handle: unknown): void;
+}
+
+const realTimers: Timers = {
+  setTimeout: (callback, ms) => {
+    const timer = setTimeout(callback, ms);
+    // 런타임의 타이머가 봇 프로세스를 붙잡아 두지 않게
+    timer.unref();
+    return timer;
+  },
+  clearTimeout: (handle) =>
+    clearTimeout(handle as ReturnType<typeof setTimeout>),
+};
+
+function isMissing(error: unknown): boolean {
+  return (error as NodeJS.ErrnoException).code === 'ENOENT';
+}
+
+export async function readText(path: string): Promise<string | undefined> {
+  try {
+    return await readFile(path, 'utf8');
+  } catch (error) {
+    if (isMissing(error)) return undefined;
+    throw error;
+  }
+}
+
+export async function listDir(path: string): Promise<string[]> {
+  try {
+    return (await readdir(path)).sort();
+  } catch (error) {
+    if (isMissing(error)) return [];
+    throw error;
+  }
+}
+
+/** 같은 폴더의 임시 파일에 쓰고 디스크에 내린 뒤 이름을 바꾼다. 읽는 쪽은 옛 글자나 새 글자만 본다 */
+export async function writeAtomic(
+  path: string,
+  text: string,
+  random: () => number = Math.random
+): Promise<void> {
+  await mkdir(dirname(path), { recursive: true });
+  const temp = join(
+    dirname(path),
+    `.${basename(path)}.${random().toString(36).slice(2)}.tmp`
+  );
+  const file = await open(temp, 'w');
+  try {
+    await file.writeFile(text, 'utf8');
+    await file.sync();
+  } finally {
+    await file.close();
+  }
+  try {
+    await rename(temp, path);
+  } catch (error) {
+    await rm(temp, { force: true });
+    throw error;
+  }
+}
+
+export function watchDir(
+  dir: string,
+  onChange: () => void,
+  watch: typeof fsWatch = fsWatch
+): () => void {
+  try {
+    const watcher = watch(dir, () => onChange());
+    // 폴더가 지워지는 등의 오류로 봇이 죽지 않게 (다시 읽기만 멈춘다)
+    watcher.on('error', () => undefined);
+    return () => watcher.close();
+  } catch {
+    // 폴더가 없으면 볼 것이 없다
+    return () => undefined;
+  }
+}
+
+/** 이름을 풀어 나온 주소를 모두 검사한 뒤에만 연결한다 */
+export function guardedLookup(
+  checkAddress: (address: string) => string | null,
+  resolve: typeof dnsLookup = dnsLookup
+): LookupFunction {
+  return (hostname, options, callback) => {
+    resolve(hostname, { ...options, all: true }, (error, found) => {
+      if (error) return callback(error, '', 0);
+      const list = found as unknown as LookupAddress[];
+      for (const entry of list) {
+        const reason = checkAddress(entry.address);
+        if (reason) return callback(new Error(reason), '', 0);
+      }
+      if (options.all) return callback(null, list);
+      const first = list[0] as LookupAddress;
+      callback(null, first.address, first.family);
+    });
+  };
+}
+
+export const HTTP_MESSAGES = {
+  tooLarge: '응답이 너무 큽니다',
+  timeout: '응답 시간이 지났습니다',
+} as const;
+
+/** 시간 제한은 요청 전체(연결부터 마지막 바이트까지)에 건다. 리디렉션은 따르지 않는다 */
+export function sendRequest(
+  request: HttpRequest,
+  checkAddress: (address: string) => string | null,
+  timers: Timers = realTimers
+): Promise<HttpResponse> {
+  return new Promise((resolve, reject) => {
+    const host = request.url.hostname.replace(/^\[|\]$/g, '');
+    if (isIP(host)) {
+      const reason = checkAddress(host);
+      if (reason) return reject(new Error(reason));
+    }
+    const send = request.url.protocol === 'https:' ? httpsRequest : httpRequest;
+    const outgoing = send(request.url, {
+      method: request.method,
+      headers: request.headers,
+      lookup: guardedLookup(checkAddress),
+    });
+    let settled = false;
+    const fail = (error: Error) => {
+      if (settled) return;
+      settled = true;
+      timers.clearTimeout(deadline);
+      outgoing.destroy();
+      reject(error);
+    };
+    const deadline = timers.setTimeout(
+      () => fail(new Error(HTTP_MESSAGES.timeout)),
+      request.timeoutMs
+    );
+    outgoing.on('response', (response: IncomingMessage) => {
+      const chunks: Buffer[] = [];
+      let size = 0;
+      response.on('data', (chunk: Buffer) => {
+        size += chunk.length;
+        if (size > request.maxBytes) fail(new Error(HTTP_MESSAGES.tooLarge));
+        else chunks.push(chunk);
+      });
+      response.on('error', fail);
+      response.on('end', () => {
+        settled = true;
+        timers.clearTimeout(deadline);
+        resolve({
+          status: response.statusCode as number,
+          body: Buffer.concat(chunks).toString('utf8'),
+        });
+      });
+    });
+    outgoing.on('error', fail);
+    outgoing.end(request.body);
+  });
+}
+
+/** KakaoLink 생성자 모양 (node-iris main 은 네 번째 인자로 Iris-EX 토큰·지문을 받는다) */
+export type KakaoLinkConstructor = new (
+  irisUrl: string,
+  appKey: string,
+  origin: string,
+  irisOptions: { token?: string; tlsFingerprint?: string }
+) => {
+  send(
+    receiverName: string,
+    templateId: number,
+    templateArgs: Record<string, string>,
+    appKey: undefined,
+    origin: undefined,
+    searchExact: boolean,
+    searchFrom: 'CHATROOMS'
+  ): Promise<void>;
+};
+
+/**
+ * node-iris 의 KakaoLink 로 카드를 보낸다.
+ * 방 이름 정확히 일치, 채팅방에서만 찾는다 (친구 이름과 겹쳐 엉뚱한 곳으로 가지 않게).
+ * npm 의 node-iris 1.8.3 은 주소 앞에 항상 `http://` 를 붙이고 네 번째 인자를 받지 않는다. 그래서 `http://` 는 떼어
+ * 넘긴다(main 도 `IP:PORT` 를 http 로 읽는다). 1.8.3 에서는 토큰이 `/aot` 에 실리지 않아 토큰을 요구하는 Iris-EX 가
+ * 거절하고, 런타임은 폴백 문구를 보낸다 — 토큰 지원은 node-iris 의 다음 배포부터다.
+ */
+export function kakaoLinkCards(
+  options: CardOptions,
+  Link: KakaoLinkConstructor = KakaoLink as unknown as KakaoLinkConstructor
+): CardSender {
+  const link = new Link(
+    options.irisUrl.replace(/^http:\/\//i, ''),
+    options.appKey,
+    options.origin,
+    { token: options.token, tlsFingerprint: options.tlsFingerprint }
+  );
+  return {
+    send: (roomName, templateId, args) =>
+      link.send(
+        roomName,
+        templateId,
+        args,
+        undefined,
+        undefined,
+        true,
+        'CHATROOMS'
+      ),
+  };
+}
+
+export function processIpc(proc: ProcessLike): Ipc | null {
+  if (!proc.env[BOT_ENV.managed] || typeof proc.send !== 'function') {
+    return null;
+  }
+  const send = proc.send.bind(proc);
+  return {
+    send: (message: FromBot) => {
+      send(message);
+    },
+    onMessage: (listener) => {
+      proc.on('message', listener);
+    },
+    onDisconnect: (listener) => {
+      proc.on('disconnect', listener);
+    },
+  };
+}
+
+export function nodeEnvironment(proc: ProcessLike): Environment {
+  return {
+    now: () => Date.now(),
+    setTimeout: realTimers.setTimeout,
+    clearTimeout: realTimers.clearTimeout,
+    env: proc.env,
+    cwd: () => proc.cwd(),
+    readText,
+    listDir,
+    writeAtomic: (path, text) => writeAtomic(path, text),
+    watch: watchDir,
+    request: (request, checkAddress) => sendRequest(request, checkAddress),
+    cards: (options) => kakaoLinkCards(options),
+    importModule: (path) => import(pathToFileURL(path).href),
+    ipc: processIpc(proc),
+    exit: (code) => proc.exit(code),
+    log: (level, message) => {
+      const line = `[studio] ${level} ${message}`;
+      if (level === 'warn' || level === 'error') console.error(line);
+      else console.log(line);
+    },
+    sha256: (text) => createHash('sha256').update(text, 'utf8').digest('hex'),
+  };
+}
