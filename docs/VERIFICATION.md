@@ -12,12 +12,12 @@
 | 운영체제 | 실행 방식 | 상태 | 확인한 날 · 환경 | 비고 |
 |---|---|---|---|---|
 | Linux (x86_64) | direct — 호스트 커널의 binder 로 안드로이드 컨테이너를 바로 실행 | **일부** (1~5 통과, 6~8 남음) | 2026-12-07 · Ubuntu 26.04, 커널 7.0.0-44-generic, Docker 29.1.3, redroid 14 `sha256:a3e654caad74faed03cd5ead057a989e06f507778cda678e5d3b9772e0092f1c` | 32 vCPU Hyper-V 게스트(KVM 없음). 같은 날 #10 의 정상 종료·볼륨 라벨·로그 회전·busybox digest 도 확인. 자세한 결과는 [아래](#linux-x86_64--direct-2026-12-07) |
-| Linux (x86_64) | vm — CLI 가 띄운 작은 Linux VM(QEMU + KVM) 안에서 실행 | 진행 중 | — | Ubuntu 24.04, 중첩 KVM 에서 시제품 확인 중 |
+| Linux (x86_64) | vm — CLI 가 띄운 작은 Linux VM(QEMU + KVM) 안에서 실행 | **일부** (1~4 통과, 5 는 `down`→`up` 만, 6~8 남음) | 2026-12-07 · Ubuntu 24.04.5, 커널 7.0.0-1021-gcp (GCP, 중첩 KVM), QEMU 8.2.2, 게스트 Alpine 3.23.8 / linux-lts 6.18.66 / podman 5.7.0, redroid 14 `sha256:a3e654ca…0092f1c` | vm 에는 아직 `backup`·`restore` 명령이 없음. 자세한 결과는 [아래](#linux-x86_64--vm-2026-12-07) |
 | Linux (ARM64) | direct | 미검증 | — | 카카오톡이 번역기 없이 도는 환경 |
-| macOS (Apple Silicon) | vm — QEMU + Hypervisor.framework | 미검증 | — | 시제품이 나오면 메인테이너의 Mac 에서 확인 예정 |
-| macOS (Intel) | vm | 미검증 | — | |
+| macOS (Apple Silicon) | vm — QEMU + Hypervisor.framework | 미검증 | — | 확인 절차: [MACOS-TEST.md](MACOS-TEST.md). 같은 aarch64 게스트 이미지를 x86_64 호스트에서 **가속 없이(TCG)** 띄워 안드로이드 부팅·태블릿 속성까지 본 적은 있음 ([아래](#linux-x86_64--vm-2026-12-07)) — HVF 로는 아무도 돌려 보지 않음 |
+| macOS (Intel) | vm — QEMU + Hypervisor.framework | 미검증 | — | 확인 절차: [MACOS-TEST.md](MACOS-TEST.md) |
 | macOS | Docker Desktop · OrbStack 에서 direct | **불가** | — | VM 커널에 binder 가 없음 ([HOSTS.md](HOSTS.md#macos)) |
-| Windows 10/11 | vm — QEMU + Windows 하이퍼바이저 플랫폼(WHPX) | 미검증 | — | 메인테이너가 확인 예정 |
+| Windows 10/11 | vm — QEMU + Windows 하이퍼바이저 플랫폼(WHPX) | 미검증 | — | 메인테이너가 확인 예정. 절차 초안: [WINDOWS-TEST.md](WINDOWS-TEST.md) |
 | Windows | WSL2 기본 커널의 Docker · Docker Desktop 에서 direct | **불가** | — | WSL2 공식 커널에 binder 가 없음 ([HOSTS.md](HOSTS.md#windows)) |
 | Windows | binder 를 넣어 직접 빌드한 WSL2 커널에서 direct | 미검증 | — | 사용자가 커널을 바꿔야 해서 권하는 방식은 아님 |
 
@@ -31,9 +31,9 @@
 |---|---|---|
 | 1 | `iris-box doctor` 가 그 환경을 올바르게 판정한다 | 출력 |
 | 2 | 안드로이드가 부팅된다 | `iris-box status` 의 "안드로이드 부팅: 완료" |
-| 3 | 태블릿으로 보인다 | `getprop ro.product.model` = `SM-T970`, `ro.product.brand` = `Samsung`, `wm size` = `1200x1920`, `wm density` = `240` |
+| 3 | 태블릿으로 보인다 | `echo '…' \| iris-box shell` 로 `getprop ro.product.model` = `SM-T970`, `ro.product.brand` = `Samsung`, `wm size` = `1200x1920`, `wm density` = `240` |
 | 4 | Iris-EX 가 부팅 때 자동으로 뜨고 죽으면 다시 뜬다 | `getprop init.svc.iris-ex`, 호스트에서 `/healthz` |
-| 5 | 껐다 켜도 데이터가 남는다 | `down` → `up` 뒤 설치한 앱과 데이터 확인, `backup` → `restore` |
+| 5 | 껐다 켜도 데이터가 남는다 | `down` → `up` 뒤 설치한 앱과 데이터 확인, `backup` → `restore` (vm 드라이버에는 아직 `backup`·`restore` 가 없음) |
 | 6 | 카카오톡을 설치하고 보조 기기("서브로 사용하기")로 로그인할 수 있다 | 화면에서 직접 |
 | 7 | 메시지를 받는다 | Iris-EX `/ws` 로 실제 메시지 수신 |
 | 8 | 메시지를 보낸다 | `/reply` 뒤 방에 실제로 표시 |
@@ -114,6 +114,51 @@ redroid 14 (`redroid/redroid@sha256:a3e654ca…0092f1c`, 2024-05-27 빌드), Iri
 - **로그 회전**(안드로이드의 `/system/bin/sh` 로 도는 init 서비스): Iris-EX 저장소의 픽스처로 카카오톡 DB 폴더를 만들어 Iris-EX 를 띄운 뒤,
   12 KB 일 때 `iris-restart` → 돌리지 않고 이어 씀. `head -c 6000000 /dev/zero >> iris.log` → `iris-restart` → `iris.log.1` 6,012,083 바이트와
   새 `iris.log`(1.7 KB), 데몬의 표준 출력은 새 `iris.log`, `iris-box logs` 가 새 파일을 보여 줌, `/healthz` 200.
+
+### Linux x86_64 · vm (2026-12-07)
+
+환경: GCP 의 Ubuntu 24.04.5 VM(8 vCPU, 31 GB), 커널 7.0.0-1021-gcp, **중첩 KVM**(`/dev/kvm`), QEMU 8.2.2, Node 26.14.
+게스트는 [#12](https://github.com/delivery-junior/Iris-Box/pull/12) 의 `vm/guest/build.sh` 로 같은 날 만든 x86_64 이미지
+(Alpine 3.23.8, linux-lts 6.18.66, podman 5.7.0 · vmlinuz 14.6 MB + initramfs 6.0 MB + rootfs.qcow2 68 MB, 빌드 18초),
+CLI 는 #12 와 [#13](https://github.com/delivery-junior/Iris-Box/pull/13) 을 합친 상태(이 기록 뒤에 바뀐 코드는 `shell` 의 CRLF 처리뿐), Iris-EX 0.1.0 개발판(CI 빌드).
+바탕 이미지는 따로 정하지 않아 `image/Dockerfile` 의 digest 고정 값(direct 와 같은 `redroid/redroid@sha256:a3e654ca…`)을 받았습니다.
+설정은 `iris-box init --driver vm` 뒤 `IRIS_BOX_VM_GUEST` 와 `IRIS_BOX_PORT=3100` 만 더했습니다. 카카오톡 계정이 없어 6~8 은 하지 못했습니다.
+이 호스트는 binder 도 있어서 direct 도 쓸 수 있는 곳입니다 — "binder 가 없어 vm 을 권하는" 판정은 단위 테스트로만 확인했습니다.
+
+| # | 결과 | 본 것 |
+|---|---|---|
+| 1 | 통과 | `doctor` 가 두 드라이버를 따로 점검: direct(Docker·binderfs·4KB 페이지) 와 vm(QEMU 8.2.2 · 가상화 가속 KVM · 게스트 이미지) 모두 "실행할 수 있습니다", "권장: direct", 종료 코드 0 |
+| 2 | 통과 | 첫 `up` 은 5.8초에 돌아오고(게스트 에이전트 응답까지), `status` 가 준비 중 → 이미지 받는 중(7초~) → 이미지 만드는 중(40초) → 안드로이드 부팅 중(41초) → **실행 중(51초)**, "안드로이드 부팅: 완료". 두 번째부터 `up`→실행 중 11.8~12.5초, `restart` 24초, `down` 9.1~9.6초 |
+| 3 | 통과 (속성만) | `echo '…' \| iris-box shell` 로 `SM-T970` · `Samsung` · `tablet` · `wm size` 1200x1920 · `wm density` 240. `ro.product.manufacturer` 는 direct 와 같이 `redroid` 그대로 |
+| 4 | 통과 | `init.svc.iris-firstboot=stopped`, Iris-EX 저장소의 픽스처로 카카오톡 DB 폴더를 만들자 약 5초 뒤 호스트의 `127.0.0.1:3100/healthz` 200, `init.svc.iris-ex=running`, `status` 에 "Iris-EX 0.1.0 · 감지 방식 inotify". 데몬을 `kill -9` 하면 약 2초 뒤 다시 200(로그의 시작 줄 2번), `iris-restart` 뒤에도 200 |
+| 5 | 일부 | `down` → `up` 두 번 모두 표시 파일·`android_id`·설치한 앱 목록이 같고, 끌 때마다 `qemu-img check` 깨끗함, 콘솔에 "Unmounting Iris-Box data disk … ok". **vm 에는 `backup`·`restore` 가 없어** 그 부분은 하지 않았습니다 (안내는 `data.qcow2` 를 끈 상태에서 복사 — 시험하지 않음) |
+| 6~8 | 미확인 | 카카오톡 계정 필요 |
+
+함께 확인한 것:
+
+- **열린 포트**: `ss -ltnp` 에 QEMU 는 `127.0.0.1:3100` 하나뿐. adb(5555)·3000 은 호스트에 열리지 않음.
+- **안드로이드가 스스로 재부팅**(`reboot`)하면 게스트의 감시 스크립트가 컨테이너를 다시 띄움: `restarting` → 9초 뒤 `running`, `sys.boot_completed=1`.
+- **남은 pid 파일**: `qemu.pid` 를 전혀 다른 프로세스(`sleep`)의 번호로 바꿔 두면 `status` 는 "꺼짐", `down` 은 "이미 꺼져 있습니다" 이고 그 프로세스는 살아 있음.
+- **시계**: `up` 뒤 호스트와 게스트의 `date -u +%s` 가 같음.
+- **자원**: 메모리 3G 로 띄운 QEMU 의 RSS 2.6 GB, 게스트 안 사용 메모리 약 1 GB, 데이터 디스크 사용 2.1 GB(`data.qcow2` 파일 3.1 GB).
+- **QEMU 를 `kill -9`**(전원을 뽑은 것과 같음) — 안드로이드 안에서 SQLite(WAL)에 계속 쓰던 중:
+  다시 켜면 데이터 디스크의 저널을 되돌리고(`recovering journal`, `Clearing orphaned inode`), SQLite `integrity_check` ok, 끄기 직전 567행 → 다시 켠 뒤 571행.
+  **그러나 fsync 하지 않은 최근 쓰기는 잃습니다**: 끄기 약 12초 전에 만든 스크립트 파일이 0바이트가 되었고, 몇 초 전에 다시 설치한 APK 는
+  사라졌습니다(`/data/app` 이 빔). 게스트 커널이 아직 디스크로 내보내지 않은 내용이 함께 없어지기 때문이며, 실제 기기의 전원을 뽑은 것과 같습니다.
+  `iris-box down` 으로 끄면 생기지 않습니다.
+- **aarch64 게스트(가속 없음)**: 같은 날 같은 호스트에서 `ARCH=aarch64` 로 만든 게스트(#12 리뷰 반영 전 스크립트)를 `IRIS_BOX_VM_ACCEL=tcg`·`IRIS_BOX_VM_CPU=max` 로
+  (x86_64 에서 ARM CPU 를 흉내 내어) 띄운 상태에서 `status` "안드로이드 실행 중", `SM-T970` · `Samsung` · `arm64-v8a` · 1200x1920 · 240 을 봤습니다.
+  게스트 이미지·커널·안드로이드가 ARM64 에서도 뜬다는 뜻일 뿐, 속도는 의미가 없고 **HVF(Apple Silicon)로는 아무도 돌려 보지 않았습니다.**
+
+돌려 보고 고친 것:
+
+- `install-kakao` 가 카카오톡이 아닌 APK(Iris-EX)를 설치하고도 "카카오톡을 설치했습니다"라고 했습니다 (direct 에서 고친 것과 같은 문제). 설치 뒤 패키지를 확인합니다.
+- vm 에는 `shell` 이 없어 확인 항목 3·4 를 사용자가 돌릴 방법이 없었습니다. 파이프로 넘긴 스크립트를 실행하게 했습니다(`echo … | iris-box shell`, 대화형은 아직 없음).
+
+이 기록 뒤에 고쳤지만 **이 환경에서 그 경로를 일부러 일으켜 보지는 않은 것** (#12 리뷰 반영):
+데이터 디스크의 `e2fsck` 가 고치지 못하면(종료 코드 4 이상) 붙이지 않고 멈추는 것, 읽기 오류를 빈 디스크로 보지 않는 것,
+끌 때 받던 중인 이미지(pull)의 podman 을 정리하는 것. 정상 경로(빈 디스크 포맷·붙이기·끄기)는 위 기록에서 지나갔고,
+판정 함수는 `test/vm-guest.test.mjs` 가 가짜 `/sys` 와 임시 파일로 시험합니다.
 
 ## 내 환경에서 확인해 주기
 

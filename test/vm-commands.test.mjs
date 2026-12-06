@@ -228,9 +228,9 @@ test('shell: 터미널이면 아직 없다고, 파이프면 표준 입력을 안
   await assert.rejects(vmCommands.shell(tty), isCli(/아직 대화형 셸이 없습니다.*echo "getprop ro.product.model" \| iris-box shell/));
   assert.deepEqual(tty.driver.log, []);
 
-  const piped = ctx(t, { async exec(env, argv, opts) { piped.driver.log.push([argv, opts.input.toString()]); return { ok: false, code: 3, out: 'SM-T970', err: 'warn' }; } });
+  const piped = ctx(t, { async exec(env, argv, opts) { piped.driver.log.push([argv, opts.input]); return { ok: false, code: 3, out: 'SM-T970', err: 'warn' }; } });
   piped.sys.isTTY = false;
-  piped.sys.stdin = [Buffer.from('getprop ro.product.model\n'), 'exit 3\n'];
+  piped.sys.stdin = [Buffer.from('getprop ro.product.model\r\n'), 'exit 3\n'];
   assert.equal(await vmCommands.shell(piped), 3);
   assert.deepEqual(piped.driver.log, [[['/system/bin/sh'], 'getprop ro.product.model\nexit 3\n']]);
   assert.deepEqual([piped.sys.lines.out, piped.sys.lines.err], [['SM-T970'], ['warn']]);
