@@ -11,7 +11,7 @@
 
 | 운영체제 | 실행 방식 | 상태 | 확인한 날 · 환경 | 비고 |
 |---|---|---|---|---|
-| Linux (x86_64) | direct — 호스트 커널의 binder 로 안드로이드 컨테이너를 바로 실행 | **일부** (1~5 통과, 6~8 남음) | 2026-12-07 · Ubuntu 26.04, 커널 7.0.0-44-generic, Docker 29.1.3, redroid 14 `sha256:a3e654caad74faed03cd5ead057a989e06f507778cda678e5d3b9772e0092f1c` | 32 vCPU Hyper-V 게스트(KVM 없음). 자세한 결과는 [아래](#linux-x86_64--direct-2026-12-07) |
+| Linux (x86_64) | direct — 호스트 커널의 binder 로 안드로이드 컨테이너를 바로 실행 | **일부** (1~5 통과, 6~8 남음) | 2026-12-07 · Ubuntu 26.04, 커널 7.0.0-44-generic, Docker 29.1.3, redroid 14 `sha256:a3e654caad74faed03cd5ead057a989e06f507778cda678e5d3b9772e0092f1c` | 32 vCPU Hyper-V 게스트(KVM 없음). 같은 날 #10 의 정상 종료·볼륨 라벨·로그 회전·busybox digest 도 확인. 자세한 결과는 [아래](#linux-x86_64--direct-2026-12-07) |
 | Linux (x86_64) | vm — CLI 가 띄운 작은 Linux VM(QEMU + KVM) 안에서 실행 | 진행 중 | — | Ubuntu 24.04, 중첩 KVM 에서 시제품 확인 중 |
 | Linux (ARM64) | direct | 미검증 | — | 카카오톡이 번역기 없이 도는 환경 |
 | macOS (Apple Silicon) | vm — QEMU + Hypervisor.framework | 미검증 | — | 시제품이 나오면 메인테이너의 Mac 에서 확인 예정 |
@@ -84,20 +84,36 @@ redroid 14 (`redroid/redroid@sha256:a3e654ca…0092f1c`, 2024-05-27 빌드), Iri
 - 안드로이드가 부팅하면서 호스트의 커널 설정을 바꿉니다. 목록은 [HOSTS.md](HOSTS.md#안드로이드가-호스트에-남기는-것).
 - `down` 은 약 10초 걸립니다. 안드로이드의 init 이 종료 신호(SIGTERM)를 무시해서 docker 가 10초 뒤 강제로 끝냅니다.
   호스트 커널은 살아 있으므로 이미 쓴 데이터는 남습니다.
-  → 이 기록 뒤에 `down`·`restart`·`backup` 이 안드로이드에 먼저 정상 종료(`setprop sys.powerctl shutdown`)를 요청하게 바꿨습니다
-  ([DESIGN.md](DESIGN.md#5-데이터는-named-volume-하나-백업은-통째로)). **실제 기기에서는 아직 확인하지 않았습니다.**
-  확인: `iris-box down` 뒤 `docker inspect -f '{{.State.ExitCode}} {{.State.FinishedAt}}' iris-box` (137 이면 강제 종료된 것),
-  다른 터미널에 `docker exec iris-box logcat -s ShutdownThread init` 를 띄워 둔 채 `iris-box down` 을 해서 종료 과정이 찍히는지,
-  `time iris-box down` 이 10초보다 짧은지, 끈 뒤 `docker ps` 에 다시 켜져 있지 않은지(재시작 정책)를 봅니다.
+  → 이 기록 뒤에 `down`·`restart`·`backup` 이 안드로이드에 먼저 정상 종료(`setprop sys.powerctl shutdown`)를 요청하게 바꿨고
+  ([DESIGN.md](DESIGN.md#5-데이터는-named-volume-하나-백업은-통째로)), 아래 "후속 확인"에서 확인했습니다.
 - 설치되지 않은 패키지의 데이터 폴더는 안드로이드가 부팅 때 지웁니다. 가짜 카카오톡 데이터는 다시 켜면 사라집니다.
 - 복원한 볼륨으로 켜면 Compose 가 "volume … was not created by Docker Compose" 경고를 냅니다. 동작에는 영향이 없습니다.
-  → `restore` 가 볼륨을 `docker compose create` 로 먼저 만들게 바꿨습니다. **실제로는 아직 확인하지 않았습니다.**
-  확인: `iris-box down` → `docker compose -p iris-box down` → `docker volume rm iris-box_android-data` → `iris-box restore --yes <백업>` 뒤
-  `docker volume inspect -f '{{json .Labels}}' iris-box_android-data` 에 `com.docker.compose.project` 가 있고, `iris-box down` → `iris-box up` 에 경고가 없는지.
+  → `restore` 가 볼륨을 `docker compose create` 로 먼저 만들게 바꿨고, 아래 "후속 확인"에서 확인했습니다.
+  이미 라벨 없이 만들어진 볼륨에는 경고가 남습니다(없애는 순서는 DESIGN.md).
 - Iris-EX 로그(`/data/iris-ex/iris.log`)는 계속 쌓이기만 합니다.
-  → 시작할 때 5 MB 를 넘으면 `iris.log.1` 로 넘기게 했습니다(실행 중에는 돌리지 않음). **실제로는 아직 확인하지 않았습니다.**
-  확인: `iris-box shell` 에서 `head -c 6000000 /dev/zero >> /data/iris-ex/iris.log` → `iris-box iris-restart` →
-  `ls -l /data/iris-ex/` 에 `iris.log.1`(약 6 MB)과 새 `iris.log` 가 있는지 (Iris-EX 가 뜬 상태, 즉 카카오톡 DB 폴더가 있어야 함).
+  → 시작할 때 5 MB 를 넘으면 `iris.log.1` 로 넘기게 했고(실행 중에는 돌리지 않음), 아래 "후속 확인"에서 확인했습니다.
+
+후속 확인 (2026-12-07 KST, 같은 호스트 · 같은 redroid · Iris-EX 0.1.0 개발판, [#10](https://github.com/delivery-junior/Iris-Box/pull/10) 의 이미지로 다시 빌드):
+
+- **정상 종료**: `time iris-box down` 2.6~2.7초(전에는 약 10초), 종료 코드 **130**(강제 종료면 137), `OOMKilled=false`.
+  호스트 `dmesg` 에 `init: Received sys.powerctl='shutdown'` → `Stopping 89 services by sending SIGTERM` → `sync() before umount`
+  → `powerctl_shutdown_time_ms:330` → `Reboot ending, jumping to kernel`. logcat 은 logd 가 먼저 꺼져서 종료 과정이 남지 않고
+  (`ShutdownThread` 는 프레임워크 종료 경로라 이 방식에서는 나오지 않음), 기록은 `dmesg` 에서 봅니다.
+  `down` → `up` 5번 모두 15초 뒤에도 꺼진 채(`RestartCount=0`). `restart` 약 3초, 한 번만 다시 켜지고 데이터 유지.
+  `docker stop` 없이 `setprop sys.powerctl shutdown` 만 하면 재시작 정책 때문에 다시 켜짐(`RestartCount=1`) — `docker stop` 이 꼭 필요합니다.
+  요청을 늦추지 않고(`sleep 0`) 바로 `compose stop` 을 해도 5번 모두 다시 켜지지 않았습니다(docker 의 SIGTERM 이 요청 뒤 약 0.15초에 도착,
+  안드로이드 종료는 약 0.5초). 2초 지연은 느린 호스트를 위한 여유입니다. 비교로 `svc power shutdown` 은 30초 안에 끝나지 않아 강제 종료(137)됐습니다.
+- **볼륨 경고**: `backup b.tar` → `docker compose -p iris-box down` → `docker volume rm iris-box_android-data` → `restore --yes b.tar` 뒤
+  볼륨 라벨에 `com.docker.compose.project=iris-box`, 그 뒤 `down` → `up` 에 "not created by Docker Compose" 경고 없음
+  (같은 볼륨으로 이 PR 전에 복원했을 때는 경고가 났음).
+- **복원 뒤 데이터**: 설치한 앱 2개, `/data` 에 만든 표시 파일, `android_id`, `keystore/persistent.sqlite` 의 md5 가 같고,
+  `stat -c '%u:%g %a'` 가 `/data/misc/keystore`(1017:1017 700), 그 안의 `persistent.sqlite`(1017:1017 600),
+  앱 데이터 폴더 두 개(10088·10089, 700), `/data/system/packages.xml`(1000:1000 660) 등 7곳 모두 백업 전과 같음.
+  데이터가 있는 볼륨에 다시 `restore --yes` 하면 백업 뒤에 만든 파일이 사라짐(`find -delete`).
+- **busybox**: `docker images --digests busybox` 의 digest 가 `HELPER_IMAGE` 의 `sha256:a46257e0…6e5fa4` 와 같고, 그 이미지는 `BusyBox v1.38.0`.
+- **로그 회전**(안드로이드의 `/system/bin/sh` 로 도는 init 서비스): Iris-EX 저장소의 픽스처로 카카오톡 DB 폴더를 만들어 Iris-EX 를 띄운 뒤,
+  12 KB 일 때 `iris-restart` → 돌리지 않고 이어 씀. `head -c 6000000 /dev/zero >> iris.log` → `iris-restart` → `iris.log.1` 6,012,083 바이트와
+  새 `iris.log`(1.7 KB), 데몬의 표준 출력은 새 `iris.log`, `iris-box logs` 가 새 파일을 보여 줌, `/healthz` 200.
 
 ## 내 환경에서 확인해 주기
 
