@@ -17,7 +17,7 @@
 </p>
 
 <p align="center">
-<a href="#목표">목표</a> · <a href="docs/DESIGN.md">설계</a> · <a href="docs/ROADMAP.md">로드맵</a> · <a href="docs/VERIFICATION.md">검증 현황</a> · <a href="docs/HOSTS.md">돌릴 수 있는 곳</a> · <a href="https://github.com/delivery-junior/Iris-EX">Iris-EX</a> · <a href="https://github.com/delivery-junior/node-iris">node-iris</a>
+<a href="#목표">목표</a> · <a href="docs/DESIGN.md">설계</a> · <a href="docs/ROADMAP.md">로드맵</a> · <a href="docs/VERIFICATION.md">검증 현황</a> · <a href="#앱--studio-계획">앱 · Studio 계획</a> · <a href="docs/HOSTS.md">돌릴 수 있는 곳</a> · <a href="https://github.com/delivery-junior/Iris-EX">Iris-EX</a> · <a href="https://github.com/delivery-junior/node-iris">node-iris</a>
 </p>
 
 > **시제품 단계 — 카카오톡으로는 아직 확인하지 못했습니다.**
@@ -147,6 +147,22 @@ claude mcp add --transport stdio iris-box -- node /path/to/Iris-Box/bin/iris-box
 ```
 
 **아직 실제 Iris-EX + 로그인한 카카오톡으로는 확인하지 않았습니다.** 도구 목록, 안전장치, 남는 위험은 [docs/MCP.md](docs/MCP.md) 에 있습니다.
+
+## 앱 · Studio 계획
+
+다음 단계는 Iris-Box 를 **데스크톱 앱 하나**로 만드는 것입니다(Electron, TypeScript). 앱 안에는 실행 중인 Iris 에 붙어
+클릭으로 봇 기능을 만드는 **Iris-Box Studio** 가 들어갑니다. 만든 기능은 평범한 [node-iris](https://github.com/delivery-junior/node-iris)
+프로젝트의 코드가 되고, 언제든 편집기로 열어 손으로 이어서 개발할 수 있습니다. 손으로 고친 코드는 Studio 가 덮어쓰지도
+해석하지도 않습니다. 지금의 CLI 는 headless 서버용으로 그대로 남습니다.
+
+**아직 계획입니다.** 앱도 Studio 도 코드가 없고, 문서에 적힌 동작은 어느 것도 실제로 확인하지 않았습니다.
+
+| 문서 | 내용 | 상태 |
+|---|---|---|
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | 저장소 구조, 프로세스 구성, 보안 모델, 포장·배포, 테스트 | 계획 |
+| [docs/STUDIO.md](docs/STUDIO.md) | Studio 명세: 기능 모델, 코드 생성과 손수정 감지, 샌드박스, 화면 | 계획 |
+| [docs/WORK-BREAKDOWN.md](docs/WORK-BREAKDOWN.md) | 구현을 나눈 작업 묶음 14개 | 계획 |
+| [`packages/studio-core/schema/`](packages/studio-core/schema) | Studio 기능 모델의 JSON Schema (v1) | 있음 |
 
 ## 꼭 알아야 할 것
 
