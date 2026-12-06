@@ -1,0 +1,113 @@
+// @studio-managed v1 — Iris-Box Studio 가 만든 파일입니다. 직접 고치면 Studio 는 이 기능을 "GUI 로 읽을 수 없습니다" 로 표시하고 다시 덮어쓰지 않습니다.
+// @studio-feature all-steps
+// @studio-source sha256:20db5f0539f1a2c40de47bd7786853f6be99244a5ffa8b48398443a9a71f2111
+// @studio-hash sha256:3bbb94ec7982bab60f1bcff141f6c495d5b50100f6af6c4493cfa80c68704455
+import {
+  BotCommand,
+  ChatContext,
+  HasRole,
+  MessageController,
+  Prefix,
+} from "@delivery-junior/node-iris";
+import { studio } from "@iris-box/studio-runtime";
+import { score as hook1, log as hook2 } from "../../hooks/calc";
+import { default as hook3 } from "../../hooks/deep/nested/rank";
+
+const F = studio.feature("all-steps");
+
+// 모든 단계
+@Prefix("!")
+@MessageController
+export class Studio_all_steps {
+  @BotCommand(["전부"], {
+    description: "모든 단계",
+  })
+  @HasRole((context: ChatContext) => F.isEnabledIn(context), "켜진 방")
+  async run(context: ChatContext) {
+    if (!(await F.allows(context))) return;
+    const vars = await F.vars(context);
+
+    // steps/0 http → first
+    try {
+      vars.first = await F.http("steps/0", vars);
+    } catch (error) {
+      await F.fail(context, "steps/0", vars, error);
+      return;
+    }
+
+    // steps/1 code src/hooks/calc.ts#score → score
+    try {
+      vars.score = await F.code(context, "steps/1", vars, hook1);
+    } catch (error) {
+      await F.fail(context, "steps/1", vars, error);
+      return;
+    }
+
+    // steps/2 code src/hooks/calc.ts#log
+    try {
+      await F.code(context, "steps/2", vars, hook2);
+    } catch (error) {
+      await F.fail(context, "steps/2", vars, error);
+      return;
+    }
+
+    // steps/3 code src/hooks/deep/nested/rank.ts#default → rank
+    try {
+      vars.rank = await F.code(context, "steps/3", vars, hook3);
+    } catch (error) {
+      await F.fail(context, "steps/3", vars, error);
+      return;
+    }
+
+    // steps/4 code src/hooks/calc.ts#score → again
+    try {
+      vars.again = await F.code(context, "steps/4", vars, hook1);
+    } catch (error) {
+      await F.fail(context, "steps/4", vars, error);
+      return;
+    }
+
+    // steps/5 kakaolink (못 보내면 폴백 문구를 보낸다)
+    await F.card(context, "steps/5", vars);
+
+    // steps/6 branch
+    if (F.test("steps/6/cases/0/when", vars)) {
+      // steps/6/cases/0/do/0 http → second
+      try {
+        vars.second = await F.http("steps/6/cases/0/do/0", vars);
+      } catch (error) {
+        await F.fail(context, "steps/6/cases/0/do/0", vars, error);
+        return;
+      }
+
+      await F.reply(context, "steps/6/cases/0/do/1", vars);
+
+      // steps/6/cases/0/do/2 code src/hooks/calc.ts#log
+      try {
+        await F.code(context, "steps/6/cases/0/do/2", vars, hook2);
+      } catch (error) {
+        await F.fail(context, "steps/6/cases/0/do/2", vars, error);
+        return;
+      }
+
+      // steps/6/cases/0/do/3 kakaolink (못 보내면 폴백 문구를 보낸다)
+      await F.card(context, "steps/6/cases/0/do/3", vars);
+
+      return;
+    } else if (F.test("steps/6/cases/1/when", vars)) {
+      await F.send(context, "steps/6/cases/1/do/0", vars);
+    } else {
+      await F.send(context, "steps/6/otherwise/0", vars);
+      return;
+    }
+
+    // steps/7 branch
+    if (F.test("steps/7/cases/0/when", vars)) {
+      return;
+    }
+
+    await F.reply(context, "steps/8", vars);
+    await F.send(context, "steps/9", vars);
+    return;
+  }
+}
