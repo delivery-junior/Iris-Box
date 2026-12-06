@@ -4,7 +4,7 @@
 밝은·어두운 테마 × (모음 전체, 서랍을 연 것, 모달을 연 것) = 6장. 비교 스크립트는 [`../visual.mjs`](../visual.mjs) 입니다.
 
 - **CI**: `desktop (ubuntu-latest)` 작업이 찍어 이 그림들과 비교합니다. 글꼴 렌더링이 운영체제마다 달라 Windows·macOS 에서는 비교하지 않습니다.
-- **고정한 것**: 창 1280×900, 배율 1, 글꼴은 `packages/ui/src/fonts` 의 것만(CSP 가 다른 글꼴을 막습니다), 움직임 끔, 입력 커서 숨김.
+- **고정한 것**: 창 1280×900, 배율 1, GPU 끔(소프트웨어로 그림), 가상 화면 24비트, 글꼴은 `packages/ui/src/fonts` 의 것만(CSP 가 다른 글꼴을 막습니다), 움직임 끔, 입력 커서 숨김.
 - **허용하는 차이**: 화소의 채널 차이 32 까지는 같다고 보고, 다른 화소가 0.2% 를 넘을 때만 실패합니다.
 - **실패하면**: 실제 그림과 차이 그림(다른 화소가 빨강)이 `e2e/visual/.actual/` 에 남고, CI 는 `visual-actual` 산출물로 올립니다.
 
@@ -18,7 +18,7 @@
 
    ```sh
    npm ci && node node_modules/electron/install.js
-   xvfb-run -a node apps/desktop/e2e/visual.mjs --update
+   xvfb-run -a -s '-screen 0 1920x1080x24' node apps/desktop/e2e/visual.mjs --update
    ```
 
    다른 배포판·글꼴 래스터라이저에서 찍으면 CI 와 조금 다를 수 있습니다. 그때는 1번으로 고칩니다.

@@ -1,9 +1,8 @@
 // 화면 비교: 부품 모음(packages/ui/test/gallery)을 Electron 의 Chromium 으로 밝은·어두운 테마에서 찍어
 // 저장소의 기준 그림(e2e/visual/*.png)과 비교한다. 글꼴 렌더링이 운영체제마다 달라 CI 는 ubuntu 에서만 돌린다.
 //
-//   npm run build -w @iris-box/desktop        (필요 없음 — 부품 모음은 이 스크립트가 직접 묶는다)
-//   xvfb-run -a npm run visual -w @iris-box/desktop
-//   xvfb-run -a npm run visual -w @iris-box/desktop -- --update   기준 그림을 새로 쓴다
+//   xvfb-run -a -s '-screen 0 1920x1080x24' node apps/desktop/e2e/visual.mjs   (부품 모음은 이 스크립트가 직접 묶는다)
+//   … visual.mjs --update   기준 그림을 새로 쓴다
 //
 // 결정적으로 찍으려고: 창 크기·배율 고정, 글꼴은 packages/ui 에 든 것만(CSP 가 바깥 글꼴을 막는다), 움직임 끔(reduced motion +
 // Playwright 의 animations: 'disabled'), 입력 커서 숨김. 그래도 운영체제·글꼴 래스터라이저 판이 다르면 가장자리가 조금 다르므로

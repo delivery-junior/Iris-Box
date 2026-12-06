@@ -19,6 +19,9 @@ const CSP = [
   "frame-ancestors 'none'",
 ].join('; ');
 
+// GPU 없이 소프트웨어로 그린다 — 실행기마다 GPU·드라이버가 달라도 같은 그림이 나오게
+app.disableHardwareAcceleration();
+
 protocol.registerSchemesAsPrivileged([
   {
     scheme: 'gallery',

@@ -127,7 +127,7 @@ jobs:
       # 기준 그림을 고치는 법: apps/desktop/e2e/visual/README.md
       - name: Visual comparison (Linux, xvfb)
         if: runner.os == 'Linux'
-        run: xvfb-run -a node apps/desktop/e2e/visual.mjs
+        run: xvfb-run -a -s '-screen 0 1920x1080x24' node apps/desktop/e2e/visual.mjs
       - name: Keep visual differences
         if: failure() && runner.os == 'Linux'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
