@@ -7,8 +7,8 @@
 > **English summary** — The implementation plan for [ARCHITECTURE.md](ARCHITECTURE.md) and [STUDIO.md](STUDIO.md), cut into
 > 14 work packages sized for one contributor (or one coding agent) each. Every package owns a set of directories that no
 > other package touches, implements interfaces that already exist under `src/api/` or `packages/contract/`, and must land with
-> 100% coverage of what it adds. Seven packages can start immediately; the two that move the legacy `lib/` wait for the
-> in-flight work (vm driver prototype, MCP server, direct-driver verification) to merge.
+> 100% coverage of what it adds. Eight packages can start immediately (including the first half of the `lib/` move, now that
+> the MCP server and the direct-driver verification are merged); the second half waits for the vm driver prototype.
 
 ## 읽는 법
 
@@ -33,7 +33,7 @@
 
 | # | 묶음 | 소유 폴더 | 먼저 끝나야 하는 것 | 지금 시작 |
 |---|---|---|---|---|
-| [WP-01](#wp-01) | core 옮기기 1: 실행 환경 · Iris-EX 클라이언트 · MCP · testkit | `packages/core/src/{host,iris,mcp}`, `packages/testkit` | 진행 중인 `lib/` 작업 병합 (MCP PR, direct 실기 확인) | **아니오** |
+| [WP-01](#wp-01) | core 옮기기 1: 실행 환경 · Iris-EX 클라이언트 · MCP · testkit | `packages/core/src/{host,iris,mcp}`, `packages/testkit` | — (MCP 와 direct 실기 확인은 병합됨) | 예 — `iris` · `mcp` · `testkit` 부터. `host` 는 vm 드라이버 시제품이 `lib/system.mjs` · `doctor.mjs` 를 고칠 수 있으므로 마지막에 |
 | [WP-02](#wp-02) | core 옮기기 2: 드라이버 · CLI · 옛 것 지우기 | `packages/core/src/driver`, `packages/cli`, `bin/`, (삭제) `lib/` `test/` | WP-01, vm 드라이버 시제품 병합 | **아니오** |
 | [WP-03](#wp-03) | 내려받기 · 화면(scrcpy) | `packages/core/src/{artifacts,screen}` | — | 예 |
 | [WP-04](#wp-04) | 문구 엔진 · 검증 | `packages/studio-core/src/{template,validate}` | — | 예 |
@@ -49,10 +49,10 @@
 | [WP-14](#wp-14) | 포장 · 릴리스 · 갱신 | `apps/desktop/build`, `apps/desktop/electron-builder.yml`, `.github/workflows/release.yml` | WP-11 | 그 뒤 |
 
 ```
-지금:      WP-03   WP-04   WP-05   WP-06   WP-07 ─┬─ WP-08        WP-10 ─┐
-                     │       │       ▲      │     └─ WP-09 ◀ 04·05       ├─ WP-12
-                     └───────┴───────┘      └─ WP-11 ───────────────────┬┴─ WP-13
-lib 병합 뒤: WP-01 ── WP-02                                              └─ WP-14
+지금:      WP-01   WP-03   WP-04   WP-05   WP-06   WP-07 ─┬─ WP-08        WP-10 ─┐
+             │               │       │       ▲      │     └─ WP-09 ◀ 04·05       ├─ WP-12
+             │               └───────┴───────┘      └─ WP-11 ───────────────────┬┴─ WP-13
+vm 병합 뒤:  └─ WP-02                                                            └─ WP-14
 ```
 
 화면 묶음(WP-12·13)은 백엔드 묶음(WP-08·09)을 기다리지 않는다 — 계약(`packages/contract`)이 이미 있으므로 가짜 `RpcClient` 로 만든다.
@@ -80,7 +80,9 @@ lib 병합 뒤: WP-01 ── WP-02                                              
   - 64비트 ID 가 문자열로 보존된다(가짜 Iris 가 JSON 숫자로 줘도).
   - `testkit` 의 가짜 서버는 `127.0.0.1` 에만 연다.
 - **건드리지 않는 것**: `lib/`, `test/`, `bin/` (복사만 하고 원본은 둔다. 지우는 것은 WP-02), `packages/core/src/driver/`.
-- **먼저 끝나야 하는 것**: MCP PR(`lib/mcp/`)과 direct 드라이버 실기 확인이 main 에 병합. 그 뒤 `lib/` 의 해당 파일을 얼린다.
+- **먼저 끝나야 하는 것**: 없음 — MCP(`lib/mcp/`)와 direct 드라이버 실기 확인은 main 에 병합되었다. 순서는 `iris` → `mcp` → `testkit` → `host`.
+  옮긴 파일은 그때부터 `lib/` 쪽을 얼린다(고쳐야 하면 양쪽을 함께). `host`(`system` · `doctor`)는 vm 드라이버 시제품이 고칠 수 있으므로
+  그 병합을 보고 마지막에 옮긴다.
 - **위험**: 옮기는 동안 `lib/` 가 또 바뀐다 → 시작할 때의 커밋을 PR 에 적고, 병합 전에 그 뒤의 `lib/` 변경을 다시 본다.
 
 ## WP-02

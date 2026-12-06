@@ -152,8 +152,8 @@ packages/<이름>/
 
 ## 3. 옮기는 순서 (lib → packages)
 
-지금 `lib/` 에는 진행 중인 작업이 셋 있다: vm 드라이버 시제품, `iris-box mcp`(`lib/mcp/`), direct 드라이버 실기 확인.
-이 작업들은 지금 방식(JSDoc 을 단 `.mjs`, `node:test`)으로 계속 병합된다. **옮기는 날을 하루 정해 한꺼번에 바꾸지 않는다.**
+`lib/` 는 지금도 자라고 있다: `iris-box mcp`(`lib/mcp/`)와 direct 드라이버 실기 확인이 막 병합되었고, vm 드라이버 시제품이
+진행 중이다. 이 작업들은 지금 방식(JSDoc 을 단 `.mjs`, `node:test`)으로 계속 병합된다. **옮기는 날을 하루 정해 한꺼번에 바꾸지 않는다.**
 
 원칙:
 
@@ -166,7 +166,7 @@ packages/<이름>/
 | 단계 | 하는 일 | `lib/` | 커버리지 문 |
 |---|---|---|---|
 | 0 | 뼈대: 워크스페이스, 인터페이스 파일(`src/api/`), 두 번째 커버리지 문 | 그대로 | 옛 것 + 새 것 |
-| 1 | 진행 중인 세 작업이 `lib/` 에 병합된다 | 늘어남 | 옛 것이 계속 지킨다 |
+| 1 | 진행 중인 작업이 `lib/` 에 병합된다 (MCP · direct 실기 확인은 병합됨, vm 드라이버 남음) | 늘어남 | 옛 것이 계속 지킨다 |
 | 2 | **옮기기 1** ([WP-01](WORK-BREAKDOWN.md#wp-01)): `system` `errors` `envfile` `doctor` → `core/src/host/`, `mcp/iris` → `core/src/iris/`, `mcp/*` → `core/src/mcp/`, `test/helpers` `test/fake-iris` → `testkit/`. JSDoc 형을 TypeScript 형으로 바꾸고 테스트를 vitest 로 옮긴다 | 그대로 (복사본이 생김) | 둘 다 100% |
 | 3 | **옮기기 2** ([WP-02](WORK-BREAKDOWN.md#wp-02)): 드라이버(direct·vm) → `core/src/driver/`, 명령 → `packages/cli/`. 같은 PR 에서 `bin/iris-box.mjs` 가 새 CLI 를 부르게 바꾸고 `lib/` `test/` 와 옛 커버리지 문을 지운다 | **삭제** | 새 것 하나 |
 
@@ -465,7 +465,8 @@ Windows on ARM 과 rpm 은 v1 범위 밖이다.
 
 ### 묶는 것과 내려받는 것
 
-크기는 **추정**이다. vm 드라이버 시제품이 실제로 잰 값이 나오면 이 표를 고친다([ROADMAP.md](ROADMAP.md) 2번).
+크기는 "측정"이라고 적은 것 말고는 **추정**이다. 측정값은 [README 의 "얼마나 가벼운가"](../README.md#얼마나-가벼운가-측정값)
+(2026-12-07, Linux x86_64 한 대, direct 드라이버)에서 가져왔다. vm 드라이버 시제품이 잰 값이 나오면 이 표를 고친다([ROADMAP.md](ROADMAP.md) 2번).
 
 | 항목 | 방식 | 크기(추정) | 이유 |
 |---|---|---|---|
@@ -475,13 +476,13 @@ Windows on ARM 과 rpm 은 v1 범위 밖이다.
 | `image/` (Dockerfile, rc, 스크립트), `compose.yaml` | **묶음** | 수 KB | 우리 것 |
 | **QEMU** (vm 드라이버) | **내려받음** | 약 50–200MB (운영체제·구성에 따라) | GPL-2.0. 함께 넣으면 앱 배포물 전체에 소스 제공 의무가 따라붙고 설치 파일이 커진다. 주소와 SHA-256 을 고정해 받고, 받기 전에 라이선스와 소스 주소를 보여 준다. **우리가 직접 빌드해 올리면 그 빌드의 소스 제공 의무가 우리에게 생긴다 — 어디서 받을지는 소유자 결정** |
 | **게스트 이미지** (binder 를 켠 작은 Linux: 커널 + 루트 파일 시스템 + docker) | **내려받음** | 약 150–400MB | 커널이 GPL-2.0. 위와 같다. 빌드 방법(재현 가능한 스크립트)과 소스 주소를 저장소에 둔다 |
-| **redroid 이미지** (`redroid/redroid:14.0.0`) | **pull** (direct: 호스트의 docker, vm: VM 안의 docker) | 약 0.7–1GB(압축), 풀면 약 2GB | 이미지에 든 ARM 번역기(`libndk_translation`)의 재배포 조건을 1차 출처에서 확인하지 못했다([DESIGN.md](DESIGN.md#이미지를-배포하지-않는-이유)). 우리는 넣지도 다시 올리지도 않고, 사용자의 컴퓨터가 원래 저장소에서 직접 받는다. 그 위에 얹는 층은 `RUN` 없는 Dockerfile 로 그 자리에서 만든다. digest 고정은 실기 확인 뒤 |
-| **Iris-EX APK** | **내려받음** (Iris-EX 릴리스) | 수 MB | 버전을 앱과 따로 올릴 수 있게. 릴리스의 해시로 확인한다. 직접 지정한 파일도 받는다(지금 `build <apk>` 와 같음) |
+| **redroid 이미지** (`redroid/redroid:14.0.0`) | **pull** (direct: 호스트의 docker, vm: VM 안의 docker) | **측정**: 내려받는 크기 약 0.87GB, 풀면 약 3.0GB | 이미지에 든 ARM 번역기(`libndk_translation`)의 재배포 조건을 1차 출처에서 확인하지 못했다([DESIGN.md](DESIGN.md#이미지를-배포하지-않는-이유)). 우리는 넣지도 다시 올리지도 않고, 사용자의 컴퓨터가 원래 저장소에서 직접 받는다. 그 위에 얹는 층은 `RUN` 없는 Dockerfile 로 그 자리에서 만든다. digest 고정은 실기 확인 뒤 |
+| **Iris-EX APK** | **내려받음** (Iris-EX 릴리스) | **측정**: 약 20MB | 버전을 앱과 따로 올릴 수 있게. 릴리스의 해시로 확인한다. 직접 지정한 파일도 받는다(지금 `build <apk>` 와 같음) |
 | **scrcpy** | **내려받음** (공식 릴리스) | 약 10–40MB | Apache-2.0 이지만 배포 묶음에 adb 와 ffmpeg(LGPL) 라이브러리가 들어 있어 고지 의무가 얽힌다. 공식 릴리스를 그대로 받고 고지문은 그 묶음의 것을 쓴다. PATH 에 이미 있으면 그것을 쓴다 |
 | **카카오톡 APK** | **넣지 않고 받지도 않는다** | — | 재배포할 수 없다. 사용자가 직접 받은 파일을 고른다 |
 
-합치면 처음 실행에서 받는 양은 vm 드라이버 기준으로 **약 1–1.6GB(추정)**, 대부분이 redroid 이미지다. "가볍다"의 기준 숫자는
-아직 정하지 않았다([DESIGN.md](DESIGN.md#vm-드라이버에서-정하지-못한-것)).
+합치면 처음 실행에서 받는 양은 vm 드라이버 기준으로 **약 1.1–1.5GB(추정 — redroid 이미지 0.87GB 만 측정값)** 이고 대부분이
+redroid 이미지다. "가볍다"의 기준 숫자는 아직 정하지 않았다([DESIGN.md](DESIGN.md#vm-드라이버에서-정하지-못한-것)).
 
 ### 처음 실행 흐름
 
@@ -672,7 +673,7 @@ Node 는 22 · 24 · 26 (지금과 같음). 데스크톱 빌드는 Electron 이 
 | 이 문서, [STUDIO.md](STUDIO.md), [WORK-BREAKDOWN.md](WORK-BREAKDOWN.md) | 있음 (계획) |
 | 기능 모델 JSON Schema ([`packages/studio-core/schema/`](../packages/studio-core/schema)) | 있음 |
 | 워크스페이스 뼈대, 인터페이스 파일(`src/api/`), 계약, 두 번째 커버리지 문, lint | 뼈대 PR 에서 들어온다. 들어오면 [README](../README.md#앱--studio-계획) 의 표를 고친다 |
-| 드라이버·Iris-EX 클라이언트·MCP 의 TypeScript 구현 | **없음** — `lib/` 에 `.mjs` 로 있거나 진행 중 |
+| 드라이버·Iris-EX 클라이언트·MCP 의 TypeScript 구현 | **없음** — direct 드라이버와 MCP 는 `lib/` 에 `.mjs` 로 있고, vm 드라이버는 진행 중 |
 | 검증·코드 생성·손수정 감지·런타임·백엔드 처리기·화면 | **없음** |
 | 설치 파일, 서명, 자동 갱신 | **없음** |
-| 실제 컴퓨터에서의 확인 | **없음** — 이 문서의 어떤 것도 실기에서 확인하지 않았다 |
+| 실제 컴퓨터에서의 확인 | 이 문서가 새로 정한 것(앱, Studio, 패키지 구조) 가운데 실기에서 확인한 것은 **없음**. CLI 의 direct 드라이버 확인 결과는 [VERIFICATION.md](VERIFICATION.md) 에 있다 |
