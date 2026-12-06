@@ -17,7 +17,7 @@
 </p>
 
 <p align="center">
-<a href="#목표">목표</a> · <a href="docs/DESIGN.md">설계</a> · <a href="docs/ROADMAP.md">로드맵</a> · <a href="docs/HOSTS.md">돌릴 수 있는 곳</a> · <a href="https://github.com/delivery-junior/Iris-EX">Iris-EX</a> · <a href="https://github.com/delivery-junior/node-iris">node-iris</a>
+<a href="#목표">목표</a> · <a href="docs/DESIGN.md">설계</a> · <a href="docs/ROADMAP.md">로드맵</a> · <a href="docs/VERIFICATION.md">검증 현황</a> · <a href="docs/HOSTS.md">돌릴 수 있는 곳</a> · <a href="https://github.com/delivery-junior/Iris-EX">Iris-EX</a> · <a href="https://github.com/delivery-junior/node-iris">node-iris</a>
 </p>
 
 > **설계 단계 — 아직 동작 확인 전입니다.**
@@ -58,6 +58,22 @@
 | *vm 드라이버* — binder 가 있는 작은 Linux VM 을 CLI 가 직접 띄워 그 안에서 같은 컨테이너 실행 (Windows·macOS·binder 없는 Linux 용) | **없음** (설계만) |
 | scrcpy 연결, `iris-box mcp` | **없음** (설계만) |
 | npm 배포, 미리 빌드한 이미지 | **없음** |
+
+## 실행 검증 현황
+
+실제로 돌려 보고 확인한 것만 "검증됨"으로 적습니다. 항목과 기준은 [docs/VERIFICATION.md](docs/VERIFICATION.md) 에 있습니다.
+
+| 운영체제 | 실행 방식 | 상태 |
+|---|---|---|
+| Linux (x86_64) | direct (호스트 커널의 binder) | 진행 중 |
+| Linux (x86_64) | vm (QEMU + KVM) | 진행 중 |
+| Linux (ARM64) | direct | 미검증 |
+| macOS (Apple Silicon · Intel) | vm (QEMU + Hypervisor.framework) | 미검증 |
+| Windows 10/11 | vm (QEMU + WHPX) | 미검증 |
+| macOS — Docker Desktop · OrbStack | direct | **불가** (VM 커널에 binder 없음) |
+| Windows — WSL2 기본 커널 · Docker Desktop | direct | **불가** (WSL2 공식 커널에 binder 없음) |
+
+카카오톡 로그인·메시지 수신·전송은 어느 환경에서도 아직 확인하지 못했습니다.
 
 ## 실행 방식 (계획)
 
