@@ -671,12 +671,11 @@ Node 는 22 · 24 · 26 (지금과 같음). 데스크톱 빌드는 Electron 이 
 | `prettier` | 전체 | 개발 | 서식. 설정은 node-iris 와 같다 | 없음 |
 | `@types/node` `@types/react` `@types/react-dom` | 전체 | 개발 | 형 | 없음 |
 | `playwright-core` | desktop | 개발 | e2e 에서 Electron 을 띄워 조작. 브라우저를 받지 않는 `-core` 만 쓴다 | 없음 |
+| `@delivery-junior/node-iris` (1.8.3 고정) | studio-core | 개발 | 테스트에서만: 생성 코드를 실제 node-iris 의 형에 대고 형 검사한다(WP-05). 소스는 import 하지 않는다(의존 방향 규칙) | 없음 (딸린 의존성 포함) |
 | 글꼴 파일 Pretendard 1.3.9 (가변 woff2) · JetBrains Mono (가변 woff2, latin · latin-ext) | ui | 런타임(파일) | 화면 글꼴을 앱에 넣고 CDN 을 쓰지 않는다. npm 패키지가 아니라 `pretendard@1.3.9` · `@fontsource-variable/jetbrains-mono@5.3.1` 에서 고치지 않고 꺼낸 파일과 SIL OFL 1.1 고지문(`packages/ui/src/fonts/`). sha256 은 `fonts.css` 에 적었다 | 해당 없음 |
 
-선언되어 있지만 아직 쓰는 코드가 없는 것: `js-tokens`(손수정 감지, WP-05). 작업 묶음들이 잠금 파일을 동시에 고치지 않도록 미리 넣었다.
-
 나중에 그 작업에서 더할 것(뼈대에는 없다): `electron-builder` · `electron-updater` · `@electron/fuses`(WP-14),
-`npm`(WP-09, 봇 의존성 설치용), `@delivery-junior/node-iris`(WP-06, studio-runtime 의 peer·개발 의존성).
+`npm`(WP-09, 봇 의존성 설치용), `@delivery-junior/node-iris` 를 studio-runtime 의 peer·개발 의존성으로(WP-06).
 
 쓰지 않기로 한 것: `express` 계열(포트를 열지 않음), `class-validator` · `class-transformer`(계약의 스키마가 대신함),
 상태 관리·UI 프레임워크·차트 라이브러리("가볍게"), `ts-morph` 같은 AST 도구(손코드를 해석하지 않음), `electron-vite` 같은

@@ -297,6 +297,22 @@ this.bot.registerControllers(controllers);
 await studio.start({ bot: this.bot });
 ```
 
+그 밖에 템플릿과 다른 곳은 이것뿐이다(테스트가 템플릿의 사본과 비교해 고정한다):
+
+- `package.json` 의 의존성에 `@iris-box/studio-runtime` 한 줄. `.gitignore` 에 `.studio/` 한 줄.
+- `.env.example` 의 `IRIS_URL` 뒤에 `IRIS_TOKEN` · `IRIS_TLS_FINGERPRINT` · `TZ`(프로젝트 시간대)와 프로젝트의 비밀값 이름들.
+- 새 파일 `.prettierignore` · `.vscode/settings.json`. 옮기지 않는 파일: `README.md` 와 `src/controllers/` 의 예제 컨트롤러 아홉 개
+  (컨트롤러 목록을 Studio 의 것으로 바꾸므로 등록되지 않을 예제를 싣지 않는다).
+
+틀은 [`packages/studio-core/templates/`](../packages/studio-core/templates) 에 있고, `scaffoldProject(project, { runtimeVersion })` 가
+값을 채워 `studio/project.json` · `studio/rooms.json` · 빈 `src/studio/generated/index.ts` 와 함께 돌려준다. 이름·설명 같은 값은
+JSON·TypeScript 문자열로 이스케이프해서 넣고, `.env` 한 줄에 들어가는 시간대·비밀값 이름은 모양을 검사한다.
+
+> **아직 빌드되지 않는다.** Iris-EX 접속 옵션(`BotOptions.token` · `tlsFingerprint`)은 node-iris 의 main 에 있지만 npm 에 배포된
+> 1.8.3 에는 없다(node-iris CHANGELOG 의 "다음 버전 (미배포)"). 그래서 지금 만든 프로젝트는 `app.ts` 의 `token:` 한 줄에서 형 검사에
+> 실패한다. 생성 코드(`src/studio/generated/`)는 1.8.3 으로 통과한다. node-iris 의 다음 판이 나오면 `NODE_IRIS_VERSION` 을 올린다
+> ([9장](#9-먼저-메워야-할-공백)의 7번).
+
 이미 있는 node-iris 프로젝트에 Studio 를 더할 때는 `studio/` 와 `src/studio/generated/` 만 만들고, **`app.ts` 는 건드리지 않는다.**
 위 줄을 화면에 보여 주고 "편집기로 열기"로 사람이 넣게 한다. 봇이 뜨면 런타임이 `ready` 를 보고하므로 넣었는지 알 수 있다.
 
@@ -355,7 +371,7 @@ peerDependency 로 가진다. 생성물이 아니므로 해시 대상이 아니�
 
    | 토큰 종류 | 조각 |
    |---|---|
-   | 공백(`WhiteSpace`), 줄바꿈(`LineTerminatorSequence`) | **버린다.** 단, 바로 앞의 의미 있는 토큰이 `return` `throw` `break` `continue` `yield` `async` 중 하나이고 그 사이에 줄바꿈이 있으면 조각 `"\n"` 을 하나 남긴다 |
+   | 공백(`WhiteSpace`), 줄바꿈(`LineTerminatorSequence`) | **버린다.** 단, 두 의미 있는 토큰 사이에 줄바꿈(여러 줄 주석 안의 줄바꿈 포함)이 있고 그 줄바꿈이 뜻을 바꿀 수 있으면 뒤 토큰 앞에 조각 `"\n"` 을 하나 남긴다 — 앞 토큰이 `return` `throw` `break` `continue` `yield` `async` `await` `let` `using`, TypeScript 의 `abstract` `accessor` `declare` `override` `private` `protected` `public` `readonly` `static` `type` `interface` `namespace` `module` `global` `asserts` 중 하나일 때, 또는 뒤 토큰이 `++` `--` `=>` `!` `<` `as` `satisfies` `extends` 이고 앞 토큰에서 식이 끝날 수 있을 때(구두점이 아니거나 `)` `]` `}` `>`) |
    | 주석(`SingleLineComment`, `MultiLineComment`) | 줄마다 앞뒤 공백을 떼어 `\n` 으로 이은 글자 (들여쓰기만 바뀐 것은 같게) |
    | 문자열(`StringLiteral`) | 안에 따옴표(`'` `"`)와 역슬래시가 **없으면** 안의 글자만(따옴표 종류 무시). 있으면 글자 그대로 |
    | 쉼표 `,` | 다음 의미 있는 토큰이 `)` `]` `}` 이고, 앞의 의미 있는 토큰이 `,` `(` `[` `{` 가 **아니면** 버린다(끝 쉼표). 그 밖에는 그대로 |
@@ -367,11 +383,14 @@ peerDependency 로 가진다. 생성물이 아니므로 해시 대상이 아니�
 
 | 무시하는 차이 | 예 |
 |---|---|
-| 공백·들여쓰기·줄바꿈(CRLF 포함)·BOM — 위의 여섯 낱말 뒤 줄바꿈은 제외 | Prettier 로 줄을 다시 나눔, Windows 에서 git 이 줄 끝을 바꿈 |
+| 공백·들여쓰기·줄바꿈(CRLF 포함)·맨 앞의 BOM — 위 표의 뜻이 달라질 수 있는 줄바꿈은 제외 | Prettier 로 줄을 다시 나눔, Windows 에서 git 이 줄 끝을 바꿈 |
 | 따옴표 종류 (안에 따옴표·역슬래시가 없는 문자열만) | `'hello'` ↔ `"hello"` |
 | 닫는 괄호 앞의 끝 쉼표 하나 | `f(a, b,)` ↔ `f(a, b)` |
 
 이 밖의 모든 차이 — 식별자·숫자·문자열 내용·연산자·세미콜론·괄호·주석의 글자 — 는 "직접 수정됨"이다.
+
+해시를 믿지 않고 사람의 파일로 보는 경우도 정해 두었다: 머리 네 줄이 순서·안내문까지 글자 그대로가 아니면 `unmarked`(다른 기능의 머리도),
+본문에 조각 경계 글자(U+0000·U+0001)가 있으면 `modified`, 디스크의 바이트가 UTF-8 이 아니면 해시를 계산하지 않고 `unmarked`.
 
 **틀리는 방향을 한쪽으로 몰았다.** 서식 도구가 위 셋 말고 다른 것(세미콜론 빼기, 괄호 정리)을 바꾸면 "직접 수정됨"으로 **잘못**
 표시될 수 있다. 그때는 "Studio 버전으로 되돌리기"로 풀면 되고 잃는 것이 없다. 반대 방향(사람이 고쳤는데 "그대로"로 보는 것)은
@@ -394,8 +413,10 @@ git 병합으로 어긋나도 판정이 달라지지 않는다.
 | `unsupported` | 원본의 `schemaVersion` 이 더 높다 | 읽기 전용. 생성 파일을 건드리지 않는다 |
 
 **덮어쓸 수 있는 상태는 `managed` · `stale` · `missing` 셋뿐이다**([`WRITABLE_STATES`](../packages/studio-core/src/api/managed.ts)).
-파일을 쓰는 함수는 하나뿐이고, 쓰기 직전에 디스크에서 다시 읽어 상태를 다시 판정한다(판정과 쓰기 사이에 사람이 고쳤을 수 있다).
-쓰기는 임시 파일에 쓰고 이름을 바꾸는 방식으로 한다.
+파일을 쓰는 함수는 하나뿐이고(`writeManagedFile`), 쓰기 직전에 디스크에서 다시 읽어 상태를 다시 판정한다(판정과 쓰기 사이에 사람이
+고쳤을 수 있다). 쓰기는 임시 파일에 쓰고 이름을 바꾸는 방식으로 한다. 프로젝트 폴더에서 파일까지 가는 길에 심볼릭 링크가 있거나 파일
+자리에 링크·폴더가 있으면 쓰지 않는다. studio-core 는 Node 내장 모듈을 쓰지 않으므로 파일 시스템(`ManagedFs`)은 백엔드가 넘긴다.
+처음 한 번만 쓰는 사람의 파일(프로젝트 틀, 코드 함수 틀)은 `writeFileIfAbsent` 가 같은 검사를 하고, 그 자리에 무엇이든 있으면 쓰지 않는다.
 
 `modified` 일 때 화면([화면 7](#화면-7--직접-수정됨-카드))이 주는 것:
 
@@ -415,7 +436,9 @@ git 병합으로 어긋나도 판정이 달라지지 않는다.
 기능을 사람의 것으로 완전히 넘긴다. 되돌릴 수 없다(다시 Studio 기능으로 만들려면 새로 만든다).
 
 1. 디스크의 생성 파일을 `src/features/<id>.ts` 로 옮긴다. `managed` 상태였다면 **내용을 글자로 박아 넣은 형태**로 다시 만들어 옮긴다
-   (문구가 상수로 들어가 `F` 손잡이 없이 런타임의 도우미 함수만 쓴다). `modified` 상태였다면 사람의 파일을 그대로 옮기고 머리 네 줄만 뗀다.
+   (문구가 상수로 들어가 `F` 손잡이 없이 런타임의 도우미 함수만 쓴다). `modified` 상태였다면 사람의 파일을 그대로 옮기고 머리 네 줄만 뗀다
+   (`stripHeader`). **박아 넣은 형태는 아직 없다** — 런타임 인터페이스([`StudioRuntime`](../packages/studio-runtime/src/index.ts))에
+   `F` 없이 쓸 도우미가 없어 모양을 먼저 정해야 한다.
 2. `studio/features/<id>.json` 을 `studio/ejected/<id>.json` 으로 옮긴다(보관용. 런타임은 `modified` 에서 넘어온 파일이 `F` 를 계속
    쓸 수 있도록 이 폴더의 정의도 읽는다).
 3. `src/studio/generated/index.ts` 에서 뺀다. 화면에 "`app.ts` 의 컨트롤러 목록에 `src/features/<id>` 를 넣어 주세요" 와 넣을 줄을 보여 준다.
@@ -436,8 +459,22 @@ Studio 는 그것을 목록에 "코드로 작성됨" 태그와 함께 읽기 전
 `BotCommand(commands: string | string[], descriptionOrOptions?: string | { description?, category? })`,
 `HasRole(validator: (context) => boolean | Promise<boolean>, label?: string)`, `HasParam` · `OnMessage` · `Command`(인자 없이 붙임),
 `Schedule(intervalOrCron: number | string, scheduleId?: string)`, `ChatContext`.
-생성 코드는 **실행해 확인한 것이 아니다** — 생성기([WP-05](WORK-BREAKDOWN.md#wp-05))의 테스트가 node-iris 의 형에 대고 형 검사를 한다.
+생성 코드는 **실행해 확인한 것이 아니다** — 생성기([WP-05](WORK-BREAKDOWN.md#wp-05))의 테스트가 이 예제들과 블록 종류 전부를
+npm 의 node-iris 1.8.3 형과 런타임 인터페이스에 대고 TypeScript 로 형 검사하고, 아래 코드 블록과 글자까지 비교한다.
 `F` 는 런타임의 [`FeatureHandle`](../packages/studio-runtime/src/index.ts) 이다.
+
+생성기가 지키는 것:
+
+- 사람이 쓴 글(이름·설명·분류·명령 이름·접두사)은 문자열로만 들어간다. Prettier 가 폭을 확실히 아는 글자(ASCII, 한글, 자주 쓰는 문장
+  부호, 한자·가나·전각)는 그대로, 나머지(이모지, 줄바꿈, 양방향 글자 등)는 `\uXXXX` 로 적는다. 주석에 들어가는 이름·설명은 줄바꿈과
+  보이지 않는 글자를 공백으로 바꾼다.
+- 기능 ID `index` 는 목록 파일과 겹쳐 만들 수 없다. `index.ts` 의 머리에는 기능 ID 자리에 `index` 를, 원본 해시로 기능 ID 목록의 해시를 적는다.
+- 스케줄 트리거에는 받은 메시지가 필요한 단계(`reply` · `kakaolink` · `code`)를 쓸 수 없다(F004 와 같은 판단, 생성기도 거절한다).
+  결과 변수 이름이 `toString` 처럼 `Object.prototype` 의 것이면 거절한다.
+- `leave` 트리거는 `keyword` 처럼 `F.matches` 를 먼저 부른다(나간 방식 `kinds` 는 내용이라 런타임이 본다).
+- `code` 단계는 함수를 `hook1`, `hook2` … 로 별칭을 붙여 import 하고 `F.code(context, 단계, vars, hook1)` 로 넘긴다. 함수의 모양이
+  `CodeHook` 과 다르면 빌드 오류가 난다. 함수 파일이 없으면 `hookStub(ref)` 의 틀을 한 번만 쓴다.
+- `stop` 뒤의 단계는 만들지 않는다(F016). `help.show` 는 원본 해시에만 들어가고 코드는 같다([9장](#9-먼저-메워야-할-공백)의 8번).
 
 #### 예제 1 — 키워드에 답하기 (방별 켜짐 + 횟수 제한)
 
@@ -1172,6 +1209,8 @@ Studio 가 기대는 세 프로젝트에서 찾은 공백과 올린 이슈다. "
 | 4 | **영속·키 선택·일일 한도가 되는 횟수 제한** — `@Throttle` 은 메모리 전용, 키 고정, 일일 한도 없음 | [node-iris#40](https://github.com/delivery-junior/node-iris/issues/40) | 런타임이 직접 구현한다(`.studio/` 의 파일 저장소). 생성 코드는 `@Throttle` 을 쓰지 않는다 |
 | 5 | **생성기 템플릿이 Iris-EX 토큰을 넘기지 않음** — `KakaoLink` 3인자, `Bot` 옵션에 토큰 없음, `IRIS_HOST`/`IRIS_URL` 불일치 | [create-node-iris-app#27](https://github.com/delivery-junior/create-node-iris-app/issues/27) | Studio 의 프로젝트 틀은 처음부터 토큰을 넘긴다([3장](#3-만들어지는-프로젝트)). 카드는 런타임이 4인자로 만든다 |
 | 6 | **방 전체 목록과 멤버 역할** — `/rooms` 는 최근 방만, 멤버 응답에 역할 없음 | [Iris-EX#9](https://github.com/delivery-junior/Iris-EX/issues/9) | 목록에 없는 방은 ID 를 직접 넣는다. 샌드박스의 역할은 직접 고른다 |
+| 7 | **Iris-EX 접속 옵션이 배포판에 없음** — `BotOptions.token` · `tlsFingerprint` 와 `KakaoLink` 의 4번째 인자는 node-iris main 에만 있고 npm 1.8.3 에는 없다 | 이슈 아님 — node-iris 의 다음 판 배포 | 만든 프로젝트의 `app.ts` 가 형 검사에 실패한다([3장](#3-만들어지는-프로젝트)). 생성 코드는 영향 없음 |
+| 8 | **명령을 도움말에서 숨기기** — `@HelpCommand` 는 등록된 `@BotCommand` 를 모두 보여 준다. 숨기는 길은 `@HasRole` 검사뿐인데 그러면 실행도 막힌다 | 아직 없음 | `help.show: false` 여도 도움말에 보인다 |
 
 이슈 없이 Studio 쪽에서 다루는 것:
 
