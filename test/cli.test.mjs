@@ -11,6 +11,19 @@ const shellOf = (args) => args.at(-1);
 /** 컨테이너가 꺼진 것처럼 답하는 capture */
 const stopped = (cmd, args) => (args[0] === 'inspect' ? ok('false') : null);
 
+/** 켜져 있다가 compose stop 을 받으면 꺼지고 start 를 받으면 다시 켜지는 컨테이너 (backup 은 끈 뒤 꺼졌는지 확인한다) */
+function stoppableSys(t, run = () => 0) {
+  let running = true;
+  return fakeSys(t, {
+    capture: (cmd, args) => (args[0] === 'inspect' ? ok(String(running)) : null),
+    run(cmd, args) {
+      if (args.includes('stop')) running = false;
+      if (args.at(-1) === 'start') running = true;
+      return run(cmd, args);
+    },
+  });
+}
+
 test('help 와 모르는 명령', async (t) => {
   for (const argv of [[], ['help'], ['--help'], ['-h'], ['--yes']]) {
     const sys = fakeSys(t);
@@ -428,7 +441,7 @@ test('iris-restart', async (t) => {
 });
 
 test('backup: 끄고 → 볼륨을 tar 로 → 다시 켠다', async (t) => {
-  const sys = fakeSys(t);
+  const sys = stoppableSys(t);
   writeConfig(sys);
   assert.equal(await main(['backup'], sys), 1);
   assert.match(lastErr(sys), /백업 파일 이름을 지정하세요/);
@@ -475,11 +488,22 @@ test('backup: 꺼져 있던 컨테이너는 켜지 않는다', async (t) => {
 });
 
 test('backup: 실패해도 컨테이너는 다시 켠다', async (t) => {
-  const sys = fakeSys(t, { run: (cmd, args) => (args[0] === 'run' ? 1 : 0) });
+  const sys = stoppableSys(t, (cmd, args) => (args[0] === 'run' ? 1 : 0));
   writeConfig(sys);
   assert.equal(await main(['backup', join(sys.base, 'b.tar')], sys), 1);
   assert.equal(lastErr(sys), '오류: 백업에 실패했습니다.');
   assert.equal(dockerArgs(sys, 'run').at(-1).at(-1), 'start');
+});
+
+test('backup: 끈 뒤에도 켜져 있으면 묶지 않고 멈춘다', async (t) => {
+  const sys = fakeSys(t, { run: () => 1 }); // compose stop 이 실패해 계속 켜져 있다
+  writeConfig(sys);
+  assert.equal(await main(['backup', join(sys.base, 'b.tar')], sys), 1);
+  assert.match(lastErr(sys), /컨테이너를 끄지 못해 백업하지 않았습니다/);
+  const runs = dockerArgs(sys, 'run');
+  assert.equal(runs.length, 1);
+  assert.deepEqual(runs[0].slice(-3), ['stop', '-t', '30']);
+  assert.equal(existsSync(join(sys.base, 'b.tar')), false);
 });
 
 test('restore: --yes 없이는 지우지 않는다', async (t) => {
