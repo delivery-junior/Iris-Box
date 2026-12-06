@@ -8,7 +8,7 @@ import {
   useTheme,
   type Theme,
 } from '@iris-box/ui/components';
-import { Fragment, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 import type { BackendStatus } from '../rpc/connect.ts';
 import { App, type Connection } from './App.tsx';
 import {
@@ -27,7 +27,7 @@ export interface ShellProps {
   connection: Connection;
   /** main 이 알려 준 백엔드 상태. 아직 받지 못했거나 앱 밖에서 열렸으면 undefined */
   status: BackendStatus | undefined;
-  /** 테마를 바꿀 때 main 에도 알린다 (창 테두리·고르기 창이 따라오게). 앱 밖이면 없음 */
+  /** 테마를 main 에도 알린다 — 처음 그릴 때와 바꿀 때. 같은 함수를 계속 넘겨야 한 번씩만 불린다. 앱 밖이면 없음 */
   onTheme?: (theme: Theme) => void;
   /** 처음 화면 (테스트용). 기본은 홈 */
   initialRoute?: Route;
@@ -88,6 +88,10 @@ export function Shell({
   const [route, setRoute] = useState<Route>(initialRoute);
   const [theme, setTheme] = useTheme();
   const state = BACKEND_STATE[status?.state ?? 'starting'];
+  // 저장해 둔 테마도 처음 그릴 때 main 에 알린다 (창 테두리·고르기 창이 따라오게)
+  useEffect(() => {
+    onTheme?.(theme);
+  }, [theme, onTheme]);
 
   return (
     <div className="dj-shell">
@@ -109,7 +113,9 @@ export function Shell({
                   type="button"
                   className="dj-nav-item"
                   aria-current={route === item.route ? 'page' : undefined}
-                  onClick={() => setRoute(item.route)}
+                  onClick={() => {
+                    setRoute(item.route);
+                  }}
                 >
                   {item.label}
                 </button>
@@ -124,13 +130,7 @@ export function Shell({
             <LiveDot tone={state.tone} pulse={status?.state === 'restarting'} />
             <span>{state.text}</span>
           </span>
-          <ThemeToggle
-            theme={theme}
-            onChange={(next) => {
-              setTheme(next);
-              onTheme?.(next);
-            }}
-          />
+          <ThemeToggle theme={theme} onChange={setTheme} />
         </header>
         <main className="dj-main dj-stack" aria-label={ROUTE_LABEL[route]}>
           <BackendBand status={status} />

@@ -1,10 +1,11 @@
 // 연결 상태와 백엔드 상태를 쥐고 화면 틀(Shell)에 넘긴다. 포트가 다시 오면(백엔드가 다시 뜸) 옛 연결을 닫고 새로 잇는다.
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { createRpcClient, type ConnectedClient } from '../rpc/client.ts';
 import {
   listenForPort,
   type BackendStatus,
   type BridgedWindow,
+  type ThemeChoice,
 } from '../rpc/connect.ts';
 import { Shell, type Connection } from './Shell.tsx';
 
@@ -13,6 +14,18 @@ export function Root({ target }: { target: BridgedWindow }) {
     state: 'waiting',
   });
   const [status, setStatus] = useState<BackendStatus | undefined>(undefined);
+
+  const bridge = target.irisBox;
+  const onTheme = useMemo(
+    () =>
+      bridge
+        ? (theme: ThemeChoice) =>
+            void bridge
+              .windowControl({ action: 'theme', theme })
+              .catch(() => {})
+        : undefined,
+    [bridge]
+  );
 
   useEffect(() => {
     let client: ConnectedClient | undefined;
@@ -27,31 +40,17 @@ export function Root({ target }: { target: BridgedWindow }) {
         () => setConnection({ state: 'waiting' })
       );
     });
-    if (stop === null) {
+    if (stop === null || !bridge) {
       setConnection({ state: 'unavailable' });
       return;
     }
-    const stopStatus = target.irisBox!.onBackendState(setStatus);
+    const stopStatus = bridge.onBackendState(setStatus);
     return () => {
       stop();
       stopStatus();
       client?.close();
     };
-  }, [target]);
+  }, [target, bridge]);
 
-  const bridge = target.irisBox;
-  return (
-    <Shell
-      connection={connection}
-      status={status}
-      onTheme={
-        bridge
-          ? (theme) =>
-              void bridge
-                .windowControl({ action: 'theme', theme })
-                .catch(() => {})
-          : undefined
-      }
-    />
-  );
+  return <Shell connection={connection} status={status} onTheme={onTheme} />;
 }

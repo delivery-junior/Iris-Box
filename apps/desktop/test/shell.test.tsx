@@ -6,6 +6,7 @@ import type {
   BridgedWindow,
 } from '../src/renderer/rpc/connect.ts';
 import { BackendBand, Shell } from '../src/renderer/shell/Shell.tsx';
+import { THEME_STORAGE_KEY } from '@iris-box/ui/components';
 import { App } from '../src/renderer/shell/App.tsx';
 import { Root } from '../src/renderer/shell/Root.tsx';
 
@@ -300,9 +301,14 @@ describe('Root 의 백엔드 상태 · 테마', () => {
     const fake = fakeWindow();
     fake.windowControl.mockRejectedValueOnce(new Error('refused'));
     render(<Root target={fake.target} />);
+    // 처음 그릴 때 지금 테마(저장한 것이 없으면 system)를 한 번 알린다
+    await act(async () => {});
+    expect(fake.windowControl.mock.calls).toEqual([
+      [{ action: 'theme', theme: 'system' }],
+    ]);
     const toggle = screen.getByRole('button', { name: /화면 테마/ });
     await act(async () => toggle.click());
-    expect(fake.windowControl).toHaveBeenCalledWith({
+    expect(fake.windowControl).toHaveBeenLastCalledWith({
       action: 'theme',
       theme: 'light',
     });
@@ -311,6 +317,7 @@ describe('Root 의 백엔드 상태 · 테마', () => {
       action: 'theme',
       theme: 'dark',
     });
+    expect(fake.windowControl).toHaveBeenCalledTimes(3);
   });
 });
 
@@ -355,6 +362,13 @@ describe('Shell (화면 틀)', () => {
     expect(screen.getByRole('main', { name: '설정' })).toBeTruthy();
     act(() => screen.getByRole('button', { name: /화면 테마/ }).click());
     expect(document.documentElement.dataset.theme).toBe('light');
+  });
+
+  it('저장해 둔 테마를 처음 그릴 때 main 에 알린다', () => {
+    window.localStorage.setItem(THEME_STORAGE_KEY, 'dark');
+    const onTheme = vi.fn();
+    render(<Shell connection={waiting} status={undefined} onTheme={onTheme} />);
+    expect(onTheme.mock.calls).toEqual([['dark']]);
   });
 
   it('위 막대의 상태 점: 멈춤은 bad, 다시 시작 중은 깜박임 — 주황(accent)이 아니다', () => {
