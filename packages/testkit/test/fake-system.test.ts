@@ -6,6 +6,7 @@ import { it, onTestFinished } from 'vitest';
 import {
   bad,
   createFakeSystem,
+  createVmSystem,
   dockerArgs,
   fakeHostFs,
   hostCapture,
@@ -141,4 +142,26 @@ it('writeConfig · dockerArgs', () => {
   sys.run('npx', ['x']);
   assert.deepEqual(dockerArgs(sys), [['ps'], ['info']]);
   assert.deepEqual(dockerArgs(sys, 'run'), [['ps']]);
+});
+
+it('createVmSystem: 소켓 경로·TCP 포트로 QMP 와 게스트 에이전트를 구별하고, 붙을 수 없게도 만든다', async () => {
+  const sys = createVmSystem({ agent: null });
+  onTestFinished(() => sys.cleanup());
+  const qmp = await sys.connect({ host: '127.0.0.1', port: 47610 });
+  const qmpByPath = await sys.connect('/x/qmp.sock');
+  assert.deepEqual(
+    sys.vm.sockets.map((s) => s.name),
+    ['qmp', 'qmp']
+  );
+  await assert.rejects(
+    sys.connect({ host: '127.0.0.1', port: 47611 }),
+    /ECONNREFUSED/
+  );
+  await assert.rejects(sys.connect('/x/agent.sock'), /ECONNREFUSED/);
+  qmp.destroy();
+  qmpByPath.destroy();
+  assert.equal(
+    sys.vm.sockets.every((s) => s.socket.destroyed),
+    true
+  );
 });
