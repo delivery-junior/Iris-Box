@@ -1,0 +1,39 @@
+// @studio-managed v1 — Iris-Box Studio 가 만든 파일입니다. 직접 고치면 Studio 는 이 기능을 "GUI 로 읽을 수 없습니다" 로 표시하고 다시 덮어쓰지 않습니다.
+// @studio-feature settle
+// @studio-source sha256:4e6f1442adf453de72fa00fc234ca84001922a75d8b1dc647e4bcdfba8254b0b
+// @studio-hash sha256:0a40cc53c96c2057dd76260bf6d7c708aa53e3b9002c48fb945e45a5511e2d4c
+import {
+  BotCommand,
+  ChatContext,
+  HasRole,
+  MessageController,
+  Prefix,
+} from "@delivery-junior/node-iris";
+import { studio } from "@iris-box/studio-runtime";
+import { summary as hook1 } from "../../hooks/settle";
+
+const F = studio.feature("settle");
+
+// 정산 보기
+@Prefix("!")
+@MessageController
+export class Studio_settle {
+  @BotCommand(["정산"], {
+    description: "정산 보기",
+  })
+  @HasRole((context: ChatContext) => F.isEnabledIn(context), "켜진 방")
+  async run(context: ChatContext) {
+    if (!(await F.allows(context))) return;
+    const vars = await F.vars(context);
+
+    // steps/0 code src/hooks/settle.ts#summary → summary
+    try {
+      vars.summary = await F.code(context, "steps/0", vars, hook1);
+    } catch (error) {
+      await F.fail(context, "steps/0", vars, error);
+      return;
+    }
+
+    await F.reply(context, "steps/1", vars);
+  }
+}

@@ -1,0 +1,20 @@
+// @studio-managed v1 — Iris-Box Studio 가 만든 파일입니다. 직접 고치면 Studio 는 이 기능을 "GUI 로 읽을 수 없습니다" 로 표시하고 다시 덮어쓰지 않습니다.
+// @studio-feature morning-notice
+// @studio-source sha256:3f77c850c78215dad94dff5a8539909c2ed4c6c13c067c2e01a53f1192aa08b3
+// @studio-hash sha256:fb9ac3ad3255a6d11e2cd035af6a348f4dc1f7a913e4a905273d66353b1acb7c
+import { BatchController, Schedule } from "@delivery-junior/node-iris";
+import { studio } from "@iris-box/studio-runtime";
+
+const F = studio.feature("morning-notice");
+
+// 아침 공지
+@BatchController
+export class Studio_morning_notice {
+  // 20초마다 깨어나 "지금이 보낼 때인지"를 런타임이 프로젝트 시간대로 판단한다 (같은 분에 두 번 보내지 않는다)
+  @Schedule(20_000, "studio:morning-notice")
+  async tick() {
+    if (!(await F.due())) return;
+    const vars = await F.vars(null);
+    await F.send(null, "steps/0", vars);
+  }
+}
