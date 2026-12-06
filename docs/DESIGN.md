@@ -27,14 +27,23 @@ redroid 는 가상 머신이 아니라 호스트 커널을 그대로 쓰는 컨�
 | 드라이버 | 언제 | 하는 일 | 상태 |
 |---|---|---|---|
 | `direct` | 호스트가 Linux 이고 커널에 binder 가 있을 때 | 안드로이드 컨테이너를 호스트의 Docker 로 직접 실행 | CLI 시제품 있음 ([`lib/cli.mjs`](../lib/cli.mjs)). Linux x86_64 에서 카카오톡 없이 확인 ([VERIFICATION.md](VERIFICATION.md)) |
-| `vm` | 그 밖의 모든 경우 (Windows, macOS, binder 없는 Linux) | CLI 가 binder 를 넣은 작은 Linux VM 을 QEMU 로 띄우고(가속: Linux KVM, Windows WHPX, macOS HVF) 그 안에서 같은 컨테이너를 실행 | 설계만. 코드 없음 |
+| `vm` | 그 밖의 모든 경우 (Windows, macOS, binder 없는 Linux) | CLI 가 binder 를 넣은 작은 Linux VM 을 QEMU 로 띄우고(가속: Linux KVM, Windows WHPX, macOS HVF) 그 안에서 같은 컨테이너를 실행 | 시제품 있음 ([`lib/vm/`](../lib/vm), 게스트 이미지 [`vm/guest/`](../vm/guest)). Linux x86_64 + KVM 에서 확인 ([VERIFICATION.md](VERIFICATION.md)), macOS·Windows 미검증 |
 
-드라이버 선택은 `iris-box doctor` 의 판정([`lib/doctor.mjs`](../lib/doctor.mjs))을 넓혀 자동으로 하는 것이 목표다.
-지금 `doctor` 는 direct 드라이버로 돌릴 수 있는지만 본다.
+`iris-box doctor` 는 두 드라이버를 모두 점검하고 권장을 한 줄로 알려 준다 (binder 가 있으면 direct, 아니면 vm, 둘 다 안 되면 종료 코드 1).
+아직 자동으로 고르지는 않는다 — vm 은 `iris-box init --driver vm`, `--driver vm`, `IRIS_BOX_DRIVER=vm` 으로 직접 골라야 켜진다.
+
+시제품에서 정한 것 (시제품 단계의 결정이라 바뀔 수 있다):
+
+- **게스트**: Alpine 3.23 + 배포판의 `linux-lts` 커널(binder·binderfs 가 켜져 있음. `linux-virt` 에는 없음) + podman/crun. 약 89 MB(x86_64).
+  커널을 직접 부팅(`-kernel`)해서 부트로더·UEFI 가 필요 없고, 로그인 경로(SSH·getty)는 없으며 조작은 QEMU 게스트 에이전트로만 한다.
+- **QEMU**: 사용자가 설치한다 (apt, Homebrew, Windows 설치 프로그램). CLI 가 받아 오지 않는다.
+- **넘기는 파일**: 설정·토큰·`image/`·Iris-EX APK 를 tar 하나로 묶어 읽기 전용 디스크로 붙인다. 안드로이드 이미지는 게스트가 받고, Iris-EX 를 얹은 이미지는 VM 안에서만 만든다.
+- **데이터와 포트**: `~/.iris-box/vm/data.qcow2` 하나에 안드로이드 `/data` 와 받은 이미지가 들어간다. 호스트로 넘기는 포트는 `127.0.0.1` 의 Iris-EX 포트 하나 (adb 없음).
+  Windows 는 제어 채널을 인증 없는 TCP 로 열어야 해서 `IRIS_BOX_VM_TCP_CONTROL=1` 로 직접 허용해야 한다.
 
 ### vm 드라이버에서 정하지 못한 것
 
-아래는 모두 열려 있는 질문이고, 실제로 띄워 보기 전에는 답할 수 없다.
+아래는 시제품 뒤에도 열려 있는 질문이다 (게스트 구성·데이터 위치는 위에서 정했다).
 
 - **게스트 커널·배포판**: binder(binderfs)를 켠 가장 작은 구성이 무엇인지. 기존 배포판의 커널 패키지를 쓸지 직접 빌드할지.
   커널은 GPL 이라 바이너리를 배포하면 소스 제공 의무가 따른다.

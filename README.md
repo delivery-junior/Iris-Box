@@ -59,7 +59,7 @@
 | 설계 문서 ([DESIGN](docs/DESIGN.md), [HOSTS](docs/HOSTS.md), [ROADMAP](docs/ROADMAP.md)) | 있음. 조사한 사실에는 출처를 적었습니다 |
 | 이미지 정의 ([`image/`](image), [`compose.yaml`](compose.yaml)) — redroid 14 + Iris-EX + init 서비스 | Linux x86_64 한 곳에서 빌드·부팅·자동 실행 확인 ([검증 현황](docs/VERIFICATION.md)). ARM64 미확인 |
 | CLI 시제품 ([`bin/`](bin), [`lib/`](lib)) — *direct 드라이버*: 호스트 Linux 커널에 binder 가 있을 때 docker 로 직접 실행 | 단위 테스트(커버리지 100%) + 같은 곳에서 모든 명령을 실제로 실행. **카카오톡 설치·로그인은 미확인** |
-| *vm 드라이버* — binder 가 있는 작은 Linux VM 을 CLI 가 직접 띄워 그 안에서 같은 컨테이너 실행 (Windows·macOS·binder 없는 Linux 용) | **없음** (설계만) |
+| *vm 드라이버* — binder 가 있는 작은 Linux VM 을 CLI 가 직접 띄워 그 안에서 같은 컨테이너 실행 (Windows·macOS·binder 없는 Linux 용) | **시제품** (`--driver vm` 으로 직접 골라야 켜짐). Linux x86_64 + KVM 한 곳에서 확인 항목 1~4 통과 ([검증 현황](docs/VERIFICATION.md)). 게스트 이미지는 [`vm/guest/build.sh`](vm/guest/build.sh) 로 직접 만들어야 함(배포 안 함). macOS·Windows 미검증 — 확인 절차: [macOS](docs/MACOS-TEST.md), [Windows 초안](docs/WINDOWS-TEST.md) |
 | `iris-box mcp` — AI 도구용 MCP 서버 (stdio, 기본 읽기 전용) | 있음. 단위 테스트(가짜 Iris-EX)와 Claude Code 실제 연결로 확인. **실제 Iris-EX·카카오톡으로는 미확인** |
 | scrcpy 연결 | **없음** (설계만) |
 | npm 배포, 미리 빌드한 이미지 | **없음** |
@@ -179,7 +179,7 @@ claude mcp add --transport stdio iris-box -- node /path/to/Iris-Box/bin/iris-box
 - **호스트에 남는 변화.** direct 드라이버로 한 번 켜면 `kernel.modprobe`(비워짐), `perf_event_paranoid`, `unprivileged_bpf_disabled`,
   `panic_on_oops`, `vm.overcommit_memory`, `binfmt_misc` 등록 같은 호스트 설정이 바뀌고, 컨테이너를 꺼도 **호스트를 재부팅할 때까지**
   그대로입니다 (전체 표: [docs/HOSTS.md](docs/HOSTS.md#안드로이드가-호스트에-남기는-것)). 그래서 direct 드라이버는 이 용도로만 쓰는
-  전용 서버나 VM 에서 돌리세요. 계획 중인 vm 드라이버는 안드로이드를 VM 안에서 돌리므로 이 변화가 VM(게스트) 안에만 생깁니다.
+  전용 서버나 VM 에서 돌리세요. vm 드라이버(시제품)는 안드로이드를 VM 안에서 돌리므로 이 변화가 VM(게스트) 안에만 생깁니다.
 
 ## 개발
 
