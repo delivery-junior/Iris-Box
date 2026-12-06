@@ -2,10 +2,16 @@
   "name": "iris-box",
   "version": "0.0.1",
   "private": true,
-  "description": "카카오톡 봇 환경(redroid + Iris-EX)을 docker 만으로 한 번에",
+  "description": "카카오톡 봇 환경(안드로이드 + Iris-EX)을 명령 하나로 — 설계 단계",
   "type": "module",
   "bin": { "iris-box": "bin/iris-box.mjs" },
-  "engines": { "node": ">=20" },
-  "scripts": { "test": "node --test test/*.test.mjs" },
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "test": "node --test \"test/*.test.mjs\"",
+    "coverage": "node --test --experimental-test-coverage --test-coverage-lines=100 --test-coverage-branches=100 --test-coverage-functions=100 --test-reporter=spec --test-reporter-destination=stdout --test-reporter=lcov --test-reporter-destination=lcov.info \"test/*.test.mjs\""
+  },
+  "repository": { "type": "git", "url": "git+https://github.com/delivery-junior/Iris-Box.git" },
+  "homepage": "https://github.com/delivery-junior/Iris-Box#readme",
+  "bugs": { "url": "https://github.com/delivery-junior/Iris-Box/issues" },
   "license": "MIT"
 }

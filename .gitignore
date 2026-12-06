@@ -1,3 +1,6 @@
 image/Iris-EX.apk
 node_modules/
 *.tar
+lcov.info
+coverage.txt
+.ai-review/

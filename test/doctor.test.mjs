@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { evaluate, formatChecks } from '../lib/doctor.mjs';
+import { gzipSync } from 'node:zlib';
+import { checkHost, evaluate, formatChecks, probe } from '../lib/doctor.mjs';
 import { parseEnv, serializeEnv } from '../lib/envfile.mjs';
+import { bad, fakeHostFs, hostCapture, ok } from './helpers.mjs';
 
 const linuxOk = {
   platform: 'linux', arch: 'arm64', dockerInstalled: true, dockerReachable: true, composeAvailable: true,
@@ -60,4 +62,60 @@ test('.env 읽고 쓰기', () => {
   assert.equal(serializeEnv(env), 'IRIS_TOKEN=abc=def\nIRIS_BOX_PORT=3000\n');
   assert.throws(() => serializeEnv({ 'bad key': '1' }));
   assert.throws(() => serializeEnv({ IRIS_TOKEN: 'a\nb' }));
+});
+
+test('접속 오류 내용이 없으면 괄호 없이 안내하고, compose 가 없으면 불가', () => {
+  const denied = evaluate({ ...linuxOk, dockerReachable: false, dockerError: null });
+  assert.doesNotMatch(denied[0].detail, /\(/);
+  assert.ok(levels({ ...linuxOk, composeAvailable: false }).includes('fail:Docker Compose'));
+  assert.match(formatChecks(evaluate({ ...linuxOk, composeAvailable: false })), /실행할 수 없는 항목이 1개/);
+});
+
+test('Linux 가 아니면 VM 안에서 확인하라고 안내하고 멈춘다', () => {
+  // docker info 가 운영체제 이름을 주지 않아도 죽지 않는다
+  const got = evaluate({ platform: 'darwin', arch: 'arm64', dockerInstalled: true, dockerReachable: true, composeAvailable: true });
+  assert.deepEqual(got.map((c) => `${c.level}:${c.title}`), ['ok:Docker', 'warn:운영체제']);
+});
+
+test('페이지 크기를 모르면 그 항목은 건너뛴다', () => {
+  const got = levels({ ...linuxOk, pageSize: null, filesystems: null, binderDevice: true, dockerArch: undefined });
+  assert.deepEqual(got, ['ok:Docker', 'ok:binder']);
+});
+
+const sysWith = (over) => ({ platform: 'linux', arch: 'x64', capture: hostCapture, fs: fakeHostFs(), ...over });
+
+test('probe: Linux 에서 모으는 사실', () => {
+  const config = gzipSync('CONFIG_ANDROID_BINDER_IPC=y\n');
+  const fs = fakeHostFs(
+    { '/proc/filesystems': 'nodev\tbinder\n', '/proc/version': 'Linux version 6.6 (Microsoft)', '/proc/config.gz': config },
+    ['/dev/binderfs']
+  );
+  assert.deepEqual(probe(sysWith({ fs })), {
+    platform: 'linux', arch: 'x64', dockerInstalled: true, dockerReachable: true, dockerError: null,
+    dockerOs: 'Ubuntu 24.04', dockerKernel: '6.8.0', dockerArch: 'aarch64', composeAvailable: true,
+    filesystems: 'nodev\tbinder\n', binderDevice: true, pageSize: 4096,
+    kernelConfig: 'CONFIG_ANDROID_BINDER_IPC=y\n', isWsl: true, dmaHeap: false,
+  });
+});
+
+test('probe: 읽을 수 없는 것은 null, docker 가 없거나 접속하지 못할 때', () => {
+  const none = { platform: 'linux', arch: 'x64', fs: fakeHostFs({}, ['/dev/binder']) };
+  const missing = probe({ ...none, capture: () => ({ ...bad(), missing: true }) });
+  assert.deepEqual(missing, {
+    platform: 'linux', arch: 'x64', dockerInstalled: false, dockerReachable: false, dockerError: null, composeAvailable: false,
+    filesystems: null, binderDevice: true, pageSize: null, kernelConfig: null, isWsl: false, dmaHeap: false,
+  });
+  const denied = probe({ ...none, capture: () => bad('permission denied while trying to connect\nmore') });
+  assert.equal(denied.dockerInstalled, true);
+  assert.equal(denied.dockerError, 'permission denied while trying to connect');
+});
+
+test('probe: Linux 가 아니면 /proc 을 보지 않는다', () => {
+  const fs = { existsSync: () => assert.fail('보면 안 됨'), readFileSync: () => assert.fail('보면 안 됨') };
+  const facts = probe(sysWith({ platform: 'darwin', arch: 'arm64', capture: (cmd, args) => (args[0] === 'info' ? ok('Docker Desktop|6.10|aarch64') : ok()), fs }));
+  assert.deepEqual(facts, {
+    platform: 'darwin', arch: 'arm64', dockerInstalled: true, dockerReachable: true, dockerError: null,
+    dockerOs: 'Docker Desktop', dockerKernel: '6.10', dockerArch: 'aarch64', composeAvailable: true,
+  });
+  assert.deepEqual(checkHost(sysWith({})).map((c) => c.level), ['ok', 'ok', 'ok']);
 });
