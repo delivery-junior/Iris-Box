@@ -103,3 +103,14 @@ export type CodeHook = (input: {
   vars: Vars;
   secret(name: string): string | undefined;
 }) => Promise<unknown> | unknown;
+
+// ── 구현 ──────────────────────────────────────────────────────────────
+import { nodeEnvironment } from './node-environment.ts';
+import { createStudioRuntime, type Runtime } from './runtime.ts';
+
+/**
+ * 생성 코드가 쓰는 런타임 하나: `import { studio } from "@iris-box/studio-runtime"`.
+ * 샌드박스 전용 프로세스는 `studio.startSandbox()` 로 시작한다(Iris 에 연결하지 않는다).
+ */
+export const studio: Runtime = createStudioRuntime(nodeEnvironment(process));
+export { RUNTIME_VERSION, type Runtime } from './runtime.ts';
