@@ -1,3 +1,8 @@
-// Iris-EX 클라이언트 (api/iris-ex.ts 의 구현). lib/mcp/iris.mjs 를 옮겨 넓힌다
-// 아직 비어 있습니다. 채우는 작업: docs/WORK-BREAKDOWN.md WP-01
-export {};
+// Iris-EX 클라이언트 (api/iris-ex.ts 의 구현). lib/mcp/iris.mjs 를 옮겨 넓혔다.
+export * from './client.ts';
+export * from './errors.ts';
+export * from './ex-client.ts';
+export * from './json.ts';
+export * from './pinned.ts';
+export * from './routes.ts';
+export * from './ws-frames.ts';
