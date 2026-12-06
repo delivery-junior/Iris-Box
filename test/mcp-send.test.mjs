@@ -32,8 +32,10 @@ async function setup(t, { echo = (fake, body) => fake.broadcast(frame({ msg: bod
   const iris = createIrisClient({ url: fake.url, token: TOKEN, fetch: globalThis.fetch, WebSocket: globalThis.WebSocket, timeoutMs: 2000 });
   const clock = { t: 1_800_000_000_000 };
   const sender = createSender({ iris, rooms: [ROOM, ROOM2], rate: 3, auditLog: createFileAuditLog(auditFile), auditText: false, confirmMs: 300, now: () => clock.t, ...opts });
-  const audit = () => readFileSync(auditFile, 'utf8').trim().split('\n').map((l) => JSON.parse(l));
-  return { fake, sender, iris, auditFile, audit, clock };
+  const auditAll = () => readFileSync(auditFile, 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+  /** 'attempt'(보내기 직전 기록)를 뺀 감사 로그 */
+  const audit = () => auditAll().filter((e) => e.result !== 'attempt');
+  return { fake, sender, iris, auditFile, audit, auditAll, clock };
 }
 
 const replies = (fake) => fake.requests.filter((r) => r.path === '/reply').map((r) => JSON.parse(r.body));
@@ -207,4 +209,65 @@ test('send_message 도구: --allow-send 일 때만, 허용 방 enum, 결과·거
   assert.match(missing.content[0].text, /missing required argument: request_id/);
   const rejected = await tools.call('send_message', { room_id: ROOM, text: ' ', request_id: 'x3' }, { signal: never() });
   assert.match(rejected.content[0].text, /빈 메시지/);
+});
+
+test('보내기 전에 attempt 를 먼저 기록한다', async (t) => {
+  const { sender, auditAll } = await setup(t);
+  await sender.send({ room_id: ROOM, text: 'hi', request_id: 'r1' }, never());
+  assert.deepEqual(auditAll().map((e) => e.result), ['attempt', 'enqueued']);
+});
+
+test('다시 시작: attempt 만 남은 request_id 는 보내지 않고 unknown, attempt 뒤 error 면 다시 보낼 수 있다', async (t) => {
+  const { fake, iris, auditFile } = await setup(t);
+  const log = createFileAuditLog(auditFile);
+  log.append({ room_id: ROOM, length: 2, request_id: 'cut', result: 'attempt' });
+  log.append({ room_id: ROOM, length: 2, request_id: 'failed', result: 'attempt' });
+  log.append({ room_id: ROOM, length: 2, request_id: 'failed', result: 'error', error: 'x' });
+  const sender = createSender({ iris, rooms: [ROOM], rate: 3, auditLog: log, auditText: false, confirmMs: 300 });
+  const cut = await sender.send({ room_id: ROOM, text: 'hi', request_id: 'cut' }, never());
+  assert.deepEqual([cut.enqueued, cut.delivered, cut.duplicate], ['unknown', 'unknown', true]);
+  assert.match(cut.note, /결과를 모릅니다/);
+  assert.equal(replies(fake).length, 0);
+  assert.equal((await sender.send({ room_id: ROOM, text: 'hi', request_id: 'failed' }, never())).delivered, true);
+  assert.equal(replies(fake).length, 1);
+});
+
+test('/reply 가 확인 시간보다 늦게 끝나도 기다린 뒤에 enqueued, 실패하면 오류', async (t) => {
+  const slowOk = await setup(t, {
+    echo: () => {},
+    routes: { 'POST /reply': () => new Promise((r) => setTimeout(() => r({ json: { success: true } }), 500)) },
+  });
+  const r = await slowOk.sender.send({ room_id: ROOM, text: 'x', request_id: 'a' }, never());
+  assert.deepEqual([r.enqueued, r.delivered], [true, false]);
+
+  const slowFail = await setup(t, { routes: { 'POST /reply': () => new Promise((r) => setTimeout(() => r({ status: 500, json: {} }), 500)) } });
+  await assert.rejects(slowFail.sender.send({ room_id: ROOM, text: 'x', request_id: 'a' }, never()), /HTTP 500/);
+  assert.equal(slowFail.audit().at(-1).result, 'error');
+});
+
+test('메아리를 봤다면 /reply 응답이 실패해도 delivered=true', async (t) => {
+  const { fake, sender } = await setup(t, {
+    routes: {
+      'POST /reply': ({ body }) => {
+        const b = JSON.parse(body);
+        fake.broadcast(frame({ msg: b.data, room: b.room, user: BOT_ID }));
+        return new Promise((r) => setTimeout(() => r({ status: 502, json: {} }), 100));
+      },
+    },
+  });
+  const r = await sender.send({ room_id: ROOM, text: 'x', request_id: 'a' }, never());
+  assert.deepEqual([r.enqueued, r.delivered], [true, true]);
+});
+
+test('감사 로그: 이미 있던 폴더·파일도 owner-only 로 맞춘다', { skip: process.platform === 'win32' }, async (t) => {
+  const dir = tempDir(t);
+  const file = join(dir, 'logs', 'mcp-send.jsonl');
+  const { mkdirSync, chmodSync } = await import('node:fs');
+  mkdirSync(join(dir, 'logs'), { mode: 0o755 });
+  writeFileSync(file, '', { mode: 0o644 });
+  chmodSync(join(dir, 'logs'), 0o755);
+  chmodSync(file, 0o644);
+  createFileAuditLog(file).append({ room_id: ROOM, length: 1, request_id: 'a', result: 'enqueued' });
+  assert.equal(statSync(file).mode & 0o777, 0o600);
+  assert.equal(statSync(join(dir, 'logs')).mode & 0o777, 0o700);
 });

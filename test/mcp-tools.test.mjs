@@ -358,3 +358,23 @@ test('redactText: 아주 긴 입력도 빨리 끝난다', () => {
   redactText('0'.repeat(100_000));
   assert.ok(performance.now() - start < 2000);
 });
+
+test('read_messages: 크기 때문에 잘랐으면 next_cursor 는 마지막으로 돌려준 메시지, has_more=true', async (t) => {
+  const items = Array.from({ length: 50 }, (_, i) => frame({ msg: 'y'.repeat(1990), id: String(1000 - i) }));
+  const { call } = await setup(t, { [`GET /chat/${ROOM}/messages`]: () => ({ json: { payload: { items, next_cursor: '951', has_more: false } } }) });
+  const r = (await call('read_messages', { room_id: ROOM, limit: 50 })).structuredContent;
+  assert.equal(r.truncated, true);
+  assert.equal(r.next_cursor, r.messages.at(-1).id);
+  assert.equal(r.has_more, true);
+});
+
+test('list_rooms --room: 최근 100개 밖의 범위 안 방은 /room/{id} 로 채운다', async (t) => {
+  const far = '18400000000000099';
+  const { call, fake } = await setup(t, { [`GET /room/${far}`]: () => ({ json: { payload: { name: '먼 방' } } }), [`GET /room/${ROOM2}`]: () => ({ json: {} }) }, { readRooms: [ROOM, far, ROOM2] });
+  fake.state.routes['GET /rooms'] = () => ({ raw: `{"rooms":[{"id":"${ROOM}","name":"우리 팀","updated_at":"1796551234"}]}` });
+  const rooms = (await call('list_rooms', { limit: 2 })).structuredContent.rooms;
+  assert.deepEqual(rooms, [{ id: ROOM, name: '우리 팀', updated_at: '2026-12-06T10:00:34.000Z' }, { id: far, name: '먼 방', updated_at: null }]);
+  assert.ok(!fake.requests.some((q) => q.path === `/room/${ROOM2}`), '한도가 차면 더 읽지 않는다');
+  const all = (await call('list_rooms')).structuredContent.rooms;
+  assert.deepEqual(all.map((x) => [x.id, x.name]), [[ROOM, '우리 팀'], [far, '먼 방'], [ROOM2, null]]);
+});
