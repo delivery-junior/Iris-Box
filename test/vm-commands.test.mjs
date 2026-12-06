@@ -223,8 +223,26 @@ test('build: 얹을 Iris-EX APK 를 바꾸거나, 받아 둔 것을 지운다', 
   await assert.rejects(vmCommands.build(c, join(c.sys.base, 'nope.apk')), isCli(/파일이 없습니다/));
 });
 
+test('shell: 터미널이면 아직 없다고, 파이프면 표준 입력을 안드로이드 셸로 실행한다', async (t) => {
+  const tty = ctx(t);
+  await assert.rejects(vmCommands.shell(tty), isCli(/아직 대화형 셸이 없습니다.*echo "getprop ro.product.model" \| iris-box shell/));
+  assert.deepEqual(tty.driver.log, []);
+
+  const piped = ctx(t, { async exec(env, argv, opts) { piped.driver.log.push([argv, opts.input.toString()]); return { ok: false, code: 3, out: 'SM-T970', err: 'warn' }; } });
+  piped.sys.isTTY = false;
+  piped.sys.stdin = [Buffer.from('getprop ro.product.model\n'), 'exit 3\n'];
+  assert.equal(await vmCommands.shell(piped), 3);
+  assert.deepEqual(piped.driver.log, [[['/system/bin/sh'], 'getprop ro.product.model\nexit 3\n']]);
+  assert.deepEqual([piped.sys.lines.out, piped.sys.lines.err], [['SM-T970'], ['warn']]);
+
+  const quiet = ctx(t);
+  quiet.sys.isTTY = false;
+  quiet.sys.stdin = [];
+  assert.equal(await vmCommands.shell(quiet), 0);
+  assert.deepEqual([quiet.sys.lines.out, quiet.sys.lines.err], [[], []]);
+});
+
 test('아직 없는 명령은 대신 할 수 있는 일을 알려 준다', () => {
-  assert.throws(() => vmCommands.shell(), isCli(/아직 대화형 셸 이\(가\) 없습니다/));
   assert.throws(() => vmCommands.backup(), isCli(/data\.qcow2/));
   assert.throws(() => vmCommands.restore(), isCli(/data\.qcow2/));
 });
@@ -279,7 +297,7 @@ test('main: --driver vm 과 환경변수로도 고를 수 있다', async (t) => 
   assert.equal(await main(['down'], sys), 0);
   assert.equal(sys.lines.out.at(-1), '이미 꺼져 있습니다.');
   assert.equal(await main(['shell'], sys), 1);
-  assert.match(sys.lines.err.at(-1), /오류: vm 드라이버 시제품에는 아직 대화형 셸/);
+  assert.match(sys.lines.err.at(-1), /오류: vm 드라이버 시제품에는 아직 대화형 셸이 없습니다/);
 });
 
 test('doctor: binder 가 없고 VM 을 띄울 수 있으면 vm 을 권하고 고르는 방법을 알려 준다', async (t) => {
