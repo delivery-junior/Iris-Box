@@ -210,8 +210,13 @@ describe('nodeEditorHost — 이 컴퓨터', () => {
     expect(host.env).toBe(process.env);
     expect(host.homeDir).toBe(homedir());
     const file = join(dir, 'a');
-    writeFileSync(file, 'x');
+    writeFileSync(file, 'x', { mode: 0o755 });
     expect(host.isFile(file)).toBe(true);
+    if (process.platform !== 'win32') {
+      const plain = join(dir, 'plain');
+      writeFileSync(plain, 'x', { mode: 0o644 });
+      expect(host.isFile(plain)).toBe(false); // 실행 권한이 없다
+    }
     expect(host.isFile(dir)).toBe(false);
     expect(host.isFile(join(dir, 'none'))).toBe(false);
     expect(await host.realpath(file)).toMatch(/a$/);

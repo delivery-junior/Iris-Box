@@ -11,7 +11,7 @@
 // 데스크톱의 backend-host 가 진짜 영역 모듈과 core 구현(System, ProcessHost, SecretStore)을 넘긴다.
 import 'reflect-metadata';
 import { homedir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import {
   DEFAULT_HOME_DIRNAME,
   type ProcessHost,
@@ -41,6 +41,7 @@ import { Redactor } from './logging/redact.ts';
 import { rememberSecrets } from './secrets/remembering.ts';
 import { unavailableSecretStore } from './secrets/unavailable.ts';
 import {
+  CONTRACT_NAMES,
   PassThroughFilter,
   PortServer,
   notImplemented,
@@ -187,15 +188,25 @@ export async function createBackend(
 
   // 계약의 이름마다 처리기가 정확히 하나인지. 맡은 영역(app + 주어진 영역)에 빈 이름이 있으면 뜨지 않는다
   const owned = new Set<string>(['app', ...supplied]);
-  const unfilled = server.missing().filter((name) => owned.has(areaOf(name)));
+  const missing = new Set(server.missing());
+  const unfilled = [...missing].filter((name) => owned.has(areaOf(name)));
   const duplicated = server.duplicated();
-  if (unfilled.length > 0 || duplicated.length > 0) {
+  // 맡지 않은 영역(자리 표시가 될 영역)의 이름을 다른 영역 모듈이 몰래 채운 것
+  const trespassing = CONTRACT_NAMES.filter(
+    (name) => !owned.has(areaOf(name)) && !missing.has(name)
+  );
+  if (unfilled.length > 0 || duplicated.length > 0 || trespassing.length > 0) {
+    // 영역이 이미 등록한 정리할 일(자식 프로세스 등)을 먼저 밟고 닫는다
+    await lifecycle.shutdown();
     await app.close();
     throw new Error(
       [
         '백엔드를 띄우지 않습니다 — 계약의 이름마다 처리기가 정확히 하나여야 합니다.',
         unfilled.length > 0 ? `처리기 없음: ${unfilled.join(', ')}` : '',
         duplicated.length > 0 ? `두 번 등록: ${duplicated.join(', ')}` : '',
+        trespassing.length > 0
+          ? `맡지 않은 영역의 처리기: ${trespassing.join(', ')}`
+          : '',
       ]
         .filter(Boolean)
         .join(' ')
@@ -243,9 +254,11 @@ export function headlessEnvironment(input: {
   return {
     version: input.version,
     resourcesDir: input.resourcesDir,
-    homeDir:
+    // 상대 경로(IRIS_BOX_HOME=.box)는 지금 폴더 기준의 절대 경로로 고정한다
+    homeDir: resolve(
       env.IRIS_BOX_HOME ||
-      join(input.homeDir ?? homedir(), DEFAULT_HOME_DIRNAME),
+        join(input.homeDir ?? homedir(), DEFAULT_HOME_DIRNAME)
+    ),
     platform: input.platform ?? process.platform,
     arch: input.arch ?? process.arch,
   };

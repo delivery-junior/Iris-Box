@@ -47,8 +47,15 @@ export interface PortServerOptions {
   checkOutput?: boolean;
 }
 
+/** 이름 하나의 입력·출력 스키마 (메서드: input·output, 이벤트: params·payload) */
+interface Schemas {
+  input: TSchema;
+  output: TSchema;
+}
+
 type Invoked =
-  { ok: true; stream: Observable<unknown> } | { ok: false; error: RpcError };
+  | { ok: true; stream: Observable<unknown>; output: TSchema }
+  | { ok: false; error: RpcError };
 
 export class PortServer extends Server implements CustomTransportStrategy {
   private readonly backendVersion: string;
@@ -148,10 +155,10 @@ export class PortServer extends Server implements CustomTransportStrategy {
   /** 이름과 입력을 확인하고 처리기를 부른다. 확인에 걸리면 처리기를 부르지 않는다 */
   private async invoke(
     name: string,
-    schema: TSchema | undefined,
+    schemas: Schemas | undefined,
     params: unknown
   ): Promise<Invoked> {
-    if (!schema) {
+    if (!schemas) {
       return {
         ok: false,
         error: { code: 'unknown-method', message: RPC_MESSAGES.unknown },
@@ -168,7 +175,7 @@ export class PortServer extends Server implements CustomTransportStrategy {
         },
       };
     }
-    if (!Value.Check(schema, params)) {
+    if (!Value.Check(schemas.input, params)) {
       return {
         ok: false,
         error: { code: 'invalid', message: RPC_MESSAGES.invalid(name) },
@@ -180,7 +187,7 @@ export class PortServer extends Server implements CustomTransportStrategy {
       const stream = this.transformToObservable(
         await handler(params, undefined)
       );
-      return { ok: true, stream };
+      return { ok: true, stream, output: schemas.output };
     } catch (error) {
       return { ok: false, error: this.toError(error) };
     }
@@ -201,14 +208,18 @@ export class PortServer extends Server implements CustomTransportStrategy {
     const { id } = frame;
     if (frame.t === 'req') {
       const def = methodOf(frame.method);
-      const called = await this.invoke(frame.method, def?.input, frame.params);
+      const called = await this.invoke(
+        frame.method,
+        def && { input: def.input, output: def.output },
+        frame.params
+      );
       if (!called.ok) {
         port.post({ t: 'res', id, ok: false, error: called.error });
         return;
       }
       try {
         const result: unknown = await firstValueFrom(called.stream);
-        if (this.outputFits(frame.method, def!.output, result)) {
+        if (this.outputFits(frame.method, called.output, result)) {
           port.post({ t: 'res', id, ok: true, result });
         } else {
           port.post({ t: 'res', id, ok: false, error: INTERNAL });
@@ -226,7 +237,11 @@ export class PortServer extends Server implements CustomTransportStrategy {
     const slot = new Subscription();
     subscriptions.set(id, slot);
     const def = eventOf(frame.event);
-    const called = await this.invoke(frame.event, def?.params, frame.params);
+    const called = await this.invoke(
+      frame.event,
+      def && { input: def.params, output: def.payload },
+      frame.params
+    );
     if (slot.closed) return;
     // 한 번만 끝낸다 — 동기 원천은 slot.add 전에 틀린 값과 complete 를 연달아 낼 수 있다
     const finish = (error?: RpcError) => {
@@ -243,7 +258,7 @@ export class PortServer extends Server implements CustomTransportStrategy {
       called.stream.subscribe({
         next: (payload: unknown) => {
           if (slot.closed) return;
-          if (this.outputFits(frame.event, def!.payload, payload)) {
+          if (this.outputFits(frame.event, called.output, payload)) {
             port.post({ t: 'evt', id, payload });
           } else {
             finish(INTERNAL);

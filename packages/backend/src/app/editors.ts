@@ -5,7 +5,7 @@
 // - 넘기는 경로는 프로젝트 폴더와 그 안의 파일뿐이다. 화면이 준 파일 경로는 심볼릭 링크를 풀어 폴더 안인지 확인한다.
 import { spawn } from 'node:child_process';
 import { realpath } from 'node:fs/promises';
-import { statSync } from 'node:fs';
+import { accessSync, constants, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { posix, win32 } from 'node:path';
 import type { EDITOR_IDS } from '@iris-box/contract';
@@ -38,7 +38,10 @@ export function nodeEditorHost(): EditorHost {
     homeDir: homedir(),
     isFile(path) {
       try {
-        return statSync(path).isFile();
+        // 실행 권한까지 본다 (Windows 에서 X_OK 는 있는지만 본다)
+        if (!statSync(path).isFile()) return false;
+        accessSync(path, constants.X_OK);
+        return true;
       } catch {
         return false;
       }

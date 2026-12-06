@@ -25,6 +25,7 @@ import {
   noProjects,
   unavailableProcessHost,
 } from '../../src/foundation.ts';
+import type { Lifecycle } from '../../src/lifecycle/index.ts';
 import type { LogRecord } from '../../src/logging/index.ts';
 import { environment, memoryFiles, memoryPort } from '../memory-port.ts';
 import { fakeHost } from './fake-editor-host.ts';
@@ -148,15 +149,36 @@ describe('createBackend — 조립', () => {
     }
     Controller()(Partial);
     class PartialModule {}
-    Module({ controllers: [Partial] })(PartialModule);
+    // 영역이 이미 등록한 정리할 일은 거절하기 전에 돈다
+    const cleaned: string[] = [];
+    class Cleanup {
+      constructor(lifecycle: Lifecycle) {
+        lifecycle.onShutdown({
+          name: 'area',
+          order: 10,
+          run: () => void cleaned.push('area'),
+        });
+      }
+    }
+    Inject(FOUNDATION.lifecycle)(Cleanup, undefined, 0);
+    Module({ controllers: [Partial], providers: [Cleanup] })(PartialModule);
     await expect(start({ areas: { iris: PartialModule } })).rejects.toThrow(
       /처리기 없음: .*iris\.rooms/
     );
+    expect(cleaned).toEqual(['area']);
     // 빈 이름 없이 같은 이름만 두 번: bot 영역이 app.* 도 등록한다
     class BotWithApp {}
     Module({
       imports: [fullArea('bot', () => ({})), fullArea('app', () => ({}))],
     })(BotWithApp);
+    // 맡지 않은 영역의 이름: bot 모듈이 runtime.* 를 채운다 (runtime 은 자리 표시가 될 영역)
+    class BotWithRuntime {}
+    Module({
+      imports: [fullArea('bot', () => ({})), fullArea('runtime', () => ({}))],
+    })(BotWithRuntime);
+    await expect(start({ areas: { bot: BotWithRuntime } })).rejects.toThrow(
+      /맡지 않은 영역의 처리기: runtime\.probe/
+    );
     const duplicated = start({ areas: { bot: BotWithApp } });
     await expect(duplicated).rejects.toThrow(/두 번 등록: app\.ping/);
     await expect(duplicated).rejects.not.toThrow(/처리기 없음/);
@@ -424,6 +446,10 @@ describe('headless 와 기본 보고', () => {
         homeDir: '/h',
       }).homeDir
     ).toBe(join('/h', '.iris-box'));
+    expect(
+      headlessEnvironment({ ...base, env: { IRIS_BOX_HOME: 'rel/box' } })
+        .homeDir
+    ).toBe(join(process.cwd(), 'rel', 'box'));
     vi.stubEnv('IRIS_BOX_HOME', '/from-process');
     const defaults = headlessEnvironment(base);
     expect(defaults.homeDir).toBe('/from-process');
