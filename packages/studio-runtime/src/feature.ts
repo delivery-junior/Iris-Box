@@ -198,7 +198,7 @@ export class Handle implements FeatureHandle {
 
   private render(text: string, vars: Vars): string {
     return this.shared
-      .engine()
+      .engine(this.require(vars).content)
       .render(text, vars, new Date(this.shared.env.now()));
   }
 
@@ -421,7 +421,7 @@ export class Handle implements FeatureHandle {
           : ((await context.sender.getName()) ?? '');
       vars.nickname = nickname;
       vars.nickname_masked = this.shared
-        .engine()
+        .engine(content as Content)
         .render('{nickname|mask}', { nickname }, now);
       if (type === 'command') {
         vars.command = context.message.command;

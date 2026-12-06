@@ -31,7 +31,8 @@ export const sandboxRuns = new AsyncLocalStorage<SandboxRun>();
 
 export interface Shared {
   env: Environment;
-  engine(): TemplateEngine;
+  /** 그 실행이 쓰는 내용 덩어리의 프로젝트 시간대로 만든 문구 엔진 */
+  engine(content: Content): TemplateEngine;
   /** 지금 쓰는 내용. 불러오기 전이거나 project.json 이 없으면 null */
   content(): Content | null;
   /** 샌드박스 실행 중이면 그 복사본, 아니면 실제 상태 */

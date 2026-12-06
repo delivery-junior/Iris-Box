@@ -57,6 +57,10 @@ export const RELOAD_DELAY_MS = 300;
 export const ACTIVITY_SAVE_DELAY_MS = 5_000;
 /** 샌드박스 전용 프로세스가 불러올 빌드된 생성 코드 */
 export const GENERATED_ENTRY = 'dist/studio/generated/index.js';
+export const SANDBOX_REFUSED =
+  '샌드박스 전용 프로세스는 메시지를 보내지 않습니다';
+export const PREFIX_CHANGED = (from: string, to: string) =>
+  `명령 접두사가 ${from} 에서 ${to} 로 바뀌었습니다. 코드를 다시 만들고 봇을 다시 시작해야 반영됩니다`;
 
 /** 런타임이 쓰는 node-iris 의 공개 API (테스트에서 바꿔 넣을 수 있게) */
 export interface NodeIrisApi {
@@ -114,8 +118,8 @@ export function createStudioRuntime(
   };
   let engineFactory: EngineFactory | null = options.engine ?? null;
   const engines = new Map<string, TemplateEngine>();
-  const engine = (): TemplateEngine => {
-    const zone = (content as Content).project.bot.timezone;
+  const engine = (from: Content): TemplateEngine => {
+    const zone = from.project.bot.timezone;
     let found = engines.get(zone);
     if (!found) {
       found = (engineFactory as EngineFactory)(zone);
@@ -132,6 +136,8 @@ export function createStudioRuntime(
     env.env[name];
   let started = false;
   let sandboxOnly = false;
+  /** 처음 읽은 명령 접두사. 생성 코드의 @Prefix 에 들어가므로 다시 시작해야 바뀐다 */
+  let commandPrefix: string | null = null;
   let unwatch: Array<() => void> = [];
   let reloadTimer: unknown = null;
   let cardCache: { key: string; sender: CardSender } | null = null;
@@ -168,6 +174,11 @@ export function createStudioRuntime(
     }
   };
 
+  // 샌드박스 전용 프로세스는 샌드박스 실행 밖에서 아무것도(글·이미지·카드) 내보내지 않는다
+  const refuseInSandboxProcess = () => {
+    if (sandboxOnly) throw new Error(SANDBOX_REFUSED);
+  };
+
   const shared: Shared = {
     env,
     engine,
@@ -182,6 +193,7 @@ export function createStudioRuntime(
       else if (env.ipc) env.ipc.send({ type: 'trace', steps: [step] });
     },
     cards: () => {
+      if (sandboxOnly) return SANDBOX_REFUSED;
       const link = content?.project.kakaoLink;
       if (!link) return '프로젝트에 카카오링크 설정이 없습니다';
       const irisUrl = env.env.IRIS_URL;
@@ -210,9 +222,7 @@ export function createStudioRuntime(
         run.sends.push({ kind: 'text', roomId, body: text });
         return;
       }
-      if (sandboxOnly) {
-        throw new Error('샌드박스 전용 프로세스는 메시지를 보내지 않습니다');
-      }
+      refuseInSandboxProcess();
       if (context) {
         if (context.room.getIdAsString() === roomId) await context.reply(text);
         else await context.reply(text, roomId);
@@ -230,6 +240,7 @@ export function createStudioRuntime(
         run.sends.push({ kind: 'image', roomId, body: url });
         return;
       }
+      refuseInSandboxProcess();
       await context.replyImageUrl(url, roomId);
     },
     irisHost,
@@ -262,7 +273,14 @@ export function createStudioRuntime(
       previous: content,
       structures,
     });
-    if (loaded.content) content = loaded.content;
+    if (loaded.content) {
+      content = loaded.content;
+      const prefix = content.project.bot.prefix;
+      if (commandPrefix === null) commandPrefix = prefix;
+      else if (prefix !== commandPrefix) {
+        log('warn', PREFIX_CHANGED(commandPrefix, prefix));
+      }
+    }
     for (const problem of loaded.result.problems) log('warn', problem);
     return loaded.result;
   };
@@ -408,8 +426,7 @@ export function createStudioRuntime(
           context = contextFor(input, run);
           const kind = input.kind === 'kicked' ? 'leave' : input.kind;
           if (trigger.type === 'command') {
-            const prefix =
-              trigger.prefix ?? (content as Content).project.bot.prefix;
+            const prefix = trigger.prefix ?? (commandPrefix as string);
             if (
               kind !== 'message' ||
               !commandMatch(
@@ -554,16 +571,21 @@ export function createStudioRuntime(
         return;
       }
       // Studio 밖에서 돌 때: studio/ 폴더가 바뀌면 다시 읽는다
+      // 다시 읽을 때마다 보기도 새로 건다 (처음에 없던 features/ 가 나중에 생기거나 폴더가 바뀌어도 놓치지 않게)
+      const watchAll = () => {
+        for (const stopWatching of unwatch) stopWatching();
+        unwatch = ['studio', FEATURES_DIR, EJECTED_DIR].map((dir) =>
+          env.watch(`${projectDir}/${dir}`, schedule)
+        );
+      };
       const schedule = () => {
         if (reloadTimer !== null) env.clearTimeout(reloadTimer);
         reloadTimer = env.setTimeout(() => {
           reloadTimer = null;
-          void reload();
+          void reload().then(watchAll);
         }, RELOAD_DELAY_MS);
       };
-      unwatch = ['studio', FEATURES_DIR, EJECTED_DIR].map((dir) =>
-        env.watch(`${projectDir}/${dir}`, schedule)
-      );
+      watchAll();
     },
     async startSandbox(sandboxOptions) {
       if (!env.ipc) {

@@ -16,7 +16,10 @@ import { readFileSync } from 'node:fs';
 import {
   ACTIVITY_SAVE_DELAY_MS,
   GENERATED_ENTRY,
+  PREFIX_CHANGED,
+  RELOAD_DELAY_MS,
   RUNTIME_VERSION,
+  SANDBOX_REFUSED,
   createStudioRuntime,
   sandboxHttpOf,
 } from '../src/runtime.ts';
@@ -821,5 +824,117 @@ describe('샌드박스 — 그 밖의 경계', () => {
     expect(['started', expect.stringContaining('검증기')]).toContainEqual(
       started
     );
+  });
+});
+
+describe('검토 반영 (#27)', () => {
+  it('샌드박스 전용 프로세스는 샌드박스 밖에서 이미지·카드도 내보내지 않는다', async () => {
+    const ipc = fakeIpc();
+    const env = fakeEnv({
+      ipc,
+      vars: { IRIS_URL: '127.0.0.1:3000', KAKAOLINK_APP_KEY: 'k' },
+    });
+    const card: Feature = {
+      schemaVersion: 1,
+      id: 'card',
+      name: '카드',
+      enabledByDefault: true,
+      trigger: { type: 'join' },
+      scope: { rooms: 'enabled' },
+      guards: [],
+      steps: [
+        { type: 'kakaolink', templateId: 1, args: {}, fallback: 'a' },
+        {
+          type: 'reply',
+          template: 'a',
+          imageUrl: 'https://img.example.com/a.png',
+        },
+      ],
+      templates: { a: 'A' },
+    };
+    writeProject(env, { features: [card] });
+    const { engineFactory, fakeValidator } = await import('./fakes.ts');
+    const runtime = createStudioRuntime(env, {
+      engine: engineFactory(),
+      validator: fakeValidator(),
+    });
+    await runtime.startSandbox({ projectDir: DIR });
+    const F = runtime.feature('card');
+    const sent: Sent[] = [];
+    const context = message(sent, 'x');
+    const vars = await F.vars(context);
+    await expect(F.card(context, 'steps/0', vars)).rejects.toThrow(
+      SANDBOX_REFUSED
+    );
+    const image = { ...context, reply: async () => undefined } as never;
+    await expect(F.reply(image, 'steps/1', vars)).rejects.toThrow(
+      SANDBOX_REFUSED
+    );
+    expect(env.cardsMade).toEqual([]);
+    expect(sent).toEqual([]);
+  });
+
+  it('처음에 없던 features/ 가 생겨도 다시 읽을 때 보기를 새로 건다', async () => {
+    const h = await harness();
+    const watch = h.env.watch;
+    const calls: string[] = [];
+    h.env.watch = (dir, onChange) => {
+      calls.push(dir);
+      return watch(dir, onChange);
+    };
+    h.env.watched.get('/bot/studio')?.();
+    h.env.advance(RELOAD_DELAY_MS);
+    await settle();
+    expect(calls.sort()).toEqual([
+      '/bot/studio',
+      '/bot/studio/ejected',
+      '/bot/studio/features',
+    ]);
+  });
+
+  it('명령 접두사는 구조다: 바뀌면 알리고, 샌드박스는 처음 접두사로 맞춘다', async () => {
+    const h = await sandboxHarness();
+    const { project } = await import('../../studio-core/test/fixtures.ts');
+    h.put('studio/project.json', {
+      ...project,
+      bot: { ...project.bot, prefix: '!' },
+    });
+    await h.runtime.reload();
+    expect(h.ipc?.sent).toContainEqual({
+      type: 'log',
+      level: 'warn',
+      message: PREFIX_CHANGED('/', '!'),
+    });
+    const fake = {
+      mode: 'fake' as const,
+      responses: { 'steps/0': { items: [] } },
+    };
+    expect(
+      (await h.runtime.sandbox(input({ text: '/점수 a' }), fake)).matched
+    ).toEqual(['lookup-score']);
+    expect(
+      (await h.runtime.sandbox(input({ text: '!점수 a' }), fake)).matched
+    ).toEqual([]);
+  });
+
+  it('실행 중에 시간대가 바뀌어도 그 실행은 처음 내용의 시간대로 문구를 만든다', async () => {
+    const h = await harness();
+    const F = h.runtime.feature('hello');
+    const context = message([], '안녕');
+    expect(await F.allows(context)).toBe(true);
+    const vars = await F.vars(context);
+    const { project } = await import('../../studio-core/test/fixtures.ts');
+    h.put('studio/project.json', {
+      ...project,
+      bot: { ...project.bot, timezone: 'UTC' },
+    });
+    await h.runtime.reload();
+    F.text(context, 'reply', vars);
+    expect(h.engines.made.map((e) => e.timeZone)).toEqual(['Asia/Seoul']);
+    F.text(context, 'reply', await F.vars(message([], '안녕')));
+    expect(h.engines.made.map((e) => e.timeZone)).toEqual([
+      'Asia/Seoul',
+      'UTC',
+    ]);
   });
 });
