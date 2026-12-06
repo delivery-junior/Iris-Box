@@ -2,179 +2,95 @@ import { describe, expect, it, vi } from 'vitest';
 import { Controller, Module } from '@nestjs/common';
 import { APP_FILTER, NestFactory } from '@nestjs/core';
 import { MessagePattern } from '@nestjs/microservices';
-import { Observable, Subject, throwError } from 'rxjs';
-import {
-  EVENTS,
-  METHODS,
-  type ClientFrame,
-  type HelloFrame,
-  type ServerFrame,
-} from '@iris-box/contract';
+import { Observable, Subject, of, throwError } from 'rxjs';
+import { EVENTS, METHODS } from '@iris-box/contract';
 import { IrisBoxError } from '@iris-box/core';
 import {
-  createBackend,
-  reportToStderr,
-  type BackendEnvironment,
-  type BackendPort,
-} from '@iris-box/backend';
-import { PassThroughFilter, PortServer } from '@iris-box/backend/transport';
+  CONTRACT_NAMES,
+  INTERNAL,
+  PassThroughFilter,
+  PortServer,
+  RPC_MESSAGES,
+  RpcFailure,
+  notImplemented,
+  toRpcError,
+} from '@iris-box/backend/transport';
+import { memoryPort } from '../memory-port.ts';
 
-const environment: BackendEnvironment = {
-  version: '9.9.9',
-  homeDir: '/nonexistent/home',
-  resourcesDir: '/nonexistent/resources',
-  platform: 'linux',
-  arch: 'x64',
-};
-
-/** 메모리 포트: 화면 쪽에서 send 로 넣고, 백엔드가 보낸 것은 sent 에 쌓인다 */
-function memoryPort() {
-  const sent: (ServerFrame | HelloFrame)[] = [];
-  let onFrame: (frame: unknown) => void = () => {};
-  let onClose: () => void = () => {};
-  let wake: () => void = () => {};
-  const port: BackendPort = {
-    post: (frame) => {
-      sent.push(frame);
-      wake();
-    },
-    onFrame: (listener) => void (onFrame = listener),
-    onClose: (listener) => void (onClose = listener),
-  };
-  return {
-    port,
-    sent,
-    send: (frame: ClientFrame) => onFrame(frame),
-    /** 봉투가 아닌 값도 넣어 본다 */
-    sendRaw: (frame: unknown) => onFrame(frame),
-    close: () => onClose(),
-    /** 보낸 것이 count 개가 될 때까지 기다린다 */
-    async until(count: number) {
-      while (sent.length < count) {
-        await new Promise<void>((resolve) => (wake = resolve));
-      }
-      return sent;
-    },
-  };
-}
-
-describe('createBackend — app.ping 왕복', () => {
-  it('붙으면 인사를 보내고, ping 에 nonce 를 그대로 돌려준다', async () => {
-    let now = 1000;
-    const backend = await createBackend(environment, { clock: () => now });
-    const client = memoryPort();
-    backend.attach(client.port);
-    expect(client.sent[0]).toEqual({
-      t: 'hello',
-      protocol: 1,
-      backendVersion: '9.9.9',
+describe('오류 바꾸기', () => {
+  it('IrisBoxError·RpcFailure 는 그대로, 그 밖의 것은 internal 로 바꾸고 report 로만 넘긴다', () => {
+    const reported: unknown[] = [];
+    const report = (e: unknown) => void reported.push(e);
+    expect(toRpcError(new IrisBoxError('iris', '연결 실패'), report)).toEqual({
+      code: 'iris',
+      message: '연결 실패',
     });
-
-    now = 1250;
-    client.send({
-      t: 'req',
-      id: 1,
-      method: 'app.ping',
-      params: { nonce: 'abc' },
+    expect(toRpcError(notImplemented('bot.start'), report)).toEqual({
+      code: 'not-implemented',
+      message: '아직 만들지 않은 기능입니다: bot.start',
     });
-    const frames = await client.until(2);
-    expect(frames[1]).toEqual({
-      t: 'res',
-      id: 1,
-      ok: true,
-      result: { nonce: 'abc', backendVersion: '9.9.9', uptimeMs: 250 },
+    expect(toRpcError(new RpcFailure('invalid', 'x'), report)).toEqual({
+      code: 'invalid',
+      message: 'x',
     });
-    await backend.close();
+    expect(toRpcError('raw', report)).toBe(INTERNAL);
+    expect(INTERNAL.message).toBe(RPC_MESSAGES.internal);
+    expect(reported).toEqual(['raw']);
+    expect(notImplemented('a.b').name).toBe('RpcFailure');
   });
 
-  it('기본 시계와 기본 오류 보고로도 뜬다', async () => {
-    const backend = await createBackend(environment);
-    const client = memoryPort();
-    backend.attach(client.port);
-    client.send({
-      t: 'req',
-      id: 7,
-      method: 'app.ping',
-      params: { nonce: 'n' },
-    });
-    const frames = await client.until(2);
-    expect(frames[1]).toMatchObject({ t: 'res', id: 7, ok: true });
-    await backend.close();
+  it('계약의 이름 목록은 메서드와 이벤트 전부다', () => {
+    expect(CONTRACT_NAMES).toEqual([
+      ...Object.keys(METHODS),
+      ...Object.keys(EVENTS),
+    ]);
   });
+});
 
-  it('모양이 틀린 요청은 처리기를 부르지 않고 invalid 로 답한다', async () => {
-    const backend = await createBackend(environment);
-    const client = memoryPort();
-    backend.attach(client.port);
-    client.send({
-      t: 'req',
-      id: 2,
-      method: 'app.ping',
-      params: { nonce: '', extra: 1 },
-    });
-    client.send({ t: 'req', id: 3, method: 'app.ping', params: null });
-    const frames = await client.until(3);
-    for (const frame of frames.slice(1)) {
-      expect(frame).toMatchObject({
-        t: 'res',
-        ok: false,
-        error: { code: 'invalid' },
-      });
-    }
-    await backend.close();
-  });
-
-  it('계약에 없는 이름과 아직 만들지 않은 이름을 구분해 거절한다', async () => {
-    const backend = await createBackend(environment);
-    const client = memoryPort();
-    backend.attach(client.port);
-    client.send({ t: 'req', id: 4, method: 'constructor', params: {} });
-    client.send({ t: 'req', id: 5, method: 'runtime.status', params: {} });
-    client.send({ t: 'sub', id: 6, event: 'nope', params: {} });
-    const frames = await client.until(4);
-    expect(frames[1]).toEqual({
-      t: 'res',
-      id: 4,
-      ok: false,
-      error: { code: 'unknown-method', message: '모르는 요청입니다.' },
-    });
-    expect(frames[2]).toEqual({
-      t: 'res',
-      id: 5,
-      ok: false,
-      error: {
-        code: 'unknown-method',
-        message: '아직 만들지 않은 기능입니다: runtime.status',
-      },
-    });
-    expect(frames[3]).toMatchObject({
-      t: 'end',
-      id: 6,
-      error: { code: 'unknown-method' },
-    });
-    await backend.close();
-  });
-
-  it('아직 처리기가 없는 계약 이름을 알려 준다 (지금은 app.ping 만 있다)', async () => {
-    const backend = await createBackend(environment);
-    const all = [...Object.keys(METHODS), ...Object.keys(EVENTS)];
-    expect(backend.missing()).toEqual(
-      all.filter((name) => name !== 'app.ping')
-    );
-    await backend.close();
-  });
-
-  it('기본 오류 보고는 표준 오류로 한 줄을 쓴다', () => {
-    const write = vi.spyOn(process.stderr, 'write').mockReturnValue(true);
-    reportToStderr(new Error('boom'));
-    expect(write).toHaveBeenCalledWith('[backend] Error: boom\n');
-    write.mockRestore();
-  });
-
+describe('PortServer — 바깥 모양', () => {
   it('바깥으로 내보낼 연결 객체나 상태 이벤트는 없다', () => {
     const server = new PortServer('1.0.0', () => {});
     expect(() => server.on()).toThrow('이벤트를 내지 않습니다');
     expect(() => server.unwrap()).toThrow('꺼낼 연결 객체가 없습니다');
+  });
+
+  it('같은 이름의 처리기가 두 번 등록되면 기억한다', () => {
+    const server = new PortServer('1.0.0', () => {});
+    server.addHandler('app.ping', async () => 1);
+    expect(server.duplicated()).toEqual([]);
+    server.addHandler('app.ping', async () => 2);
+    expect(server.duplicated()).toEqual(['app.ping']);
+  });
+
+  it('처리기가 없는 계약 이름은 not-implemented, 계약 밖의 이름은 unknown-method', async () => {
+    const server = new PortServer('1.0.0', () => {});
+    const client = memoryPort();
+    server.attach(client.port);
+    client.send({ t: 'req', id: 1, method: 'runtime.status', params: {} });
+    client.send({ t: 'req', id: 2, method: 'constructor', params: {} });
+    client.send({ t: 'sub', id: 3, event: 'nope', params: {} });
+    await client.until(4);
+    expect(client.byId(1)).toEqual({
+      t: 'res',
+      id: 1,
+      ok: false,
+      error: {
+        code: 'not-implemented',
+        message: '아직 만들지 않은 기능입니다: runtime.status',
+      },
+    });
+    expect(client.byId(2)).toEqual({
+      t: 'res',
+      id: 2,
+      ok: false,
+      error: { code: 'unknown-method', message: '모르는 요청입니다.' },
+    });
+    expect(client.byId(3)).toMatchObject({
+      t: 'end',
+      id: 3,
+      error: { code: 'unknown-method' },
+    });
+    server.close();
   });
 });
 
@@ -192,6 +108,7 @@ class ProbeController {
     if (params.nonce === 'bug') throw new Error('secret-detail');
     if (params.nonce === 'late')
       return throwError(() => new Error('late-detail'));
+    if (params.nonce === 'shape') return Promise.resolve({ nonce: 7 });
     return Promise.resolve({
       nonce: params.nonce,
       backendVersion: 'probe',
@@ -222,11 +139,13 @@ class ProbeController {
 })
 class ProbeModule {}
 
-async function probe() {
+async function probe(checkOutput = false) {
   logs = new Subject<Log>();
   unsubscribed = 0;
   const reported: unknown[] = [];
-  const server = new PortServer('probe', (error) => reported.push(error));
+  const server = new PortServer('probe', (error) => reported.push(error), {
+    checkOutput,
+  });
   const app = await NestFactory.createMicroservice(ProbeModule, {
     strategy: server,
     logger: false,
@@ -526,5 +445,98 @@ describe('PortServer — 구독', () => {
     client.close(); // 두 번 닫혀도 아무 일 없다
     await app.close();
     expect(unsubscribed).toBe(2);
+  });
+});
+
+describe('PortServer — 출력 검사 (개발 빌드)', () => {
+  it('켜면 계약과 다른 응답을 internal 로 바꾸고 이름을 report 로 남긴다. 끄면 그대로 보낸다', async () => {
+    const checked = await probe(true);
+    checked.client.send({
+      t: 'req',
+      id: 1,
+      method: 'app.ping',
+      params: { nonce: 'shape' },
+    });
+    checked.client.send({
+      t: 'req',
+      id: 2,
+      method: 'app.ping',
+      params: { nonce: 'fine' },
+    });
+    await checked.client.until(3);
+    expect(checked.client.byId(1)).toEqual({
+      t: 'res',
+      id: 1,
+      ok: false,
+      error: INTERNAL,
+    });
+    expect(checked.client.byId(2)).toMatchObject({ ok: true });
+    expect(checked.reported.map(String)).toEqual([
+      'Error: 처리기의 출력이 계약과 다릅니다: app.ping',
+    ]);
+    await checked.app.close();
+
+    const loose = await probe(false);
+    loose.client.send({
+      t: 'req',
+      id: 1,
+      method: 'app.ping',
+      params: { nonce: 'shape' },
+    });
+    await loose.client.until(2);
+    expect(loose.client.byId(1)).toEqual({
+      t: 'res',
+      id: 1,
+      ok: true,
+      result: { nonce: 7 },
+    });
+    await loose.app.close();
+  });
+
+  it('계약과 다른 이벤트가 오면 그 구독을 internal 로 끝내고 원천을 끊는다', async () => {
+    const { app, client, reported } = await probe(true);
+    client.send({ t: 'sub', id: 5, event: 'app.log', params: {} });
+    await vi.waitFor(() => expect(logs.observed).toBe(true));
+    logs.next({ timeMs: 1, level: 'info', source: 's', message: '좋음' });
+    logs.next({ timeMs: 2 } as Log);
+    logs.next({ timeMs: 3, level: 'info', source: 's', message: '안 감' });
+    await client.until(3);
+    expect(client.sent.slice(1)).toEqual([
+      {
+        t: 'evt',
+        id: 5,
+        payload: { timeMs: 1, level: 'info', source: 's', message: '좋음' },
+      },
+      { t: 'end', id: 5, error: INTERNAL },
+    ]);
+    expect(unsubscribed).toBe(1);
+    expect(reported.map(String)).toEqual([
+      'Error: 처리기의 출력이 계약과 다릅니다: app.log',
+    ]);
+    await app.close();
+  });
+
+  it('구독하는 순간 한꺼번에 오는 값 가운데 틀린 것이 있으면 그 뒤의 값은 보내지 않는다', async () => {
+    const { server, app, client } = await probe(true);
+    server.addHandler('bot.log', async () =>
+      of(
+        { timeMs: 1, stream: 'stdout', line: 'a' },
+        { bad: true },
+        { timeMs: 2, stream: 'stdout', line: 'b' }
+      )
+    );
+    client.send({
+      t: 'sub',
+      id: 6,
+      event: 'bot.log',
+      params: { projectId: 'p' },
+    });
+    await client.until(3);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(client.sent.slice(1)).toEqual([
+      { t: 'evt', id: 6, payload: { timeMs: 1, stream: 'stdout', line: 'a' } },
+      { t: 'end', id: 6, error: INTERNAL },
+    ]);
+    await app.close();
   });
 });

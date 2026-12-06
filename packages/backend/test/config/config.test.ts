@@ -69,7 +69,12 @@ describe('nodeFiles', () => {
   it('설정 폴더 밖은 거절한다 — .. 로 나가기, 밖의 절대 경로, 밖으로 이어진 심볼릭 링크', () => {
     const root = join(dir, 'home');
     const files = nodeFiles(root);
-    expect(files.list(root)).toEqual([]); // root 자체는 된다
+    expect(files.read(join(root, 'none.json'))).toBeUndefined();
+    expect(files.list(join(root, 'logs'))).toEqual([]);
+    files.remove(join(root, 'none'));
+    expect(readdirSync(dir)).toEqual([]); // 읽기·목록·지우기는 폴더를 만들지 않는다
+    files.writeAtomic('first.json', 'x');
+    expect(files.list(root)).toEqual(['first.json']); // root 자체는 된다
     files.writeAtomic('relative.json', 'x'); // 상대 경로는 root 기준
     expect(files.read(join(root, 'relative.json'))).toBe('x');
     const denied = (work: () => unknown) => {

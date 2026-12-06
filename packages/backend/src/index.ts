@@ -3,3 +3,10 @@
 export * from './api/backend.ts';
 export * from './api/tokens.ts';
 export * from './create-backend.ts';
+export {
+  FOUNDATION,
+  type Foundation,
+  type ProjectDirectory,
+} from './foundation.ts';
+// 데스크톱의 backend-host 가 main 의 safeStorage 로 가는 통로를 만들 때 쓴다
+export { channelSecretStore, type SecretRequest } from './secrets/index.ts';
