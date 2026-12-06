@@ -278,6 +278,18 @@ export function startMain(electron: ElectronLike, config: MainConfig): boolean {
     answerSecret: (request) => secrets.answer(request),
   });
 
+  /** 창 위치·크기를 남긴다. 끝낼 때 기다릴 수 있게 마지막 쓰기를 쥐고 있다 */
+  let saving: Promise<void> = Promise.resolve();
+  const saveState = () => {
+    if (!window) return;
+    saving = saveWindowState(
+      homeDir,
+      files,
+      window.getNormalBounds(),
+      window.isMaximized()
+    ).catch(() => {});
+  };
+
   const showWindow = () => {
     if (!window) return;
     if (window.isMinimized()) window.restore();
@@ -293,7 +305,9 @@ export function startMain(electron: ElectronLike, config: MainConfig): boolean {
     event.preventDefault();
     if (quitting === 'stopping') return;
     quitting = 'stopping';
-    void supervisor.stop().then(() => {
+    // 창 위치는 끝나기 전에 다 쓴다 (창의 close 에서 시작한 쓰기는 프로세스가 먼저 끝나면 사라진다)
+    saveState();
+    void Promise.all([saving, supervisor.stop()]).then(() => {
       quitting = 'done';
       tray?.destroy();
       app.quit();
@@ -364,12 +378,7 @@ export function startMain(electron: ElectronLike, config: MainConfig): boolean {
     window = created;
     if (state.maximized) created.maximize();
     created.on('close', (event) => {
-      void saveWindowState(
-        homeDir,
-        files,
-        created.getNormalBounds(),
-        created.isMaximized()
-      ).catch(() => {});
+      saveState();
       if (quitting === 'no' && stayInTray()) {
         event.preventDefault();
         created.hide();

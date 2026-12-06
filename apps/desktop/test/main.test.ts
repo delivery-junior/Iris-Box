@@ -745,6 +745,32 @@ describe('startMain', () => {
     expect(fake.children).toHaveLength(1);
   });
 
+  it('끝낼 때: 창 위치를 다 쓴 뒤에 끝난다', async () => {
+    let finish: () => void = () => {};
+    const written: string[] = [];
+    const fake = await started({
+      files: {
+        read: async () => undefined,
+        write: (_file, text) =>
+          new Promise<void>((resolve) => {
+            finish = () => {
+              written.push(text);
+              resolve();
+            };
+          }),
+      },
+    });
+    fake.appListeners['before-quit']!({ preventDefault: vi.fn() } as never);
+    fake.child().emit('exit', 0);
+    await settle();
+    const quits = fake.log.filter((entry) => entry === 'quit').length;
+    expect(quits).toBe(0);
+    finish();
+    await settle();
+    expect(written).toHaveLength(1);
+    expect(fake.log.filter((entry) => entry === 'quit')).toHaveLength(1);
+  });
+
   it('트레이를 만들기 전에 끝나도 된다', async () => {
     const fake = fakeElectron();
     startMain(fake.electron, configWith());
