@@ -1,0 +1,55 @@
+{
+  "name": "@iris-box/backend",
+  "version": "0.0.1",
+  "private": true,
+  "description": "NestJS 백엔드 — core 와 studio-core 를 모듈로 감싼다",
+  "type": "module",
+  "license": "MIT",
+  "exports": {
+    ".": {
+      "@iris-box/source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./transport": {
+      "@iris-box/source": "./src/transport/index.ts",
+      "types": "./dist/transport/index.d.ts",
+      "default": "./dist/transport/index.js"
+    },
+    "./app": {
+      "@iris-box/source": "./src/app/index.ts",
+      "types": "./dist/app/index.d.ts",
+      "default": "./dist/app/index.js"
+    },
+    "./runtime": {
+      "@iris-box/source": "./src/runtime/index.ts",
+      "types": "./dist/runtime/index.d.ts",
+      "default": "./dist/runtime/index.js"
+    },
+    "./iris": {
+      "@iris-box/source": "./src/iris/index.ts",
+      "types": "./dist/iris/index.d.ts",
+      "default": "./dist/iris/index.js"
+    },
+    "./studio": {
+      "@iris-box/source": "./src/studio/index.ts",
+      "types": "./dist/studio/index.d.ts",
+      "default": "./dist/studio/index.js"
+    },
+    "./bot": {
+      "@iris-box/source": "./src/bot/index.ts",
+      "types": "./dist/bot/index.d.ts",
+      "default": "./dist/bot/index.js"
+    }
+  },
+  "dependencies": {
+    "@iris-box/contract": "0.0.1",
+    "@iris-box/core": "0.0.1",
+    "@iris-box/studio-core": "0.0.1",
+    "@nestjs/common": "^12.6.3",
+    "@nestjs/core": "^12.6.3",
+    "@nestjs/microservices": "^12.6.3",
+    "reflect-metadata": "^0.2.2",
+    "rxjs": "^7.8.2"
+  }
+}

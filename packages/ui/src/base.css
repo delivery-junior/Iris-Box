@@ -1,0 +1,128 @@
+/* 기본 부품 (dj-*). 모서리는 각지게(radius 0), 그림자 대신 1px 헤어라인. */
+@import './tokens.css';
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--app-bg);
+  color: var(--app-text);
+  font-family: var(--font-sans);
+  font-size: 0.875rem;
+  line-height: 1.5;
+  word-break: keep-all;
+  -webkit-font-smoothing: antialiased;
+}
+
+:focus-visible {
+  outline: 2px solid var(--app-accent);
+  outline-offset: 2px;
+}
+
+.dj-num {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.03em;
+}
+
+.dj-kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.625rem;
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  font-weight: 500;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--app-text-muted);
+}
+.dj-kicker::before {
+  content: '';
+  width: 1.5rem;
+  height: 1px;
+  background: var(--app-accent);
+}
+
+.dj-card {
+  background: var(--app-surface);
+  border: 1px solid var(--app-border);
+}
+.dj-card-muted {
+  background: var(--app-surface-muted);
+  border: 1px solid var(--app-border);
+}
+
+.dj-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-height: 2.25rem;
+  padding: 0 1rem;
+  font: inherit;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  border: 1px solid transparent;
+  border-radius: 0;
+  cursor: pointer;
+  white-space: nowrap;
+  transition:
+    background-color 0.15s,
+    border-color 0.15s,
+    color 0.15s;
+}
+.dj-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.dj-btn-ink {
+  background: var(--app-ink);
+  color: var(--app-ink-contrast);
+}
+.dj-btn-ink:hover:not(:disabled) {
+  background: var(--app-accent);
+  color: #fff;
+}
+.dj-btn-line {
+  background: transparent;
+  border-color: var(--app-border-strong);
+  color: var(--app-text);
+}
+.dj-btn-line:hover:not(:disabled) {
+  border-color: var(--app-text);
+}
+.dj-btn-accent {
+  background: var(--app-accent);
+  color: #fff;
+}
+
+.dj-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  padding: 0.1875rem 0.5rem;
+  border: 1px solid var(--app-border-strong);
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  color: var(--app-text-muted);
+  white-space: nowrap;
+}
+.dj-tag-good {
+  border-color: color-mix(in srgb, var(--app-good) 45%, transparent);
+  color: var(--app-good);
+}
+.dj-tag-warn {
+  border-color: color-mix(in srgb, var(--app-warn) 45%, transparent);
+  color: var(--app-warn);
+}
+.dj-tag-bad {
+  border-color: color-mix(in srgb, var(--app-bad) 45%, transparent);
+  color: var(--app-bad);
+}

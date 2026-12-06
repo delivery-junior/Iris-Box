@@ -1,0 +1,18 @@
+# 서식 검사는 새 TypeScript 패키지와 그 설정 파일만 대상으로 한다.
+# 옛 CLI·문서·워크플로는 지금 모양을 유지한다 (packages 로 옮길 때 대상에 넣는다).
+/bin/
+/lib/
+/test/
+/image/
+/docs/
+/.github/
+/*.md
+/compose.yaml
+/codecov.yml
+/package.json
+/package-lock.json
+**/dist/
+**/out/
+/coverage/
+# 원본(src/model.ts)에서 만드는 파일
+/packages/studio-core/schema/

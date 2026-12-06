@@ -1,0 +1,20 @@
+{
+  "name": "@iris-box/contract",
+  "version": "0.0.1",
+  "private": true,
+  "description": "화면(renderer)과 백엔드가 주고받는 호출 계약 — 형과 스키마만",
+  "type": "module",
+  "license": "MIT",
+  "exports": {
+    ".": {
+      "@iris-box/source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "dependencies": {
+    "@iris-box/core": "0.0.1",
+    "@iris-box/studio-core": "0.0.1",
+    "typebox": "^1.4.8"
+  }
+}

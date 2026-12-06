@@ -3,4 +3,11 @@ node_modules/
 *.tar
 lcov.info
 coverage.txt
+coverage-packages.txt
 .ai-review/
+
+# 빌드·테스트 산출물
+dist/
+out/
+coverage/
+*.tsbuildinfo

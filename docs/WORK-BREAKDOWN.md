@@ -1,8 +1,6 @@
 # 작업 묶음 — 데스크톱 앱과 Studio
 
 > **설계 단계 — 아직 동작 확인 전입니다.** 아래는 계획입니다. 끝난 묶음은 이 문서에서 지우지 않고 "끝남"으로 표시합니다.
-> 이 문서가 가리키는 뼈대 파일(`packages/*/src/api/…`, `eslint.config.mjs`, `scripts/…` 등)은 바로 다음 PR(뼈대)에서 들어옵니다.
-> 그 전에는 해당 링크가 비어 있습니다.
 
 > **English summary** — The implementation plan for [ARCHITECTURE.md](ARCHITECTURE.md) and [STUDIO.md](STUDIO.md), cut into
 > 14 work packages sized for one contributor (or one coding agent) each. Every package owns a set of directories that no

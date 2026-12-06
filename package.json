@@ -4,14 +4,52 @@
   "private": true,
   "description": "카카오톡 봇 환경(안드로이드 + Iris-EX)을 명령 하나로 — 설계 단계",
   "type": "module",
-  "bin": { "iris-box": "bin/iris-box.mjs" },
-  "engines": { "node": ">=22" },
-  "scripts": {
-    "test": "node --test \"test/*.test.mjs\"",
-    "coverage": "node --test --experimental-test-coverage --test-coverage-lines=100 --test-coverage-branches=100 --test-coverage-functions=100 --test-reporter=spec --test-reporter-destination=stdout --test-reporter=lcov --test-reporter-destination=lcov.info \"test/*.test.mjs\""
+  "bin": {
+    "iris-box": "bin/iris-box.mjs"
   },
-  "repository": { "type": "git", "url": "git+https://github.com/delivery-junior/Iris-Box.git" },
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "scripts": {
+    "test": "npm run test:legacy && npm run test:packages",
+    "test:legacy": "node --test \"test/*.test.mjs\"",
+    "test:packages": "vitest run",
+    "coverage": "npm run coverage:legacy && npm run coverage:packages",
+    "coverage:legacy": "node --test --experimental-test-coverage --test-coverage-lines=100 --test-coverage-branches=100 --test-coverage-functions=100 --test-reporter=spec --test-reporter-destination=stdout --test-reporter=lcov --test-reporter-destination=lcov.info \"test/*.test.mjs\"",
+    "coverage:packages": "vitest run --coverage",
+    "typecheck": "tsc -b && tsc -p tsconfig.tests.json",
+    "build": "tsc -b",
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "schema:write": "node packages/studio-core/scripts/write-schema.mjs",
+    "check:coverage-honesty": "node scripts/check-coverage-honesty.mjs"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/delivery-junior/Iris-Box.git"
+  },
   "homepage": "https://github.com/delivery-junior/Iris-Box#readme",
-  "bugs": { "url": "https://github.com/delivery-junior/Iris-Box/issues" },
-  "license": "MIT"
+  "bugs": {
+    "url": "https://github.com/delivery-junior/Iris-Box/issues"
+  },
+  "license": "MIT",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "devDependencies": {
+    "@testing-library/dom": "^10.4.2",
+    "@testing-library/react": "^16.3.3",
+    "@types/node": "^22.20.7",
+    "@vitest/coverage-v8": "^5.1.2",
+    "eslint": "^10.16.0",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "globals": "^17.15.0",
+    "jsdom": "^31.0.1",
+    "prettier": "^3.10.2",
+    "typescript": "~6.0.3",
+    "typescript-eslint": "^8.74.0",
+    "vitest": "^5.1.2"
+  }
 }

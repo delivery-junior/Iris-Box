@@ -1,0 +1,200 @@
+// studio.* — Studio 프로젝트, 기능, 코드 생성, 샌드박스, 시험 전송.
+// 기능·프로젝트의 모양은 @iris-box/studio-core 의 스키마를 그대로 쓴다.
+import {
+  Feature,
+  MANAGED_STATES,
+  Project,
+  Rooms,
+  type SandboxResult,
+} from '@iris-box/studio-core';
+import { Type } from 'typebox';
+import { method } from './define.ts';
+
+const ProjectRef = Type.Object(
+  { projectId: Type.String() },
+  { additionalProperties: false }
+);
+const FeatureRef = Type.Object(
+  { projectId: Type.String(), featureId: Type.String() },
+  { additionalProperties: false }
+);
+
+export const Issue = Type.Object({
+  code: Type.String(),
+  severity: Type.Enum(['error', 'warning']),
+  path: Type.String(),
+  message: Type.String(),
+});
+
+export const FeatureRow = Type.Object({
+  id: Type.String(),
+  /** studio: Studio 가 관리, code: 손으로 쓴 코드(읽기 전용) */
+  origin: Type.Enum(['studio', 'code']),
+  name: Type.String(),
+  description: Type.Optional(Type.String()),
+  triggerLabel: Type.String(),
+  /** origin 이 studio 일 때 */
+  managed: Type.Optional(Type.Enum(MANAGED_STATES)),
+  enabledRooms: Type.Optional(Type.Integer()),
+  issues: Type.Array(Issue),
+});
+
+export const WriteDecision = Type.Object({
+  featureId: Type.String(),
+  path: Type.String(),
+  before: Type.Enum(MANAGED_STATES),
+  action: Type.Enum(['written', 'unchanged', 'skipped']),
+});
+
+export const SandboxInput = Type.Object(
+  {
+    roomId: Type.String(),
+    roomName: Type.String(),
+    senderId: Type.String(),
+    senderName: Type.String(),
+    senderRole: Type.Enum(['HOST', 'MANAGER', 'NORMAL', 'REAL_PROFILE']),
+    kind: Type.Enum(['message', 'join', 'leave', 'kicked']),
+    text: Type.Optional(Type.String({ maxLength: 4000 })),
+    runScheduleOf: Type.Optional(Type.String()),
+  },
+  { additionalProperties: false }
+);
+
+export const studioMethods = {
+  'studio.projects': method(
+    Type.Object({}, { additionalProperties: false }),
+    Type.Object({
+      projects: Type.Array(
+        Type.Object({
+          id: Type.String(),
+          name: Type.String(),
+          dir: Type.String(),
+        })
+      ),
+    })
+  ),
+  /**
+   * 새 봇 프로젝트를 만든다 (create-node-iris-app 의 simple 템플릿 모양 + studio/ 폴더).
+   * dir 은 경로가 아니라 main 프로세스의 폴더 고르기 창이 준 표(grant)다.
+   */
+  'studio.createProject': method(
+    Type.Object(
+      {
+        dir: Type.String({ minLength: 1, maxLength: 500 }),
+        name: Type.String({ minLength: 1, maxLength: 40 }),
+        connectionProfile: Type.String(),
+      },
+      { additionalProperties: false }
+    ),
+    Type.Object({ projectId: Type.String() })
+  ),
+  'studio.project': method(
+    ProjectRef,
+    Type.Object({ project: Project, rooms: Rooms, issues: Type.Array(Issue) })
+  ),
+  'studio.saveProject': method(
+    Type.Object(
+      { projectId: Type.String(), project: Project },
+      { additionalProperties: false }
+    ),
+    Type.Object({ issues: Type.Array(Issue) })
+  ),
+  /** 방별 설정 저장. 내용이므로 봇을 다시 시작하지 않고 반영된다 */
+  'studio.saveRooms': method(
+    Type.Object(
+      { projectId: Type.String(), rooms: Rooms },
+      { additionalProperties: false }
+    ),
+    Type.Object({ issues: Type.Array(Issue), reloaded: Type.Boolean() })
+  ),
+  /** Studio 기능과 코드 기능(봇이 보고한 것)을 한 목록으로 */
+  'studio.features': method(
+    ProjectRef,
+    Type.Object({ features: Type.Array(FeatureRow) })
+  ),
+  'studio.feature': method(
+    FeatureRef,
+    Type.Object({
+      feature: Feature,
+      managed: Type.Enum(MANAGED_STATES),
+      issues: Type.Array(Issue),
+    })
+  ),
+  /**
+   * 기능 저장(원본 JSON). 코드를 만들지는 않는다.
+   * restartRequired: 구조가 바뀌어 코드를 다시 만들고 봇을 다시 시작해야 반영되는지.
+   */
+  'studio.saveFeature': method(
+    Type.Object(
+      { projectId: Type.String(), feature: Feature },
+      { additionalProperties: false }
+    ),
+    Type.Object({
+      issues: Type.Array(Issue),
+      restartRequired: Type.Boolean(),
+      reloaded: Type.Boolean(),
+    })
+  ),
+  'studio.deleteFeature': method(
+    FeatureRef,
+    Type.Object({ deleted: Type.Boolean() })
+  ),
+  /** 코드 만들기. 손으로 고친 파일은 건드리지 않고 skipped 로 알려 준다 */
+  'studio.generate': method(
+    ProjectRef,
+    Type.Object({
+      decisions: Type.Array(WriteDecision),
+      restartRequired: Type.Boolean(),
+    })
+  ),
+  /** 손으로 고친 파일과 Studio 가 만들었을 내용의 차이 (통합 diff 글자) */
+  'studio.diff': method(FeatureRef, Type.Object({ diff: Type.String() })),
+  /** Studio 버전으로 되돌린다. 손으로 고친 내용이 사라지므로 화면이 먼저 확인을 받는다 (confirm: true 여야 실행) */
+  'studio.revert': method(
+    Type.Object(
+      {
+        projectId: Type.String(),
+        featureId: Type.String(),
+        confirm: Type.Literal(true),
+      },
+      { additionalProperties: false }
+    ),
+    WriteDecision
+  ),
+  /** 코드로 넘긴다: 생성 파일을 src/features/ 로 옮기고 원본 JSON 은 studio/ejected/ 로 보관한다 */
+  'studio.eject': method(
+    Type.Object(
+      {
+        projectId: Type.String(),
+        featureId: Type.String(),
+        confirm: Type.Literal(true),
+      },
+      { additionalProperties: false }
+    ),
+    Type.Object({ movedTo: Type.String() })
+  ),
+  /** 보내지 않고 시험한다. 봇이 떠 있어야 한다 */
+  'studio.sandbox': method(
+    Type.Object(
+      { projectId: Type.String(), input: SandboxInput },
+      { additionalProperties: false }
+    ),
+    Type.Unsafe<SandboxResult>({ type: 'object' })
+  ),
+  /**
+   * 시험 전송: 실제로 보낸다. 프로젝트의 bot.testRoomIds 에 있는 방으로만, confirm: true 일 때만.
+   * delivered 는 /ws 로 봇 자신의 메시지가 돌아왔는지다.
+   */
+  'studio.testSend': method(
+    Type.Object(
+      {
+        projectId: Type.String(),
+        roomId: Type.String(),
+        text: Type.String({ minLength: 1, maxLength: 2000 }),
+        confirm: Type.Literal(true),
+      },
+      { additionalProperties: false }
+    ),
+    Type.Object({ delivered: Type.Boolean() })
+  ),
+} as const;

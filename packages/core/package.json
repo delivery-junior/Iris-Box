@@ -1,0 +1,45 @@
+{
+  "name": "@iris-box/core",
+  "version": "0.0.1",
+  "private": true,
+  "description": "드라이버, Iris-EX 클라이언트, 설정, MCP 핵심 — Electron·Nest 를 모르는 순수 TypeScript",
+  "type": "module",
+  "license": "MIT",
+  "exports": {
+    ".": {
+      "@iris-box/source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./host": {
+      "@iris-box/source": "./src/host/index.ts",
+      "types": "./dist/host/index.d.ts",
+      "default": "./dist/host/index.js"
+    },
+    "./iris": {
+      "@iris-box/source": "./src/iris/index.ts",
+      "types": "./dist/iris/index.d.ts",
+      "default": "./dist/iris/index.js"
+    },
+    "./mcp": {
+      "@iris-box/source": "./src/mcp/index.ts",
+      "types": "./dist/mcp/index.d.ts",
+      "default": "./dist/mcp/index.js"
+    },
+    "./driver": {
+      "@iris-box/source": "./src/driver/index.ts",
+      "types": "./dist/driver/index.d.ts",
+      "default": "./dist/driver/index.js"
+    },
+    "./artifacts": {
+      "@iris-box/source": "./src/artifacts/index.ts",
+      "types": "./dist/artifacts/index.d.ts",
+      "default": "./dist/artifacts/index.js"
+    },
+    "./screen": {
+      "@iris-box/source": "./src/screen/index.ts",
+      "types": "./dist/screen/index.d.ts",
+      "default": "./dist/screen/index.js"
+    }
+  }
+}

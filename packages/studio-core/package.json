@@ -1,0 +1,39 @@
+{
+  "name": "@iris-box/studio-core",
+  "version": "0.0.1",
+  "private": true,
+  "description": "Studio 기능 모델(스키마), 검증, 코드 생성, 손수정 감지 — 순수 TypeScript",
+  "type": "module",
+  "license": "MIT",
+  "exports": {
+    ".": {
+      "@iris-box/source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./template": {
+      "@iris-box/source": "./src/template/index.ts",
+      "types": "./dist/template/index.d.ts",
+      "default": "./dist/template/index.js"
+    },
+    "./validate": {
+      "@iris-box/source": "./src/validate/index.ts",
+      "types": "./dist/validate/index.d.ts",
+      "default": "./dist/validate/index.js"
+    },
+    "./codegen": {
+      "@iris-box/source": "./src/codegen/index.ts",
+      "types": "./dist/codegen/index.d.ts",
+      "default": "./dist/codegen/index.js"
+    },
+    "./managed": {
+      "@iris-box/source": "./src/managed/index.ts",
+      "types": "./dist/managed/index.d.ts",
+      "default": "./dist/managed/index.js"
+    }
+  },
+  "dependencies": {
+    "typebox": "^1.4.8",
+    "js-tokens": "^10.0.2"
+  }
+}

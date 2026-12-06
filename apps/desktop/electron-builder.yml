@@ -1,0 +1,64 @@
+# electron-builder 설정 — 초안입니다. 이 파일로 설치 파일을 만들어 본 적이 한 번도 없습니다.
+# electron-builder 자체도 아직 의존성에 없습니다 (docs/WORK-BREAKDOWN.md WP-14 가 더하고, 이 파일을 실제로 돌려 고칩니다).
+# 무엇을 묶고 무엇을 내려받는지와 그 이유: docs/ARCHITECTURE.md "포장과 배포".
+#
+# 소유자가 정해야 하는 값 (정해지면 주석을 지웁니다):
+#   appId        한 번 배포하면 바꾸기 어렵습니다 (설치 위치, 갱신, 키체인 항목 이름)
+#   publish      갱신 파일을 둘 곳
+#   서명          Windows 인증서, Apple Developer ID · 공증 — 없으면 서명 없이 만들어집니다
+appId: delivery.jr.iris-box # 미정 (제안값)
+productName: Iris-Box
+copyright: Copyright (c) delivery-junior contributors (MIT)
+
+directories:
+  output: release
+  buildResources: build
+
+# 앱에 들어가는 것: 빌드한 main · preload · backend-host · 화면. node_modules 는 묶음(bundle)에 이미 들어 있으므로 넣지 않습니다.
+files:
+  - out/**
+  - package.json
+  - '!**/*.map'
+asar: true
+
+# 앱 밖 자원: 안드로이드 이미지 정의와 봇 프로젝트 틀. 카카오톡 APK, QEMU, 게스트 이미지, redroid 이미지, scrcpy 는 넣지 않습니다.
+extraResources:
+  - from: ../../image
+    to: image
+    filter: ['Dockerfile', 'NOTICE', '*.sh', '*.rc']
+  - from: ../../compose.yaml
+    to: compose.yaml
+  - from: ../../packages/studio-core/templates
+    to: bot-template
+
+win:
+  target:
+    - target: nsis
+      arch: [x64]
+nsis:
+  oneClick: false
+  perMachine: false # 사용자 단위 설치 (관리자 권한 불필요)
+  allowToChangeInstallationDirectory: true
+
+mac:
+  category: public.app-category.developer-tools
+  hardenedRuntime: true
+  target:
+    - target: dmg
+      arch: [arm64, x64]
+
+linux:
+  category: Development
+  target:
+    - target: AppImage
+      arch: [x64, arm64]
+    - target: deb
+      arch: [x64, arm64]
+
+publish:
+  provider: github # 미정
+  owner: delivery-junior
+  repo: Iris-Box
+  releaseType: draft # 공개는 소유자가 직접 누릅니다
+
+# Electron fuse 는 포장 뒤 단계(afterPack)에서 @electron/fuses 로 설정합니다 — 값은 docs/ARCHITECTURE.md "공급망".
