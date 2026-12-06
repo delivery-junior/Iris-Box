@@ -14,7 +14,7 @@
 | Linux (x86_64) | direct — 호스트 커널의 binder 로 안드로이드 컨테이너를 바로 실행 | **일부** (1~5 통과, 6~8 남음) | 2026-12-07 · Ubuntu 26.04, 커널 7.0.0-44-generic, Docker 29.1.3, redroid 14 `sha256:a3e654caad74faed03cd5ead057a989e06f507778cda678e5d3b9772e0092f1c` | 32 vCPU Hyper-V 게스트(KVM 없음). 같은 날 #10 의 정상 종료·볼륨 라벨·로그 회전·busybox digest 도 확인. 자세한 결과는 [아래](#linux-x86_64--direct-2026-12-07) |
 | Linux (x86_64) | vm — CLI 가 띄운 작은 Linux VM(QEMU + KVM) 안에서 실행 | **일부** (1~4 통과, 5 는 `down`→`up` 만, 6~8 남음) | 2026-12-07 · Ubuntu 24.04.5, 커널 7.0.0-1021-gcp (GCP, 중첩 KVM), QEMU 8.2.2, 게스트 Alpine 3.23.8 / linux-lts 6.18.66 / podman 5.7.0, redroid 14 `sha256:a3e654ca…0092f1c` | vm 에는 아직 `backup`·`restore` 명령이 없음. 자세한 결과는 [아래](#linux-x86_64--vm-2026-12-07) |
 | Linux (ARM64) | direct | 미검증 | — | 카카오톡이 번역기 없이 도는 환경 |
-| macOS (Apple Silicon) | vm — QEMU + Hypervisor.framework | 미검증 | — | 확인 절차: [MACOS-TEST.md](MACOS-TEST.md). 같은 aarch64 게스트 이미지를 x86_64 호스트에서 **가속 없이(TCG)** 띄워 안드로이드 부팅·태블릿 속성까지 본 적은 있음 ([아래](#linux-x86_64--vm-2026-12-07)) — HVF 로는 아무도 돌려 보지 않음 |
+| macOS (Apple Silicon) | vm — QEMU + Hypervisor.framework | 미검증 | — | 확인 절차: [MACOS-TEST.md](MACOS-TEST.md). 같은 aarch64 게스트 이미지를 x86_64 호스트에서 **가속 없이(TCG)** 띄워 안드로이드 부팅·태블릿 속성까지 본 적은 있음(약 16분) ([아래](#linux-x86_64--vm-2026-12-07)) — HVF 로는 아무도 돌려 보지 않음 |
 | macOS (Intel) | vm — QEMU + Hypervisor.framework | 미검증 | — | 확인 절차: [MACOS-TEST.md](MACOS-TEST.md) |
 | macOS | Docker Desktop · OrbStack 에서 direct | **불가** | — | VM 커널에 binder 가 없음 ([HOSTS.md](HOSTS.md#macos)) |
 | Windows 10/11 | vm — QEMU + Windows 하이퍼바이저 플랫폼(WHPX) | 미검증 | — | 메인테이너가 확인 예정. 절차 초안: [WINDOWS-TEST.md](WINDOWS-TEST.md) |
@@ -146,9 +146,11 @@ CLI 는 #12 와 [#13](https://github.com/delivery-junior/Iris-Box/pull/13) 을 �
   **그러나 fsync 하지 않은 최근 쓰기는 잃습니다**: 끄기 약 12초 전에 만든 스크립트 파일이 0바이트가 되었고, 몇 초 전에 다시 설치한 APK 는
   사라졌습니다(`/data/app` 이 빔). 게스트 커널이 아직 디스크로 내보내지 않은 내용이 함께 없어지기 때문이며, 실제 기기의 전원을 뽑은 것과 같습니다.
   `iris-box down` 으로 끄면 생기지 않습니다.
-- **aarch64 게스트(가속 없음)**: 같은 날 같은 호스트에서 `ARCH=aarch64` 로 만든 게스트(#12 리뷰 반영 전 스크립트)를 `IRIS_BOX_VM_ACCEL=tcg`·`IRIS_BOX_VM_CPU=max` 로
-  (x86_64 에서 ARM CPU 를 흉내 내어) 띄운 상태에서 `status` "안드로이드 실행 중", `SM-T970` · `Samsung` · `arm64-v8a` · 1200x1920 · 240 을 봤습니다.
-  게스트 이미지·커널·안드로이드가 ARM64 에서도 뜬다는 뜻일 뿐, 속도는 의미가 없고 **HVF(Apple Silicon)로는 아무도 돌려 보지 않았습니다.**
+- **aarch64 게스트(가속 없음)**: 같은 날 같은 호스트에서 #12 리뷰 반영 뒤 스크립트로 `ARCH=aarch64` 게스트(binfmt, 47초)를 만들고,
+  `IRIS_BOX_VM_ACCEL=tcg`·`IRIS_BOX_VM_CPU=max` 로(x86_64 에서 ARM CPU 를 흉내 내어) 빈 설정 폴더에서 켰습니다.
+  `up` 은 게스트 에이전트가 3분 안에 답하지 않아 시간 초과 오류로 끝났지만 VM 은 계속 부팅했고, 이미지 받기(139~534초)·만들기를 거쳐
+  **975초에 "안드로이드 실행 중"**, `SM-T970` · `Samsung` · `arm64-v8a` · 1200x1920 · 240 을 봤습니다.
+  게스트 이미지·커널·안드로이드가 ARM64 에서도 뜬다는 뜻일 뿐 속도는 의미가 없고, **HVF(Apple Silicon)로는 아무도 돌려 보지 않았습니다.**
 
 돌려 보고 고친 것:
 
