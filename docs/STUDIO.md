@@ -1,9 +1,7 @@
 # Iris-Box Studio 명세
 
 > **설계 단계 — 아직 동작 확인 전입니다.** 이 문서는 만들 것의 명세입니다. Studio 의 코드는 아직 없고, 여기 적힌 동작은
-> 어느 것도 실제로 돌려 확인하지 않았습니다. 지금 저장소에 있는 것은 기능 모델의 JSON Schema 뿐입니다(인터페이스 파일은 뼈대 PR 에서).
-> 이 문서가 가리키는 뼈대 파일(`packages/*/src/api/…`, `eslint.config.mjs`, `scripts/…` 등)은 바로 다음 PR(뼈대)에서 들어옵니다.
-> 그 전에는 해당 링크가 비어 있습니다.
+> 어느 것도 실제로 돌려 확인하지 않았습니다. 지금 저장소에 있는 것은 기능 모델(스키마와 형)과 인터페이스 파일뿐입니다.
 
 > **English summary** — Iris-Box Studio is the part of the desktop app where a non-developer builds KakaoTalk bot features by
 > clicking, on top of a real Iris(-EX) through [node-iris](https://github.com/delivery-junior/node-iris). The source of truth

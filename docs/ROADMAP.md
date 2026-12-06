@@ -18,6 +18,8 @@
 - MCP 서버 `iris-box mcp` ([MCP.md](MCP.md)) — stdio, 읽기 도구 8개와 허용 목록 기반 `send_message`. 단위 테스트와 Claude Code 실제 연결(가짜 Iris-EX 상대)로 확인, 실제 Iris-EX·카카오톡으로는 미확인.
 - 데스크톱 앱과 Studio 의 설계 문서([ARCHITECTURE.md](ARCHITECTURE.md), [STUDIO.md](STUDIO.md),
   [WORK-BREAKDOWN.md](WORK-BREAKDOWN.md))와 Studio 기능 모델의 JSON Schema — 문서와 스키마뿐이고 구현은 없음.
+- 패키지 뼈대(`packages/*`, `apps/*`): 인터페이스 파일, 화면 ↔ 백엔드 호출 계약, 의존 방향 lint, 패키지용 커버리지 문(100%) —
+  자리와 약속만 있고 구현은 비어 있음.
 
 ## 할 것
 

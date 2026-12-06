@@ -1,0 +1,18 @@
+{
+  "name": "@iris-box/cli",
+  "version": "0.0.1",
+  "private": true,
+  "description": "iris-box 명령 (headless 서버용) — core 를 직접 부른다",
+  "type": "module",
+  "license": "MIT",
+  "exports": {
+    ".": {
+      "@iris-box/source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "dependencies": {
+    "@iris-box/core": "0.0.1"
+  }
+}

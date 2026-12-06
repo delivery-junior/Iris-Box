@@ -1,0 +1,15 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "rootDir": "src",
+    "outDir": "dist",
+    "experimentalDecorators": true,
+    "erasableSyntaxOnly": false
+  },
+  "include": ["src"],
+  "references": [
+    { "path": "../contract" },
+    { "path": "../core" },
+    { "path": "../studio-core" }
+  ]
+}

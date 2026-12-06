@@ -117,7 +117,7 @@ iris-box bot my-bot                   # 이 환경에 연결된 봇 프로젝트
 - **이미지 하나.** `redroid/redroid:14.0.0` (digest 로 고정) 위에 Iris-EX APK 와 안드로이드 init 서비스 정의를 얹습니다.
 - **포트는 `127.0.0.1:3000` 하나.** Iris-EX 의 토큰은 `init` 때 만들어 컨테이너에 넣습니다.
 - **데이터는 docker 볼륨 하나**(`/data`). `backup`/`restore` 가 통째로 다룹니다.
-- 의존성이 없는 Node.js(22 이상) 스크립트입니다.
+- 의존성이 없는 Node.js(22.12 이상) 스크립트입니다. (저장소의 `packages/` 는 다음 단계를 위한 것이고 CLI 는 쓰지 않습니다.)
 
 ### 얼마나 가벼운가 (측정값)
 
@@ -163,6 +163,7 @@ claude mcp add --transport stdio iris-box -- node /path/to/Iris-Box/bin/iris-box
 | [docs/STUDIO.md](docs/STUDIO.md) | Studio 명세: 기능 모델, 코드 생성과 손수정 감지, 샌드박스, 화면 | 계획 |
 | [docs/WORK-BREAKDOWN.md](docs/WORK-BREAKDOWN.md) | 구현을 나눈 작업 묶음 14개 | 계획 |
 | [`packages/studio-core/schema/`](packages/studio-core/schema) | Studio 기능 모델의 JSON Schema (v1) | 있음 |
+| [`packages/`](packages), [`apps/`](apps) | TypeScript 패키지의 자리와 인터페이스(형·상수), 화면 ↔ 백엔드 호출 계약 | 뼈대만 있음 — **구현은 비어 있습니다** |
 
 ## 꼭 알아야 할 것
 
@@ -178,8 +179,10 @@ claude mcp add --transport stdio iris-box -- node /path/to/Iris-Box/bin/iris-box
 ## 개발
 
 ```bash
-npm test            # 단위 테스트 (docker·네트워크·홈 폴더를 쓰지 않습니다)
-npm run coverage    # 커버리지 보고 + lcov.info. 줄·분기·함수 100% 미만이면 실패
+npm ci              # 테스트·검사에 필요한 개발 의존성 설치 (CLI 실행만 할 때는 필요 없습니다)
+npm test            # 단위 테스트: 옛 CLI(node:test) + 패키지(vitest). docker·네트워크·홈 폴더를 쓰지 않습니다
+npm run coverage    # 커버리지 보고. 두 범위 모두 줄·분기·함수 100% 미만이면 실패
+npm run typecheck && npm run lint && npm run format:check
 ```
 
 기여 방법은 [CONTRIBUTING.md](CONTRIBUTING.md), 운영 방식은 [GOVERNANCE.md](GOVERNANCE.md),

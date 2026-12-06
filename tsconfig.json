@@ -1,0 +1,29 @@
+{
+  "files": [],
+  "references": [
+    {
+      "path": "packages/core"
+    },
+    {
+      "path": "packages/studio-core"
+    },
+    {
+      "path": "packages/contract"
+    },
+    {
+      "path": "packages/studio-runtime"
+    },
+    {
+      "path": "packages/backend"
+    },
+    {
+      "path": "packages/ui"
+    },
+    {
+      "path": "packages/cli"
+    },
+    {
+      "path": "packages/testkit"
+    }
+  ]
+}

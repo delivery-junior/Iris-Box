@@ -3,8 +3,6 @@
 > **설계 단계 — 아직 동작 확인 전입니다.** 이 문서는 다음 단계의 목표 구조입니다. 여기 적힌 것 가운데 저장소에 실제로
 > 있는 것은 [맨 아래 표](#지금-있는-것)뿐이고, 실제 컴퓨터에서 확인한 것은 [VERIFICATION.md](VERIFICATION.md) 에만 적습니다.
 > 크기·시간 숫자는 따로 표시하지 않은 한 **추정**입니다.
-> 이 문서가 가리키는 뼈대 파일(`packages/*/src/api/…`, `eslint.config.mjs`, `scripts/…` 등)은 바로 다음 PR(뼈대)에서 들어옵니다.
-> 그 전에는 해당 링크가 비어 있습니다.
 
 > **English summary** — Iris-Box grows from a dependency-free CLI into a TypeScript monorepo (npm workspaces) that ships two
 > things from the same core: the existing `iris-box` CLI for headless servers, and an Electron desktop app (Vite + React
@@ -657,6 +655,9 @@ Node 는 22 · 24 · 26 (지금과 같음). 데스크톱 빌드는 Electron 이 
 | `prettier` | 전체 | 개발 | 서식. 설정은 node-iris 와 같다 | 없음 |
 | `@types/node` `@types/react` `@types/react-dom` | 전체 | 개발 | 형 | 없음 |
 
+뼈대에 이미 선언되어 있지만 아직 쓰는 코드가 없는 것: `electron`, `vite`, `@vitejs/plugin-react`, `@nestjs/*`, `reflect-metadata`, `rxjs`, `js-tokens`
+(작업 묶음들이 잠금 파일을 동시에 고치지 않도록 미리 넣었다).
+
 나중에 그 작업에서 더할 것(뼈대에는 없다): `electron-builder` · `electron-updater` · `@electron/fuses`(WP-14), `playwright`(WP-11),
 `npm`(WP-09, 봇 의존성 설치용), `@delivery-junior/node-iris`(WP-06, studio-runtime 의 peer·개발 의존성), 글꼴 파일(WP-10).
 
@@ -671,9 +672,11 @@ Node 는 22 · 24 · 26 (지금과 같음). 데스크톱 빌드는 Electron 이 
 | 항목 | 상태 |
 |---|---|
 | 이 문서, [STUDIO.md](STUDIO.md), [WORK-BREAKDOWN.md](WORK-BREAKDOWN.md) | 있음 (계획) |
-| 기능 모델 JSON Schema ([`packages/studio-core/schema/`](../packages/studio-core/schema)) | 있음 |
-| 워크스페이스 뼈대, 인터페이스 파일(`src/api/`), 계약, 두 번째 커버리지 문, lint | 뼈대 PR 에서 들어온다. 들어오면 [README](../README.md#앱--studio-계획) 의 표를 고친다 |
+| 기능 모델: TypeBox 원본([`model.ts`](../packages/studio-core/src/api/model.ts))과 거기서 만든 JSON Schema ([`schema/`](../packages/studio-core/schema)) | 있음. 예제 다섯 개와 거절해야 하는 예 열 개를 테스트가 확인 |
+| 워크스페이스 뼈대: 패키지 8개 + 앱 1개의 자리, 인터페이스 파일(`src/api/`), 호출 계약(`packages/contract`), 의존 방향 lint, 두 번째 커버리지 문 | 있음. **인터페이스와 상수뿐이고 구현은 비어 있다** (영역마다 `export {}` 한 줄) |
+| `@iris-box/ui` 의 토큰(CSS)과 기본 부품 넷(`Tag` `Kicker` `Button` `Card`) | 있음 (jsdom 테스트). 화면에 붙여 본 적은 없다 |
+| [`apps/desktop/electron-builder.yml`](../apps/desktop/electron-builder.yml) | 초안. 한 번도 돌려 보지 않았다 |
 | 드라이버·Iris-EX 클라이언트·MCP 의 TypeScript 구현 | **없음** — direct 드라이버와 MCP 는 `lib/` 에 `.mjs` 로 있고, vm 드라이버는 진행 중 |
-| 검증·코드 생성·손수정 감지·런타임·백엔드 처리기·화면 | **없음** |
+| 검증·문구 엔진·코드 생성·손수정 감지·런타임·백엔드 처리기·Electron main/preload·화면 | **없음** |
 | 설치 파일, 서명, 자동 갱신 | **없음** |
 | 실제 컴퓨터에서의 확인 | 이 문서가 새로 정한 것(앱, Studio, 패키지 구조) 가운데 실기에서 확인한 것은 **없음**. CLI 의 direct 드라이버 확인 결과는 [VERIFICATION.md](VERIFICATION.md) 에 있다 |

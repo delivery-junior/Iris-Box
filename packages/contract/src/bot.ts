@@ -1,0 +1,59 @@
+// bot.* — 사용자의 봇 프로세스 (항상 백엔드가 띄운 별도 자식 프로세스).
+import { Type } from 'typebox';
+import { event, method } from './define.ts';
+
+const ProjectRef = Type.Object(
+  { projectId: Type.String() },
+  { additionalProperties: false }
+);
+
+export const BOT_STATES = [
+  'stopped',
+  'installing', // 의존성 설치 중 (처음 한 번)
+  'starting',
+  'running',
+  'crashed', // 스스로 죽음. 자동으로 다시 띄우지 않는다
+  'stopping',
+] as const;
+
+export const BotStatus = Type.Object({
+  state: Type.Enum(BOT_STATES),
+  pid: Type.Optional(Type.Integer()),
+  startedAtMs: Type.Optional(Type.Number()),
+  /** crashed 일 때 종료 코드와 마지막 오류 한 줄 */
+  exitCode: Type.Optional(Type.Union([Type.Integer(), Type.Null()])),
+  lastError: Type.Optional(Type.String()),
+  /** 코드를 다시 만들었거나 손코드가 바뀌어 다시 시작해야 반영되는 변경이 있는지 */
+  restartPending: Type.Boolean(),
+  runtimeVersion: Type.Optional(Type.String()),
+});
+
+export const botMethods = {
+  'bot.status': method(ProjectRef, BotStatus),
+  'bot.start': method(ProjectRef, BotStatus),
+  'bot.stop': method(ProjectRef, BotStatus),
+  'bot.restart': method(ProjectRef, BotStatus),
+} as const;
+
+export const botEvents = {
+  'bot.statusChanged': event(ProjectRef, BotStatus),
+  'bot.log': event(
+    ProjectRef,
+    Type.Object({
+      timeMs: Type.Number(),
+      stream: Type.Enum(['stdout', 'stderr']),
+      line: Type.String(),
+    })
+  ),
+  /** 기능별 실행 기록: 트리거 매칭 → 조건 → 단계 */
+  'bot.trace': event(
+    ProjectRef,
+    Type.Object({
+      featureId: Type.String(),
+      at: Type.String(),
+      outcome: Type.Enum(['pass', 'block', 'ran', 'error', 'skipped']),
+      note: Type.Optional(Type.String()),
+      ms: Type.Optional(Type.Number()),
+    })
+  ),
+} as const;

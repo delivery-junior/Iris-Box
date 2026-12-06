@@ -1,0 +1,44 @@
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "composite": false,
+    "declaration": false,
+    "declarationMap": false,
+    "sourceMap": false,
+    "noEmit": true,
+    "allowImportingTsExtensions": true,
+    "rewriteRelativeImportExtensions": false,
+    "erasableSyntaxOnly": false,
+    "experimentalDecorators": true,
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "jsx": "react-jsx",
+    "types": ["node"]
+  },
+  "include": ["packages/*/test", "apps/*/test", "vitest.config.ts"],
+  "references": [
+    {
+      "path": "packages/core"
+    },
+    {
+      "path": "packages/studio-core"
+    },
+    {
+      "path": "packages/contract"
+    },
+    {
+      "path": "packages/studio-runtime"
+    },
+    {
+      "path": "packages/backend"
+    },
+    {
+      "path": "packages/ui"
+    },
+    {
+      "path": "packages/cli"
+    },
+    {
+      "path": "packages/testkit"
+    }
+  ]
+}

@@ -1,0 +1,124 @@
+import { describe, expect, it } from 'vitest';
+import { Value } from 'typebox/value';
+import {
+  BOT_STATES,
+  EDITOR_IDS,
+  EVENTS,
+  METHODS,
+  PROTOCOL_VERSION,
+  event,
+  method,
+  type MethodInput,
+  type MethodOutput,
+} from '@iris-box/contract';
+import { Type } from 'typebox';
+
+const AREAS = ['app', 'runtime', 'iris', 'studio', 'bot'];
+
+describe('계약', () => {
+  it('메서드·이벤트 이름은 "영역.이름" 이고 영역은 정해진 다섯 개다', () => {
+    for (const name of [...Object.keys(METHODS), ...Object.keys(EVENTS)]) {
+      expect(name).toMatch(/^[a-z]+\.[a-zA-Z]+$/);
+      expect(AREAS).toContain(name.split('.')[0]);
+    }
+    expect(PROTOCOL_VERSION).toBe(1);
+  });
+
+  it('모든 메서드는 입력·출력 스키마를, 이벤트는 구독 값·받는 값 스키마를 가진다', () => {
+    for (const def of Object.values(METHODS)) {
+      expect(def.input).toBeTypeOf('object');
+      expect(def.output).toBeTypeOf('object');
+    }
+    for (const def of Object.values(EVENTS)) {
+      expect(def.params).toBeTypeOf('object');
+      expect(def.payload).toBeTypeOf('object');
+    }
+  });
+
+  it('입력은 모르는 항목을 받지 않는다', () => {
+    for (const [name, def] of Object.entries(METHODS)) {
+      expect(
+        (def.input as { additionalProperties?: boolean }).additionalProperties,
+        name
+      ).toBe(false);
+    }
+  });
+
+  it('app.ping 은 nonce 를 받아 그대로 돌려주는 모양이다', () => {
+    const input: MethodInput<'app.ping'> = { nonce: 'abc' };
+    const output: MethodOutput<'app.ping'> = {
+      nonce: 'abc',
+      backendVersion: '0.0.1',
+      uptimeMs: 12,
+    };
+    expect(Value.Check(METHODS['app.ping'].input, input)).toBe(true);
+    expect(Value.Check(METHODS['app.ping'].output, output)).toBe(true);
+    expect(Value.Check(METHODS['app.ping'].input, { nonce: '' })).toBe(false);
+    expect(
+      Value.Check(METHODS['app.ping'].input, { nonce: 'a', extra: 1 })
+    ).toBe(false);
+  });
+
+  it('토큰·세션이 화면으로 나가는 자리가 없다', () => {
+    // 토큰은 iris.saveConnection 의 입력으로만 들어간다. 출력·이벤트의 어떤 깊이에도 그런 이름의 항목이 없어야 한다.
+    // (비밀값의 "이름"을 담는 secrets / appKeySecret 은 값이 아니므로 괜찮다)
+    const forbidden = /^(token|password|aot|.*_token|tokenvalue|secretvalue)$/i;
+    const keysOf = (schema: unknown): string[] => {
+      if (schema === null || typeof schema !== 'object') return [];
+      const out: string[] = [];
+      for (const [key, value] of Object.entries(schema)) {
+        if (key === 'properties') out.push(...Object.keys(value as object));
+        out.push(...keysOf(value));
+      }
+      return out;
+    };
+    expect(keysOf(METHODS['iris.saveConnection'].input)).toContain('token');
+    for (const [name, def] of Object.entries(METHODS)) {
+      expect(
+        keysOf(def.output).filter((k) => forbidden.test(k)),
+        name
+      ).toEqual([]);
+    }
+    for (const [name, def] of Object.entries(EVENTS)) {
+      expect(
+        keysOf(def.payload).filter((k) => forbidden.test(k)),
+        name
+      ).toEqual([]);
+    }
+  });
+
+  it('되돌릴 수 없는 일과 실제 전송은 confirm: true 가 있어야 한다', () => {
+    for (const name of [
+      'studio.revert',
+      'studio.eject',
+      'studio.testSend',
+    ] as const) {
+      const schema = METHODS[name].input;
+      expect(
+        Value.Check(schema, {
+          projectId: 'p',
+          featureId: 'f',
+          roomId: '1',
+          text: 'x',
+        })
+      ).toBe(false);
+    }
+    expect(
+      Value.Check(METHODS['studio.testSend'].input, {
+        projectId: 'p',
+        roomId: '18400000000000009',
+        text: '시험',
+        confirm: true,
+      })
+    ).toBe(true);
+  });
+
+  it('도우미는 준 스키마를 그대로 묶는다', () => {
+    const input = Type.Object({});
+    const output = Type.String();
+    expect(method(input, output)).toEqual({ input, output });
+    expect(event(input, output)).toEqual({ params: input, payload: output });
+    expect(EDITOR_IDS).toContain('vscode');
+    expect(BOT_STATES).toContain('crashed');
+  });
+});

@@ -1,0 +1,18 @@
+{
+  "name": "@iris-box/studio-runtime",
+  "version": "0.0.1",
+  "private": true,
+  "description": "Studio 가 만든 봇 프로젝트가 쓰는 실행 라이브러리 (node-iris 위에서 동작)",
+  "type": "module",
+  "license": "MIT",
+  "exports": {
+    ".": {
+      "@iris-box/source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "dependencies": {
+    "@iris-box/studio-core": "0.0.1"
+  }
+}
