@@ -1,6 +1,7 @@
 // lib/system.mjs: 실제 자식 프로세스를 쓰는 부분. docker 대신 node 자신(process.execPath)을 실행해 확인한다.
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import net from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -99,4 +100,45 @@ test('fetch: 전역 fetch 로 넘긴다', async (t) => {
   });
   assert.deepEqual(await sys.fetch('http://127.0.0.1:1/x', { method: 'GET' }), { ok: true });
   assert.deepEqual(seen, [['http://127.0.0.1:1/x', { method: 'GET' }]]);
+});
+
+test('spawnDetached: 떨어져 도는 프로세스를 띄우고 출력을 파일에 남긴다. isAlive·kill 로 다룬다', async (t) => {
+  const { sys } = make();
+  const dir = mkdtempSync(join(tmpdir(), 'iris-box-sys-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const log = join(dir, 'out.log');
+  const pid = await sys.spawnDetached(node, ['-e', 'console.log("started"); console.error("warn"); setInterval(() => {}, 1000)'], log);
+  t.after(() => sys.kill(pid));
+  assert.equal(typeof pid, 'number');
+  assert.equal(sys.isAlive(pid), true);
+  for (let i = 0; i < 100 && !/started/.test(readFileSync(log, 'utf8')); i++) await sys.sleep(20);
+  assert.match(readFileSync(log, 'utf8'), /started/);
+  sys.kill(pid);
+  for (let i = 0; i < 100 && sys.isAlive(pid); i++) await sys.sleep(20);
+  assert.equal(sys.isAlive(pid), false);
+  sys.kill(pid); // 이미 끝난 프로세스에는 아무 일도 하지 않는다
+});
+
+test('spawnDetached: 실행하지 못하면 CliError', async (t) => {
+  const { sys } = make();
+  const dir = mkdtempSync(join(tmpdir(), 'iris-box-sys-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  await assert.rejects(sys.spawnDetached(NOPE, [], join(dir, 'out.log')), (e) => e instanceof CliError && /실행하지 못했습니다/.test(e.message));
+  assert.equal(existsSync(join(dir, 'out.log')), true);
+});
+
+test('connect: 듣고 있는 곳에는 붙고, 없는 곳은 reject', async (t) => {
+  const { sys } = make();
+  const server = net.createServer((socket) => socket.end('hello\n'));
+  await new Promise((done) => server.listen(0, '127.0.0.1', done));
+  t.after(() => server.close());
+  const { port } = server.address();
+  const socket = await sys.connect({ host: '127.0.0.1', port });
+  const text = await new Promise((done) => socket.once('data', (d) => done(String(d))));
+  assert.equal(text, 'hello\n');
+  socket.destroy();
+
+  const dir = mkdtempSync(join(tmpdir(), 'iris-box-sys-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  await assert.rejects(sys.connect(join(dir, 'no-such.sock')));
 });
