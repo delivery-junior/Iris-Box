@@ -1,0 +1,123 @@
+import { describe, expect, it, vi } from 'vitest';
+import { ARTIFACT_IDS, IrisBoxError } from '@iris-box/core';
+import {
+  DEFAULT_MANIFEST,
+  PENDING,
+  PENDING_ARTIFACTS,
+  SCRCPY_ARTIFACTS,
+  SCRCPY_VERSION,
+  createArtifactStore,
+  isPending,
+} from '@iris-box/core/artifacts';
+
+describe('앱에 든 목록', () => {
+  it('scrcpy 는 공식 릴리스 v5.0.1 의 값으로 고정되어 있다', () => {
+    expect(SCRCPY_VERSION).toBe('5.0.1');
+    expect(
+      SCRCPY_ARTIFACTS.map((e) => [
+        e.platform,
+        e.arch,
+        e.url,
+        e.bytes,
+        e.sha256,
+      ])
+    ).toEqual([
+      [
+        'linux',
+        'x64',
+        'https://github.com/Genymobile/scrcpy/releases/download/v5.0.1/scrcpy-linux-x86_64-v5.0.1.tar.gz',
+        17_883_742,
+        '9f969d30cc574816077edecda65719c1c70b0aee1df1ba5fa00779ac07b8fd6e',
+      ],
+      [
+        'darwin',
+        'arm64',
+        'https://github.com/Genymobile/scrcpy/releases/download/v5.0.1/scrcpy-macos-aarch64-v5.0.1.tar.gz',
+        12_565_912,
+        '33611e51977a8289e2e124b220f727895181ef2eb9060e0987a4dc2db9cf0d6b',
+      ],
+      [
+        'darwin',
+        'x64',
+        'https://github.com/Genymobile/scrcpy/releases/download/v5.0.1/scrcpy-macos-x86_64-v5.0.1.tar.gz',
+        13_478_118,
+        '31a5467a9e907f162b093267cbbab1276b15c6e709c2ea8159566a8d165beb50',
+      ],
+      [
+        'win32',
+        'x64',
+        'https://github.com/Genymobile/scrcpy/releases/download/v5.0.1/scrcpy-win64-v5.0.1.zip',
+        11_264_634,
+        'b12a2c4ee8be317422451fc7dcf8ee20a71b5ea7ef9ad73ddd825a25316227a5',
+      ],
+    ]);
+    for (const e of SCRCPY_ARTIFACTS) {
+      expect(e.license).toBe('Apache-2.0');
+      expect(e.sourceUrl).toBe(
+        'https://github.com/Genymobile/scrcpy/tree/v5.0.1'
+      );
+      expect(e.url.endsWith(`/${e.stripPrefix}.${e.format}`)).toBe(true);
+      const exe = e.platform === 'win32' ? '.exe' : '';
+      expect(e.executables).toEqual([`scrcpy${exe}`, `adb${exe}`]);
+      expect(isPending(e)).toBe(false);
+    }
+  });
+
+  it('정하지 않은 것은 "미정" 으로 두고, 카카오톡 APK 는 없다', () => {
+    expect(PENDING).toBe('미정');
+    expect(PENDING_ARTIFACTS.map((e) => e.id)).toEqual([
+      'qemu',
+      'guest-image',
+      'iris-ex-apk',
+    ]);
+    for (const e of PENDING_ARTIFACTS) {
+      expect(e.url).toBe(PENDING);
+      expect(e.sha256).toBe(PENDING);
+      expect(isPending(e)).toBe(true);
+    }
+    expect(new Set(DEFAULT_MANIFEST.map((e) => e.id))).toEqual(
+      new Set(ARTIFACT_IDS)
+    );
+    expect(isPending({ ...SCRCPY_ARTIFACTS[0]!, version: PENDING })).toBe(true);
+  });
+
+  it.each([
+    ['linux', 'x64', 'scrcpy-linux-x86_64-v5.0.1'],
+    ['darwin', 'arm64', 'scrcpy-macos-aarch64-v5.0.1'],
+    ['darwin', 'x64', 'scrcpy-macos-x86_64-v5.0.1'],
+    ['win32', 'x64', 'scrcpy-win64-v5.0.1'],
+    // 공식 미리 빌드가 없다 → PATH 의 scrcpy 를 쓴다
+    ['linux', 'arm64', undefined],
+    // 앱의 대상이 아니다
+    ['win32', 'arm64', undefined],
+    ['win32', 'ia32', undefined],
+  ] as const)('%s %s 의 scrcpy 는 %s', (platform, arch, prefix) => {
+    const store = createArtifactStore({
+      dir: '/nonexistent',
+      platform,
+      arch,
+      fetch: vi.fn(),
+    });
+    expect(store.entry('scrcpy')?.stripPrefix).toBe(prefix);
+    expect(store.required().map((e) => e.id)).toEqual(
+      prefix
+        ? ['scrcpy', 'qemu', 'guest-image', 'iris-ex-apk']
+        : ['qemu', 'guest-image', 'iris-ex-apk']
+    );
+  });
+
+  it('기본 목록의 "미정" 항목은 내려받기를 시작하지 않는다', async () => {
+    const fetch = vi.fn<typeof globalThis.fetch>();
+    const store = createArtifactStore({
+      dir: '/nonexistent',
+      platform: 'linux',
+      arch: 'x64',
+      fetch,
+    });
+    for (const id of ['qemu', 'guest-image', 'iris-ex-apk'] as const) {
+      const spec = store.entry(id)!;
+      await expect(store.install(spec)).rejects.toThrow(IrisBoxError);
+    }
+    expect(fetch).not.toHaveBeenCalled();
+  });
+});
