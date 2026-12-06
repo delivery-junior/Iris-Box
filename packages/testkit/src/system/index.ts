@@ -142,3 +142,5 @@ export const dockerArgs = (
   sys.calls
     .filter((c) => c.cmd === 'docker' && (!kind || c.kind === kind))
     .map((c) => c.args);
+
+export * from './vm.ts';
