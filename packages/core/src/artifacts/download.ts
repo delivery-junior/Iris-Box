@@ -130,7 +130,8 @@ async function attempt(request: DownloadRequest): Promise<void> {
     for await (const chunk of response.body as AsyncIterable<Uint8Array>) {
       received += chunk.length;
       if (received > bytes) fail(`목록의 크기(${bytes}바이트)보다 많이 옵니다`);
-      await handle.write(chunk);
+      // writeFile 은 짧게 쓰인 경우에도 끝까지 다시 쓴다
+      await handle.writeFile(chunk);
       request.onProgress?.(received, bytes);
     }
     await handle.sync();

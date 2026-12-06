@@ -1,10 +1,13 @@
 // ArtifactStore 구현: 앱에 든 목록대로 받고, 해시를 확인한 뒤에만 풀고, 다 된 것만 설치 위치로 옮긴다.
 //
 // 폴더 모양 (dir = 예: ~/.iris-box/artifacts):
-//   .downloads/<id>-<version>.part   받는 중 (해시 확인 전). 실패하면 지운다
-//   .staging/<id>-XXXXXX/            해시를 확인한 묶음을 푸는 곳. 실패하면 지운다
-//   <id>/<version>/                  설치된 것. .staging 에서 rename 으로 한 번에 옮긴다
-//   <id>/current.json                { version, sha256 } — 임시 파일 → fsync → rename 으로 쓴다
+//   .downloads/<id>-XXXXXX/<version>.part  받는 중 (해시 확인 전). 설치 한 번마다 새 폴더라 두 프로세스가 같은
+//                                          파일을 함께 쓰지 않는다. 끝나면(성공·실패 모두) 지운다
+//   .staging/<id>-XXXXXX/                  해시를 확인한 묶음을 푸는 곳. 실패하면 지운다
+//   <id>/<version>~<8자>/                  설치된 것. .staging 에서 rename 으로 한 번에 옮긴다. 늘 새 이름이라
+//                                          같은 버전을 다시 설치하다 실패해도 쓰던 것은 그대로 있다
+//   <id>/current.json                      { version, sha256, folder } — 임시 파일 → fsync → rename 으로 쓴다.
+//                                          이 파일을 바꾸는 순간이 설치가 바뀌는 순간이다. 그 뒤에 예전 폴더를 지운다
 //
 // 설치 위치에는 해시를 확인하고 끝까지 푼 것만 생긴다. 실행 권한도 그 뒤에만 준다.
 import {
@@ -18,6 +21,7 @@ import {
   rm,
   stat,
 } from 'node:fs/promises';
+import { randomBytes } from 'node:crypto';
 import { join } from 'node:path';
 import type {
   ArtifactId,
@@ -48,7 +52,26 @@ export interface LocalArtifactStore extends ArtifactStore {
   entry(id: ArtifactId): ArtifactEntry | undefined;
 }
 
-const SAFE_VERSION = /^[0-9A-Za-z][0-9A-Za-z._+-]*$/;
+/** 버전·파일 이름으로 쓸 수 있는 글자. 경로 구분자와 `..` 로 시작하는 것을 막는다 */
+const SAFE_NAME = /^[0-9A-Za-z][0-9A-Za-z._+-]*$/;
+const FOLDER_SUFFIX = /^~[0-9a-f]{8}$/;
+
+/** 목록을 고쳐 쓸 수 없게 복사해 얼린다. 앱에 든 값만 믿고, 부르는 쪽이 넘긴 객체를 나중에 바꿔도 영향이 없게 */
+function freezeEntry(item: ArtifactEntry): ArtifactEntry {
+  if (
+    !isPending(item) &&
+    (!SAFE_NAME.test(item.version) ||
+      (item.format === 'file' && !SAFE_NAME.test(item.stripPrefix)))
+  )
+    throw new IrisBoxError(
+      'config',
+      `목록의 버전·파일 이름이 올바르지 않습니다: ${item.id} ${JSON.stringify(item.version)}`
+    );
+  return Object.freeze({
+    ...item,
+    executables: Object.freeze([...item.executables]),
+  });
+}
 
 function sameSpec(a: ArtifactSpec, b: ArtifactSpec): boolean {
   return (
@@ -75,7 +98,9 @@ export function createArtifactStore(
   options: ArtifactStoreOptions
 ): LocalArtifactStore {
   const { dir, platform, arch } = options;
-  const manifest = options.manifest ?? DEFAULT_MANIFEST;
+  const manifest = Object.freeze(
+    (options.manifest ?? DEFAULT_MANIFEST).map(freezeEntry)
+  );
   const busy = new Set<ArtifactId>();
 
   async function syncDir(path: string): Promise<void> {
@@ -113,27 +138,36 @@ export function createArtifactStore(
     return required().find((candidate) => candidate.id === id);
   }
 
-  function installedPath(item: ArtifactEntry, version: string): string {
-    const base = join(dir, item.id, version);
+  function installedPath(item: ArtifactEntry, folder: string): string {
+    const base = join(dir, item.id, folder);
     return item.format === 'file' ? join(base, item.stripPrefix) : base;
   }
 
   async function state(id: ArtifactId): Promise<ArtifactState> {
     const item = entry(id);
-    let version: unknown;
+    let current: { version?: unknown; sha256?: unknown; folder?: unknown };
     try {
-      version = (
-        JSON.parse(await readFile(join(dir, id, 'current.json'), 'utf8')) as {
-          version?: unknown;
-        }
-      ).version;
+      current = JSON.parse(
+        await readFile(join(dir, id, 'current.json'), 'utf8')
+      ) as typeof current;
     } catch {
       return { id, installed: false };
     }
-    if (typeof version !== 'string' || !SAFE_VERSION.test(version) || !item)
+    const { version, sha256, folder } = current;
+    if (
+      !item ||
+      typeof version !== 'string' ||
+      !SAFE_NAME.test(version) ||
+      typeof folder !== 'string' ||
+      !folder.startsWith(version) ||
+      !FOLDER_SUFFIX.test(folder.slice(version.length))
+    )
       return { id, installed: false };
-    const path = installedPath(item, version);
-    const installed = version === item.version && (await exists(path));
+    const path = installedPath(item, folder);
+    const installed =
+      version === item.version &&
+      sha256 === item.sha256 &&
+      (await exists(path));
     return { id, installed, version, path };
   }
 
@@ -158,10 +192,12 @@ export function createArtifactStore(
       throw new IrisBoxError('input', `${item.id} 을(를) 이미 받는 중입니다`);
     busy.add(item.id);
     const downloads = join(dir, '.downloads');
-    const part = join(downloads, `${item.id}-${item.version}.part`);
+    let partDir: string | undefined;
     let staging: string | undefined;
     try {
       await mkdir(downloads, { recursive: true });
+      partDir = await mkdtemp(join(downloads, `${item.id}-`));
+      const part = join(partDir, `${item.version}.part`);
       await download({
         url: item.url,
         sha256: item.sha256,
@@ -190,30 +226,30 @@ export function createArtifactStore(
         });
       }
       const home = join(dir, item.id);
-      const target = join(home, item.version);
+      const folder = `${item.version}~${randomBytes(4).toString('hex')}`;
       await mkdir(home, { recursive: true });
-      await rm(target, { recursive: true, force: true });
-      await rename(staging, target);
+      // 새 이름이므로 이미 있는 것을 덮지 않는다. 쓰던 설치는 current.json 이 바뀔 때까지 그대로다
+      await rename(staging, join(home, folder));
       staging = undefined;
       await syncDir(home);
       await writeAtomic(
         join(home, 'current.json'),
-        `${JSON.stringify({ version: item.version, sha256: item.sha256 })}\n`
+        `${JSON.stringify({ version: item.version, sha256: item.sha256, folder })}\n`
       );
       await syncDir(home);
-      // 예전 버전은 지운다
+      // 바뀐 뒤에 예전 것을 지운다
       for (const name of await readdir(home)) {
-        if (name !== item.version && name !== 'current.json')
+        if (name !== folder && name !== 'current.json')
           await rm(join(home, name), { recursive: true, force: true });
       }
       return {
         id: item.id,
         installed: true,
         version: item.version,
-        path: installedPath(item, item.version),
+        path: installedPath(item, folder),
       };
     } finally {
-      await rm(part, { force: true });
+      if (partDir) await rm(partDir, { recursive: true, force: true });
       if (staging) await rm(staging, { recursive: true, force: true });
       busy.delete(item.id);
     }
@@ -229,7 +265,7 @@ export function createArtifactStore(
     const downloads = join(dir, '.downloads');
     for (const name of await readdir(downloads).catch(() => [])) {
       if (name.startsWith(`${id}-`))
-        await rm(join(downloads, name), { force: true });
+        await rm(join(downloads, name), { recursive: true, force: true });
     }
   }
 

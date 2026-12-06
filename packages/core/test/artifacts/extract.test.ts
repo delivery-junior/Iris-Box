@@ -313,6 +313,49 @@ describe('tar.gz', () => {
     );
   });
 
+  it('끝 표시 뒤에는 0 바이트만, 1MiB 까지만 받는다', async () => {
+    const body = tar(GOOD_TAR);
+    // 레코드 크기(10240)까지 0 으로 채운 것은 정상
+    const padded = Buffer.concat([body, Buffer.alloc(10240)]);
+    expect(
+      await readFile(
+        join(await untarTo([], {}, gzipSync(padded)), 'README'),
+        'utf8'
+      )
+    ).toBe('hello');
+    // 끝 표시 하나 뒤에 다른 항목을 숨긴 것
+    const hidden = Buffer.concat([
+      tar(GOOD_TAR.slice(0, 2), { end: false }),
+      Buffer.alloc(512),
+      tar([{ name: 'pkg/hidden', data: 'x' }]),
+    ]);
+    await rejects(
+      untarTo([], {}, gzipSync(hidden)),
+      /끝 표시 뒤에 내용이 있습니다/
+    );
+    // 0 이라도 끝없이 이어지면 (압축하면 아주 작다)
+    const zeros = Buffer.concat([body, Buffer.alloc(2 * 1024 * 1024)]);
+    await rejects(
+      untarTo([], {}, gzipSync(zeros)),
+      /끝 표시 뒤에 내용이 너무 깁니다/
+    );
+  });
+
+  it('폴더 항목에 내용이 있다고 적혀 있으면 거절한다 (한도를 피해 풀기만 시키는 묶음)', async () => {
+    await rejects(
+      untarTo([{ name: 'pkg/', type: '5', data: Buffer.alloc(4096) }]),
+      /폴더 항목에 내용이 있습니다/
+    );
+  });
+
+  it('묶음 파일을 읽지 못하면 처리되지 않은 오류 없이 거절한다', async () => {
+    const dest = join(await tempDir(), 'out');
+    await rejects(
+      extractArchive('tar.gz', join(dest, 'missing.tar.gz'), dest, OPTIONS),
+      /압축을 풀지 못했습니다: .*ENOENT/
+    );
+  });
+
   it('실패해도 풀 위치 밖에는 아무것도 생기지 않는다', async () => {
     const archive = await writeArchive(
       gzipSync(tar([{ name: 'pkg/../../escaped', data: 'x' }])),

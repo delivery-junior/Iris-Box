@@ -47,7 +47,7 @@ function scrcpy(
 ): ArtifactEntry {
   const exe = platform === 'win32' ? '.exe' : '';
   const name = `${folder}-v${SCRCPY_VERSION}`;
-  return {
+  return Object.freeze({
     id: 'scrcpy',
     version: SCRCPY_VERSION,
     platform,
@@ -59,12 +59,12 @@ function scrcpy(
     sourceUrl: `https://github.com/Genymobile/scrcpy/tree/v${SCRCPY_VERSION}`,
     format,
     stripPrefix: name,
-    executables: [`scrcpy${exe}`, `adb${exe}`],
+    executables: Object.freeze([`scrcpy${exe}`, `adb${exe}`]),
     // 실제로 푼 크기: linux-x86_64 약 45.7MB, win64 약 26.2MB. 넉넉히 128MiB
     maxUnpackedBytes: 128 * 1024 * 1024,
     maxEntries: 64,
     notice: SCRCPY_NOTICE,
-  };
+  });
 }
 
 /**
@@ -72,7 +72,7 @@ function scrcpy(
  * Linux arm64 는 공식 미리 빌드한 파일이 없다 → 목록에 없고, 화면 보기는 PATH 의 scrcpy(배포판 패키지나 직접 빌드)를 쓴다.
  * Windows 32비트(win32)와 Windows on ARM(winarm64)은 공식 파일이 있지만 앱의 대상(docs/ARCHITECTURE.md 7장)이 아니라 넣지 않았다.
  */
-export const SCRCPY_ARTIFACTS: readonly ArtifactEntry[] = [
+export const SCRCPY_ARTIFACTS: readonly ArtifactEntry[] = Object.freeze([
   scrcpy(
     'linux',
     'x64',
@@ -105,14 +105,14 @@ export const SCRCPY_ARTIFACTS: readonly ArtifactEntry[] = [
     11_264_634,
     'b12a2c4ee8be317422451fc7dcf8ee20a71b5ea7ef9ad73ddd825a25316227a5'
   ),
-];
+]);
 
 function pending(
   id: ArtifactSpec['id'],
   license: string,
   notice: string
 ): ArtifactEntry {
-  return {
+  return Object.freeze({
     id,
     version: PENDING,
     platform: 'any',
@@ -124,15 +124,15 @@ function pending(
     sourceUrl: PENDING,
     format: 'file',
     stripPrefix: PENDING,
-    executables: [],
+    executables: Object.freeze([]),
     maxUnpackedBytes: 0,
     maxEntries: 0,
     notice,
-  };
+  });
 }
 
 /** 받을 곳을 소유자가 아직 정하지 않은 것 (docs/ARCHITECTURE.md 7장 "묶는 것과 내려받는 것") */
-export const PENDING_ARTIFACTS: readonly ArtifactEntry[] = [
+export const PENDING_ARTIFACTS: readonly ArtifactEntry[] = Object.freeze([
   pending(
     'qemu',
     'GPL-2.0-only',
@@ -148,12 +148,12 @@ export const PENDING_ARTIFACTS: readonly ArtifactEntry[] = [
     'MIT',
     'Iris-EX APK 의 고정 버전과 해시를 아직 정하지 않았습니다.'
   ),
-];
+]);
 
-export const DEFAULT_MANIFEST: readonly ArtifactEntry[] = [
+export const DEFAULT_MANIFEST: readonly ArtifactEntry[] = Object.freeze([
   ...SCRCPY_ARTIFACTS,
   ...PENDING_ARTIFACTS,
-];
+]);
 
 export function isPending(entry: ArtifactSpec): boolean {
   return [entry.url, entry.sha256, entry.version].includes(PENDING);

@@ -28,6 +28,8 @@ export interface ExtractOptions {
 
 /** tar 의 긴 이름·속성 머리 한도 */
 const MAX_META_BYTES = 64 * 1024;
+/** 끝 표시 뒤에 허용하는 0 바이트 (tar 는 레코드 크기, 보통 10240 바이트까지 0 으로 채운다) */
+const MAX_TRAILER_BYTES = 1024 * 1024;
 const BLOCK = 512;
 
 function bad(why: string): never {
@@ -78,7 +80,8 @@ class Sink {
       // 크기 한도는 부르는 쪽이 헤더의 크기로 먼저 확인한다(remaining). 여기서는 쓴 만큼 센다
       for await (const chunk of body) {
         this.#bytes += chunk.length;
-        await handle.write(chunk);
+        // writeFile 은 짧게 쓰인 경우에도 끝까지 다시 쓴다 (write 는 한 번만 쓴다)
+        await handle.writeFile(chunk);
       }
       await handle.chmod(mode);
       await handle.sync();
@@ -131,6 +134,19 @@ class ChunkReader {
   async skip(length: number): Promise<void> {
     const chunks = this.range(length);
     while (!(await chunks.next()).done);
+  }
+
+  /** 남은 것이 모두 0 바이트이고 limit 이하인지 확인한다 (끝 표시 뒤에 숨긴 내용 거절) */
+  async zerosToEnd(limit: number): Promise<void> {
+    let total = 0;
+    for (let chunk: Uint8Array | undefined = this.#buffer; chunk;) {
+      total += chunk.length;
+      if (total > limit) bad('끝 표시 뒤에 내용이 너무 깁니다');
+      if (chunk.some((byte) => byte !== 0)) bad('끝 표시 뒤에 내용이 있습니다');
+      const next = await this.#source.next();
+      chunk = next.done ? undefined : next.value;
+    }
+    this.#buffer = Buffer.alloc(0);
   }
 }
 
@@ -193,7 +209,10 @@ async function untar(
   let longName: string | undefined;
   for (;;) {
     const block = await reader.exact(BLOCK);
-    if (block.every((byte) => byte === 0)) break;
+    if (block.every((byte) => byte === 0)) {
+      await reader.zerosToEnd(MAX_TRAILER_BYTES);
+      return;
+    }
     if (!checksumOk(block)) bad('헤더 검사합이 맞지 않습니다');
     sink.countEntry();
     const type = String.fromCharCode(block[156] as number);
@@ -218,8 +237,10 @@ async function untar(
     longName = undefined;
     const segments = entrySegments(name, stripPrefix);
     if (type === '5') {
+      // 폴더에 내용이 있다고 적힌 것은 크기 한도를 피해 풀기만 시키는 묶음이다
+      if (size !== 0)
+        bad(`폴더 항목에 내용이 있습니다: ${JSON.stringify(name)}`);
       await sink.dir(segments);
-      await reader.skip(size + padding(size));
     } else if (type === '0' || type === '\u0000' || type === '7') {
       if (size > sink.remaining)
         bad(`풀린 크기가 한도를 넘습니다: ${JSON.stringify(name)}`);
@@ -240,12 +261,17 @@ export async function extractTarGz(
   options: ExtractOptions
 ): Promise<void> {
   const sink = new Sink(dest, options);
-  const gunzip = createReadStream(archive).pipe(createGunzip());
+  const file = createReadStream(archive);
+  const gunzip = createGunzip();
+  // pipe 는 읽는 쪽의 오류를 넘기지 않는다. 넘기지 않으면 처리되지 않은 오류로 프로세스가 죽을 수 있다
+  file.on('error', (error) => gunzip.destroy(error));
+  file.pipe(gunzip);
   try {
     await untar(gunzip, sink, options.stripPrefix);
   } finally {
-    // 끝 표시 뒤의 나머지(또는 실패한 뒤의 나머지)는 읽지 않고 닫는다
+    // 실패한 뒤의 나머지는 읽지 않고 닫는다
     gunzip.destroy();
+    file.destroy();
   }
   sink.finish();
 }

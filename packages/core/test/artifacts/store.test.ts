@@ -1,6 +1,13 @@
 import { createHash } from 'node:crypto';
-import { mkdir, readFile, readdir, stat, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import {
+  mkdir,
+  readFile,
+  readdir,
+  rm,
+  stat,
+  writeFile,
+} from 'node:fs/promises';
+import { basename, join } from 'node:path';
 import { gzipSync } from 'node:zlib';
 import { describe, expect, it, vi } from 'vitest';
 import { IrisBoxError } from '@iris-box/core';
@@ -142,9 +149,9 @@ describe('ArtifactStore', () => {
       QEMU_BIN.url,
       EVIL_ENTRY.url,
     ]);
-    expect(store.entry('scrcpy')).toBe(TOOL);
+    expect(store.entry('scrcpy')).toEqual(TOOL);
     const win = await setup({ platform: 'win32' });
-    expect(win.store.entry('scrcpy')).toBe(TOOL_WIN);
+    expect(win.store.entry('scrcpy')).toEqual(TOOL_WIN);
     const mac = await setup({ platform: 'darwin', arch: 'arm64' });
     expect(mac.store.entry('scrcpy')).toBeUndefined();
   });
@@ -157,7 +164,9 @@ describe('ArtifactStore', () => {
     });
     const progress = vi.fn();
     const state = await store.install(TOOL, progress);
-    const path = join(dir, 'scrcpy', '1');
+    const [folder] = await list(join(dir, 'scrcpy'));
+    expect(folder).toMatch(/^1~[0-9a-f]{8}$/);
+    const path = join(dir, 'scrcpy', folder as string);
     expect(state).toEqual({
       id: 'scrcpy',
       installed: true,
@@ -170,11 +179,11 @@ describe('ArtifactStore', () => {
     expect((await stat(join(path, 'README'))).mode & 0o777).toBe(0o644);
     expect(
       JSON.parse(await readFile(join(dir, 'scrcpy', 'current.json'), 'utf8'))
-    ).toEqual({ version: '1', sha256: TOOL.sha256 });
+    ).toEqual({ version: '1', sha256: TOOL.sha256, folder });
     expect(await list(join(dir, '.downloads'))).toEqual([]);
     expect(await list(join(dir, '.staging'))).toEqual([]);
     expect((await list(join(dir, 'scrcpy'))).sort()).toEqual([
-      '1',
+      folder,
       'current.json',
     ]);
   });
@@ -182,7 +191,8 @@ describe('ArtifactStore', () => {
   it('zip 묶음도 설치한다 (Windows 에서는 폴더 fsync 를 하지 않는다)', async () => {
     const { store, dir } = await setup({ platform: 'win32' });
     const state = await store.install(TOOL_WIN);
-    expect(await readFile(join(dir, 'scrcpy', '1', 'tool.exe'), 'utf8')).toBe(
+    expect(state.path?.startsWith(join(dir, 'scrcpy', '1~'))).toBe(true);
+    expect(await readFile(join(state.path as string, 'tool.exe'), 'utf8')).toBe(
       'MZ'
     );
     expect(state.installed).toBe(true);
@@ -191,7 +201,10 @@ describe('ArtifactStore', () => {
   it('풀지 않는 파일(file)은 그대로 두고, 실행 파일 목록에 있을 때만 실행 권한을 준다', async () => {
     const { store, dir } = await setup();
     const apk = await store.install(APK_ENTRY);
-    expect(apk.path).toBe(join(dir, 'iris-ex-apk', '1', 'Iris-EX.apk'));
+    expect(apk.path).toMatch(
+      /[/\\]iris-ex-apk[/\\]1~[0-9a-f]{8}[/\\]Iris-EX\.apk$/
+    );
+    expect(apk.path?.startsWith(join(dir, 'iris-ex-apk'))).toBe(true);
     expect((await stat(apk.path as string)).mode & 0o111).toBe(0);
     expect(await store.state('iris-ex-apk')).toEqual(apk);
     const qemu = await store.install(QEMU_BIN);
@@ -270,7 +283,7 @@ describe('ArtifactStore', () => {
 
   it('목록의 버전이 바뀌면 설치 안 됨으로 보이고, 새 버전을 설치하면 예전 것을 지운다', async () => {
     const { store, dir, server } = await setup();
-    await store.install(TOOL);
+    const v1 = await store.install(TOOL);
     const v2 = { ...TOOL, version: '2' };
     const next = createArtifactStore({
       dir,
@@ -283,14 +296,102 @@ describe('ArtifactStore', () => {
       id: 'scrcpy',
       installed: false,
       version: '1',
-      path: join(dir, 'scrcpy', '1'),
+      path: v1.path,
     });
     await mkdir(join(dir, 'scrcpy', 'leftover'));
-    await next.install(v2);
+    const installed = await next.install(v2);
     expect((await list(join(dir, 'scrcpy'))).sort()).toEqual([
-      '2',
+      basename(installed.path as string),
       'current.json',
     ]);
+  });
+
+  it('같은 버전을 다시 설치하다 실패해도 쓰던 설치는 그대로 쓸 수 있다', async () => {
+    const { store, dir, server } = await setup();
+    const before = await store.install(TOOL);
+    // 같은 버전·같은 해시인데 이번에는 서버가 다른 내용을 준다 (중간에 바뀐 파일)
+    const broken = createArtifactStore({
+      dir,
+      platform: 'linux',
+      arch: 'x64',
+      fetch: (input, init) =>
+        server.fetch(String(input).replace('/tool.tar.gz', '/tampered'), init),
+      manifest: [TOOL],
+    });
+    expect((await failure(broken.install(TOOL))).message).toMatch(/SHA-256/);
+    expect(await store.state('scrcpy')).toEqual(before);
+    expect(await readFile(join(before.path as string, 'tool'), 'utf8')).toMatch(
+      /echo tool/
+    );
+  });
+
+  it('받을 폴더를 만들지 못해도 "받는 중" 표시는 풀린다', async () => {
+    const { store, dir } = await setup();
+    await mkdir(dir, { recursive: true });
+    await writeFile(join(dir, '.downloads'), 'not a folder');
+    await expect(store.install(TOOL)).rejects.toThrow(/EEXIST|ENOTDIR/);
+    await rm(join(dir, '.downloads'));
+    expect((await store.install(TOOL)).installed).toBe(true);
+  });
+
+  it('상태 파일의 해시가 목록과 다르면 설치 안 됨으로 본다', async () => {
+    const { store, dir } = await setup();
+    const installed = await store.install(TOOL);
+    const current = join(dir, 'scrcpy', 'current.json');
+    const saved = JSON.parse(await readFile(current, 'utf8')) as object;
+    await writeFile(
+      current,
+      JSON.stringify({ ...saved, sha256: 'b'.repeat(64) })
+    );
+    expect(await store.state('scrcpy')).toEqual({
+      ...installed,
+      installed: false,
+    });
+  });
+
+  it('목록은 얼려 두고 복사해 쓴다 — 넘긴 객체를 나중에 바꿔도 받는 주소가 바뀌지 않는다', async () => {
+    const mutable = { ...TOOL, executables: [...TOOL.executables] };
+    const { store, server } = await setup({ manifest: [mutable] });
+    mutable.url = 'https://evil.test/tool.tar.gz';
+    mutable.executables.push('README');
+    const item = store.entry('scrcpy') as ArtifactEntry;
+    expect(item.url).toBe(TOOL.url);
+    expect(item.executables).toEqual(['tool']);
+    expect(Object.isFrozen(item)).toBe(true);
+    expect(Object.isFrozen(item.executables)).toBe(true);
+    store.required().pop(); // 돌려준 배열은 복사본이다
+    expect(store.required()).toHaveLength(1);
+    expect((await failure(store.install(mutable))).code).toBe('denied');
+    expect(server.requests).toEqual([]);
+  });
+
+  it('목록의 버전·파일 이름에 경로가 들어 있으면 만들 때 거절한다', () => {
+    for (const bad of [
+      { ...TOOL, version: '../1' },
+      { ...TOOL, version: '1/2' },
+      { ...APK_ENTRY, stripPrefix: '../Iris-EX.apk' },
+      { ...APK_ENTRY, stripPrefix: 'a/b.apk' },
+    ]) {
+      expect(() =>
+        createArtifactStore({
+          dir: '/nowhere',
+          platform: 'linux',
+          arch: 'x64',
+          fetch: vi.fn(),
+          manifest: [bad],
+        })
+      ).toThrow(IrisBoxError);
+    }
+    // 미정 항목은 검사하지 않는다 (받지 않으므로)
+    expect(
+      createArtifactStore({
+        dir: '/nowhere',
+        platform: 'linux',
+        arch: 'x64',
+        fetch: vi.fn(),
+        manifest: [{ ...TOOL, version: '미정', url: '미정', sha256: '미정' }],
+      }).required()
+    ).toHaveLength(1);
   });
 
   it('상태 파일이 망가졌거나 이상한 버전이면 설치 안 됨으로 본다', async () => {
@@ -302,6 +403,11 @@ describe('ArtifactStore', () => {
       '{"version": 1}',
       '{"version": "../../etc"}',
       '{}',
+      '{"version": "1"}',
+      '{"version": "1", "folder": 7}',
+      '{"version": "1", "folder": "2~0123abcd"}',
+      '{"version": "1", "folder": "1~../../x"}',
+      '{"version": "1", "folder": "1"}',
     ]) {
       await writeFile(current, text);
       expect(await store.state('scrcpy')).toEqual({
@@ -310,8 +416,20 @@ describe('ArtifactStore', () => {
       });
     }
     // 상태 파일은 있지만 폴더가 없음
-    await writeFile(current, '{"version": "1"}');
-    expect((await store.state('scrcpy')).installed).toBe(false);
+    await writeFile(
+      current,
+      JSON.stringify({
+        version: '1',
+        sha256: TOOL.sha256,
+        folder: '1~0123abcd',
+      })
+    );
+    expect(await store.state('scrcpy')).toEqual({
+      id: 'scrcpy',
+      installed: false,
+      version: '1',
+      path: join(dir, 'scrcpy', '1~0123abcd'),
+    });
     // 이 컴퓨터의 목록에 없는 것
     const mac = createArtifactStore({
       dir,
@@ -331,14 +449,17 @@ describe('ArtifactStore', () => {
     await store.remove('scrcpy'); // 아무것도 없어도 된다
     await store.install(TOOL);
     await store.install(APK_ENTRY);
-    await writeFile(join(dir, '.downloads', 'scrcpy-1.part'), 'x');
-    await writeFile(join(dir, '.downloads', 'qemu-1.part'), 'x');
+    // 다른 프로세스가 받다 만 것 (설치 한 번마다 폴더 하나)
+    for (const name of ['scrcpy-abc123', 'qemu-abc123']) {
+      await mkdir(join(dir, '.downloads', name));
+      await writeFile(join(dir, '.downloads', name, '1.part'), 'x');
+    }
     await store.remove('scrcpy');
     expect(await store.state('scrcpy')).toEqual({
       id: 'scrcpy',
       installed: false,
     });
     expect((await store.state('iris-ex-apk')).installed).toBe(true);
-    expect(await list(join(dir, '.downloads'))).toEqual(['qemu-1.part']);
+    expect(await list(join(dir, '.downloads'))).toEqual(['qemu-abc123']);
   });
 });
