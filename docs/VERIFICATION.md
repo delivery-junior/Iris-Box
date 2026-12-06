@@ -84,9 +84,20 @@ redroid 14 (`redroid/redroid@sha256:a3e654ca…0092f1c`, 2024-05-27 빌드), Iri
 - 안드로이드가 부팅하면서 호스트의 커널 설정을 바꿉니다. 목록은 [HOSTS.md](HOSTS.md#안드로이드가-호스트에-남기는-것).
 - `down` 은 약 10초 걸립니다. 안드로이드의 init 이 종료 신호(SIGTERM)를 무시해서 docker 가 10초 뒤 강제로 끝냅니다.
   호스트 커널은 살아 있으므로 이미 쓴 데이터는 남습니다.
+  → 이 기록 뒤에 `down`·`restart`·`backup` 이 안드로이드에 먼저 정상 종료(`setprop sys.powerctl shutdown`)를 요청하게 바꿨습니다
+  ([DESIGN.md](DESIGN.md#5-데이터는-named-volume-하나-백업은-통째로)). **실제 기기에서는 아직 확인하지 않았습니다.**
+  확인: `iris-box down` 뒤 `docker inspect -f '{{.State.ExitCode}} {{.State.FinishedAt}}' iris-box` (137 이면 강제 종료된 것),
+  다른 터미널에 `docker exec iris-box logcat -s ShutdownThread init` 를 띄워 둔 채 `iris-box down` 을 해서 종료 과정이 찍히는지,
+  `time iris-box down` 이 10초보다 짧은지, 끈 뒤 `docker ps` 에 다시 켜져 있지 않은지(재시작 정책)를 봅니다.
 - 설치되지 않은 패키지의 데이터 폴더는 안드로이드가 부팅 때 지웁니다. 가짜 카카오톡 데이터는 다시 켜면 사라집니다.
 - 복원한 볼륨으로 켜면 Compose 가 "volume … was not created by Docker Compose" 경고를 냅니다. 동작에는 영향이 없습니다.
-- Iris-EX 로그(`/data/iris-ex/iris.log`)는 계속 쌓이기만 합니다. 아직 정리하지 않습니다.
+  → `restore` 가 볼륨을 `docker compose create` 로 먼저 만들게 바꿨습니다. **실제로는 아직 확인하지 않았습니다.**
+  확인: `iris-box down` → `docker compose -p iris-box down` → `docker volume rm iris-box_android-data` → `iris-box restore --yes <백업>` 뒤
+  `docker volume inspect -f '{{json .Labels}}' iris-box_android-data` 에 `com.docker.compose.project` 가 있고, `iris-box down` → `iris-box up` 에 경고가 없는지.
+- Iris-EX 로그(`/data/iris-ex/iris.log`)는 계속 쌓이기만 합니다.
+  → 시작할 때 5 MB 를 넘으면 `iris.log.1` 로 넘기게 했습니다(실행 중에는 돌리지 않음). **실제로는 아직 확인하지 않았습니다.**
+  확인: `iris-box shell` 에서 `head -c 6000000 /dev/zero >> /data/iris-ex/iris.log` → `iris-box iris-restart` →
+  `ls -l /data/iris-ex/` 에 `iris.log.1`(약 6 MB)과 새 `iris.log` 가 있는지 (Iris-EX 가 뜬 상태, 즉 카카오톡 DB 폴더가 있어야 함).
 
 ## 내 환경에서 확인해 주기
 

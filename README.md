@@ -176,6 +176,10 @@ claude mcp add --transport stdio iris-box -- node /path/to/Iris-Box/bin/iris-box
 - **전용 서버나 VM 을 권합니다.** 안드로이드 컨테이너는 특권(`--privileged`) 컨테이너이고, redroid 14 이미지는
   2024-05 이후 보안 패치가 없습니다. 또 안드로이드가 부팅하면서 **호스트의 커널 설정을 바꿉니다** (모듈 자동 적재 끔,
   `perf`·BPF 제한 풀림 등 — [docs/HOSTS.md](docs/HOSTS.md#안드로이드가-호스트에-남기는-것)). 범위와 제보 방법은 [SECURITY.md](SECURITY.md) 에 있습니다.
+- **호스트에 남는 변화.** direct 드라이버로 한 번 켜면 `kernel.modprobe`(비워짐), `perf_event_paranoid`, `unprivileged_bpf_disabled`,
+  `panic_on_oops`, `vm.overcommit_memory`, `binfmt_misc` 등록 같은 호스트 설정이 바뀌고, 컨테이너를 꺼도 **호스트를 재부팅할 때까지**
+  그대로입니다 (전체 표: [docs/HOSTS.md](docs/HOSTS.md#안드로이드가-호스트에-남기는-것)). 그래서 direct 드라이버는 이 용도로만 쓰는
+  전용 서버나 VM 에서 돌리세요. 계획 중인 vm 드라이버는 안드로이드를 VM 안에서 돌리므로 이 변화가 VM(게스트) 안에만 생깁니다.
 
 ## 개발
 

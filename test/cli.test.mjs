@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { HELP, IRIS_EX_RELEASE, endpoint, main, resolveHome } from '../lib/cli.mjs';
+import { HELPER_IMAGE, HELP, IRIS_EX_RELEASE, endpoint, main, resolveHome } from '../lib/cli.mjs';
 import { bad, dockerArgs, fakeSys, ok, writeConfig } from './helpers.mjs';
 
 const lastErr = (sys) => sys.lines.err.at(-1);
@@ -183,12 +183,44 @@ test('up: 막 켜진 컨테이너가 아직 셸을 실행하지 못하면 될 �
   assert.match(sys.lines.out.at(-1), /켰습니다/);
 });
 
-test('down, restart: compose 의 종료 코드를 그대로 돌려준다', async (t) => {
-  const sys = fakeSys(t, { run: (cmd, args) => (args.at(-1) === 'restart' ? 2 : 0) });
+test('down: 안드로이드에 정상 종료를 요청하고, docker stop 이 끝나기를 기다린다', async (t) => {
+  const sys = fakeSys(t);
   writeConfig(sys);
   assert.equal(await main(['down'], sys), 0);
+  const docker = sys.calls.filter((c) => c.cmd === 'docker').map((c) => [c.kind, c.args]);
+  assert.deepEqual(docker.slice(1), [
+    // -d: 기다리지 않는다. 컨테이너 안에서 2초 뒤에 요청해서 docker stop 이 먼저 시작되게 한다 (restart 정책이 다시 켜지 않게).
+    ['capture', ['exec', '-d', 'box1', '/system/bin/sh', '-c', 'sleep 2; setprop sys.powerctl shutdown']],
+    ['run', ['compose', '-f', join(sys.root, 'compose.yaml'), '--env-file', join(sys.home, '.env'), 'stop', '-t', '30']],
+  ]);
+  assert.equal(docker[0][1][0], 'inspect');
+  assert.match(sys.lines.out[0], /정상 종료합니다 \(최대 30초\)/);
+});
+
+test('down: 요청을 넣지 못하면 그냥 docker 로 끄고, 꺼져 있으면 compose stop 만', async (t) => {
+  const failing = fakeSys(t, { capture: (cmd, args) => (args[0] === 'exec' ? bad('container is restarting') : null), run: () => 3 });
+  writeConfig(failing);
+  assert.equal(await main(['down'], failing), 3);
+  assert.deepEqual(dockerArgs(failing, 'run').map((a) => a.slice(-1)), [['stop']]);
+  assert.match(failing.lines.err[0], /종료를 요청하지 못해/);
+
+  const off = fakeSys(t, { capture: stopped });
+  writeConfig(off);
+  assert.equal(await main(['down'], off), 0);
+  assert.ok(!dockerArgs(off).some((a) => a[0] === 'exec'));
+  assert.deepEqual(dockerArgs(off, 'run').map((a) => a.at(-1)), ['stop']);
+});
+
+test('restart: 정상 종료 뒤 다시 켠다. 끄지 못하면 켜지 않는다', async (t) => {
+  const sys = fakeSys(t, { run: (cmd, args) => (args.at(-1) === 'start' ? 2 : 0) });
+  writeConfig(sys);
   assert.equal(await main(['restart'], sys), 2);
-  assert.deepEqual(dockerArgs(sys).map((a) => a.at(-1)), ['stop', 'restart']);
+  assert.deepEqual(dockerArgs(sys, 'run').map((a) => a.slice(-3)), [['stop', '-t', '30'], ['--env-file', join(sys.home, '.env'), 'start']]);
+
+  const stuck = fakeSys(t, { run: () => 1 });
+  writeConfig(stuck);
+  assert.equal(await main(['restart'], stuck), 1);
+  assert.equal(dockerArgs(stuck, 'run').length, 1);
 });
 
 test('status: 꺼져 있을 때', async (t) => {
@@ -409,15 +441,27 @@ test('backup: 끄고 → 볼륨을 tar 로 → 다시 켠다', async (t) => {
   const out = join(sys.base, 'new backup.tar');
   assert.equal(await main(['backup', out], sys), 0);
   const [stop, tar, start] = dockerArgs(sys, 'run');
-  assert.equal(stop.at(-1), 'stop');
+  assert.deepEqual(stop.slice(-3), ['stop', '-t', '30']);
   // 만든 사람만 읽는 파일(umask 077)로, 실행한 사용자의 것으로(chown) 남긴다. 이름과 소유자는 인자로 넘긴다.
   assert.deepEqual(tar, [
-    'run', '--rm', '-v', 'iris-box_android-data:/data:ro', '-v', `${sys.base}:/backup`, 'busybox', 'sh', '-c',
+    'run', '--rm', '-v', 'iris-box_android-data:/data:ro', '-v', `${sys.base}:/backup`, HELPER_IMAGE, 'sh', '-c',
     'umask 077 && tar -cpf "/backup/$1" --numeric-owner -C /data . && chown "$2" "/backup/$1"', 'sh', 'new backup.tar', '1000:1000',
   ]);
   assert.equal(start.at(-1), 'start');
   assert.match(sys.lines.out[0], /잠시 끕니다/);
   assert.match(sys.lines.out.at(-1), /로그인 정보가 그대로/);
+});
+
+test('backup/restore 도우미 이미지는 digest 로 고정한다', () => {
+  assert.match(HELPER_IMAGE, /^busybox:[\w.-]+@sha256:[0-9a-f]{64}$/);
+});
+
+test('backup: 데이터 볼륨이 없으면 빈 볼륨을 만들지 않고 멈춘다', async (t) => {
+  const sys = fakeSys(t, { capture: (cmd, args) => (args[0] === 'volume' ? bad('no such volume') : null) });
+  writeConfig(sys);
+  assert.equal(await main(['backup', join(sys.base, 'b.tar')], sys), 1);
+  assert.match(lastErr(sys), /데이터 볼륨\(iris-box_android-data\)이 없습니다/);
+  assert.deepEqual(dockerArgs(sys, 'run'), []);
 });
 
 test('backup: 꺼져 있던 컨테이너는 켜지 않는다', async (t) => {
@@ -460,15 +504,27 @@ test('restore: 파일 이름을 셸 문자열에 끼워 넣지 않는다', async
   for (const argv of [['restore', file, '--yes'], ['--yes', 'restore', file]]) {
     sys.calls.length = 0;
     assert.equal(await main(argv, sys), 0);
-    const [stop, untar, start] = dockerArgs(sys, 'run');
+    const [stop, create, untar, start] = dockerArgs(sys, 'run');
     assert.equal(stop.at(-1), 'stop');
+    // 볼륨을 docker run -v 가 아니라 Compose 가 만들게 한다 (라벨이 없으면 Compose 가 켤 때마다 경고)
+    assert.equal(create.at(-1), 'create');
     assert.deepEqual(untar, [
-      'run', '--rm', '-v', 'iris-box_android-data:/data', '-v', `${sys.base}:/backup:ro`, 'busybox', 'sh', '-c',
+      'run', '--rm', '-v', 'iris-box_android-data:/data', '-v', `${sys.base}:/backup:ro`, HELPER_IMAGE, 'sh', '-c',
       'find /data -mindepth 1 -delete && tar -xpf "/backup/$1" --numeric-owner -C /data', 'sh', name,
     ]);
     // 컨테이너가 없어도(지운 뒤, 새 컴퓨터) 켜지도록 start 가 아니라 up -d
     assert.deepEqual(start.slice(-2), ['up', '-d']);
   }
+});
+
+test('restore: 컨테이너·볼륨을 만들지 못하면 데이터를 지우기 전에 멈춘다', async (t) => {
+  const sys = fakeSys(t, { run: (cmd, args) => (args.at(-1) === 'create' ? 1 : 0) });
+  writeConfig(sys);
+  const file = join(sys.base, 'b.tar');
+  writeFileSync(file, '');
+  assert.equal(await main(['restore', file, '--yes'], sys), 1);
+  assert.match(lastErr(sys), /iris-box build.*데이터는 그대로/);
+  assert.ok(!dockerArgs(sys, 'run').some((a) => a[0] === 'run'));
 });
 
 test('restore: 데이터는 되돌렸는데 컨테이너를 켜지 못하면 알린다', async (t) => {
