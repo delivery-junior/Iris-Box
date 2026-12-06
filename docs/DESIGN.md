@@ -117,7 +117,13 @@ redroid 는 속성을 컨테이너 실행 인자로 받으므로 시스템 이�
   `docker compose stop -t 30` 으로 꺼질 때까지 기다린다. 요청을 2초 늦추는 것은 `docker stop` 이 먼저 시작돼야
   `restart: unless-stopped` 정책이 꺼진 컨테이너를 다시 켜지 않기 때문이다. 30초 안에 꺼지지 않으면 docker 가 강제로 끝낸다.
   `stop_grace_period` 는 바꾸지 않았다 — 요청 없이 끄는 경로(실패 시 대체 경로, `restore`)까지 30초씩 기다리게 되기 때문이다.
-  **실제 기기에서 아직 확인하지 않았다** ([VERIFICATION.md](VERIFICATION.md#확인-기록)).
+  2026-12-07 Linux x86_64 에서 확인: init 이 서비스에 SIGTERM → 남은 것에 SIGKILL → `sync` → "Reboot ending" 순서로 내리고
+  (로그는 logd 가 먼저 꺼지므로 logcat 이 아니라 호스트의 `dmesg` 에 남는다), 컨테이너는 종료 코드 130 으로 끝난다
+  (PID 이름공간 안의 `reboot(POWER_OFF)` 는 init 을 SIGINT 로 끝낸다. 137 이면 강제 종료). `down` 은 약 2.7초.
+  `docker stop` 없이 요청만 넣으면 실제로 다시 켜지고, 요청을 늦추지 않아도 그 호스트에서는 5번 모두 다시 켜지지 않았다
+  (docker 의 SIGTERM 이 요청 뒤 약 0.15초에 도착) — 2초는 느린 호스트를 위한 여유다. `svc power shutdown` 은 30초 안에
+  끝나지 않아 쓰지 않는다 ([VERIFICATION.md](VERIFICATION.md#linux-x86_64--direct-2026-12-07)).
+- `backup` 은 끈 뒤에도 컨테이너가 켜져 있으면 묶지 않고 멈춘다 (켜진 안드로이드의 `/data` 를 묶으면 깨진 백업이 된다).
 - `restore` 는 볼륨을 `docker compose create` 로 먼저 만든다. `docker run -v` 가 볼륨을 만들면 Compose 의 라벨
   (`com.docker.compose.project` 등)이 없어서 그 뒤로 켤 때마다 "volume … already exists but was not created by Docker Compose"
   경고가 난다 (Compose 는 이미 있는 볼륨의 프로젝트 라벨을 확인한다 — [`external`](https://docs.docker.com/reference/compose-file/volumes/#external)
