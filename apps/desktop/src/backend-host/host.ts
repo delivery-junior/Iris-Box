@@ -5,6 +5,15 @@ import type {
   BackendEnvironment,
   BackendPort,
 } from '@iris-box/backend';
+import {
+  GRANT_LIMIT,
+  type HostMessage,
+  type HostReport,
+  type PickKind,
+  type SecretRequest,
+} from './protocol.ts';
+
+export type { HostMessage, HostReport } from './protocol.ts';
 
 /** Electron MessagePortMain 가운데 쓰는 부분 */
 export interface PortLike {
@@ -20,15 +29,19 @@ export interface ParentPortLike {
     event: 'message',
     listener: (event: { data: unknown; ports: PortLike[] }) => void
   ): void;
-  postMessage(message: unknown): void;
+  postMessage(message: HostReport): void;
 }
 
-/** main → 백엔드 프로세스 */
-export type HostMessage =
-  | { type: 'init'; environment: BackendEnvironment }
-  /** 함께 온 포트 하나를 새 연결로 붙인다 */
-  | { type: 'attach' }
-  | { type: 'shutdown' };
+/** main 과의 제어 통로로 받는 것. 백엔드를 만들 때 넘긴다 */
+export interface HostServices {
+  /**
+   * main 의 safeStorage 에 비밀값을 묻는다. 답의 모양 검사는 @iris-box/backend 의 channelSecretStore 가 한다.
+   * 값은 이 통로(main ↔ 백엔드)로만 오가고 화면에는 가지 않는다.
+   */
+  requestSecret(request: SecretRequest): Promise<unknown>;
+  /** 화면이 받은 표(grant)를 main 이 알려 준 경로로 바꾼다. 모르는 표이거나 종류가 다르면 undefined */
+  resolveGrant(grant: string, kind: PickKind): string | undefined;
+}
 
 export function toBackendPort(port: PortLike): BackendPort {
   return {
@@ -41,22 +54,49 @@ export function toBackendPort(port: PortLike): BackendPort {
   };
 }
 
+interface PendingSecret {
+  resolve(answer: unknown): void;
+  reject(error: Error): void;
+}
+
 /**
  * main 이 보내는 메시지를 받아 백엔드를 띄우고 포트를 붙인다.
  * 백엔드가 뜨기 전에 온 포트는 모아 두었다가 뜬 뒤에 붙인다.
  */
 export function startBackendHost(
   parent: ParentPortLike,
-  create: (environment: BackendEnvironment) => Promise<Backend>,
+  create: (
+    environment: BackendEnvironment,
+    services: HostServices
+  ) => Promise<Backend>,
   exit: (code: number) => void
 ): void {
   let backend: Backend | undefined;
+  let started = false;
   const waiting: PortLike[] = [];
+  const grants = new Map<string, { kind: PickKind; path: string }>();
+  const secrets = new Map<number, PendingSecret>();
+  let nextSecret = 1;
+
+  const services: HostServices = {
+    requestSecret: (request) =>
+      new Promise((resolve, reject) => {
+        const id = nextSecret++;
+        secrets.set(id, { resolve, reject });
+        parent.postMessage({ type: 'secret', id, request });
+      }),
+    resolveGrant: (grant, kind) => {
+      const entry = grants.get(grant);
+      return entry?.kind === kind ? entry.path : undefined;
+    },
+  };
 
   parent.on('message', (event) => {
     const message = event.data as HostMessage | { type?: undefined } | null;
     if (message?.type === 'init') {
-      void create(message.environment).then(
+      if (started) return;
+      started = true;
+      void create(message.environment, services).then(
         (created) => {
           backend = created;
           for (const port of waiting.splice(0)) {
@@ -71,6 +111,17 @@ export function startBackendHost(
       if (!port) return;
       if (backend) backend.attach(toBackendPort(port));
       else waiting.push(port);
+    } else if (message?.type === 'grant') {
+      grants.set(message.grant, { kind: message.kind, path: message.path });
+      for (const oldest of grants.keys()) {
+        if (grants.size <= GRANT_LIMIT) break;
+        grants.delete(oldest);
+      }
+    } else if (message?.type === 'secret-answer') {
+      const pending = secrets.get(message.id);
+      secrets.delete(message.id);
+      if ('error' in message) pending?.reject(new Error(message.error));
+      else pending?.resolve(message.answer);
     } else if (message?.type === 'shutdown') {
       void (backend?.close() ?? Promise.resolve()).then(() => exit(0));
     }
