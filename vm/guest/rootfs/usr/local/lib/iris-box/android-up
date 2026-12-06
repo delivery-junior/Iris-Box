@@ -1,0 +1,110 @@
+#!/bin/sh
+# 안드로이드 컨테이너를 띄우고, 스스로 꺼지면(안드로이드 재부팅 등) 다시 띄운다.
+# 설정과 이미지 재료는 호스트가 읽기 전용 디스크(serial=irisbox-payload)에 tar 그대로 담아 넘긴다:
+# config, env, 그리고 저장소의 image/ 폴더 내용(Dockerfile, NOTICE, run-iris.sh, firstboot.sh, iris-ex.rc)과 Iris-EX.apk.
+# 안드로이드 이미지(redroid)는 여기서 Docker Hub 에서 받고, 그 위에 Iris-EX 를 얹은 이미지는 이 VM 안에서만 만든다
+# (direct 드라이버의 `iris-box build` 와 같은 Dockerfile). 만든 이미지를 어디로도 내보내지 않는다.
+# 진행 상태는 /run/iris-box/state 에 적는다 (호스트가 게스트 에이전트로 읽는다).
+#
+# 런타임은 podman(+crun)이다. 데몬이 없어 메모리를 거의 쓰지 않는다. 이 VM 에는 안드로이드 하나만 있으므로
+# 컨테이너 네트워크를 따로 만들지 않고 게스트의 네트워크를 그대로 쓴다(--network host): Iris-EX 의 3000 번이
+# 곧 게스트의 3000 번이고, 호스트는 그 포트만 127.0.0.1 로 넘겨받는다. adb(5555)는 넘기지 않는다.
+set -u
+. /usr/local/lib/iris-box/env
+. /usr/local/lib/iris-box/disk
+. /usr/local/lib/iris-box/image
+state() { echo "$1" > "$RUN/state"; echo "$(date -Iseconds) $1"; }
+
+rm -rf "$RUN/files"
+mkdir -p "$RUN/files" "$TMPDIR"
+chmod 700 "$RUN/files"
+state preparing
+
+payload=$(disk_by_serial irisbox-payload)
+if [ -z "$payload" ]; then state "error: payload disk (serial=irisbox-payload) not found"; exit 1; fi
+tar -xf "$payload" -C "$RUN/files" || { state "error: could not read payload disk"; exit 1; }
+
+# 기본값. 호스트가 준 config(KEY=VALUE)가 있으면 덮어쓴다. 아는 이름만 받는다.
+IMAGE=
+WIDTH=1200 HEIGHT=1920 DPI=240 MODEL=SM-T970 BRAND=Samsung
+if [ -r "$RUN/files/config" ]; then
+	while IFS='=' read -r k v || [ -n "$k" ]; do
+		case "$k" in
+			IMAGE) IMAGE=$v ;; WIDTH) WIDTH=$v ;; HEIGHT) HEIGHT=$v ;; DPI) DPI=$v ;;
+			MODEL) MODEL=$v ;; BRAND) BRAND=$v ;;
+		esac
+	done < "$RUN/files/config"
+fi
+
+for f in Dockerfile NOTICE Iris-EX.apk run-iris.sh firstboot.sh iris-ex.rc; do
+	if [ ! -r "$RUN/files/$f" ]; then state "error: $f is missing from the payload disk"; exit 1; fi
+done
+
+# 바탕 이미지는 따로 정하지 않으면 Dockerfile 에 적힌 것(digest 로 고정된 redroid)을 쓴다 — direct 드라이버와 같은 이미지다.
+if [ -z "$IMAGE" ]; then IMAGE=$(sed -n 's/^ARG REDROID_IMAGE=//p' "$RUN/files/Dockerfile" | head -n 1); fi
+if [ -z "$IMAGE" ]; then state "error: no base image (ARG REDROID_IMAGE) in the Dockerfile"; exit 1; fi
+# podman 은 레지스트리 이름이 없는 짧은 이름을 받지 않는다. 이름 다듬기는 image 파일의 normalize_image 를 본다.
+IMAGE=$(normalize_image "$IMAGE")
+
+# 접속 토큰 등 Iris-EX 환경 파일. 컨테이너가 뜨기 전에 데이터 디스크에 직접 쓴다.
+if [ -r "$RUN/files/env" ]; then
+	mkdir -p "$DATA/iris-ex" && chmod 700 "$DATA/iris-ex"
+	(umask 077; cat "$RUN/files/env" > "$DATA/iris-ex/env")
+	rm -f "$RUN/files/env"
+fi
+
+if ! $PODMAN image exists "$IMAGE"; then
+	state "pulling $IMAGE"
+	n=0
+	until $PODMAN pull -q "$IMAGE"; do
+		n=$((n + 1)); [ "$n" -ge 5 ] && { state "error: could not pull $IMAGE"; exit 1; }
+		sleep 5
+	done
+fi
+
+wait_boot() {
+	i=0
+	until [ "$($PODMAN exec "$NAME" getprop sys.boot_completed 2>/dev/null)" = 1 ]; do
+		i=$((i + 1)); [ "$i" -gt 600 ] && return 1
+		[ -e "$RUN/stopping" ] && return 1
+		sleep 0.5
+	done
+}
+
+# 재료(Dockerfile·Iris-EX·스크립트)나 바탕 이미지가 바뀌었을 때만 다시 만든다. COPY 뿐이라 몇 초면 끝난다.
+# 바탕 이미지는 이름뿐 아니라 받아 둔 이미지의 ID 도 열쇠에 넣는다 — 태그로 지정한 이미지를 다시 받아 내용이 바뀌어도 다시 만든다.
+# (기본값은 digest 로 고정된 이름이라 내용이 바뀌지 않는다. 태그를 직접 지정했을 때 새로 받으려면 데이터 디스크의 이미지를 지워야 한다.)
+base_id=$($PODMAN image inspect --format '{{.Id}}' "$IMAGE" 2>/dev/null) || { state "error: could not inspect $IMAGE"; exit 1; }
+build_dir=$RUN/build
+rm -rf "$build_dir" && mkdir -p "$build_dir"
+for f in Dockerfile NOTICE Iris-EX.apk run-iris.sh firstboot.sh iris-ex.rc; do cp "$RUN/files/$f" "$build_dir/$f"; done
+tag=localhost/iris-box:$( (echo "$IMAGE $base_id"; cat "$build_dir"/*) | sha256sum | cut -c1-16)
+if ! $PODMAN image exists "$tag"; then
+	state building
+	$PODMAN build -q --build-arg "REDROID_IMAGE=$IMAGE" -t "$tag" "$build_dir" || { state "error: could not build the Iris-Box image"; exit 1; }
+	for old in $($PODMAN images --format '{{.Repository}}:{{.Tag}}' | grep '^localhost/iris-box:' | grep -v "^$tag\$"); do
+		$PODMAN rmi -f "$old" >/dev/null 2>&1
+	done
+fi
+rm -rf "$build_dir"
+
+state starting
+$PODMAN rm -f "$NAME" >/dev/null 2>&1
+# --systemd=false: podman 은 명령이 /init 이면 systemd 컨테이너로 보고 /run 등을 덮는데, 안드로이드의 /init 은 systemd 가 아니다.
+$PODMAN run -d --name "$NAME" --privileged --network host --systemd=false \
+	-v "$DATA:/data" \
+	"$tag" \
+	"androidboot.redroid_width=$WIDTH" "androidboot.redroid_height=$HEIGHT" "androidboot.redroid_dpi=$DPI" \
+	androidboot.redroid_gpu_mode=guest androidboot.use_memfd=1 \
+	"ro.product.model=$MODEL" "ro.product.brand=$BRAND" ro.build.characteristics=tablet \
+	|| { state "error: could not start the Android container"; exit 1; }
+
+while :; do
+	if wait_boot; then state running; else [ -e "$RUN/stopping" ] || state "error: android did not finish booting"; fi
+	# 컨테이너가 끝날 때까지 기다린다. 끄는 중이 아니면(안드로이드가 스스로 재부팅한 경우 등) 다시 띄운다.
+	$PODMAN wait "$NAME" >/dev/null 2>&1
+	[ -e "$RUN/stopping" ] && exit 0
+	state restarting
+	sleep 2
+	$PODMAN start "$NAME" >/dev/null 2>&1 || { state "error: could not restart the Android container"; exit 1; }
+done
