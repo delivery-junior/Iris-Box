@@ -85,7 +85,7 @@ Windows 에서는 경로를 `C:\\Users\\…\\Iris-Box\\bin\\iris-box.mjs` 처럼
 | `--audit-text` | 감사 로그에 보낸 본문도 남김 (기본은 길이만) |
 | `--help` | 도움말 (표준 출력은 MCP 전용이라 stderr 로 나옵니다) |
 
-`127.0.0.1` 이 아닌 주소에 평문 `http://` 로 붙으면 시작할 때 stderr 로 경고합니다. 원격 Iris-EX 는 `IRIS_TLS=on` 으로 열고
+주소는 실행하는 사람이 정하는 값(옵션·환경 변수·설정 파일)이고, 도구 입력으로는 바꿀 수 없습니다. `127.0.0.1` 이 아닌 주소에 평문 `http://` 로 붙으면 시작할 때 stderr 로 경고합니다. 원격 Iris-EX 는 `IRIS_TLS=on` 으로 열고
 `https://` 로 붙으세요. 자체 서명 인증서의 지문 고정은 아직 지원하지 않습니다 (Node 의 기본 인증서 검증을 그대로 씁니다).
 
 ## 도구
@@ -96,10 +96,10 @@ Iris-EX 가 JSON 숫자로 보내는 64비트 값(`/search` 의 `id`, 멤버의 
 | 도구 | 입력 | Iris-EX | 돌려주는 것 |
 |---|---|---|---|
 | `get_status` | — | `GET /process-status`, `GET /ex/info` | 서버·DB 감시 상태, 실시간 방식, 버전, bot_id, 이 MCP 서버의 범위·전송 설정. **`logs`·`last_logs`(메시지 본문)·webhook 주소·토큰은 빼고** webhook 은 설정 여부만 |
-| `list_rooms` | `limit` 1~100 | `GET /rooms` | `id`, `name`, `updated_at`(ISO) |
+| `list_rooms` | `limit` 1~100 | `GET /rooms` (`--room` 범위가 있으면 최근 100개에 없는 방은 `GET /room/{id}`) | `id`, `name`, `updated_at`(ISO) |
 | `get_room` | `room_id` | `GET /room/{id}` | `name` 과 `type`·멤버 수 등 몇 개의 단순 값만 (나머지 키는 버림) |
 | `get_room_members` | `room_id`, `limit` 1~200 | `GET /room/{id}/members` | `user_id`, `nickname`, `total`. **프로필 사진 주소는 버림** |
-| `read_messages` | `room_id`, `limit` 1~50, `before`/`after`(메시지 ID 커서), `user_id`, `types`, `from`/`to`(ISO) | `GET /chat/{room}/messages` | 메시지 목록, `next_cursor`, `has_more` |
+| `read_messages` | `room_id`, `limit` 1~50, `before`/`after`(메시지 ID 커서), `user_id`, `types`, `from`/`to`(ISO) | `GET /chat/{room}/messages` | 메시지 목록, `next_cursor`, `has_more`. 크기 한도 때문에 뒤를 뺐으면 `next_cursor` 는 마지막으로 돌려준 메시지, `has_more: true` |
 | `get_message_context` | `message_id`, `before`/`after` 0~10 | `GET /chat/{id}`, `GET /chat/{room}/messages` | 그 메시지와 앞뒤 메시지(시간 순) |
 | `search_messages` | `query`, `limit` 1~50, `room_id`, `user_id`, `from`/`to` | `POST /search` | `id`, `room_id`, `room`, `sender`, `sender_id`, `preview`, `type_name`, `created_at` |
 | `wait_for_message` | `room_id`(필수), `timeout_s` 1~60, `contains`, `sender` | `WS /ws` | 처음 맞는 **새** 메시지, 또는 `{matched:false, timed_out:true}`. 봇 자신의 메시지는 건너뜀 |
@@ -119,13 +119,17 @@ Iris-EX 가 JSON 숫자로 보내는 64비트 값(`/search` 의 `id`, 멤버의 
 3. **속도 제한**: 지난 60초 동안 `--send-rate`(기본 10, 최대 20)건. 넘으면 거절하고 몇 초 뒤에 되는지 알려 줍니다.
 4. **멱등성**: 같은 `request_id` + 같은 방·내용이면 다시 보내지 않고 처음 결과를 `duplicate: true` 로 돌려줍니다.
    같은 `request_id` 를 다른 내용에 쓰면 거절합니다. 감사 로그에서 읽어 오므로 서버를 다시 시작해도 이어집니다
-   (재시작 뒤에는 본문을 모르므로 방과 길이로 비교). 큐에 넣지 못한 요청은 기억하지 않아 같은 ID 로 다시 시도할 수 있습니다.
+   (재시작 뒤에는 본문을 모르므로 방과 길이로 비교). 보내기 **전에** `attempt` 를 먼저 기록하므로, 보내는 도중 프로세스가
+   죽었다면 재시작 뒤 같은 ID 는 다시 보내지 않고 `enqueued: "unknown"` 으로 답합니다. `/reply` 가 실패해 큐에 넣지 못한
+   요청(`error`)만 같은 ID 로 다시 시도할 수 있습니다. (`/reply` 가 시간 초과로 실패했는데 실제로는 들어간 경우는 구별할 수 없습니다.)
 5. **감사 로그**: `~/.iris-box/logs/mcp-send.jsonl` (폴더 0700, 파일 0600)에 한 줄씩 덧붙입니다 —
-   `ts`, `room_id`, `length`, `request_id`, `result`(`enqueued` / `duplicate` / `rate_limited` / `rejected:<이유>` / `error`), `delivered`.
+   `ts`, `room_id`, `length`, `request_id`, `result`(`attempt` / `enqueued` / `duplicate` / `rate_limited` / `rejected:<이유>` / `error`), `delivered`.
+   이미 있던 폴더·파일도 쓸 때마다 0700/0600 으로 맞춥니다.
    본문은 `--audit-text` 일 때만.
 6. **전송 확인**: Iris-EX 의 `/reply` 는 "Enqueued"(큐에 넣음)만 알려 줍니다. 그래서 먼저 `/ws` 에 붙은 뒤 보내고,
    `--confirm-timeout` 동안 **봇 자신이 같은 방에 같은 내용**을 보낸 메시지(`bot_id` 일치, `is_mine`, 또는 `origin=WRITE`)가
    돌아오는지 봅니다. 보이면 `delivered: true`, 안 보이면 `false`(늦게 나갈 수도 있음), `/ws` 를 쓸 수 없었으면 `"unknown"`.
+   `enqueued: true` 는 `/reply` 가 성공한 뒤에만 돌려줍니다 (`/reply` 가 확인 시간보다 오래 걸려도 끝까지 기다림).
 
 ## 안전 모델
 
