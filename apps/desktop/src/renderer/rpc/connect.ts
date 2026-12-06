@@ -10,8 +10,27 @@ type PortListener = (event: {
   ports: readonly unknown[];
 }) => void;
 
+/** main 이 알려 주는 백엔드 상태 (preload 의 BackendStatePayload 와 같은 모양) */
+export interface BackendStatus {
+  state: 'starting' | 'ready' | 'restarting' | 'failed';
+  /** 비밀값이 어떻게 지켜지는지. 값·이름은 오지 않는다 */
+  secretProtection: 'os' | 'weak' | 'unavailable';
+}
+
+export type ThemeChoice = 'light' | 'dark' | 'system';
+
+/** preload 가 내놓는 window.irisBox 가운데 화면 틀이 쓰는 것 */
+export interface IrisBoxApi {
+  connect(): void;
+  onBackendState(listener: (status: BackendStatus) => void): () => void;
+  windowControl(request: {
+    action: 'theme';
+    theme: ThemeChoice;
+  }): Promise<void>;
+}
+
 export interface BridgedWindow {
-  irisBox?: { connect(): void };
+  irisBox?: IrisBoxApi;
   addEventListener(type: 'message', listener: PortListener): void;
   removeEventListener(type: 'message', listener: PortListener): void;
 }

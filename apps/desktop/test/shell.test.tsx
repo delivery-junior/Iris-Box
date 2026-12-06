@@ -1,7 +1,11 @@
 import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { RpcClient } from '@iris-box/contract';
-import type { BridgedWindow } from '../src/renderer/rpc/connect.ts';
+import type {
+  BackendStatus,
+  BridgedWindow,
+} from '../src/renderer/rpc/connect.ts';
+import { BackendBand, Shell } from '../src/renderer/shell/Shell.tsx';
 import { App } from '../src/renderer/shell/App.tsx';
 import { Root } from '../src/renderer/shell/Root.tsx';
 
@@ -106,8 +110,17 @@ describe('App (자리 표시 홈)', () => {
 function fakeWindow() {
   type Listener = Parameters<BridgedWindow['addEventListener']>[1];
   const listeners = new Set<Listener>();
+  const statusListeners = new Set<(status: BackendStatus) => void>();
+  const windowControl = vi.fn(async () => {});
   const target: BridgedWindow = {
-    irisBox: { connect: vi.fn() },
+    irisBox: {
+      connect: vi.fn(),
+      onBackendState: (listener) => {
+        statusListeners.add(listener);
+        return () => void statusListeners.delete(listener);
+      },
+      windowControl,
+    },
     addEventListener: (_type, listener) => void listeners.add(listener),
     removeEventListener: (_type, listener) => void listeners.delete(listener),
   };
@@ -115,6 +128,10 @@ function fakeWindow() {
   return {
     target,
     listeners,
+    statusListeners,
+    windowControl,
+    status: (status: BackendStatus) =>
+      act(() => statusListeners.forEach((listener) => listener(status))),
     ports,
     /** preload 가 포트를 넘긴 것처럼 */
     arrive() {
@@ -240,6 +257,7 @@ describe('Root', () => {
     const port = fake.arrive();
     view.unmount();
     expect(fake.listeners.size).toBe(0);
+    expect(fake.statusListeners.size).toBe(0);
     expect(port.port.close).toHaveBeenCalledTimes(1);
   });
 
@@ -258,6 +276,143 @@ describe('Root', () => {
     render(<Root target={target} />);
     expect(screen.getByTestId('backend-state').textContent).toBe(
       '앱 밖에서 열림'
+    );
+  });
+});
+
+describe('Root 의 백엔드 상태 · 테마', () => {
+  it('main 이 알려 준 상태를 위 막대와 띠에 보여 준다', () => {
+    const fake = fakeWindow();
+    render(<Root target={fake.target} />);
+    const topbar = () => screen.getByTestId('topbar-status').textContent;
+    expect(topbar()).toBe('백엔드 시작 중');
+    fake.status({ state: 'ready', secretProtection: 'os' });
+    expect(topbar()).toBe('백엔드 실행 중');
+    expect(screen.queryByRole('alert')).toBeNull();
+    fake.status({ state: 'restarting', secretProtection: 'os' });
+    expect(topbar()).toBe('백엔드 다시 시작 중');
+    expect(screen.getByRole('alert').textContent).toContain(
+      '백엔드가 멈췄습니다'
+    );
+  });
+
+  it('테마를 바꾸면 main 에도 알린다 (거절돼도 화면은 그대로)', async () => {
+    const fake = fakeWindow();
+    fake.windowControl.mockRejectedValueOnce(new Error('refused'));
+    render(<Root target={fake.target} />);
+    const toggle = screen.getByRole('button', { name: /화면 테마/ });
+    await act(async () => toggle.click());
+    expect(fake.windowControl).toHaveBeenCalledWith({
+      action: 'theme',
+      theme: 'light',
+    });
+    await act(async () => toggle.click());
+    expect(fake.windowControl).toHaveBeenLastCalledWith({
+      action: 'theme',
+      theme: 'dark',
+    });
+  });
+});
+
+describe('Shell (화면 틀)', () => {
+  afterEach(() => window.localStorage.clear());
+  const waiting = { state: 'waiting' } as const;
+
+  it('사이드바는 STUDIO.md 7장의 순서이고, 누르면 그 화면으로 간다 (주소를 바꾸지 않는다)', () => {
+    render(<Shell connection={waiting} status={undefined} />);
+    const nav = screen.getByRole('navigation', { name: '화면' });
+    const items = [...nav.querySelectorAll('button')];
+    expect(items.map((item) => item.textContent)).toEqual([
+      '홈',
+      '화면 보기',
+      '기능',
+      '방',
+      '샌드박스',
+      '로그',
+      '설정',
+    ]);
+    expect(
+      screen.getByRole('button', { name: '홈' }).getAttribute('aria-current')
+    ).toBe('page');
+    expect(screen.getByRole('heading', { name: '설계 단계' })).toBeTruthy();
+
+    act(() => screen.getByRole('button', { name: '기능' }).click());
+    expect(
+      screen.getByRole('button', { name: '기능' }).getAttribute('aria-current')
+    ).toBe('page');
+    expect(
+      screen.getByRole('button', { name: '홈' }).getAttribute('aria-current')
+    ).toBeNull();
+    expect(screen.getByRole('main', { name: '기능' })).toBeTruthy();
+    expect(screen.getByText('아직 만들지 않은 화면입니다')).toBeTruthy();
+    expect(screen.queryByRole('heading', { name: '설계 단계' })).toBeNull();
+  });
+
+  it('처음 화면을 고를 수 있고, 앱 밖에서는 테마를 main 에 알리지 않는다', () => {
+    render(
+      <Shell connection={waiting} status={undefined} initialRoute="settings" />
+    );
+    expect(screen.getByRole('main', { name: '설정' })).toBeTruthy();
+    act(() => screen.getByRole('button', { name: /화면 테마/ }).click());
+    expect(document.documentElement.dataset.theme).toBe('light');
+  });
+
+  it('위 막대의 상태 점: 멈춤은 bad, 다시 시작 중은 깜박임 — 주황(accent)이 아니다', () => {
+    const { container, rerender } = render(
+      <Shell
+        connection={waiting}
+        status={{ state: 'failed', secretProtection: 'os' }}
+      />
+    );
+    const dot = () => container.querySelector('.dj-topbar .dj-live')!;
+    expect(dot().className).toBe('dj-live dj-live-bad');
+    rerender(
+      <Shell
+        connection={waiting}
+        status={{ state: 'restarting', secretProtection: 'os' }}
+      />
+    );
+    expect(dot().className).toBe('dj-live dj-live-bad dj-live-pulse');
+    expect(container.querySelector('[class*="accent"]')).toBeNull();
+  });
+});
+
+describe('BackendBand', () => {
+  it('상태가 없거나 정상이면 아무것도 그리지 않는다', () => {
+    const { container, rerender } = render(<BackendBand status={undefined} />);
+    expect(container.childElementCount).toBe(0);
+    rerender(
+      <BackendBand status={{ state: 'ready', secretProtection: 'os' }} />
+    );
+    expect(container.childElementCount).toBe(0);
+    rerender(
+      <BackendBand status={{ state: 'starting', secretProtection: 'os' }} />
+    );
+    expect(container.childElementCount).toBe(0);
+  });
+
+  it('멈춤은 bad 띠(alert), 비밀값 보호가 약하면 warn 띠(status)', () => {
+    render(
+      <BackendBand status={{ state: 'failed', secretProtection: 'weak' }} />
+    );
+    const alert = screen.getByRole('alert');
+    expect(alert.textContent).toContain('앱을 끝내고 다시 열어 주세요');
+    expect(alert.querySelector('.dj-tag')!.className).toBe('dj-tag dj-tag-bad');
+    const status = screen.getByRole('status');
+    expect(status.textContent).toContain('파일 권한(0600)');
+    expect(status.querySelector('.dj-tag')!.className).toBe(
+      'dj-tag dj-tag-warn'
+    );
+  });
+
+  it('암호화를 쓸 수 없으면 그렇게 알린다', () => {
+    render(
+      <BackendBand
+        status={{ state: 'ready', secretProtection: 'unavailable' }}
+      />
+    );
+    expect(screen.getByRole('status').textContent).toContain(
+      '암호화해 저장할 수 없습니다'
     );
   });
 });
