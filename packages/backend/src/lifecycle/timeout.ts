@@ -8,7 +8,9 @@ export async function withTimeout<T>(
 ): Promise<T | typeof TIMED_OUT> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const limit = new Promise<typeof TIMED_OUT>((resolve) => {
-    timer = setTimeout(() => resolve(TIMED_OUT), ms);
+    timer = setTimeout(() => {
+      resolve(TIMED_OUT);
+    }, ms);
   });
   try {
     return await Promise.race([work, limit]);

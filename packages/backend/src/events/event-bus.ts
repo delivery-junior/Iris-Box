@@ -41,11 +41,11 @@ export class EventBus {
     scope?: string
   ): Observable<EventPayload<E>> {
     return new Observable<EventPayload<E>>((subscriber) => {
-      const retainedKey = key(event, scope ?? '');
-      if (this.retained.has(retainedKey)) {
-        subscriber.next(this.retained.get(retainedKey) as EventPayload<E>);
-      }
-      return this.subject
+      // 먼저 실제 구독을 걸고, 남겨 둔 값을 주는 동안 들어온 것은 모았다가 그 뒤에 순서대로 준다 —
+      // 남겨 둔 값을 받은 쪽이 그 자리에서 publish 해도 빠지거나 앞뒤가 바뀌지 않는다.
+      let replaying = true;
+      const pending: EventPayload<E>[] = [];
+      const live = this.subject
         .pipe(
           filter(
             (item) =>
@@ -54,7 +54,25 @@ export class EventBus {
           ),
           map((item) => item.payload as EventPayload<E>)
         )
-        .subscribe(subscriber);
+        .subscribe({
+          next: (payload) => {
+            if (replaying) pending.push(payload);
+            else subscriber.next(payload);
+          },
+          complete: () => {
+            subscriber.complete();
+          },
+        });
+      const retainedKey = key(event, scope ?? '');
+      if (this.retained.has(retainedKey)) {
+        subscriber.next(this.retained.get(retainedKey) as EventPayload<E>);
+      }
+      for (let index = 0; index < pending.length; index += 1) {
+        subscriber.next(pending[index] as EventPayload<E>);
+      }
+      replaying = false;
+      pending.length = 0;
+      return live;
     });
   }
 

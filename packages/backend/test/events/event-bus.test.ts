@@ -48,6 +48,25 @@ describe('EventBus', () => {
     expect(got).toEqual(['running']);
   });
 
+  it('남겨 둔 값을 받는 자리에서 publish 해도 빠지거나 순서가 바뀌지 않는다', () => {
+    const bus = new EventBus();
+    bus.publish('bot.statusChanged', status('starting'), {
+      scope: 'p1',
+      retain: true,
+    });
+    const got: string[] = [];
+    bus.on('bot.statusChanged', 'p1').subscribe((s) => {
+      got.push(s.state);
+      if (s.state === 'starting') {
+        bus.publish('bot.statusChanged', status('running'), { scope: 'p1' });
+      } else if (s.state === 'running') {
+        bus.publish('bot.statusChanged', status('stopping'), { scope: 'p1' });
+      }
+    });
+    bus.publish('bot.statusChanged', status('stopped'), { scope: 'p1' });
+    expect(got).toEqual(['starting', 'running', 'stopping', 'stopped']);
+  });
+
   it('끝내면 구독이 끝나고, 그 뒤의 publish 는 아무 일도 하지 않는다', () => {
     const bus = new EventBus();
     let completed = 0;

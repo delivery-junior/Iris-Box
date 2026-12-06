@@ -253,7 +253,7 @@ describe('FileLogSink', () => {
     try {
       const redactor = new Redactor();
       const logger = new Logger({ clock: () => at, redactor });
-      logger.addSink(new FileLogSink(join(dir, 'logs'), nodeFiles()));
+      logger.addSink(new FileLogSink(join(dir, 'logs'), nodeFiles(dir)));
       redactor.remember(TOKEN);
       logger.for('iris').info(`connect Bearer ${TOKEN}`, { token: TOKEN });
       logger.for('iris').error('failed', { error: new Error(TOKEN) });

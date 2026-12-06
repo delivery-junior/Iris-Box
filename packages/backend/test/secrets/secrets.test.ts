@@ -120,6 +120,14 @@ describe('channelSecretStore — 다른 프로세스의 답을 믿지 않는다'
     expect(await codeOf(reply({ value: 7 }).get('a'))).toBe('config');
     expect(await codeOf(reply({ names: 'a' }).list())).toBe('config');
     expect(await codeOf(reply({ names: ['a', 1] }).list())).toBe('config');
+    // 배열이나 오류 모양의 답, 다른 요청의 답은 성공이 아니다
+    expect(await codeOf(reply([]).set('a', 'b'))).toBe('config');
+    expect(await codeOf(reply({ error: 'locked' }).set('a', 'b'))).toBe(
+      'config'
+    );
+    expect(await codeOf(reply({ error: 'locked' }).delete('a'))).toBe('config');
+    expect(await codeOf(reply({ names: [] }).get('a'))).toBe('config');
+    expect(await codeOf(reply({ value: 'x' }).list())).toBe('config');
     try {
       await reply({ value: { leaked: TOKEN } }).get('a');
     } catch (error) {

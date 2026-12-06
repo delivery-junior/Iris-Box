@@ -6,11 +6,13 @@ import {
   mkdirSync,
   readFileSync,
   readdirSync,
+  realpathSync,
   renameSync,
   rmSync,
   writeFileSync,
 } from 'node:fs';
-import { dirname } from 'node:path';
+import { basename, dirname, join, resolve, sep } from 'node:path';
+import { IrisBoxError } from '@iris-box/core';
 
 export interface BackendFiles {
   /** 파일 내용. 없으면 undefined (그 밖의 실패는 던진다) */
@@ -29,45 +31,83 @@ function isMissing(error: unknown): boolean {
   return (error as NodeJS.ErrnoException).code === 'ENOENT';
 }
 
-/** 진짜 파일 시스템. 폴더는 필요할 때 0700 으로 만든다 */
-export function nodeFiles(): BackendFiles {
+function isWithin(root: string, path: string): boolean {
+  const prefix = root.endsWith(sep) ? root : root + sep;
+  return path === root || path.startsWith(prefix);
+}
+
+/** 있는 가장 가까운 조상까지 심볼릭 링크를 풀고, 아직 없는 나머지 이름을 붙인다 */
+function realOf(path: string): string {
+  const rest: string[] = [];
+  let current = path;
+  for (;;) {
+    try {
+      return join(realpathSync(current), ...rest);
+    } catch (error) {
+      if (!isMissing(error)) throw error;
+      rest.unshift(basename(current));
+      current = dirname(current);
+    }
+  }
+}
+
+function outside(): never {
+  throw new IrisBoxError('denied', '설정 폴더 밖의 경로는 쓸 수 없습니다.');
+}
+
+/**
+ * 진짜 파일 시스템. 모든 경로는 root(보통 BackendEnvironment.homeDir) 안이어야 한다 —
+ * `..` 로 나가거나, 밖을 가리키는 절대 경로이거나, 심볼릭 링크로 밖으로 이어지면 거절한다.
+ * root 와 폴더는 필요할 때 0700 으로 만든다.
+ */
+export function nodeFiles(root: string): BackendFiles {
+  const base = resolve(root);
+  mkdirSync(base, { recursive: true, mode: 0o700 });
+  const realBase = realpathSync(base);
+  const checked = (path: string): string => {
+    const full = resolve(base, path);
+    if (!isWithin(base, full) || !isWithin(realBase, realOf(full))) outside();
+    return full;
+  };
   let serial = 0;
   const ensureDir = (path: string) =>
-    mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
+    void mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
   return {
     read(path) {
       try {
-        return readFileSync(path, 'utf8');
+        return readFileSync(checked(path), 'utf8');
       } catch (error) {
         if (isMissing(error)) return undefined;
         throw error;
       }
     },
     writeAtomic(path, text) {
-      ensureDir(path);
+      const full = checked(path);
+      ensureDir(full);
       serial += 1;
-      const temporary = `${path}.${process.pid}.${serial}.tmp`;
+      const temporary = `${full}.${process.pid}.${serial}.tmp`;
       try {
         writeFileSync(temporary, text, { mode: 0o600 });
-        renameSync(temporary, path);
+        renameSync(temporary, full);
       } finally {
         rmSync(temporary, { force: true });
       }
     },
     append(path, text) {
-      ensureDir(path);
-      appendFileSync(path, text, { mode: 0o600 });
+      const full = checked(path);
+      ensureDir(full);
+      appendFileSync(full, text, { mode: 0o600 });
     },
     list(dir) {
       try {
-        return readdirSync(dir);
+        return readdirSync(checked(dir));
       } catch (error) {
         if (isMissing(error)) return [];
         throw error;
       }
     },
     remove(path) {
-      rmSync(path, { force: true });
+      rmSync(checked(path), { force: true });
     },
   };
 }

@@ -5,6 +5,7 @@
 // - 죽어도 다시 띄우지 않는다 (docs/ARCHITECTURE.md "사용자 봇은 항상 별도 프로세스"). 끝난 것을 알리기만 한다.
 // - 끝내기(Lifecycle)에 자식마다 정리할 일을 등록하고, 스스로 끝나면 뺀다.
 // - 비밀값은 spec.env 로만 넘긴다. 로그에는 명령과 인자만 적고 환경 변수는 적지 않는다.
+// - 자식의 출력 줄은 남기거나(lastLines) 넘기기(onLine) 전에 가린다 — 자식이 환경 변수의 토큰을 찍어도 새지 않게.
 // - 정지는 (메시지 → 기다림) → 종료 신호 → 기다림 → 강제 종료. 신호부터의 단계는 ChildHandle.stop 이 한다.
 import {
   IrisBoxError,
@@ -14,6 +15,7 @@ import {
   type ProcessHost,
 } from '@iris-box/core';
 import type { SourceLogger } from '../logging/logger.ts';
+import type { Redactor } from '../logging/redact.ts';
 import { SHUTDOWN_ORDER, type Lifecycle } from './lifecycle.ts';
 import { TIMED_OUT, withTimeout } from './timeout.ts';
 
@@ -28,17 +30,22 @@ export interface StopPlan {
 
 export const DEFAULT_GRACE_MS = 5_000;
 
+/** 보냈으면 true. IPC 가 이미 닫혔으면 false — 기다리지 않고 신호로 넘어간다 */
+function trySend(handle: ChildHandle, message: unknown): boolean {
+  try {
+    handle.send(message);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /** 정지 단계를 밟는다. 이미 끝난 자식이면 그 결과를 바로 돌려준다 */
 export async function stopChild(
   handle: ChildHandle,
   plan: StopPlan = {}
 ): Promise<ChildExit> {
-  if (plan.message !== undefined) {
-    try {
-      handle.send(plan.message);
-    } catch {
-      // IPC 가 이미 닫혔다 — 신호로 넘어간다
-    }
+  if (plan.message !== undefined && trySend(handle, plan.message)) {
     const exited = await withTimeout(
       handle.exited,
       plan.messageGraceMs ?? DEFAULT_GRACE_MS
@@ -54,7 +61,7 @@ export interface SuperviseOptions {
   order?: number;
   /** 정리할 일의 시간 제한. 기본은 정지 단계의 합 + 1초 */
   shutdownTimeoutMs?: number;
-  /** 줄을 하나씩 받는다 (봇 로그를 화면에 흘려보낼 때). 받은 줄은 신뢰할 수 없는 글이다 */
+  /** 줄을 하나씩 받는다 (봇 로그를 화면에 흘려보낼 때). 가린 뒤의 줄이며, 신뢰할 수 없는 글이다 */
   onLine?: (stream: 'stdout' | 'stderr', line: string) => void;
 }
 
@@ -74,6 +81,7 @@ export class ChildSupervisor {
   private readonly host: ProcessHost;
   private readonly lifecycle: Lifecycle;
   private readonly log: SourceLogger;
+  private readonly redactor: Redactor;
   private readonly keptLines: number;
   private readonly children = new Set<SupervisedChild>();
 
@@ -81,11 +89,13 @@ export class ChildSupervisor {
     host: ProcessHost,
     lifecycle: Lifecycle,
     log: SourceLogger,
+    redactor: Redactor,
     keptLines = DEFAULT_KEPT_LINES
   ) {
     this.host = host;
     this.lifecycle = lifecycle;
     this.log = log;
+    this.redactor = redactor;
     this.keptLines = keptLines;
   }
 
@@ -114,7 +124,8 @@ export class ChildSupervisor {
     });
 
     const lines: string[] = [];
-    handle.onLine((stream, line) => {
+    handle.onLine((stream, raw) => {
+      const line = this.redactor.redact(raw);
       lines.push(line);
       if (lines.length > this.keptLines) lines.shift();
       options.onLine?.(stream, line);

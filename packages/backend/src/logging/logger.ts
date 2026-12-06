@@ -60,10 +60,18 @@ export class Logger {
 
   for(source: string): SourceLogger {
     return {
-      debug: (message, fields) => this.log('debug', source, message, fields),
-      info: (message, fields) => this.log('info', source, message, fields),
-      warn: (message, fields) => this.log('warn', source, message, fields),
-      error: (message, fields) => this.log('error', source, message, fields),
+      debug: (message, fields) => {
+        this.log('debug', source, message, fields);
+      },
+      info: (message, fields) => {
+        this.log('info', source, message, fields);
+      },
+      warn: (message, fields) => {
+        this.log('warn', source, message, fields);
+      },
+      error: (message, fields) => {
+        this.log('error', source, message, fields);
+      },
     };
   }
 

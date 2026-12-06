@@ -6,10 +6,11 @@ import {
   readdirSync,
   rmSync,
   statSync,
+  symlinkSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, parse } from 'node:path';
 import { Type } from 'typebox';
 import { IrisBoxError } from '@iris-box/core';
 import {
@@ -29,7 +30,7 @@ afterEach(() => {
 
 describe('nodeFiles', () => {
   it('없는 파일·폴더는 undefined·빈 배열, 그 밖의 실패는 던진다', () => {
-    const files = nodeFiles();
+    const files = nodeFiles(dir);
     expect(files.read(join(dir, 'none.json'))).toBeUndefined();
     expect(files.list(join(dir, 'none'))).toEqual([]);
     expect(() => files.read(dir)).toThrow(); // 폴더를 파일로 읽음
@@ -39,7 +40,7 @@ describe('nodeFiles', () => {
   });
 
   it('원자적으로 쓰고(임시 파일이 남지 않음) 덧붙이고 지운다. 새 파일은 0600, 새 폴더는 0700', () => {
-    const files = nodeFiles();
+    const files = nodeFiles(dir);
     const path = join(dir, 'a', 'b', 'state.json');
     files.writeAtomic(path, 'one');
     files.writeAtomic(path, 'two');
@@ -59,11 +60,39 @@ describe('nodeFiles', () => {
   });
 
   it('쓰다가 실패하면 임시 파일을 지운다', () => {
-    const files = nodeFiles();
+    const files = nodeFiles(dir);
     const target = join(dir, 'occupied');
     mkdirSync(join(target, 'inside'), { recursive: true }); // 비어 있지 않은 폴더 위로는 이름을 바꿀 수 없다
     expect(() => files.writeAtomic(target, 'x')).toThrow();
     expect(readdirSync(dir)).toEqual(['occupied']);
+  });
+  it('설정 폴더 밖은 거절한다 — .. 로 나가기, 밖의 절대 경로, 밖으로 이어진 심볼릭 링크', () => {
+    const root = join(dir, 'home');
+    const files = nodeFiles(root);
+    expect(files.list(root)).toEqual([]); // root 자체는 된다
+    files.writeAtomic('relative.json', 'x'); // 상대 경로는 root 기준
+    expect(files.read(join(root, 'relative.json'))).toBe('x');
+    const denied = (work: () => unknown) => {
+      expect(work).toThrow(IrisBoxError);
+      expect(work).toThrow('설정 폴더 밖');
+    };
+    denied(() => files.read(join(root, '..', 'escape.json')));
+    denied(() => files.writeAtomic('../escape.json', 'x'));
+    denied(() => files.append(join(dir, 'other', 'x.log'), 'x'));
+    denied(() => files.list(dir));
+    denied(() => files.remove(join(dir, 'home-sibling')));
+    const elsewhere = join(dir, 'elsewhere');
+    mkdirSync(elsewhere);
+    symlinkSync(elsewhere, join(root, 'link'), 'junction');
+    denied(() => files.writeAtomic(join(root, 'link', 'a', 'state.json'), 'x'));
+    expect(readdirSync(elsewhere)).toEqual([]);
+    writeFileSync(join(root, 'plain'), 'x');
+    expect(() => files.read(join(root, 'plain', 'under'))).toThrow(/ENOTDIR/);
+  });
+
+  it('root 가 파일 시스템의 뿌리여도 그 안의 경로를 받는다', () => {
+    const files = nodeFiles(parse(dir).root);
+    expect(files.read(join(dir, 'none.json'))).toBeUndefined();
   });
 });
 
@@ -81,7 +110,7 @@ describe('JsonStateStore', () => {
     const logger = new Logger({ clock: () => 0, redactor });
     logger.addSink({ write: (r) => void records.push(r) });
     const store = new JsonStateStore({
-      files: nodeFiles(),
+      files: nodeFiles(dir),
       dir,
       name: 'settings.json',
       schema,
@@ -98,7 +127,7 @@ describe('JsonStateStore', () => {
       expect(
         () =>
           new JsonStateStore({
-            files: nodeFiles(),
+            files: nodeFiles(dir),
             dir,
             name,
             schema,
@@ -157,5 +186,35 @@ describe('JsonStateStore', () => {
     expect((caught as IrisBoxError).code).toBe('denied');
     expect((caught as Error).message).not.toContain('fake-secret-value-123');
     expect(readdirSync(dir)).toEqual([]);
+  });
+  it('비밀값은 문자열 값과 키에서만 찾는다 — JSON 문법이나 숫자·참거짓과 겹쳐도 거절하지 않는다', () => {
+    const redactor = new Redactor();
+    redactor.remember('true');
+    redactor.remember('12');
+    redactor.remember('": ');
+    redactor.remember('fake-secret-value-123');
+    const store = new JsonStateStore({
+      files: nodeFiles(dir),
+      dir,
+      name: 'any.json',
+      schema: Type.Any(),
+      defaults: {},
+      redactor,
+      log: new Logger({ clock: () => 0, redactor }).for('config'),
+    });
+    store.write({ flag: true, count: 12, none: null, list: [1, 'ok', false] });
+    expect(store.read()).toEqual({
+      flag: true,
+      count: 12,
+      none: null,
+      list: [1, 'ok', false],
+    });
+    const deniedFor = (value: unknown) =>
+      expect(() => store.write(value)).toThrow(
+        expect.objectContaining({ code: 'denied' })
+      );
+    deniedFor({ list: ['a', { deep: 'fake-secret-value-123' }] });
+    deniedFor({ 'fake-secret-value-123': 1 });
+    deniedFor('fake-secret-value-123');
   });
 });

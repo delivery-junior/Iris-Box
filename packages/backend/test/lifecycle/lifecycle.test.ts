@@ -175,7 +175,7 @@ describe('stopChild', () => {
     expect(child.calls).toEqual(['send:{"type":"shutdown"}']);
   });
 
-  it('메시지를 무시하면 기다린 뒤 신호, IPC 가 닫혀 있어도 신호로 넘어간다', async () => {
+  it('메시지를 무시하면 기다린 뒤 신호, IPC 가 닫혀 있으면 기다리지 않고 바로 신호', async () => {
     vi.useFakeTimers();
     const ignoring = fakeChild({ onMessage: 'ignore' });
     const stopped = stopChild(ignoring.handle, {
@@ -190,9 +190,7 @@ describe('stopChild', () => {
     expect(ignoring.calls).toEqual(['send:"bye"', 'stop:2000']);
 
     const closed = fakeChild({ onMessage: 'throw' });
-    const second = stopChild(closed.handle, { message: 'bye' });
-    await vi.advanceTimersByTimeAsync(DEFAULT_GRACE_MS);
-    await second;
+    await stopChild(closed.handle, { message: 'bye' }); // 타이머를 돌리지 않아도 끝난다
     expect(closed.calls).toEqual(['send:"bye"', `stop:${DEFAULT_GRACE_MS}`]);
   });
 });
@@ -213,7 +211,13 @@ describe('ChildSupervisor', () => {
         return child.handle;
       },
     };
-    const supervisor = new ChildSupervisor(host, lifecycle, log, keptLines);
+    const supervisor = new ChildSupervisor(
+      host,
+      lifecycle,
+      log,
+      redactor,
+      keptLines
+    );
     return { supervisor, lifecycle, children, specs, records };
   }
 
@@ -254,6 +258,23 @@ describe('ChildSupervisor', () => {
       args: ['dist/index.js'],
     });
     expect(JSON.stringify(records)).not.toContain('fake-bot-token-77');
+  });
+
+  it('자식의 출력 줄은 남기거나 넘기기 전에 가린다', () => {
+    const { supervisor, children } = setup();
+    const seen: string[] = [];
+    const child = supervisor.start(
+      'bot',
+      { cmd: 'node', args: [], env: { IRIS_TOKEN: 'fake-bot-token-77' } },
+      { onLine: (_stream, line) => seen.push(line) }
+    );
+    children[0]!.line('stdout', 'token=fake-bot-token-77');
+    children[0]!.line('stderr', 'Authorization: Bearer abc.def');
+    expect(child.lastLines()).toEqual([
+      'token=***',
+      'Authorization: Bearer ***',
+    ]);
+    expect(seen).toEqual(child.lastLines());
   });
 
   it('줄을 받지 않아도 되고, 0 으로 끝나면 info 다. 기본으로 200줄을 남긴다', async () => {

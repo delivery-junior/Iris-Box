@@ -24,6 +24,18 @@ export interface StateStoreOptions<S extends TSchema> {
   log: SourceLogger;
 }
 
+/** 값 안의 문자열(객체의 키 포함)에 기억한 비밀값이 들어 있는지. 스키마를 통과한 JSON 값만 받는다 */
+function hasSecret(value: unknown, redactor: Redactor): boolean {
+  if (typeof value === 'string') return redactor.contains(value);
+  if (typeof value !== 'object' || value === null) return false;
+  if (Array.isArray(value)) {
+    return value.some((item) => hasSecret(item, redactor));
+  }
+  return Object.entries(value).some(
+    ([key, item]) => redactor.contains(key) || hasSecret(item, redactor)
+  );
+}
+
 export class JsonStateStore<S extends TSchema> {
   private readonly options: StateStoreOptions<S>;
   readonly path: string;
@@ -58,14 +70,13 @@ export class JsonStateStore<S extends TSchema> {
     if (!Value.Check(schema, value)) {
       throw new IrisBoxError('input', '설정 값의 모양이 올바르지 않습니다.');
     }
-    const text = `${JSON.stringify(value, null, 2)}\n`;
-    if (redactor.contains(text)) {
+    if (hasSecret(value, redactor)) {
       throw new IrisBoxError(
         'denied',
         '설정 파일에는 비밀값을 적을 수 없습니다. 비밀값 저장소에 넣고 이름만 적어 주세요.'
       );
     }
-    files.writeAtomic(this.path, text);
+    files.writeAtomic(this.path, `${JSON.stringify(value, null, 2)}\n`);
   }
 
   /** 읽고, 바꾸고, 쓴다. 쓴 값을 돌려준다 */
