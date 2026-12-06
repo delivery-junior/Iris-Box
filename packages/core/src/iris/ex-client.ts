@@ -273,22 +273,32 @@ export function wrapIrisClient(c: IrisClient): IrisExClient {
   };
 }
 
+/**
+ * 접속 정보(주소·토큰·지문)로 낮은 층 클라이언트를 만든다. 주소를 검사하고, 지문이 있으면 고정 전송을 쓴다.
+ * MCP 서버는 Iris-EX 응답을 그대로 다듬어야 해서 형이 있는 메서드 대신 이것을 쓴다.
+ */
+export function createIrisClientFor(
+  connection: IrisConnection,
+  policy: IrisRoutePolicy,
+  deps: IrisExClientDeps = {}
+): IrisClient {
+  const url = parseUrl(connection.url);
+  const transport = transportFor(url, connection, deps);
+  return createIrisClient({
+    url: connection.url,
+    token: connection.token,
+    ...transport,
+    timeoutMs: deps.timeoutMs,
+    policy,
+  });
+}
+
 export function createIrisExClient(
   connection: IrisConnection,
   policy: IrisRoutePolicy,
   deps: IrisExClientDeps = {}
 ): IrisExClient {
-  const url = parseUrl(connection.url);
-  const transport = transportFor(url, connection, deps);
-  return wrapIrisClient(
-    createIrisClient({
-      url: connection.url,
-      token: connection.token,
-      ...transport,
-      timeoutMs: deps.timeoutMs,
-      policy,
-    })
-  );
+  return wrapIrisClient(createIrisClientFor(connection, policy, deps));
 }
 
 export function createIrisExClientFactory(

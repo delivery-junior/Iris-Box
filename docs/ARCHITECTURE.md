@@ -693,7 +693,8 @@ Node 는 22 · 24 · 26 (지금과 같음). 데스크톱 빌드는 Electron 이 
 | 워크스페이스 뼈대: 패키지 8개 + 앱 1개의 자리, 인터페이스 파일(`src/api/`), 호출 계약(`packages/contract`), 의존 방향 lint, 두 번째 커버리지 문 | 있음. **인터페이스와 상수뿐이고 구현은 비어 있다** (영역마다 `export {}` 한 줄) |
 | `@iris-box/ui` 의 토큰(CSS)·글꼴과 WP-10 의 부품 전부, 디자인 규칙 검사(`scripts/check-design-rules.mjs`, 같은 검사를 테스트가 CI 에서 돌린다), 부품 모음(`packages/ui/test/gallery`) | 있음 (jsdom 테스트, 대비 계산 테스트). 부품 모음을 Linux 의 Chromium 에서 status.jr.delivery 와 나란히 찍어 눈으로 비교했다. 실제 화면(WP-12·13)에 붙여 본 적은 없다 |
 | [`apps/desktop/electron-builder.yml`](../apps/desktop/electron-builder.yml) | 초안. 한 번도 돌려 보지 않았다 |
-| 드라이버·Iris-EX 클라이언트·MCP 의 TypeScript 구현 | **없음** — direct 드라이버와 MCP 는 `lib/` 에 `.mjs` 로 있고, vm 드라이버는 진행 중 |
+| Iris-EX 클라이언트·MCP 서버 핵심의 TypeScript 구현 | 있음 (`packages/core/src/{iris,mcp}`, [WP-01](WORK-BREAKDOWN.md#wp-01)). 단위 테스트 100%, MCP 는 옛 `lib/mcp` 로 기록한 세션과 글자 단위로 같음을 테스트가 확인. **`iris-box mcp` 명령은 아직 `lib/mcp` 를 쓴다**(CLI 옮기기는 WP-02). 실제 Iris-EX 에 대고 확인한 것은 없음 |
+| 드라이버의 TypeScript 구현 | **없음** — direct 드라이버는 `lib/` 에 `.mjs` 로 있고, vm 드라이버는 진행 중 |
 | 최소 실행 틀: Electron 창 하나 + preload + utilityProcess 의 NestJS 백엔드 + 둘을 잇는 MessagePort 전송, 자리 표시 홈("설계 단계"), `app.ping` 왕복 | 있음. 단위 테스트 100% + CI 의 e2e(세 운영체제의 GitHub 실행기에서 포장 전 앱을 띄움). **포장한 앱으로는 확인하지 않았다** |
 | 검증·문구 엔진·코드 생성·손수정 감지·런타임·`app.ping` 밖의 백엔드 처리기·화면 틀과 화면들 | **없음** |
 | main 의 나머지: 백엔드 다시 띄우기, 트레이, 비밀값(safeStorage), 파일 고르기 창, 갱신 | **없음** |
