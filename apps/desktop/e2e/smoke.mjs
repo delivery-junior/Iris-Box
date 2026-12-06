@@ -67,21 +67,7 @@ try {
   assert.deepEqual(blocked, { inline: false, fetched: 'blocked' });
   console.log('ok  인라인 스크립트와 바깥 요청이 막힌다');
 
-  // 4. 우리 화면 밖으로 이동하지 않고, 새 창이 열리지 않는다
-  await page.evaluate(() => {
-    location.href = 'https://example.com/';
-  });
-  await page.waitForTimeout(500);
-  assert.ok(
-    page.url().startsWith('app://iris-box/'),
-    `이동이 막혀야 합니다 (지금 주소: ${page.url()})`
-  );
-  await page.evaluate(() => void window.open('https://example.com/'));
-  await page.waitForTimeout(500);
-  assert.equal(app.windows().length, 1);
-  console.log('ok  바깥 주소로 이동·새 창이 막힌다');
-
-  // 5. 창 설정이 문서의 값과 같다
+  // 4. 창 설정이 문서의 값과 같다
   const preferences = await app.evaluate(({ BrowserWindow }) => {
     const [window] = BrowserWindow.getAllWindows();
     const p = window.webContents.getLastWebPreferences();
@@ -101,6 +87,40 @@ try {
     webviewTag: false,
   });
   console.log('ok  창 보안 설정');
+
+  // 5. 백엔드 프로세스가 사라지면 화면이 알아차린다 (다시 띄우는 것은 아직 없다 — docs/WORK-BREAKDOWN.md WP-11)
+  const killed = await app.evaluate(({ app: electronApp }) => {
+    const backend = electronApp
+      .getAppMetrics()
+      .find(
+        (metric) =>
+          metric.type === 'Utility' && metric.name === 'iris-box-backend'
+      );
+    if (!backend) return false;
+    process.kill(backend.pid);
+    return true;
+  });
+  assert.equal(killed, true, '백엔드 프로세스를 찾아야 합니다');
+  await state
+    .filter({ hasText: '백엔드 연결 중' })
+    .waitFor({ timeout: 15_000 });
+  assert.equal(await page.getByTestId('backend-version').count(), 0);
+  console.log('ok  백엔드가 사라지면 화면이 연결 끊김을 보여 준다');
+
+  // (이동을 시도하면 그 뒤에는 화면의 요소를 기다릴 수 없어서 맨 마지막에 둔다)
+  // 6. 우리 화면 밖으로 이동하지 않고, 새 창이 열리지 않는다
+  await page.evaluate(() => {
+    location.href = 'https://example.com/';
+  });
+  await page.waitForTimeout(500);
+  assert.ok(
+    page.url().startsWith('app://iris-box/'),
+    `이동이 막혀야 합니다 (지금 주소: ${page.url()})`
+  );
+  await page.evaluate(() => void window.open('https://example.com/'));
+  await page.waitForTimeout(500);
+  assert.equal(app.windows().length, 1);
+  console.log('ok  바깥 주소로 이동·새 창이 막힌다');
 } finally {
   await app.close();
   rmSync(userData, { recursive: true, force: true });

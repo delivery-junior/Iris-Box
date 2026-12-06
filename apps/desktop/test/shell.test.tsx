@@ -133,6 +133,7 @@ function fakePort() {
   const port = {
     postMessage: (frame: { t: string; id: number }) => void sent.push(frame),
     onmessage: null as ((event: { data: unknown }) => void) | null,
+    onclose: null as (() => void) | null,
     start: vi.fn(),
     close: vi.fn(),
   };
@@ -194,6 +195,31 @@ describe('Root', () => {
     await waitFor(() =>
       expect(screen.getByTestId('backend-version').textContent).toBe('0.0.2')
     );
+  });
+
+  it('백엔드가 사라지면 지난 결과를 지우고 기다리는 상태로 돌아간다', async () => {
+    const fake = fakeWindow();
+    render(<Root target={fake.target} />);
+    const port = fake.arrive();
+    await port.receive({ t: 'hello', protocol: 1, backendVersion: '0.0.1' });
+    await waitFor(() => expect(port.sent).toHaveLength(1));
+    await port.receive({
+      t: 'res',
+      id: 1,
+      ok: true,
+      result: { nonce: 'home', backendVersion: '0.0.1', uptimeMs: 3 },
+    });
+    await waitFor(() =>
+      expect(screen.getByTestId('backend-state').textContent).toBe(
+        '백엔드 연결됨'
+      )
+    );
+
+    act(() => port.port.onclose?.());
+    expect(screen.getByTestId('backend-state').textContent).toBe(
+      '백엔드 연결 중'
+    );
+    expect(screen.queryByTestId('backend-version')).toBeNull();
   });
 
   it('인사의 프로토콜이 다르면 연결하지 않고 기다리는 상태로 둔다', async () => {

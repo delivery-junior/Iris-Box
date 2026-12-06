@@ -5,7 +5,6 @@ import type {
   BackendEnvironment,
   BackendPort,
 } from '@iris-box/backend';
-import type { ClientFrame } from '@iris-box/contract';
 
 /** Electron MessagePortMain 가운데 쓰는 부분 */
 export interface PortLike {
@@ -35,7 +34,7 @@ export function toBackendPort(port: PortLike): BackendPort {
   return {
     post: (frame) => port.postMessage(frame),
     onFrame: (listener) => {
-      port.on('message', (event) => listener(event.data as ClientFrame));
+      port.on('message', (event) => listener(event.data));
       port.start();
     },
     onClose: (listener) => port.on('close', listener),
@@ -55,8 +54,8 @@ export function startBackendHost(
   const waiting: PortLike[] = [];
 
   parent.on('message', (event) => {
-    const message = event.data as HostMessage;
-    if (message.type === 'init') {
+    const message = event.data as HostMessage | { type?: undefined } | null;
+    if (message?.type === 'init') {
       void create(message.environment).then(
         (created) => {
           backend = created;
@@ -67,13 +66,14 @@ export function startBackendHost(
         },
         () => exit(1)
       );
-    } else if (message.type === 'attach') {
+    } else if (message?.type === 'attach') {
       const [port] = event.ports;
       if (!port) return;
       if (backend) backend.attach(toBackendPort(port));
       else waiting.push(port);
-    } else {
+    } else if (message?.type === 'shutdown') {
       void (backend?.close() ?? Promise.resolve()).then(() => exit(0));
     }
+    // 그 밖의 값은 버린다
   });
 }

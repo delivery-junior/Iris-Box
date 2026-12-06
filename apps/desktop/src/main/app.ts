@@ -38,6 +38,7 @@ interface WebContentsLike {
 interface WindowLike {
   webContents: WebContentsLike;
   loadURL(url: string): Promise<void>;
+  on(event: 'closed', listener: () => void): void;
 }
 
 interface UtilityProcessLike {
@@ -112,6 +113,8 @@ export function createAppProtocolHandler(
 
 export function startMain(electron: ElectronLike, config: MainConfig): void {
   const { app, protocol } = electron;
+  // 창이 살아 있는 동안 참조를 쥐고 있다가 닫히면 놓는다
+  const windows = new Set<WindowLike>();
 
   // 앱이 준비되기 전에 해야 한다
   protocol.registerSchemesAsPrivileged([
@@ -143,6 +146,8 @@ export function startMain(electron: ElectronLike, config: MainConfig): void {
       backgroundColor: '#f9f7f3',
       webPreferences: { ...WINDOW_SECURITY, preload: config.preloadFile },
     });
+    windows.add(window);
+    window.on('closed', () => windows.delete(window));
     const contents = window.webContents;
 
     // 새 창을 열지 않고, 우리 화면 밖으로 이동하지 않고, 권한 요청은 모두 거절한다

@@ -331,6 +331,7 @@ REST 가 아니라 **메서드 이름 + 입력 + 출력** 이다(자원 주소·
 - **생성자 인자에는 항상 `@Inject(토큰)` 을 적는다**([`tokens.ts`](../packages/backend/src/api/tokens.ts)). 형 정보로 주입하지 않는다 —
   `emitDecoratorMetadata` 에 기대지 않으므로 어떤 변환기(esbuild, oxc, tsc)로 빌드·테스트해도 결과가 같다.
 - 검사에 `class-validator` 를 쓰지 않는다. 계약의 스키마가 그 일을 한다.
+- 포트로 들어온 값은 먼저 **봉투의 모양인지**(`isClientFrame`) 본다. 아니면 버린다 — 화면이 보낸 값 때문에 백엔드가 죽지 않게.
 - NestJS 는 처리기가 던진 예외를 기본으로 `{ status: 'error', message }` 로 바꿔 버린다. 오류의 종류(`IrisBoxError` 의 `code`)를
   잃지 않도록 전역 필터([`PassThroughFilter`](../packages/backend/src/transport/pass-through.filter.ts))가 원래 오류를 전송 계층까지
   그대로 올리고, 화면에 무엇을 보낼지는 전송 계층이 정한다.
@@ -589,7 +590,8 @@ Studio 로 간다. 이 경우 3~6번은 없다.
 - 보는 것: 창이 뜬다 → `app.ping` 왕복 → (기능이 생기는 대로) 처음 실행 흐름, 기능 만들기 → 코드 생성 → 손수정 감지,
   샌드박스. **보안 설정도 여기서 한 번 더 확인**한다: 화면에서 `require`·`process` 가 없고, 바깥 주소로의 탐색이 막힌다.
 - 지금 있는 것은 앞의 둘과 보안 확인이다: 창 → preload → MessagePort → utilityProcess 의 NestJS 까지 `app.ping` 왕복, 화면에
-  `require` · `process` 없음, 인라인 스크립트와 바깥 요청이 CSP 로 막힘, 바깥 주소로 이동·새 창 막힘, 창 설정 값.
+  `require` · `process` 없음, 인라인 스크립트와 바깥 요청이 CSP 로 막힘, 바깥 주소로 이동·새 창 막힘, 창 설정 값,
+  백엔드 프로세스를 죽이면 화면이 연결 끊김을 알아차림(다시 띄우는 것은 아직 없다).
 - e2e 는 "붙였을 때 돈다"를 보는 것이고, 커버리지 숫자에는 들어가지 않는다.
 
 ### 디자인 규칙 지키기

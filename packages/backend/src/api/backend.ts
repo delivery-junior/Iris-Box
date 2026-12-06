@@ -1,7 +1,6 @@
 // 백엔드의 공개 모양: 실행 환경, 전송 수단, 영역별 처리기.
 // 구현은 영역마다 NestJS 모듈 하나다 (docs/ARCHITECTURE.md "백엔드", docs/WORK-BREAKDOWN.md WP-07~09).
 import type {
-  ClientFrame,
   EventName,
   EventParams,
   EventPayload,
@@ -26,12 +25,13 @@ export interface BackendEnvironment {
 }
 
 /**
- * 전송 수단. 봉투(ClientFrame / ServerFrame)를 실어 나르기만 한다.
+ * 전송 수단. 봉투(계약의 ClientFrame / ServerFrame)를 실어 나르기만 한다.
  * 데스크톱: Electron MessagePort. headless(v2): loopback 소켓. 처리기는 전송 수단을 모른다.
  */
 export interface BackendPort {
   post(frame: ServerFrame | HelloFrame): void;
-  onFrame(listener: (frame: ClientFrame) => void): void;
+  /** 포트로 들어온 값 그대로. 봉투의 모양인지는 전송 계층이 확인한다 */
+  onFrame(listener: (frame: unknown) => void): void;
   onClose(listener: () => void): void;
 }
 

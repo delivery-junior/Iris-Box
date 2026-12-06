@@ -15,6 +15,7 @@ function fakePort() {
   const port: ClientPort = {
     postMessage: (frame) => void sent.push(frame),
     onmessage: null,
+    onclose: null,
     start: vi.fn(),
     close: vi.fn(),
   };
@@ -135,6 +136,37 @@ describe('createRpcClient', () => {
     await expect(call).rejects.toThrow('연결이 끊겼습니다');
     await expect(client.ready).rejects.toThrow('연결이 끊겼습니다');
     expect(port.close).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('createRpcClient — 백엔드가 사라졌을 때', () => {
+  it('걸려 있던 호출을 오류로 끝내고 알린다', async () => {
+    const { port } = fakePort();
+    const onLost = vi.fn();
+    const client = createRpcClient(port, onLost);
+    const call = client.call('app.ping', { nonce: 'a' });
+    port.onclose?.();
+    await expect(call).rejects.toThrow('연결이 끊겼습니다');
+    await expect(client.ready).rejects.toThrow('연결이 끊겼습니다');
+    expect(onLost).toHaveBeenCalledTimes(1);
+    expect(port.close).not.toHaveBeenCalled();
+  });
+
+  it('알릴 곳을 주지 않아도 된다', async () => {
+    const { port } = fakePort();
+    const client = createRpcClient(port);
+    const call = client.call('app.ping', { nonce: 'a' });
+    port.onclose?.();
+    await expect(call).rejects.toThrow('연결이 끊겼습니다');
+  });
+
+  it('우리가 닫은 경우에는 알리지 않는다', () => {
+    const { port } = fakePort();
+    const onLost = vi.fn();
+    const client = createRpcClient(port, onLost);
+    client.close();
+    expect(port.onclose).toBeNull();
+    expect(onLost).not.toHaveBeenCalled();
   });
 });
 

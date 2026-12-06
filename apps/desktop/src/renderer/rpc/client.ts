@@ -17,6 +17,8 @@ import {
 export interface ClientPort {
   postMessage(message: ClientFrame): void;
   onmessage: ((event: { data: unknown }) => void) | null;
+  /** 반대쪽(백엔드)이 사라졌을 때 */
+  onclose: (() => void) | null;
   start(): void;
   close(): void;
 }
@@ -44,7 +46,13 @@ interface Pending {
   reject(error: Error): void;
 }
 
-export function createRpcClient(port: ClientPort): ConnectedClient {
+/**
+ * @param onLost 백엔드 쪽에서 연결이 끊겼을 때 (우리가 close() 한 경우에는 부르지 않는다)
+ */
+export function createRpcClient(
+  port: ClientPort,
+  onLost: () => void = () => {}
+): ConnectedClient {
   let nextId = 1;
   const calls = new Map<number, Pending>();
   const listeners = new Map<number, (payload: unknown) => void>();
@@ -76,6 +84,18 @@ export function createRpcClient(port: ClientPort): ConnectedClient {
       listeners.delete(frame.id);
     }
   };
+  /** 걸려 있는 호출을 오류로 끝낸다 */
+  const abandon = () => {
+    const gone = new Error('백엔드와의 연결이 끊겼습니다.');
+    for (const call of calls.values()) call.reject(gone);
+    calls.clear();
+    listeners.clear();
+    hello.reject(gone);
+  };
+  port.onclose = () => {
+    abandon();
+    onLost();
+  };
   port.start();
 
   return {
@@ -100,11 +120,8 @@ export function createRpcClient(port: ClientPort): ConnectedClient {
       };
     },
     close() {
-      const gone = new Error('백엔드와의 연결이 끊겼습니다.');
-      for (const call of calls.values()) call.reject(gone);
-      calls.clear();
-      listeners.clear();
-      hello.reject(gone);
+      port.onclose = null;
+      abandon();
       port.close();
     },
   };

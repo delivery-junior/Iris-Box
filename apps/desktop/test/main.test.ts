@@ -134,6 +134,7 @@ function fakeElectron() {
     session: { setPermissionRequestHandler: vi.fn() },
   };
   const windowOptions: unknown[] = [];
+  const windowListeners: Record<string, () => void> = {};
   const loadURL = vi.fn(async () => {});
   const channels: { port1: object; port2: object }[] = [];
   const handle = vi.fn();
@@ -149,6 +150,8 @@ function fakeElectron() {
     BrowserWindow: class {
       webContents = contents;
       loadURL = loadURL;
+      on = (event: string, listener: () => void) =>
+        void (windowListeners[event] = listener);
       constructor(options: unknown) {
         windowOptions.push(options);
       }
@@ -174,6 +177,7 @@ function fakeElectron() {
     backend,
     contents,
     windowOptions,
+    windowListeners,
     loadURL,
     channels,
     handle,
@@ -307,6 +311,14 @@ describe('startMain', () => {
       );
     }
     expect(CHANNEL_PORT).toBe('iris-box:port');
+  });
+
+  it('창이 닫히면 쥐고 있던 참조를 놓는다', async () => {
+    const fake = fakeElectron();
+    startMain(fake.electron, config);
+    await fake.ready();
+    expect(fake.windowListeners.closed).toBeTypeOf('function');
+    expect(() => fake.windowListeners.closed?.()).not.toThrow();
   });
 
   it('창이 모두 닫히면 백엔드에 끝내라고 알리고 앱을 끝낸다', async () => {

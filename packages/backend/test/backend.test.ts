@@ -30,7 +30,7 @@ const environment: BackendEnvironment = {
 /** 메모리 포트: 화면 쪽에서 send 로 넣고, 백엔드가 보낸 것은 sent 에 쌓인다 */
 function memoryPort() {
   const sent: (ServerFrame | HelloFrame)[] = [];
-  let onFrame: (frame: ClientFrame) => void = () => {};
+  let onFrame: (frame: unknown) => void = () => {};
   let onClose: () => void = () => {};
   let wake: () => void = () => {};
   const port: BackendPort = {
@@ -45,6 +45,8 @@ function memoryPort() {
     port,
     sent,
     send: (frame: ClientFrame) => onFrame(frame),
+    /** 봉투가 아닌 값도 넣어 본다 */
+    sendRaw: (frame: unknown) => onFrame(frame),
     close: () => onClose(),
     /** 보낸 것이 count 개가 될 때까지 기다린다 */
     async until(count: number) {
@@ -291,6 +293,73 @@ describe('PortServer — 오류', () => {
   });
 });
 
+describe('PortServer — 믿을 수 없는 입력', () => {
+  it('봉투의 모양이 아닌 값은 버리고, 그 뒤의 올바른 요청에는 계속 답한다', async () => {
+    const { app, client, reported } = await probe();
+    for (const junk of [
+      null,
+      undefined,
+      'req',
+      7,
+      {},
+      { t: 'req' },
+      { t: 'req', id: 'x', method: 'app.ping' },
+    ]) {
+      client.sendRaw(junk);
+    }
+    client.send({
+      t: 'req',
+      id: 1,
+      method: 'app.ping',
+      params: { nonce: 'fine' },
+    });
+    const frames = await client.until(2);
+    expect(frames).toHaveLength(2);
+    expect(frames[1]).toMatchObject({ t: 'res', id: 1, ok: true });
+    expect(reported).toEqual([]);
+    await app.close();
+  });
+
+  it('처리기를 부르는 단계에서 던져진 것도 internal 로 바꿔 답한다 (백엔드가 죽지 않는다)', async () => {
+    const { server, app, client, reported } = await probe();
+    // NestJS 를 거치지 않고 직접 꽂은 처리기: 던진 것이 스트림으로 바뀌지 않고 그대로 올라온다
+    server.addHandler('app.editors', () =>
+      Promise.reject(new Error('raw-detail'))
+    );
+    server.addHandler('bot.log', () => {
+      throw new Error('raw-sub-detail');
+    });
+    client.send({ t: 'req', id: 1, method: 'app.editors', params: {} });
+    client.send({
+      t: 'sub',
+      id: 2,
+      event: 'bot.log',
+      params: { projectId: 'p' },
+    });
+    const frames = await client.until(3);
+    expect(frames.find((f) => 'id' in f && f.id === 1)).toEqual({
+      t: 'res',
+      id: 1,
+      ok: false,
+      error: {
+        code: 'internal',
+        message: '문제가 생겼습니다. 로그를 확인해 주세요.',
+      },
+    });
+    expect(frames.find((f) => 'id' in f && f.id === 2)).toMatchObject({
+      t: 'end',
+      id: 2,
+      error: { code: 'internal' },
+    });
+    expect(JSON.stringify(frames)).not.toContain('detail');
+    expect(reported.map(String).sort()).toEqual([
+      'Error: raw-detail',
+      'Error: raw-sub-detail',
+    ]);
+    await app.close();
+  });
+});
+
 describe('PortServer — 구독', () => {
   it('이벤트를 흘려보내고, 해지하면 원천의 구독도 끊는다', async () => {
     const { app, client } = await probe();
@@ -373,6 +442,75 @@ describe('PortServer — 구독', () => {
     logs.complete();
     await client.until(2);
     expect(client.sent[1]).toEqual({ t: 'end', id: 21 });
+    await app.close();
+  });
+
+  it('구독이 시작되는 사이에 해지되면 원천을 붙이지 않고 아무것도 보내지 않는다', async () => {
+    const { server, app, client } = await probe();
+    let release: (value: unknown) => void = () => {};
+    let subscribedTo = 0;
+    server.addHandler(
+      'bot.log',
+      () =>
+        new Promise((resolve) => {
+          release = resolve;
+        })
+    );
+    const source = new Observable(() => {
+      subscribedTo += 1;
+    });
+    client.send({
+      t: 'sub',
+      id: 40,
+      event: 'bot.log',
+      params: { projectId: 'p' },
+    });
+    client.send({ t: 'unsub', id: 40 }); // 아직 처리기가 답하기 전
+    release(source);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(subscribedTo).toBe(0);
+    expect(client.sent).toHaveLength(1); // 인사뿐
+    await app.close();
+  });
+
+  it('구독이 시작되는 사이에 포트가 닫혀도 원천이 남지 않는다', async () => {
+    const { server, app, client } = await probe();
+    let release: (value: unknown) => void = () => {};
+    let subscribedTo = 0;
+    server.addHandler(
+      'bot.log',
+      () =>
+        new Promise((resolve) => {
+          release = resolve;
+        })
+    );
+    const source = new Observable(() => {
+      subscribedTo += 1;
+    });
+    client.send({
+      t: 'sub',
+      id: 41,
+      event: 'bot.log',
+      params: { projectId: 'p' },
+    });
+    client.close();
+    release(source);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(subscribedTo).toBe(0);
+    expect(client.sent).toHaveLength(1);
+    await app.close();
+  });
+
+  it('같은 번호로 다시 구독하면 앞의 것을 끊고 새것만 남긴다', async () => {
+    const { app, client } = await probe();
+    client.send({ t: 'sub', id: 50, event: 'app.log', params: {} });
+    await vi.waitFor(() => expect(logs.observers.length).toBe(1));
+    client.send({ t: 'sub', id: 50, event: 'app.log', params: {} });
+    await vi.waitFor(() => expect(unsubscribed).toBe(1));
+    await vi.waitFor(() => expect(logs.observers.length).toBe(1));
+    logs.next({ timeMs: 1, level: 'info', source: 'test', message: '한 번만' });
+    await client.until(2);
+    expect(client.sent).toHaveLength(2);
     await app.close();
   });
 

@@ -13,7 +13,9 @@ export function Root({ target }: { target: BridgedWindow }) {
     let client: ConnectedClient | undefined;
     const stop = listenForPort(target, (port) => {
       client?.close();
-      const next = createRpcClient(port);
+      const next = createRpcClient(port, () =>
+        setConnection({ state: 'waiting' })
+      );
       client = next;
       next.ready.then(
         () => setConnection({ state: 'connected', client: next }),

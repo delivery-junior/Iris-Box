@@ -149,6 +149,20 @@ describe('startBackendHost', () => {
     expect(exit).toHaveBeenCalledWith(0);
   });
 
+  it('모르는 메시지는 버린다', async () => {
+    const host = fakeParent();
+    const create = vi.fn(async () => fakeBackend().backend);
+    const exit = vi.fn();
+    startBackendHost(host.parent, create, exit);
+    for (const data of [null, undefined, 'text', 42, {}, { type: 'other' }]) {
+      host.send(data);
+    }
+    await settle();
+    expect(create).not.toHaveBeenCalled();
+    expect(exit).not.toHaveBeenCalled();
+    expect(host.posted).toEqual([]);
+  });
+
   it('백엔드를 띄우지 못하면 1 로 끝난다', async () => {
     const host = fakeParent();
     const exit = vi.fn();

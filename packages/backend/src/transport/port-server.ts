@@ -4,14 +4,14 @@ import {
   EVENTS,
   METHODS,
   PROTOCOL_VERSION,
-  type ClientFrame,
+  isClientFrame,
   type EventDef,
   type MethodDef,
   type RpcError,
 } from '@iris-box/contract';
 import { isIrisBoxError } from '@iris-box/core';
 import { Server, type CustomTransportStrategy } from '@nestjs/microservices';
-import { firstValueFrom, type Subscription } from 'rxjs';
+import { Subscription, firstValueFrom } from 'rxjs';
 import type { TSchema } from 'typebox';
 import { Value } from 'typebox/value';
 import type { BackendPort } from '../api/backend.ts';
@@ -124,17 +124,25 @@ export class PortServer extends Server implements CustomTransportStrategy {
       };
       return { ok: false as const, error };
     }
-    // NestJS 는 처리기가 던진 예외도 "오류를 내는 스트림"으로 바꿔 돌려준다 (PassThroughFilter 가 원래 오류를 그대로 싣는다).
-    // 그래서 여기서는 던져지는 것이 없고, 오류는 스트림을 읽는 쪽에서 받는다.
-    const stream = this.transformToObservable(await handler(params, undefined));
-    return { ok: true as const, stream };
+    // NestJS 를 거친 처리기는 던진 예외도 "오류를 내는 스트림"으로 바꿔 돌려준다 (PassThroughFilter 가 원래 오류를 싣는다).
+    // 그래도 처리기를 부르는 단계에서 던져지는 것이 있으면 같은 방식으로 바꿔 답한다 — 백엔드가 죽지 않게.
+    try {
+      const stream = this.transformToObservable(
+        await handler(params, undefined)
+      );
+      return { ok: true as const, stream };
+    } catch (error) {
+      return { ok: false as const, error: this.toError(error) };
+    }
   }
 
   private async handle(
     port: BackendPort,
     subscriptions: Map<number, Subscription>,
-    frame: ClientFrame
+    frame: unknown
   ): Promise<void> {
+    // 봉투의 모양이 아니면 버린다 (답할 번호도 알 수 없다)
+    if (!isClientFrame(frame)) return;
     if (frame.t === 'unsub') {
       subscriptions.get(frame.id)?.unsubscribe();
       subscriptions.delete(frame.id);
@@ -159,27 +167,32 @@ export class PortServer extends Server implements CustomTransportStrategy {
       }
       return;
     }
+
+    // 구독: 처리기를 부르기 전에 자리를 먼저 잡아 둔다. 시작하는 사이에 해지되거나 포트가 닫히면
+    // 자리가 이미 닫혀 있으므로, 뒤늦게 붙인 원천 구독은 붙는 즉시 끊긴다.
+    // 같은 번호의 구독이 이미 있으면 그것부터 끊는다 (번호를 다시 쓴 클라이언트 때문에 원천이 남지 않게).
+    subscriptions.get(id)?.unsubscribe();
+    const slot = new Subscription();
+    subscriptions.set(id, slot);
     const called = await this.invoke(
       frame.event,
       paramsOf(frame.event),
       frame.params
     );
+    if (slot.closed) return;
+    const finish = (error?: RpcError) => {
+      subscriptions.delete(id);
+      port.post(error ? { t: 'end', id, error } : { t: 'end', id });
+    };
     if (!called.ok) {
-      port.post({ t: 'end', id, error: called.error });
+      finish(called.error);
       return;
     }
-    subscriptions.set(
-      id,
+    slot.add(
       called.stream.subscribe({
         next: (payload: unknown) => port.post({ t: 'evt', id, payload }),
-        error: (error: unknown) => {
-          subscriptions.delete(id);
-          port.post({ t: 'end', id, error: this.toError(error) });
-        },
-        complete: () => {
-          subscriptions.delete(id);
-          port.post({ t: 'end', id });
-        },
+        error: (error: unknown) => finish(this.toError(error)),
+        complete: () => finish(),
       })
     );
   }

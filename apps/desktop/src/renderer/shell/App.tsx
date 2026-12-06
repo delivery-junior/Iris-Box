@@ -49,8 +49,11 @@ export function App({ connection }: { connection: Connection }) {
     };
   }, [connection]);
 
+  // 연결이 없으면(처음, 또는 백엔드가 사라진 뒤) 지난 왕복 결과를 보여 주지 않는다
+  const shown: Ping =
+    connection.state === 'connected' ? ping : { state: 'pending' };
   const label =
-    LABEL[connection.state === 'unavailable' ? 'unavailable' : ping.state];
+    LABEL[connection.state === 'unavailable' ? 'unavailable' : shown.state];
 
   return (
     <main className="dj-page">
@@ -66,15 +69,15 @@ export function App({ connection }: { connection: Connection }) {
           <Tag tone={label.tone} data-testid="backend-state">
             {label.text}
           </Tag>
-          {ping.state === 'ok' && (
+          {shown.state === 'ok' && (
             <span className="dj-num" data-testid="backend-version">
-              {ping.backendVersion}
+              {shown.backendVersion}
             </span>
           )}
         </p>
-        {ping.state === 'failed' && (
+        {shown.state === 'failed' && (
           <p role="alert" className="dj-note">
-            {ping.message}
+            {shown.message}
           </p>
         )}
         {connection.state === 'unavailable' && (
