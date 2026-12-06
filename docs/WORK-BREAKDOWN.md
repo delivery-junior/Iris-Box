@@ -199,6 +199,10 @@ vm 병합 뒤:  └─ WP-02                                                    
 
 **백엔드 기반 — 전송, app 영역, 로그**
 
+- **이미 있는 것**(출발점): `createBackend`, 전송 계층 [`PortServer`](../packages/backend/src/transport/port-server.ts)(req/res · sub/evt/unsub/end,
+  입력 검사, 오류 바꾸기, `missing()`), [`PassThroughFilter`](../packages/backend/src/transport/pass-through.filter.ts), `app.ping` 처리기와 그 테스트.
+  이 묶음은 아래에서 **남은 것**을 한다: `app.editors` · `app.openInEditor` · `app.log`, 파일 로그와 가림, 출력 검사(개발 빌드),
+  자리 표시 모듈, 모든 영역이 채워진 뒤 `missing()` 강제.
 - **목표**: NestJS 앱을 띄우고 계약의 봉투를 처리기에 잇는다. `app.ping` 이 메모리 포트로 왕복한다.
 - **소유 폴더**: `packages/backend/src/transport/`, `packages/backend/src/app/`, `packages/backend/src/logging/`,
   `packages/backend/src/create-backend.ts`, `packages/backend/test/{transport,app,logging}/`
@@ -294,13 +298,18 @@ vm 병합 뒤:  └─ WP-02                                                    
 
 **데스크톱 틀 — main, preload, backend-host, 화면 틀, e2e**
 
+- **이미 있는 것**(출발점): [`startMain`](../apps/desktop/src/main/app.ts)(창 하나, 보안 설정, `app://` 주소, 탐색·새 창·권한 막기, 포트 넘기기),
+  [preload 의 `installBridge`](../apps/desktop/src/preload/bridge.ts), [`startBackendHost`](../apps/desktop/src/backend-host/host.ts),
+  화면 쪽 [`createRpcClient`](../apps/desktop/src/renderer/rpc/client.ts) · `listenForPort`, 자리 표시 홈, e2e 한 개, CI 의 `desktop` 작업.
+  이 묶음은 **남은 것**을 한다: 백엔드가 죽었을 때 다시 띄우기와 상태 채널, 끝낼 때 순서(봇·VM), 트레이, `safeStorage` 비밀값과 main ↔ 백엔드
+  제어 통로, 파일 고르기 창과 경로 표(grant), `ipcMain` 처리기의 보낸 쪽 확인, 화면 틀(사이드바·위 막대), 화면 비교.
 - **목표**: 창이 뜨고, 화면이 백엔드와 `app.ping` 을 왕복하고, [보안 설정](ARCHITECTURE.md#6-보안-모델)이 테스트로 고정된다.
 - **소유 폴더**: `apps/desktop/src/main/`, `apps/desktop/src/preload/`, `apps/desktop/src/backend-host/`,
   `apps/desktop/src/renderer/shell/`, `apps/desktop/src/renderer/rpc/`, `apps/desktop/src/renderer/main.tsx`, `apps/desktop/index.html`,
   `apps/desktop/test/`, `apps/desktop/e2e/`, `apps/desktop/vite.*.config.ts`, `apps/desktop/tsconfig*.json`
 - **구현할 인터페이스**: [`RpcClient`](../packages/contract/src/index.ts)(MessagePort 구현), `BackendPort`(MessagePort 구현),
   `SecretStore`(safeStorage 구현 + main ↔ 백엔드 제어 통로), 경로 표(grant).
-- **더할 의존성**: `playwright`(개발, e2e). CI 에 `desktop` 작업 추가(공유 약속 `.github/workflows/ci.yml` 을 고쳐도 되는 묶음).
+- **더할 의존성**: 없음(`playwright-core` 는 이미 있다). 화면 비교를 넣을 때 CI 의 `desktop` 작업을 고친다(공유 약속 `.github/workflows/ci.yml` 을 고쳐도 되는 묶음).
 - **완료 확인**
   - 단위: `createMainApp(electronApi, deps)` 를 가짜 Electron 으로 — 창 옵션이 표의 값 그대로, 탐색·새 창·권한 요청이 막힘,
     IPC 채널이 표의 넷뿐, 보낸 쪽 확인, 백엔드가 죽으면 60초 안 3번까지 다시 띄움, 끝낼 때 순서.

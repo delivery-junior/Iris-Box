@@ -320,6 +320,8 @@ REST 가 아니라 **메서드 이름 + 입력 + 출력** 이다(자원 주소·
   예상하지 못한 예외는 `internal` + "문제가 생겼습니다. 로그를 확인해 주세요" 로 바꾸고 자세한 내용은 백엔드 로그에만 남긴다.
 - 이벤트(로그·진행 상황·상태 변화)는 처리기가 `Observable` 을 돌려주는 것으로 구현한다. 해지하거나 포트가 닫히면 구독을 끊는다.
 - 백엔드가 뜰 때 전송 계층이 **계약의 모든 이름에 처리기가 정확히 하나씩 있는지** 확인하고, 아니면 뜨지 않는다.
+  (지금은 `app.ping` 하나만 있어 확인을 강제하지 않는다. 빈 이름은 `missing()` 으로 볼 수 있고, 불리면 "아직 만들지 않은 기능입니다" 로 답한다.
+  영역이 모두 채워지면 강제로 바꾼다 — [WP-07](WORK-BREAKDOWN.md#wp-07).)
 
 ### NestJS 를 쓰는 방식
 
@@ -329,6 +331,12 @@ REST 가 아니라 **메서드 이름 + 입력 + 출력** 이다(자원 주소·
 - **생성자 인자에는 항상 `@Inject(토큰)` 을 적는다**([`tokens.ts`](../packages/backend/src/api/tokens.ts)). 형 정보로 주입하지 않는다 —
   `emitDecoratorMetadata` 에 기대지 않으므로 어떤 변환기(esbuild, oxc, tsc)로 빌드·테스트해도 결과가 같다.
 - 검사에 `class-validator` 를 쓰지 않는다. 계약의 스키마가 그 일을 한다.
+- 포트로 들어온 값은 먼저 **봉투의 모양인지**(`isClientFrame`) 본다. 아니면 버린다 — 화면이 보낸 값 때문에 백엔드가 죽지 않게.
+- NestJS 는 처리기가 던진 예외를 기본으로 `{ status: 'error', message }` 로 바꿔 버린다. 오류의 종류(`IrisBoxError` 의 `code`)를
+  잃지 않도록 전역 필터([`PassThroughFilter`](../packages/backend/src/transport/pass-through.filter.ts))가 원래 오류를 전송 계층까지
+  그대로 올리고, 화면에 무엇을 보낼지는 전송 계층이 정한다.
+- 데코레이터는 옛 방식(`experimentalDecorators`)이다. 테스트 변환기에는 [`vitest.config.ts`](../vitest.config.ts) 의
+  `oxc.decorator.legacy` 로 알려 준다.
 
 ### headless 와 MCP
 
@@ -552,6 +560,10 @@ Studio 로 간다. 이 경우 3~6번은 없다.
 2. `vitest.config.ts` 의 `coverage.exclude` 가 `'**/*.d.ts'` 하나뿐이다.
 3. `package.json` 의 스크립트가 커버리지 대상을 바꾸는 옵션을 쓰지 않는다.
 
+이 스크립트는 글자를 찾는 단순한 검사다. 마음먹고 돌아가려면 돌아갈 수 있고, 스크립트 자신은 커버리지 대상이 아니다
+(`scripts/` 는 저장소 도구). 실수로 들어오는 것을 막는 문이지 검토를 대신하지 않는다 — `vitest.config.ts` 와 이 스크립트를
+바꾸는 PR 은 검토에서 따로 본다.
+
 **형만 있는 파일**(인터페이스·형 선언만 있는 `.ts`)은 대상에 들어가지만 변환하면 실행할 문장이 0개라서 보고서에 "빈 파일"로
 나오고 비율에 영향을 주지 않는다. 빼는 설정을 두지 않는다 — 그런 파일에 함수나 상수가 생기는 순간 자동으로 세어진다.
 (뼈대에서 확인: 불러오지 않는 파일에 함수를 하나 넣으면 0% 로 잡히고 기준 미달로 실패한다.)
@@ -572,10 +584,14 @@ Studio 로 간다. 이 경우 3~6번은 없다.
 
 ### e2e — Playwright 로 Electron 띄우기
 
-- `playwright` 의 `_electron.launch()` 로 포장 전 앱을 띄운다. Linux CI 에서는 `xvfb-run`.
+- `playwright-core` 의 `_electron.launch()` 로 포장 전 앱을 띄운다([`apps/desktop/e2e/smoke.mjs`](../apps/desktop/e2e/smoke.mjs)).
+  Linux CI 에서는 `xvfb-run`. Chromium sandbox 를 끄지 않고 돌린다(Ubuntu 실행기에서는 사용자 네임스페이스 제한만 푼다).
 - 백엔드는 진짜, 그 아래는 가짜: 드라이버는 환경 변수로 고른 가짜 드라이버, Iris-EX 는 `testkit` 의 가짜 서버.
 - 보는 것: 창이 뜬다 → `app.ping` 왕복 → (기능이 생기는 대로) 처음 실행 흐름, 기능 만들기 → 코드 생성 → 손수정 감지,
   샌드박스. **보안 설정도 여기서 한 번 더 확인**한다: 화면에서 `require`·`process` 가 없고, 바깥 주소로의 탐색이 막힌다.
+- 지금 있는 것은 앞의 둘과 보안 확인이다: 창 → preload → MessagePort → utilityProcess 의 NestJS 까지 `app.ping` 왕복, 화면에
+  `require` · `process` 없음, 인라인 스크립트와 바깥 요청이 CSP 로 막힘, 바깥 주소로 이동·새 창 막힘, 창 설정 값,
+  백엔드 프로세스를 죽이면 화면이 연결 끊김을 알아차림(다시 띄우는 것은 아직 없다).
 - e2e 는 "붙였을 때 돈다"를 보는 것이고, 커버리지 숫자에는 들어가지 않는다.
 
 ### 디자인 규칙 지키기
@@ -605,7 +621,7 @@ Studio 로 간다. 이 경우 3~6번은 없다.
 |---|---|---|---|
 | `CI` · `test (22)` `test (24)` `test (26)` | PR, main | `npm ci` → 옛 CLI 테스트 → 형 검사(`tsc -b` + 테스트 형 검사) → lint → 서식 검사 → 커버리지 정직성 검사 → 패키지 테스트. 24 에서만 두 커버리지(옛 CLI lcov, 패키지 lcov)를 재고 기준 미달이면 실패. 이미지 셸 문법, CLI help | **필수** (이름을 바꾸지 않는다) |
 | `CI` · `codecov` | 위가 끝난 뒤 | 두 lcov 를 올린다 | — |
-| `CI` · `desktop (ubuntu / windows / macos)` | PR, main | Electron 바이너리 받기 → 화면·main·백엔드 빌드 → (ubuntu) `xvfb-run` 으로 e2e·화면 비교 | [WP-11](WORK-BREAKDOWN.md#wp-11) 에서 추가. 안정되면 `desktop (ubuntu-latest)` 를 필수로 올린다(ruleset 변경은 그때) |
+| `CI` · `desktop (ubuntu-latest / windows-latest / macos-latest)` | PR, main | Electron 바이너리 받기 → 화면·main·백엔드 빌드 → e2e(ubuntu 는 `xvfb-run`). 화면 비교는 [WP-11](WORK-BREAKDOWN.md#wp-11) 에서 더한다 | 있음. **아직 필수가 아니다** — 안정되면 `desktop (ubuntu-latest)` 를 필수로 올린다(ruleset 변경은 그때) |
 | `CodeQL` · `Analyze (javascript-typescript)` `Analyze (actions)` | PR, main, 매주 | 그대로. TypeScript 도 같은 언어 묶음이라 설정을 바꾸지 않는다 | **필수** |
 | `Scorecard` | main, 매주 | 그대로 | — |
 | `AI review` | PR | 그대로. 검토 기준 글은 아직 저장소를 "의존성 없는 CLI"로 설명한다 — 새 구조(패키지, 의존성 표, 커버리지 범위)에 맞게 고치는 일은 **소유자가 한다**(검토받는 쪽이 검토 기준을 고치지 않는다) | 승인 1건 필수 |
@@ -654,11 +670,11 @@ Node 는 22 · 24 · 26 (지금과 같음). 데스크톱 빌드는 Electron 이 
 | `eslint` `typescript-eslint` `eslint-plugin-react-hooks` `globals` | 전체 | 개발 | 의존 방향 강제와 일반 규칙 | 없음 |
 | `prettier` | 전체 | 개발 | 서식. 설정은 node-iris 와 같다 | 없음 |
 | `@types/node` `@types/react` `@types/react-dom` | 전체 | 개발 | 형 | 없음 |
+| `playwright-core` | desktop | 개발 | e2e 에서 Electron 을 띄워 조작. 브라우저를 받지 않는 `-core` 만 쓴다 | 없음 |
 
-뼈대에 이미 선언되어 있지만 아직 쓰는 코드가 없는 것: `electron`, `vite`, `@vitejs/plugin-react`, `@nestjs/*`, `reflect-metadata`, `rxjs`, `js-tokens`
-(작업 묶음들이 잠금 파일을 동시에 고치지 않도록 미리 넣었다).
+선언되어 있지만 아직 쓰는 코드가 없는 것: `js-tokens`(손수정 감지, WP-05). 작업 묶음들이 잠금 파일을 동시에 고치지 않도록 미리 넣었다.
 
-나중에 그 작업에서 더할 것(뼈대에는 없다): `electron-builder` · `electron-updater` · `@electron/fuses`(WP-14), `playwright`(WP-11),
+나중에 그 작업에서 더할 것(뼈대에는 없다): `electron-builder` · `electron-updater` · `@electron/fuses`(WP-14),
 `npm`(WP-09, 봇 의존성 설치용), `@delivery-junior/node-iris`(WP-06, studio-runtime 의 peer·개발 의존성), 글꼴 파일(WP-10).
 
 쓰지 않기로 한 것: `express` 계열(포트를 열지 않음), `class-validator` · `class-transformer`(계약의 스키마가 대신함),
@@ -677,6 +693,8 @@ Node 는 22 · 24 · 26 (지금과 같음). 데스크톱 빌드는 Electron 이 
 | `@iris-box/ui` 의 토큰(CSS)과 기본 부품 넷(`Tag` `Kicker` `Button` `Card`) | 있음 (jsdom 테스트). 화면에 붙여 본 적은 없다 |
 | [`apps/desktop/electron-builder.yml`](../apps/desktop/electron-builder.yml) | 초안. 한 번도 돌려 보지 않았다 |
 | 드라이버·Iris-EX 클라이언트·MCP 의 TypeScript 구현 | **없음** — direct 드라이버와 MCP 는 `lib/` 에 `.mjs` 로 있고, vm 드라이버는 진행 중 |
-| 검증·문구 엔진·코드 생성·손수정 감지·런타임·백엔드 처리기·Electron main/preload·화면 | **없음** |
+| 최소 실행 틀: Electron 창 하나 + preload + utilityProcess 의 NestJS 백엔드 + 둘을 잇는 MessagePort 전송, 자리 표시 홈("설계 단계"), `app.ping` 왕복 | 있음. 단위 테스트 100% + CI 의 e2e(세 운영체제의 GitHub 실행기에서 포장 전 앱을 띄움). **포장한 앱으로는 확인하지 않았다** |
+| 검증·문구 엔진·코드 생성·손수정 감지·런타임·`app.ping` 밖의 백엔드 처리기·화면 틀과 화면들 | **없음** |
+| main 의 나머지: 백엔드 다시 띄우기, 트레이, 비밀값(safeStorage), 파일 고르기 창, 갱신 | **없음** |
 | 설치 파일, 서명, 자동 갱신 | **없음** |
 | 실제 컴퓨터에서의 확인 | 이 문서가 새로 정한 것(앱, Studio, 패키지 구조) 가운데 실기에서 확인한 것은 **없음**. CLI 의 direct 드라이버 확인 결과는 [VERIFICATION.md](VERIFICATION.md) 에 있다 |

@@ -9,6 +9,8 @@ const conditions = ['@iris-box/source'];
 
 export default defineConfig({
   resolve: { conditions },
+  // NestJS 의 데코레이터(옛 방식). 형 정보는 내보내지 않는다 — 주입은 항상 @Inject(토큰) 으로 한다
+  oxc: { decorator: { legacy: true, emitDecoratorMetadata: false } },
   ssr: { resolve: { conditions } },
   test: {
     projects: [

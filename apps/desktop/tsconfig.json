@@ -1,0 +1,14 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "rootDir": "src",
+    "outDir": "out",
+    "lib": ["ES2023", "DOM"],
+    "types": ["node", "electron"]
+  },
+  "include": ["src/main", "src/backend-host", "src/preload"],
+  "references": [
+    { "path": "../../packages/backend" },
+    { "path": "../../packages/contract" }
+  ]
+}

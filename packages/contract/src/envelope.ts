@@ -29,6 +29,19 @@ export type ServerFrame =
   /** 구독이 끝남 (서버 쪽에서 닫았거나 오류) */
   | { t: 'end'; id: number; error?: RpcError };
 
+/**
+ * 포트로 들어온 값이 봉투의 모양인지. 화면에서 온 값은 그대로 믿지 않는다 —
+ * 모양이 아니면 전송 계층이 버린다 (params 의 내용은 그 뒤에 계약의 스키마로 따로 검사한다).
+ */
+export function isClientFrame(value: unknown): value is ClientFrame {
+  if (typeof value !== 'object' || value === null) return false;
+  const frame = value as Record<string, unknown>;
+  if (!Number.isSafeInteger(frame.id)) return false;
+  if (frame.t === 'req') return typeof frame.method === 'string';
+  if (frame.t === 'sub') return typeof frame.event === 'string';
+  return frame.t === 'unsub';
+}
+
 /** 백엔드가 준비되면 가장 먼저 보내는 인사 */
 export interface HelloFrame {
   t: 'hello';

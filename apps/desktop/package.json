@@ -2,7 +2,7 @@
   "name": "@iris-box/desktop",
   "version": "0.0.1",
   "private": true,
-  "description": "Iris-Box 데스크톱 앱 (Electron main·preload + Vite/React 화면) — 아직 코드가 없습니다. docs/WORK-BREAKDOWN.md WP-11",
+  "description": "Iris-Box 데스크톱 앱 (Electron main·preload·backend-host + Vite/React 화면) — 지금은 창 하나와 왕복 확인(app.ping)뿐입니다",
   "type": "module",
   "license": "MIT",
   "dependencies": {
@@ -13,10 +13,17 @@
     "react-dom": "^19.3.1"
   },
   "devDependencies": {
-    "electron": "^45.6.1",
-    "vite": "^8.4.1",
-    "@vitejs/plugin-react": "^6.3.1",
     "@types/react": "^19.3.3",
-    "@types/react-dom": "^19.3.0"
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "electron": "^45.6.1",
+    "playwright-core": "^1.65.2",
+    "vite": "^8.4.1"
+  },
+  "main": "out/main/main.js",
+  "scripts": {
+    "build": "vite build && vite build -c vite.preload.config.ts",
+    "start": "electron .",
+    "e2e": "node e2e/smoke.mjs"
   }
 }

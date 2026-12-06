@@ -24,6 +24,12 @@
     },
     {
       "path": "packages/testkit"
+    },
+    {
+      "path": "apps/desktop"
+    },
+    {
+      "path": "apps/desktop/tsconfig.web.json"
     }
   ]
 }
