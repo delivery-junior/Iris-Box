@@ -1,14 +1,63 @@
 # 설계
 
-2026-12-07 조사 결과를 바탕으로 한 v0 설계입니다. 근거의 출처는 각 항목에 적었습니다.
+> **설계 단계 — 아직 동작 확인 전입니다.** 이 문서는 계획과 조사 결과입니다. 실제 컴퓨터에서 안드로이드를 띄워
+> 확인한 것은 아직 없습니다. "확인했다"고 적은 것은 문서·소스·이미지 내용을 읽어 확인했다는 뜻이고, 출처를 함께 적었습니다.
+> 확인하지 못한 가정은 [맨 아래 표](#아직-확인하지-못한-것)에 모았습니다.
+
+2026-12-07 조사 결과를 바탕으로 한 v0 설계에, 같은 날 정한 방향 전환(실행 방식을 드라이버 두 개로 나눔)을 반영했습니다.
 
 ## 목표와 범위
 
-- Docker 만 있는 Linux 에서 명령 몇 줄로 "카카오톡 봇이 메시지를 받는 상태"까지 간다.
-- 사용자가 `adb`, `scrcpy`, Android SDK 를 설치하지 않는다.
+- **명령 하나**로 "카카오톡 봇이 메시지를 받는 상태"까지 간다. **Windows, macOS, Linux** 에서 같은 명령으로.
+- **가능한 한 가볍게.** 필요한 것만 띄우고, Android SDK 같은 무거운 개발 도구를 요구하지 않는다.
+- 안드로이드 인스턴스는 **실제 태블릿처럼** 보인다 (upstream Iris 의 `iris_control` 처럼 SM-T970 · Samsung, 아래 4).
+- 화면을 보고 조작하는 일(로그인)은 **scrcpy** 로 한다.
+- AI 도구가 상태를 볼 수 있게 **MCP 서버**(`iris-box mcp`)를 제공한다. 기본은 읽기 전용.
 - 데몬(Iris-EX)과 봇(node-iris)은 각자의 저장소에 있고, 여기는 **묶는 일**만 한다.
 
+## 방향 전환: 실행 방식을 드라이버로 나눈다
+
+처음 설계는 "binder 가 있는 Linux 호스트의 Docker 에서 redroid 를 직접 실행"하는 한 가지 방식이었다.
+redroid 는 가상 머신이 아니라 호스트 커널을 그대로 쓰는 컨테이너라서 가볍지만, 그만큼 호스트 커널에 binder 가 있어야 한다.
+그런데 기본 WSL2 커널, Docker Desktop 의 VM, macOS 에는 binder 가 없다 (근거: [HOSTS.md](HOSTS.md)).
+이 방식만으로는 Windows·macOS 사용자가 커널을 직접 빌드하거나 VM 을 따로 꾸며야 해서 "명령 하나"가 되지 않는다.
+
+그래서 **같은 안드로이드 컨테이너를 어디서 돌리느냐**만 다른 두 가지 드라이버를 둔다.
+
+| 드라이버 | 언제 | 하는 일 | 상태 |
+|---|---|---|---|
+| `direct` | 호스트가 Linux 이고 커널에 binder 가 있을 때 | 안드로이드 컨테이너를 호스트의 Docker 로 직접 실행 | CLI 시제품 있음 ([`lib/cli.mjs`](../lib/cli.mjs)). 실기 미확인 |
+| `vm` | 그 밖의 모든 경우 (Windows, macOS, binder 없는 Linux) | CLI 가 binder 를 넣은 작은 Linux VM 을 QEMU 로 띄우고(가속: Linux KVM, Windows WHPX, macOS HVF) 그 안에서 같은 컨테이너를 실행 | 설계만. 코드 없음 |
+
+드라이버 선택은 `iris-box doctor` 의 판정([`lib/doctor.mjs`](../lib/doctor.mjs))을 넓혀 자동으로 하는 것이 목표다.
+지금 `doctor` 는 direct 드라이버로 돌릴 수 있는지만 본다.
+
+### vm 드라이버에서 정하지 못한 것
+
+아래는 모두 열려 있는 질문이고, 실제로 띄워 보기 전에는 답할 수 없다.
+
+- **게스트 커널·배포판**: binder(binderfs)를 켠 가장 작은 구성이 무엇인지. 기존 배포판의 커널 패키지를 쓸지 직접 빌드할지.
+  커널은 GPL 이라 바이너리를 배포하면 소스 제공 의무가 따른다.
+- **QEMU 를 어떻게 준비하나**: 사용자가 설치하게 할지, CLI 가 받아 올지. 받아 온다면 무결성 검증(해시·서명) 방법.
+- **가속이 없을 때**: WHPX·HVF·KVM 을 쓸 수 없는 컴퓨터(가상화가 꺼진 PC, 중첩 가상화가 없는 클라우드)에서는
+  사실상 쓸 수 없을 만큼 느릴 것으로 예상한다. 그때 무엇을 안내할지.
+- **CPU 구조**: 카카오톡 APK 에는 ARM 용 네이티브 라이브러리만 있다. x86_64 호스트에서는 x86_64 게스트 + redroid 의
+  번역기(`libndk_translation`)를 거치게 되고, Apple Silicon 에서는 arm64 게스트를 그대로 쓴다. 번역기를 거친 구성의 안정성은 미확인.
+- **데이터와 포트**: VM 디스크를 어디에 두고 어떻게 백업할지, Iris-EX 포트(3000)와 scrcpy 연결을 호스트로 어떻게 넘길지.
+- **가벼움의 기준**: 내려받는 크기, 디스크, 메모리의 목표치. 아직 숫자를 정하지 않았다.
+
+### 검토했지만 1순위에서 뺀 것: 공식 Android Emulator
+
+Android Studio 에 들어 있는 공식 에뮬레이터는 세 운영체제에서 모두 돌지만, 조사 결론은 다음과 같았다.
+
+- 시스템 이미지를 고치지 않고는 기기 모델(`ro.product.model`)을 바꿀 수 없다 — 태블릿으로 보이게 하려는 목표와 맞지 않는다.
+- 에뮬레이터와 시스템 이미지의 재배포에 라이선스 제약이 있어, "명령 하나로 받아서 실행"하는 도구에 넣기 어렵다.
+
+이 두 가지는 조사 단계의 결론이고 1차 출처 링크를 아직 이 문서에 옮기지 못했다. 다시 검토하게 되면 출처부터 확인한다.
+
 ## 결정
+
+아래 1~5 는 direct 드라이버 시제품에 반영된 결정이고, vm 드라이버에서도 VM 안에서 같은 컨테이너를 쓰므로 그대로 적용한다.
 
 ### 1. Iris-EX 는 안드로이드 init 서비스로 띄운다
 
@@ -23,11 +72,14 @@ redroid 는 SELinux 를 무력화해 두어서
 `seclabel` 없이 셸 스크립트 서비스를 띄울 수 있다 — redroid 자신의 `vncserver.rc` 가 같은 형태다.
 얻는 것: 올바른 환경, 죽으면 자동 재시작, `setprop ctl.restart iris-ex` 로 제어.
 
-### 2. 조작은 `docker exec` 로, adb 포트는 열지 않는다
+### 2. 조작은 `docker exec` 로 한다
 
 이미지에 `USER` 선언이 없어 `docker exec <컨테이너> sh` 가 root 셸이고 `pm`·`am`·`getprop`·`logcat` 이 있다.
 카카오톡 설치는 APK 를 표준 입력으로 흘려 넣는다(`pm install -S <크기>`, 분할 APK 는
 `install-create`/`install-write`/`install-commit`). 파일을 마운트하거나 복사하지 않는다.
+
+adb 포트(5555)는 인증 없는 root 셸이므로 **바깥에 열지 않는다**. 다만 scrcpy 는 adb 로 연결하므로(아래 6),
+"열지 않는다"는 "기본으로, 그리고 `127.0.0.1` 밖으로는 열지 않는다"로 바뀐다. 구체적인 방법은 미정이다.
 
 ### 3. 베이스는 redroid 14
 
@@ -36,10 +88,14 @@ redroid 는 SELinux 를 무력화해 두어서
 - 11~16 태그 모두 amd64+arm64 멀티아치. 다만 14 이미지는 2024-05 빌드 이후 갱신이 없다.
 - 릴리스할 때는 태그가 아니라 digest 로 고정한다 (아직 고정하지 않음 — 처음 띄워 본 뒤에 고정).
 
-### 4. 기기 속성은 upstream 관행까지만
+### 4. 기기 속성: 실제 태블릿처럼, upstream 관행까지만
 
-`ro.product.model=SM-T970`, `ro.product.brand=Samsung`, `ro.build.characteristics=tablet`, 1200×1920 240dpi.
+`ro.product.model=SM-T970`, `ro.product.brand=Samsung`, `ro.build.characteristics=tablet`, 1200×1920 240dpi
+([`compose.yaml`](../compose.yaml)). 모델과 브랜드는 upstream Iris 의 `iris_control`(`install_redroid`)이 쓰는 값과 같고,
+`ro.build.characteristics=tablet` 과 화면 크기는 여기서 더한 것이다(이 속성이 실행 인자로 실제 반영되는지는 미확인).
 태블릿으로 보여 보조 기기 로그인 선택지가 나오게 하려는 것이고, 그 이상의 위장은 넣지 않는다.
+redroid 는 속성을 컨테이너 실행 인자로 받으므로 시스템 이미지를 고칠 필요가 없다 — 공식 에뮬레이터 대신 redroid 를
+유지하는 이유 중 하나다.
 
 ### 5. 데이터는 named volume 하나, 백업은 통째로
 
@@ -49,23 +105,41 @@ redroid 는 SELinux 를 무력화해 두어서
 카카오톡의 DB 키는 `/data/misc/keystore/persistent.sqlite` 에 소프트웨어 keymaster blob 으로 있고 앱 데이터와
 함께 있어야 하므로, 백업은 컨테이너를 끈 뒤 볼륨 전체를 tar 로 묶는다. 부분 백업은 지원하지 않는다.
 
-### 6. 로그인 화면은 Iris-EX 대시보드에 넣는다 (예정)
+### 6. 화면은 scrcpy 로 (계획)
+
+로그인은 사람이 화면을 보고 해야 한다. 처음에는 Iris-EX 대시보드에 `screencap` 기반 화면 탭을 넣으려 했지만,
+[scrcpy](https://github.com/Genymobile/scrcpy) 를 쓰기로 방향을 바꿨다. 이미 널리 쓰이고, 세 운영체제에서 돌며,
+화면·입력·클립보드를 모두 다룬다.
+
+검토하며 확인한 사실과 남은 문제:
 
 - redroid 내장 VNC 는 소프트웨어 렌더링에서 동작하지 않는다
   ([메인테이너](https://github.com/remote-android/redroid-doc/issues/534)).
 - ws-scrcpy 는 adb 와 별도 서버가 필요하고 자체 인증이 없다.
-- 가장 가벼운 길: root 인 Iris-EX 가 `screencap` 으로 화면을 주기적으로 내보내고 `input tap/swipe/text` 를
-  받는다. 추가 컨테이너·adb·코덱이 필요 없고 기존 토큰 인증을 그대로 쓴다. 한 번의 로그인에는 초당 1장이면
-  충분하다. → Iris-EX 쪽 작업 (그쪽 ROADMAP 에 추가).
+- scrcpy 는 adb 연결이 필요하다. adb 를 `127.0.0.1` 에만, 필요할 때만 여는 방법을 정해야 한다 (위 2).
+- 화면 인코더는 호스트의 `/dev/dma_heap/system` 이 없으면 동작하지 않을 수 있다 (`doctor` 가 주의로 알림).
+  소프트웨어 렌더링(`redroid_gpu_mode=guest`)에서 scrcpy 가 실제로 되는지는 미확인.
+- scrcpy 를 사용자가 설치하게 할지, CLI 가 받아 올지 미정.
 - 그 전까지는 `iris-box shell` 과 수동 `screencap` 뿐이라, 사실상 로그인 단계가 아직 비어 있다.
+
+### 7. MCP 서버 (계획)
+
+`iris-box mcp` 는 [Model Context Protocol](https://modelcontextprotocol.io) 서버로, AI 도구가 이 환경을 다룰 수 있게 한다.
+
+- **기본은 읽기 전용**: 상태(부팅, 카카오톡 설치·로그인, Iris-EX 버전), 로그, 점검 결과.
+- **메시지 전송은 명시적 허용 목록(allow-list)에 있는 대상에만.** 목록이 비어 있으면 전송 도구 자체를 노출하지 않는다.
+- 컨테이너·VM 을 지우거나 백업을 되돌리는 것처럼 되돌릴 수 없는 일은 MCP 로 노출하지 않는다.
+- 접속 토큰과 대화 내용이 도구 결과에 섞여 나가지 않게 하는 범위는 구현 전에 정한다.
+
+아직 코드가 없다. 전송 계층(stdio / HTTP), 도구 이름, 허용 목록의 형식은 정하지 않았다.
 
 ### 이미지를 배포하지 않는 이유
 
 파생 이미지에는 redroid 가 넣은 ARM 번역기(`libndk_translation`)가 들어 있는데, 그 바이너리의 재배포 조건을
 1차 출처에서 확인하지 못했다. 확인될 때까지는 Dockerfile 만 배포하고 각자 컴퓨터에서 빌드한다(`iris-box build`).
-`RUN` 이 없는 Dockerfile 이라 빌드는 몇 초면 끝난다.
+`RUN` 이 없는 Dockerfile 이라 빌드는 몇 초면 끝날 것으로 본다. vm 드라이버가 VM 이미지를 내려받게 되면 같은 문제를 다시 따져야 한다.
 
-## 부팅 흐름
+## 부팅 흐름 (direct 드라이버 시제품)
 
 1. `iris-box up` → `doctor` 통과 확인 → `docker compose up -d` → 토큰을 `/data/iris-ex/env` 에 기록.
 2. 안드로이드 부팅 → `sys.boot_completed=1` → `iris-firstboot`(한 번만: 화면 꺼짐 방지, 로케일·시간대)
@@ -74,9 +148,25 @@ redroid 는 SELinux 를 무력화해 두어서
 4. 사용자가 `install-kakao` 로 설치하고 화면에서 로그인한다.
 5. Iris-EX 가 뜨면 `iris-box status` 에 버전과 감지 방식이 나온다.
 
+## CLI 구조
+
+| 파일 | 하는 일 |
+|---|---|
+| [`bin/iris-box.mjs`](../bin/iris-box.mjs) | 진입점. `main()` 을 부르고 종료 코드를 정한다 |
+| [`lib/cli.mjs`](../lib/cli.mjs) | 명령 로직. 바깥은 주입받은 `sys` 로만 건드린다 |
+| [`lib/system.mjs`](../lib/system.mjs) | 실제 자식 프로세스·네트워크·표준 출력 (`sys` 의 실제 구현) |
+| [`lib/doctor.mjs`](../lib/doctor.mjs) | 호스트 사실 수집(`probe`)과 판정(`evaluate`) |
+| [`lib/envfile.mjs`](../lib/envfile.mjs) | `KEY=VALUE` 설정 파일 읽기·쓰기 |
+
+테스트는 `sys` 를 가짜로 바꿔 실행하므로 실제 docker 를 부르지 않고, 아무것도 내려받지 않고, 진짜 홈 폴더를 건드리지 않는다.
+그래서 **테스트가 통과한다는 것은 "명령이 의도한 docker 인자를 만든다"까지만 보장**하고, 그 인자로 안드로이드가
+실제로 뜨는지는 보장하지 않는다.
+
 ## 아직 확인하지 못한 것
 
-이 컴퓨터에서 Docker 를 쓸 수 없어 아무것도 띄워 보지 못했다. 구현을 더 쌓기 전에 아래를 먼저 확인한다.
+아직 실제 기기에서 아무것도 띄워 보지 못했다. 구현을 더 쌓기 전에 아래를 먼저 확인한다.
+
+direct 드라이버·이미지:
 
 | # | 가정 | 확인 방법 | 틀리면 |
 |---|---|---|---|
@@ -85,17 +175,19 @@ redroid 는 SELinux 를 무력화해 두어서
 | 3 | 볼륨 tar 를 새 컨테이너에 풀면 로그인·키스토어가 유지된다 | 로그인 → backup → 볼륨 삭제 → restore | "같은 컨테이너에서만 복원"으로 범위를 줄임 |
 | 4 | Iris-EX 의 inotify·TLS 가 redroid 에서 동작한다 | Iris-EX ROADMAP 의 검증 표 | Iris-EX 쪽 수정 |
 | 5 | x86_64(번역기)에서 카카오톡이 안정적으로 돈다 | 실계정 시험 | ARM64 만 지원으로 명시 |
-| 6 | SM-T970 속성으로 "서브로 사용하기"가 나온다 | 로그인 화면 확인 | 문서에 조건 명시, 속성 조정은 신중히 |
+| 6 | 실행 인자로 준 속성(SM-T970, Samsung, tablet)이 반영되고 "서브로 사용하기"가 나온다 | `getprop` 과 로그인 화면 확인 | 문서에 조건 명시, 속성 조정은 신중히 |
 
-## 다음에 할 일
+방향 전환으로 새로 생긴 가정:
 
-1. 위 1~3 실기 확인 (Docker 권한이 있는 Linux 에서).
-2. Iris-EX 대시보드에 화면 탭.
-3. `doctor` 가 Linux 에서 binder 모듈을 올리는 것까지 안내 → 동의하면 실행.
-4. 봇 컨테이너를 같은 compose 에 붙이는 `iris-box bot --attach`.
-5. 백업 암호화, 백업 메타데이터(이미지 digest·속성·아키텍처)와 복원 시 불일치 검사.
-6. macOS 용 Lima 설정 자동 생성.
-7. npm 배포 (`npx iris-box …`).
+| # | 가정 | 확인 방법 | 틀리면 |
+|---|---|---|---|
+| 7 | binder 를 켠 작은 Linux VM 이 QEMU + WHPX(Windows) / HVF(macOS) / KVM(Linux)에서 쓸 만한 속도로 뜬다 | 세 운영체제에서 부팅 시간·메모리 측정 | 운영체제별 다른 VM 도구(WSL2 커스텀 커널, Lima 등)를 드라이버로 추가 |
+| 8 | 그 VM 안에서 redroid 14 가 부팅된다 (binderfs, memfd, 4KB 페이지) | VM 안에서 direct 드라이버 실행 | 게스트 커널 설정 조정 |
+| 9 | scrcpy 가 소프트웨어 렌더링 redroid 의 화면을 보여 주고 입력을 넣을 수 있다 | `127.0.0.1` 로 adb 연결 후 scrcpy 실행 | Iris-EX 대시보드의 `screencap` 화면 탭으로 되돌아감 |
+| 10 | VM 을 거쳐도 Iris-EX 포트와 scrcpy 연결을 호스트의 `127.0.0.1` 로 넘길 수 있다 | 포트 전달 설정 후 `status`·scrcpy | 드라이버별 연결 방법을 따로 둠 |
+| 11 | 공식 Android Emulator 는 모델 변경·재배포 제약 때문에 쓸 수 없다 | 1차 출처(라이선스 문서, 에뮬레이터 문서) 재확인 | 세 번째 드라이버 후보로 다시 검토 |
+
+순서는 [ROADMAP.md](ROADMAP.md) 에 있다.
 
 ## 선행 사례
 

@@ -1,54 +1,121 @@
-# iris-box (가칭)
+<div align="center">
 
-카카오톡 봇을 돌리는 데 필요한 것 — 안드로이드 컨테이너([redroid](https://github.com/remote-android/redroid-doc)),
-[Iris-EX](https://github.com/delivery-junior/Iris-EX) 데몬, 봇 프로젝트 — 를 **Docker 만으로 한 번에** 묶습니다.
-`adb connect`, `adb push`, 수동 실행이 필요 없습니다.
+<img src="https://raw.githubusercontent.com/delivery-junior/Iris-Box/main/.github/assets/og-iris-box.png" alt="Iris-Box — 카카오톡 봇 환경을 명령 하나로" width="100%">
 
-> **상태: 설계 + 뼈대 (0.0.1). 아직 실제로 띄워 검증하지 않았습니다.**
-> 이미지 정의와 CLI 는 조사한 사실을 바탕으로 작성했지만, 핵심 가정 세 가지는 실기 확인 전입니다
-> ([docs/DESIGN.md](docs/DESIGN.md#아직-확인하지-못한-것)). 운영에 쓰지 마세요.
+# Iris-Box
 
-## 쓰는 모습 (목표)
+**카카오톡 봇 환경을 명령 하나로**
+
+</div>
+
+<p align="center">
+<a href="https://github.com/delivery-junior/Iris-Box/actions/workflows/ci.yml"><img src="https://github.com/delivery-junior/Iris-Box/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+<a href="https://github.com/delivery-junior/Iris-Box/actions/workflows/codeql.yml"><img src="https://github.com/delivery-junior/Iris-Box/actions/workflows/codeql.yml/badge.svg" alt="CodeQL"></a>
+<a href="https://codecov.io/gh/delivery-junior/Iris-Box"><img src="https://codecov.io/gh/delivery-junior/Iris-Box/graph/badge.svg" alt="codecov"></a>
+<a href="https://scorecard.dev/viewer/?uri=github.com/delivery-junior/Iris-Box"><img src="https://api.scorecard.dev/projects/github.com/delivery-junior/Iris-Box/badge" alt="OpenSSF Scorecard"></a>
+<a href="./LICENSE"><img src="https://img.shields.io/github/license/delivery-junior/Iris-Box" alt="license"></a>
+</p>
+
+<p align="center">
+<a href="#목표">목표</a> · <a href="docs/DESIGN.md">설계</a> · <a href="docs/ROADMAP.md">로드맵</a> · <a href="docs/HOSTS.md">돌릴 수 있는 곳</a> · <a href="https://github.com/delivery-junior/Iris-EX">Iris-EX</a> · <a href="https://github.com/delivery-junior/node-iris">node-iris</a>
+</p>
+
+> **설계 단계 — 아직 동작 확인 전입니다.**
+> 이 저장소에는 설계 문서, 이미지 정의, CLI 시제품(0.0.1)이 있습니다. **실제 컴퓨터에서 안드로이드를 띄워 확인한 것은
+> 아직 하나도 없습니다.** CLI 의 단위 테스트는 docker 를 가짜로 바꿔 명령 로직만 확인합니다. 운영에 쓰지 마세요.
+> 확인하지 못한 가정은 [docs/DESIGN.md](docs/DESIGN.md#아직-확인하지-못한-것) 에, 순서는 [docs/ROADMAP.md](docs/ROADMAP.md) 에 있습니다.
+
+> **English** — Iris-Box aims to bring up everything a KakaoTalk bot needs (an Android instance,
+> the [Iris-EX](https://github.com/delivery-junior/Iris-EX) daemon and a bot project) with one command on Windows,
+> macOS and Linux. **It is at the design stage: nothing here has been verified on a real machine yet.** The repository
+> holds the design, an image definition and a CLI prototype for Linux hosts whose kernel has binder. The rest of this
+> README is in Korean; issues, pull requests and security reports in English are welcome
+> (see [CONTRIBUTING.md](./CONTRIBUTING.md) and [SECURITY.md](./SECURITY.md)).
+
+## 목표
+
+카카오톡 봇을 돌리려면 안드로이드 기기(또는 가상 기기), 그 안의 카카오톡, 메시지를 읽고 보내는 데몬
+([Iris-EX](https://github.com/delivery-junior/Iris-EX)), 그리고 봇 프로젝트([node-iris](https://github.com/delivery-junior/node-iris))가
+필요합니다. 지금은 이걸 `adb connect`, `adb push`, 수동 실행으로 하나씩 맞춥니다. Iris-Box 는 이 과정을 묶으려는 도구입니다.
+
+- **명령 하나** — Windows, macOS, Linux 어디서나 같은 명령으로.
+- **가능한 한 가볍게** — 필요한 것만 띄우고, 무거운 개발 도구(Android SDK 등)를 요구하지 않습니다.
+- **실제 태블릿처럼** — 안드로이드 인스턴스는 upstream Iris 의 `iris_control` 처럼 태블릿으로 보입니다
+  (`ro.product.model=SM-T970`, `ro.product.brand=Samsung`, 태블릿 특성).
+- **화면은 scrcpy 로** — 로그인처럼 사람이 해야 하는 일은 [scrcpy](https://github.com/Genymobile/scrcpy) 로 화면을 보고 조작합니다.
+- **MCP 서버** — `iris-box mcp` 로 AI 도구가 상태를 볼 수 있게 합니다. 기본은 읽기 전용이고, 메시지 전송은
+  명시적으로 허용한 대상(allow-list)에만 합니다.
+
+위 다섯 가지는 **계획**입니다. 아래 표가 지금 저장소에 실제로 있는 것입니다.
+
+## 지금 있는 것과 없는 것
+
+| 항목 | 상태 |
+|---|---|
+| 설계 문서 ([DESIGN](docs/DESIGN.md), [HOSTS](docs/HOSTS.md), [ROADMAP](docs/ROADMAP.md)) | 있음. 조사한 사실에는 출처를 적었습니다 |
+| 이미지 정의 ([`image/`](image), [`compose.yaml`](compose.yaml)) — redroid 14 + Iris-EX + init 서비스 | 작성만 함. **빌드·부팅 미확인** |
+| CLI 시제품 ([`bin/`](bin), [`lib/`](lib)) — *direct 드라이버*: 호스트 Linux 커널에 binder 가 있을 때 docker 로 직접 실행 | 명령 로직은 단위 테스트로 확인(커버리지 100%). **실제 docker·안드로이드로는 미확인** |
+| *vm 드라이버* — binder 가 있는 작은 Linux VM 을 CLI 가 직접 띄워 그 안에서 같은 컨테이너 실행 (Windows·macOS·binder 없는 Linux 용) | **없음** (설계만) |
+| scrcpy 연결, `iris-box mcp` | **없음** (설계만) |
+| npm 배포, 미리 빌드한 이미지 | **없음** |
+
+## 실행 방식 (계획)
+
+안드로이드 컨테이너([redroid](https://github.com/remote-android/redroid-doc))는 가상 머신이 아니라 호스트의 Linux 커널을
+그대로 쓰므로, 커널에 binder 가 있어야 합니다. 그런데 기본 WSL2 커널, Docker Desktop, macOS 에는 binder 가 없습니다
+([docs/HOSTS.md](docs/HOSTS.md)). 그래서 "호스트에서 redroid 를 직접 실행"만으로는 목표(어디서나 명령 하나)를 이룰 수 없고,
+실행 방식을 두 가지 **드라이버**로 나눕니다.
+
+| 드라이버 | 언제 | 하는 일 | 상태 |
+|---|---|---|---|
+| `direct` | 호스트가 Linux 이고 커널에 binder 가 있을 때 | 안드로이드 컨테이너를 호스트의 docker 로 직접 실행 | CLI 시제품 있음, 실기 미확인 |
+| `vm` | 그 밖의 모든 경우 (Windows, macOS, binder 없는 Linux) | CLI 가 binder 를 넣은 작은 Linux VM 을 QEMU(KVM / WHPX / HVF 가속)로 띄우고 그 안에서 같은 컨테이너를 실행 | 설계만 |
+
+공식 Android Emulator 를 쓰는 방법도 검토했지만, 시스템 이미지를 고치지 않고는 기기 모델을 바꿀 수 없고 재배포에
+라이선스 제약이 있다는 조사 결론에 따라 1순위에서 뺐습니다. 이유와 남은 질문은 [docs/DESIGN.md](docs/DESIGN.md) 에 있습니다.
+
+## CLI 시제품 (direct 드라이버)
+
+지금 있는 명령입니다. **실제 환경에서 끝까지 실행해 본 적이 없으므로**, 아래는 "이렇게 동작하도록 작성했다"는 뜻입니다.
 
 ```bash
-iris-box doctor                       # 이 컴퓨터에서 돌릴 수 있는지 확인
-iris-box init                         # 설정과 접속 토큰 만들기
+node bin/iris-box.mjs help            # 아직 npm 에 배포하지 않았습니다
+
+iris-box doctor                       # 이 컴퓨터에서 direct 드라이버로 돌릴 수 있는지 확인
+iris-box init                         # 설정과 접속 토큰 만들기 (~/.iris-box)
 iris-box build                        # redroid + Iris-EX 이미지 만들기
 iris-box up                           # 안드로이드 켜기 (Iris-EX 는 부팅 때 자동 실행)
 iris-box install-kakao KakaoTalk.apk  # 내가 받은 카카오톡 APK 설치
-iris-box open                         # 대시보드 주소 → 로그인은 화면에서 직접
+iris-box open                         # 대시보드 주소
 iris-box bot my-bot                   # 이 환경에 연결된 봇 프로젝트 만들기
 ```
 
-그 밖에 `status`, `token`, `logs`, `shell`, `iris-restart`, `backup`, `restore` 가 있습니다 (`iris-box help`).
-
-## 어떻게 묶나
+그 밖에 `status`, `token`, `logs`, `shell`, `iris-restart`, `backup`, `restore`, `down`, `restart` 가 있습니다.
 
 - **이미지 하나.** `redroid/redroid:14.0.0` 위에 Iris-EX APK 와 안드로이드 init 서비스 정의를 얹습니다.
-  부팅이 끝나면 init 이 Iris-EX 를 root 로 띄우고, 죽으면 다시 띄웁니다.
-- **adb 를 쓰지 않습니다.** 모든 조작은 `docker exec` 로 합니다. adb 포트(5555)는 인증 없는 root 셸이라 열지 않습니다.
 - **포트는 `127.0.0.1:3000` 하나.** Iris-EX 의 토큰은 `init` 때 만들어 컨테이너에 넣습니다.
-- **데이터는 docker 볼륨 하나**(`/data`). 카카오톡 로그인, Iris-EX 설정이 모두 여기 있고 `backup`/`restore` 가 통째로 다룹니다.
-
-## 돌릴 수 있는 곳
-
-| 환경 | 상태 |
-|---|---|
-| Ubuntu 22.04 / 24.04 (x86_64, ARM64, 클라우드 포함) | 1순위. `linux-modules-extra` 의 binder 모듈 필요 |
-| macOS (Apple Silicon) | Lima 같은 Linux VM 안에서. Docker Desktop·OrbStack 의 기본 VM 은 안 됨 |
-| Windows | binder 를 켠 WSL2 커널을 직접 지정해야 함. 기본 WSL2 커널·Docker Desktop 기본 설정은 안 됨 |
-
-자세한 조건과 이유: [docs/HOSTS.md](docs/HOSTS.md). `iris-box doctor` 가 같은 내용을 점검합니다.
+- **데이터는 docker 볼륨 하나**(`/data`). `backup`/`restore` 가 통째로 다룹니다.
+- 의존성이 없는 Node.js(22 이상) 스크립트입니다.
 
 ## 꼭 알아야 할 것
 
-- **카카오톡 APK 는 들어 있지 않습니다.** 재배포할 수 없으므로 직접 받은 파일을 `install-kakao` 로 넣습니다.
+- **카카오톡 APK 는 들어 있지 않습니다.** 재배포할 수 없으므로 직접 받은 파일을 넣습니다.
 - **로그인은 사람이 합니다.** 보조 기기 로그인은 휴대폰 카카오톡에 뜨는 인증번호가 필요합니다. 로그인 화면에서
   반드시 **"서브로 사용하기"** 를 고르세요. 이 선택지가 보이지 않으면 멈추세요 — 휴대폰이 로그아웃될 수 있습니다.
 - **계정 제한 위험.** 카카오톡 데이터를 읽고 자동으로 메시지를 보내는 일은 카카오 운영정책에 어긋날 수 있습니다.
   잃어도 되는 계정으로 시작하세요. 이 프로젝트는 카카오와 관계가 없습니다.
-- **전용 서버를 권합니다.** 안드로이드 컨테이너는 특권(`--privileged`) 컨테이너이고, redroid 14 이미지는
-  2024-05 이후 보안 패치가 없습니다.
+- **전용 서버나 VM 을 권합니다.** 안드로이드 컨테이너는 특권(`--privileged`) 컨테이너이고, redroid 14 이미지는
+  2024-05 이후 보안 패치가 없습니다. 범위와 제보 방법은 [SECURITY.md](SECURITY.md) 에 있습니다.
+
+## 개발
+
+```bash
+npm test            # 단위 테스트 (docker·네트워크·홈 폴더를 쓰지 않습니다)
+npm run coverage    # 커버리지 보고 + lcov.info. 줄·분기·함수 100% 미만이면 실패
+```
+
+기여 방법은 [CONTRIBUTING.md](CONTRIBUTING.md), 운영 방식은 [GOVERNANCE.md](GOVERNANCE.md),
+행동 강령은 [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) 에 있습니다.
 
 ## 라이선스
 

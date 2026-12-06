@@ -1,4 +1,9 @@
-# 돌릴 수 있는 곳
+# 돌릴 수 있는 곳 (direct 드라이버)
+
+> **설계 단계 — 아직 동작 확인 전입니다.** 이 문서는 안드로이드 컨테이너를 **호스트에서 직접** 돌리는 방식
+> (direct 드라이버)의 조건을 조사한 것입니다. 아래 내용은 각 프로젝트의 문서·이슈·커널 설정을 읽어 정리한 것이고,
+> 우리가 직접 띄워 확인한 것은 아닙니다. 조건을 만족하지 않는 환경(기본 Windows·macOS 등)은 CLI 가 작은 Linux VM 을
+> 직접 띄우는 vm 드라이버로 다룰 계획입니다 ([DESIGN.md](DESIGN.md#방향-전환-실행-방식을-드라이버로-나눈다)).
 
 redroid 는 가상 머신이 아니라 **호스트의 Linux 커널을 그대로 쓰는 컨테이너**입니다. 그래서 커널에
 안드로이드용 기능이 있어야 합니다 ([redroid 배포 문서](https://github.com/remote-android/redroid-doc/blob/master/deploy/README.md)).
@@ -6,7 +11,7 @@ redroid 는 가상 머신이 아니라 **호스트의 Linux 커널을 그대로 
 필요한 것: binder(binderfs), memfd 또는 ashmem, IPv6, DMA-BUF heaps 또는 ION, **4KB 메모리 페이지**,
 그리고 특권 컨테이너(`--privileged`). KVM·중첩 가상화는 필요 없습니다.
 
-`iris-box doctor` 가 아래 내용을 점검합니다.
+`iris-box doctor` 가 아래 내용 중 Docker, binder, 페이지 크기, Rust binder 드라이버, DMA-BUF heap 을 점검합니다.
 
 ## Linux
 
@@ -33,7 +38,7 @@ ARM64 를 권합니다. 카카오톡 APK 에는 ARM 용 네이티브 라이브�
 켜야 하는 옵션: `CONFIG_ANDROID_BINDER_IPC=y`, `CONFIG_ANDROID_BINDERFS=y`, x86_64 는 `CONFIG_DMABUF_HEAPS=y` 도.
 그 다음 WSL 안의 Docker(또는 그 WSL 을 백엔드로 쓰는 Docker Desktop)에서 실행합니다.
 
-"명령 한 줄"이 되지 않는 환경입니다. 미리 빌드한 커널을 제공할지는 정하지 않았습니다.
+direct 드라이버로는 "명령 하나"가 되지 않는 환경입니다. 그래서 Windows 는 vm 드라이버의 대상입니다.
 
 ## macOS
 
@@ -45,6 +50,8 @@ Apple Silicon 에서는 [Lima](https://lima-vm.io) 로 Ubuntu 24.04 (aarch64) VM
 같은 방법으로 씁니다 (VM 안에 `linux-modules-extra` 설치 + `modprobe binder_linux`). 이 구성으로 실계정까지
 검증했다는 [선행 사례](https://github.com/rokrokss/kakaotalk-bridge/blob/main/deploy/lima.yaml)가 있습니다.
 Intel Mac 은 확인된 자료가 없습니다.
+
+이것도 사용자가 VM 을 따로 꾸며야 하는 방법이라, macOS 역시 vm 드라이버의 대상입니다.
 
 ## 보안상 권장
 
