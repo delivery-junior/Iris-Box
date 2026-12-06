@@ -89,6 +89,41 @@ jobs:
       - name: CLI help runs
         run: node bin/iris-box.mjs help
 
+  # 데스크톱 앱: 실제 Electron 을 띄워 창 → preload → MessagePort → 백엔드(utilityProcess)까지 왕복하는지 본다.
+  # 커버리지에는 들어가지 않는다 (단위 테스트만으로 100% 다). 필수 검사가 아니다 — 안정되면 올린다 (docs/ARCHITECTURE.md "CI/CD").
+  desktop:
+    name: desktop (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - run: npm ci
+      # .npmrc 가 설치 스크립트를 막으므로 Electron 바이너리는 여기서만 명시적으로 받는다 (받은 파일의 해시는 electron 패키지가 확인한다)
+      - name: Download Electron
+        run: node node_modules/electron/install.js
+      - name: Build
+        run: npm run build
+      # Ubuntu 24.04 는 권한 없는 사용자 네임스페이스를 AppArmor 로 막아 Chromium sandbox 가 뜨지 않는다.
+      # sandbox 를 끄는 대신(--no-sandbox) 이 실행기에서만 그 제한을 푼다 — sandbox 가 켜진 채로 확인하려는 것.
+      - name: Allow the Chromium sandbox (Linux runner)
+        if: runner.os == 'Linux'
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - name: E2E (Linux, xvfb)
+        if: runner.os == 'Linux'
+        run: xvfb-run -a npm run e2e
+      - name: E2E
+        if: runner.os != 'Linux'
+        run: npm run e2e
+
   # Codecov 업로드. OIDC 토큰(id-token: write)이 필요한 이 작업에만 권한을 줍니다.
   # codecov.io 에서 저장소가 활성화되지 않았을 때도 CI 를 막지 않습니다 (fail_ci_if_error: false).
   codecov:

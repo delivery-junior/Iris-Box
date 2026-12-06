@@ -20,6 +20,8 @@
   [WORK-BREAKDOWN.md](WORK-BREAKDOWN.md))와 Studio 기능 모델의 JSON Schema — 문서와 스키마뿐이고 구현은 없음.
 - 패키지 뼈대(`packages/*`, `apps/*`): 인터페이스 파일, 화면 ↔ 백엔드 호출 계약, 의존 방향 lint, 패키지용 커버리지 문(100%) —
   자리와 약속만 있고 구현은 비어 있음.
+- 데스크톱 앱의 최소 실행 틀: Electron 창 + NestJS 백엔드(utilityProcess) + 둘을 잇는 MessagePort 전송, `app.ping` 왕복 —
+  단위 테스트와 CI 의 e2e 로 확인. 기능은 없음.
 
 ## 할 것
 

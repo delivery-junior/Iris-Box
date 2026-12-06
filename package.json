@@ -18,12 +18,13 @@
     "coverage:legacy": "node --test --experimental-test-coverage --test-coverage-lines=100 --test-coverage-branches=100 --test-coverage-functions=100 --test-reporter=spec --test-reporter-destination=stdout --test-reporter=lcov --test-reporter-destination=lcov.info \"test/*.test.mjs\"",
     "coverage:packages": "vitest run --coverage",
     "typecheck": "tsc -b && tsc -p tsconfig.tests.json",
-    "build": "tsc -b",
+    "build": "tsc -b && npm run build --workspaces --if-present",
     "lint": "eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "schema:write": "node packages/studio-core/scripts/write-schema.mjs",
-    "check:coverage-honesty": "node scripts/check-coverage-honesty.mjs"
+    "check:coverage-honesty": "node scripts/check-coverage-honesty.mjs",
+    "e2e": "npm run e2e -w @iris-box/desktop"
   },
   "repository": {
     "type": "git",
