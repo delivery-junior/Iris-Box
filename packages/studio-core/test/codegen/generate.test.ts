@@ -29,6 +29,7 @@ import {
   project,
   random,
   randomFeature,
+  readLiteral,
 } from './support.ts';
 
 const generator = createCodeGenerator();
@@ -319,18 +320,10 @@ describe('사람이 쓴 글은 코드의 모양을 바꾸지 못한다', () => {
       const out = generator.feature(feature, project).text;
       const decorator =
         /@BotCommand\(([\s\S]*?)\n {2}@HasRole/.exec(out)?.[1] ?? '';
-      // 생성된 TypeScript 의 리터럴(따옴표 둘 다)을 JSON 으로 바꿔 읽는다
+      // 생성된 TypeScript 의 리터럴(따옴표 둘 다)을 원래 값으로 되읽는다
       const literals = [
         ...decorator.matchAll(/"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'/g),
-      ].map((m) => {
-        const raw = m[0];
-        const inner = raw.slice(1, -1);
-        return JSON.parse(
-          raw.startsWith("'")
-            ? `"${inner.replace(/\\'/g, "'").replace(/"/g, '\\"')}"`
-            : raw
-        ) as string;
-      });
+      ].map((m) => readLiteral(m[0]));
       const expected = [
         ...feature.trigger.names,
         feature.description ?? feature.name,

@@ -10,21 +10,7 @@ import {
   width,
 } from '@iris-box/studio-core/codegen';
 import { PLAIN_RANGES } from '../../src/codegen/text.ts';
-import { random, randomText } from './support.ts';
-
-/** 생성된 리터럴을 원래 값으로 되읽는다 (eval 없이: 우리가 쓰는 이스케이프는 \\ \" \' \uXXXX 뿐) */
-function read(literal: string): string {
-  const quote = literal[0];
-  expect([`"`, `'`]).toContain(quote);
-  expect(literal.at(-1)).toBe(quote);
-  return literal
-    .slice(1, -1)
-    .replace(/\\(u[0-9a-f]{4}|.)/g, (_m, escaped: string) =>
-      escaped.length === 5
-        ? String.fromCharCode(parseInt(escaped.slice(1), 16))
-        : escaped
-    );
-}
+import { random, randomText, readLiteral } from './support.ts';
 
 describe('stringLiteral', () => {
   it('Prettier 와 같은 따옴표: 큰따옴표, 안에 큰따옴표가 더 많으면 작은따옴표', () => {
@@ -49,7 +35,7 @@ describe('stringLiteral', () => {
     for (let i = 0; i < 300; i++) {
       const value = randomText(next, 40, 0);
       const literal = stringLiteral(value);
-      expect(read(literal)).toBe(value);
+      expect(readLiteral(literal)).toBe(value);
       expect(literal).toMatch(/^[\x20-\x7e·–-※、-ヺㄱ-ㆎ一-鿿가-힣！-｠]*$/);
       // 줄을 나누는지는 상관없이, 따옴표와 이스케이프를 그대로 두는지만 본다
       const formatted = await prettier.format(`f(${literal});\n`, {

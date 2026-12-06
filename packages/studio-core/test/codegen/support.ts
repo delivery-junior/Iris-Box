@@ -218,6 +218,23 @@ export function prettierFormat(text: string): Promise<string> {
   return prettier.format(text, { parser: 'typescript' });
 }
 
+/**
+ * 생성기가 만든 문자열 리터럴을 원래 값으로 되읽는다 (eval 없이). 생성기가 쓰는 이스케이프는 \\ · \" · \' · \uXXXX 뿐이다.
+ */
+export function readLiteral(literal: string): string {
+  const quote = literal[0];
+  if ((quote !== '"' && quote !== "'") || literal.at(-1) !== quote) {
+    throw new Error(`문자열 리터럴이 아닙니다: ${literal}`);
+  }
+  return literal
+    .slice(1, -1)
+    .replace(/\\(u[0-9a-f]{4}|.)/g, (_match, escaped: string) =>
+      escaped.length === 5
+        ? String.fromCharCode(parseInt(escaped.slice(1), 16))
+        : escaped
+    );
+}
+
 /** 작은 결정적 난수 (mulberry32). 테스트가 실패하면 같은 씨앗으로 다시 볼 수 있다 */
 export function random(seed: number): () => number {
   let a = seed >>> 0;
