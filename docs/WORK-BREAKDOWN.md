@@ -150,7 +150,8 @@ vm 병합 뒤:  └─ WP-02                                                    
 - **소유 폴더**: `packages/studio-core/src/codegen/`, `packages/studio-core/src/managed/`, `packages/studio-core/templates/`,
   `packages/studio-core/test/{codegen,managed}/`
 - **구현할 인터페이스**: [`CodeGenerator`](../packages/studio-core/src/api/codegen.ts), [`ManagedFiles`](../packages/studio-core/src/api/managed.ts).
-  파일을 읽고 쓰지 않는다(글자를 받아 글자를 돌려주는 순수 함수). 실제 쓰기는 WP-09.
+  파일을 읽고 쓰지 않는다(글자를 받아 글자를 돌려주는 순수 함수). 실제 쓰기는 WP-09. 다만 "쓰기 직전 다시 판정 + 임시 파일 +
+  심볼릭 링크 거절" 절차(`writeManagedFile` · `writeFileIfAbsent`)는 파일 시스템을 주입받는 함수로 여기 둔다 — WP-09 는 `node:fs` 를 꽂는다.
 - **더할 의존성**: `@delivery-junior/node-iris`(개발 — 생성 결과의 형 검사용), 테스트에서만.
 - **완료 확인**
   - STUDIO.md 의 예제 세 개(네 기능)의 생성 결과가 문서의 코드와 **글자까지 같다**(머리의 해시 값 제외). 문서와 다르면 둘 중 하나를 고친다.
