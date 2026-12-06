@@ -22,5 +22,17 @@ while [ ! -d /data/data/com.kakao.talk/databases ]; do
     sleep 5
 done
 
+# 로그가 끝없이 커지지 않게, 시작할 때마다 크기를 보고 5 MB 를 넘으면 iris.log.1 로 넘긴다 (한 세대만 남김).
+# 데몬이 파일을 열어 둔 채 쓰므로 실행 중에는 돌리지 않는다 — 다음 (재)시작 때 돌린다.
+LOG="$STATE/iris.log"
+LOG_MAX=5242880
+if [ -f "$LOG" ]; then
+    size=$(wc -c < "$LOG")
+    # wc 출력 앞의 공백을 버리려고 일부러 따옴표 없이 쓴다.
+    if [ ${size:-0} -gt $LOG_MAX ]; then
+        mv -f "$LOG" "$LOG.1"
+    fi
+fi
+
 export CLASSPATH=/system/etc/iris-ex/Iris.apk
-exec app_process / party.qwer.iris.Main >> "$STATE/iris.log" 2>&1
+exec app_process / party.qwer.iris.Main >> "$LOG" 2>&1
