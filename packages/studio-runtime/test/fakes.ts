@@ -147,7 +147,7 @@ export function fakeEnv(
       // 진짜 환경처럼 이름을 푼 주소로 검사한다 (가짜 DNS: 모르는 이름은 공인 주소 하나)
       const host = request.url.hostname.replace(/^\[|\]$/g, '');
       const reason = checkAddress(
-        isIP(host) ? host : (env.dns[host] ?? '203.0.113.10')
+        isIP(host) ? host : (env.dns[host] ?? '93.184.216.34')
       );
       if (reason) throw new Error(reason);
       return env.respond(request);
