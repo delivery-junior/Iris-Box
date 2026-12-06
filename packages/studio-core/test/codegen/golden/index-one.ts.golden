@@ -1,0 +1,9 @@
+// @studio-managed v1 — Iris-Box Studio 가 만든 파일입니다. 직접 고치면 Studio 는 이 기능을 "GUI 로 읽을 수 없습니다" 로 표시하고 다시 덮어쓰지 않습니다.
+// @studio-feature index
+// @studio-source sha256:d24f3911c255e3a532f06046168820b02b6bf8d8ed0e24dccf879e1d5ccd6c4e
+// @studio-hash sha256:ef63fde56a81eaf858454c7c5af1c298df4f40aeec2ba5d61c50781e354a554a
+import { studio } from "@iris-box/studio-runtime";
+import { Studio_hello } from "./hello";
+
+// studio.controllers: 런타임이 가진 컨트롤러 (방별 대화 수 세기 등)
+export const studioControllers = [...studio.controllers, Studio_hello];
