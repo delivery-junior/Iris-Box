@@ -62,14 +62,22 @@ test('init: 설정을 만들고, 다시 실행하면 토큰과 바꾼 값을 유
   assert.equal(sys.calls.length, 0);
 });
 
-test('doctor: 통과하면 0, 불가 항목이 있으면 1', async (t) => {
+test('doctor: direct 를 쓸 수 있으면 0 이고 direct 를 권한다', async (t) => {
   const good = fakeSys(t);
   assert.equal(await main(['doctor'], good), 0);
-  assert.match(good.lines.out[0], /\[확인\] binder: binderfs 사용 가능[\s\S]*실행할 수 있습니다\.$/);
+  assert.match(good.lines.out[0], /direct 드라이버/);
+  assert.match(good.lines.out[1], /\[확인\] binder: binderfs 사용 가능[\s\S]*실행할 수 있습니다\.$/);
+  assert.match(good.lines.out[2], /vm 드라이버 \(시제품\)/);
+  assert.match(good.lines.out[3], /\[불가\] 가상화 가속: \/dev\/kvm 이 없습니다/);
+  assert.match(good.lines.out[4], /권장: direct —/);
+  assert.equal(good.lines.out.length, 5);
+});
 
+test('doctor: 둘 다 안 되면 1', async (t) => {
   const noDocker = fakeSys(t, { capture: (cmd) => (cmd === 'docker' ? { ...bad(), missing: true } : null) });
   assert.equal(await main(['doctor'], noDocker), 1);
-  assert.match(noDocker.lines.out[0], /\[불가\] Docker: docker 명령이 없습니다/);
+  assert.match(noDocker.lines.out[1], /\[불가\] Docker: docker 명령이 없습니다/);
+  assert.match(noDocker.lines.out[4], /권장: 없음 —/);
 });
 
 test('token, open', async (t) => {
