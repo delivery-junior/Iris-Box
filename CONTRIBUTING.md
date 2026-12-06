@@ -31,6 +31,12 @@ npm run lint                  # ESLint — 일반 규칙과 패키지 사이 의
 npm run format:check          # Prettier (packages/, apps/ 와 설정 파일)
 npm run check:coverage-honesty  # 커버리지 무시 주석·제외 설정이 없는지
 node bin/iris-box.mjs help    # CLI 실행
+
+# 데스크톱 앱 (Electron 바이너리는 설치 스크립트를 막아 두었으므로 한 번 직접 받습니다)
+node node_modules/electron/install.js
+npm run build                 # 패키지 빌드 + 화면·preload 빌드
+npm start -w @iris-box/desktop  # 창 띄우기
+npm run e2e                   # 진짜 Electron 을 띄워 창 ↔ 백엔드 왕복 확인 (화면이 없으면 xvfb-run -a npm run e2e)
 for f in image/*.sh; do sh -n "$f"; done   # 이미지 안 셸 스크립트 문법 검사
 ```
 

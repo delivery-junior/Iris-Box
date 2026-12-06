@@ -126,3 +126,40 @@ body {
   border-color: color-mix(in srgb, var(--app-bad) 45%, transparent);
   color: var(--app-bad);
 }
+
+/* 쪽 배치: 화면 폴더에는 CSS 를 두지 않으므로 배치에 쓰는 것도 여기에 둔다 */
+.dj-page {
+  max-width: 44rem;
+  margin: 0 auto;
+  padding: 3rem 1.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+.dj-title {
+  margin: 0;
+  font-size: 1.75rem;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+}
+.dj-lead {
+  margin: 0;
+  color: var(--app-text-muted);
+}
+.dj-pad {
+  padding: 1.25rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+.dj-inline {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+.dj-note {
+  margin: 0;
+  font-size: 0.8125rem;
+  color: var(--app-text-muted);
+}
