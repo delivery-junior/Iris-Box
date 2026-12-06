@@ -607,6 +607,9 @@ Studio 로 간다. 이 경우 3~6번은 없다.
 3. **화면 비교로**: Playwright 로 주요 화면(홈, 기능 목록, 기능 편집, 샌드박스, "직접 수정됨" 카드, 빈·오류·불러오는 중 상태)을
    밝은·어두운 테마로 찍어 저장소의 기준 그림과 비교한다. 글꼴 렌더링이 운영체제마다 달라 **Linux CI 에서만** 찍고 비교한다.
    화면은 가짜 `RpcClient` 로 고정된 데이터를 받는다. 기준 그림을 바꾸는 PR 은 그림이 diff 에 보이므로 검토에서 걸린다.
+   **지금 있는 것**: 부품 모음(`packages/ui/test/gallery`)을 Electron 의 Chromium 으로 찍는 6장(모음 전체·서랍·모달 × 밝은·어두운)과
+   `desktop (ubuntu-latest)` 작업의 비교([`apps/desktop/e2e/visual.mjs`](../apps/desktop/e2e/visual.mjs)). 실제 화면(WP-12·13)의 그림은 그 화면이
+   생길 때 더한다. 기준 그림을 고치는 법: [`apps/desktop/e2e/visual/README.md`](../apps/desktop/e2e/visual/README.md).
 
 주기적으로 [status.jr.delivery](https://status.jr.delivery) (같은 규칙으로 만든 공개 화면)와 나란히 놓고 눈으로 비교한다 —
 자동화하지 않는다.
