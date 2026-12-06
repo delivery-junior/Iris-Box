@@ -7,6 +7,7 @@ import type {
 import {
   startBackendHost,
   toBackendPort,
+  type HostServices,
   type ParentPortLike,
   type PortLike,
 } from '../src/backend-host/host.ts';
@@ -104,7 +105,10 @@ describe('startBackendHost', () => {
 
     host.send({ type: 'init', environment });
     await settle();
-    expect(create).toHaveBeenCalledWith(environment);
+    expect(create).toHaveBeenCalledWith(environment, {
+      requestSecret: expect.any(Function),
+      resolveGrant: expect.any(Function),
+    });
     expect(host.posted).toEqual([{ type: 'ready' }]);
 
     host.send({ type: 'attach' }, [fakePort().port]);
@@ -147,6 +151,63 @@ describe('startBackendHost', () => {
     host.send({ type: 'shutdown' });
     await settle();
     expect(exit).toHaveBeenCalledWith(0);
+  });
+
+  it('init 이 두 번 와도 백엔드는 하나만 띄운다', async () => {
+    const host = fakeParent();
+    const create = vi.fn(async () => fakeBackend().backend);
+    startBackendHost(host.parent, create, vi.fn());
+    host.send({ type: 'init', environment });
+    host.send({ type: 'init', environment });
+    await settle();
+    expect(create).toHaveBeenCalledTimes(1);
+  });
+
+  it('비밀값은 main 에 묻고 같은 번호의 답으로 끝난다 (실패는 그 문장 그대로)', async () => {
+    const host = fakeParent();
+    let services!: HostServices;
+    startBackendHost(
+      host.parent,
+      async (_environment, given) => {
+        services = given;
+        return fakeBackend().backend;
+      },
+      vi.fn()
+    );
+    host.send({ type: 'init', environment });
+    await settle();
+
+    const first = services.requestSecret({ op: 'get', name: 'iris-token' });
+    const second = services.requestSecret({ op: 'list' });
+    expect(host.posted).toEqual([
+      { type: 'ready' },
+      { type: 'secret', id: 1, request: { op: 'get', name: 'iris-token' } },
+      { type: 'secret', id: 2, request: { op: 'list' } },
+    ]);
+    host.send({ type: 'secret-answer', id: 2, error: '암호화할 수 없습니다.' });
+    host.send({ type: 'secret-answer', id: 1, answer: { value: 'v' } });
+    host.send({ type: 'secret-answer', id: 9, answer: {} }); // 모르는 번호는 버린다
+    await expect(first).resolves.toEqual({ value: 'v' });
+    await expect(second).rejects.toThrow('암호화할 수 없습니다.');
+  });
+
+  it('고른 경로는 main 이 알려 준 표와 종류가 맞을 때만 돌려준다', async () => {
+    const host = fakeParent();
+    let services!: HostServices;
+    startBackendHost(
+      host.parent,
+      async (_environment, given) => {
+        services = given;
+        return fakeBackend().backend;
+      },
+      vi.fn()
+    );
+    host.send({ type: 'init', environment });
+    host.send({ type: 'grant', grant: 'g-1', kind: 'apk', path: '/x/a.apk' });
+    await settle();
+    expect(services.resolveGrant('g-1', 'apk')).toBe('/x/a.apk');
+    expect(services.resolveGrant('g-1', 'project-dir')).toBeUndefined();
+    expect(services.resolveGrant('g-2', 'apk')).toBeUndefined();
   });
 
   it('모르는 메시지는 버린다', async () => {
@@ -200,6 +261,7 @@ describe('진입 파일 (backend-host/main.ts)', () => {
     host.send({ type: 'init', environment });
     await settle();
     expect(createBackend).toHaveBeenCalledWith(environment);
+    expect(createBackend.mock.calls[0]).toHaveLength(1);
     expect(host.posted).toEqual([{ type: 'ready' }]);
     host.send({ type: 'shutdown' });
     await settle();

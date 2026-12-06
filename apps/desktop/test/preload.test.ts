@@ -1,20 +1,30 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
+  CHANNEL_BACKEND_STATE,
+  CHANNEL_PICK,
   CHANNEL_PORT,
+  CHANNEL_WINDOW,
   PORT_MESSAGE,
   installBridge,
+  type BackendStatePayload,
   type IrisBoxBridge,
 } from '../src/preload/bridge.ts';
-import { CHANNEL_PORT as MAIN_CHANNEL_PORT } from '../src/main/app.ts';
+import { CHANNELS } from '../src/main/ipc.ts';
 
 function harness() {
-  let onPort: (event: { ports: unknown[] }) => void = () => {};
+  const listeners: Record<
+    string,
+    (event: { ports: unknown[] }, payload?: unknown) => void
+  > = {};
   const exposed: Record<string, Record<string, unknown>> = {};
   const posted: unknown[][] = [];
+  const invoke = vi.fn(async (..._args: unknown[]): Promise<unknown> => ({
+    grants: ['g'],
+  }));
   installBridge(
     {
-      on: (channel, listener) =>
-        void (channel === CHANNEL_PORT && (onPort = listener)),
+      on: (channel, listener) => void (listeners[channel] = listener),
+      invoke,
     },
     { exposeInMainWorld: (key, api) => void (exposed[key] = api) },
     { postMessage: (...args) => void posted.push(args) }
@@ -22,17 +32,38 @@ function harness() {
   return {
     exposed,
     posted,
-    arrive: (port: unknown) => onPort({ ports: [port] }),
+    invoke,
+    listeners,
+    arrive: (port: unknown) => listeners[CHANNEL_PORT]?.({ ports: [port] }),
+    state: (payload: BackendStatePayload) =>
+      listeners[CHANNEL_BACKEND_STATE]?.({ ports: [] }, payload),
     api: exposed.irisBox as unknown as IrisBoxBridge,
   };
 }
 
+const ready: BackendStatePayload = { state: 'ready', secretProtection: 'os' };
+
 describe('preload', () => {
-  it('화면에 내놓는 것은 irisBox.connect 하나뿐이다', () => {
-    const { exposed } = harness();
+  it('화면에 내놓는 것은 irisBox 의 네 함수뿐이고, 채널은 main 의 표와 같다', () => {
+    const { exposed, listeners } = harness();
     expect(Object.keys(exposed)).toEqual(['irisBox']);
-    expect(Object.keys(exposed.irisBox ?? {})).toEqual(['connect']);
-    expect(CHANNEL_PORT).toBe(MAIN_CHANNEL_PORT);
+    expect(Object.keys(exposed.irisBox ?? {}).sort()).toEqual([
+      'connect',
+      'onBackendState',
+      'pick',
+      'windowControl',
+    ]);
+    expect([
+      CHANNEL_PORT,
+      CHANNEL_BACKEND_STATE,
+      CHANNEL_PICK,
+      CHANNEL_WINDOW,
+    ]).toEqual([...CHANNELS]);
+    // 듣는 채널은 main → 화면 둘뿐
+    expect(Object.keys(listeners).sort()).toEqual([
+      CHANNEL_BACKEND_STATE,
+      CHANNEL_PORT,
+    ]);
   });
 
   it('포트가 먼저 오면 쥐고 있다가 화면이 달라고 할 때 넘긴다', () => {
@@ -57,6 +88,34 @@ describe('preload', () => {
       [PORT_MESSAGE, '*', ['second']],
     ]);
   });
+
+  it('백엔드 상태: 늦게 들어도 마지막 상태를 곧바로 받고, 그만 들으면 더 받지 않는다', () => {
+    const { api, state } = harness();
+    const early = vi.fn();
+    const stopEarly = api.onBackendState(early);
+    expect(early).not.toHaveBeenCalled(); // 아직 받은 상태가 없다
+    state({ state: 'starting', secretProtection: 'os' });
+    state(ready);
+    const late = vi.fn();
+    api.onBackendState(late);
+    expect(late).toHaveBeenCalledWith(ready);
+    stopEarly();
+    state({ state: 'restarting', secretProtection: 'os' });
+    expect(early).toHaveBeenCalledTimes(2);
+    expect(late).toHaveBeenCalledTimes(2);
+  });
+
+  it('고르기 창과 창 조작은 정해진 채널로만 보낸다', async () => {
+    const { api, invoke } = harness();
+    await expect(api.pick('apk')).resolves.toEqual({ grants: ['g'] });
+    await expect(
+      api.windowControl({ action: 'theme', theme: 'dark' })
+    ).resolves.toBeUndefined();
+    expect(invoke.mock.calls).toEqual([
+      [CHANNEL_PICK, 'apk'],
+      [CHANNEL_WINDOW, { action: 'theme', theme: 'dark' }],
+    ]);
+  });
 });
 
 describe('진입 파일 (preload/preload.ts)', () => {
@@ -70,7 +129,7 @@ describe('진입 파일 (preload/preload.ts)', () => {
     const on = vi.fn();
     const exposeInMainWorld = vi.fn();
     vi.doMock('electron', () => ({
-      ipcRenderer: { on },
+      ipcRenderer: { on, invoke: vi.fn() },
       contextBridge: { exposeInMainWorld },
     }));
     vi.stubGlobal('window', { postMessage: vi.fn() });
@@ -78,6 +137,9 @@ describe('진입 파일 (preload/preload.ts)', () => {
     expect(on).toHaveBeenCalledWith('iris-box:port', expect.any(Function));
     expect(exposeInMainWorld).toHaveBeenCalledWith('irisBox', {
       connect: expect.any(Function),
+      onBackendState: expect.any(Function),
+      pick: expect.any(Function),
+      windowControl: expect.any(Function),
     });
   });
 });
