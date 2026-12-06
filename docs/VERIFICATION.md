@@ -11,7 +11,7 @@
 
 | 운영체제 | 실행 방식 | 상태 | 확인한 날 · 환경 | 비고 |
 |---|---|---|---|---|
-| Linux (x86_64) | direct — 호스트 커널의 binder 로 안드로이드 컨테이너를 바로 실행 | 진행 중 | — | Ubuntu 26.04, 커널 7.0 에서 확인 중 |
+| Linux (x86_64) | direct — 호스트 커널의 binder 로 안드로이드 컨테이너를 바로 실행 | **일부** (1~5 통과, 6~8 남음) | 2026-12-07 · Ubuntu 26.04, 커널 7.0.0-44-generic, Docker 29.1.3, redroid 14 `sha256:a3e654caad74faed03cd5ead057a989e06f507778cda678e5d3b9772e0092f1c` | 32 vCPU Hyper-V 게스트(KVM 없음). 자세한 결과는 [아래](#linux-x86_64--direct-2026-12-07) |
 | Linux (x86_64) | vm — CLI 가 띄운 작은 Linux VM(QEMU + KVM) 안에서 실행 | 진행 중 | — | Ubuntu 24.04, 중첩 KVM 에서 시제품 확인 중 |
 | Linux (ARM64) | direct | 미검증 | — | 카카오톡이 번역기 없이 도는 환경 |
 | macOS (Apple Silicon) | vm — QEMU + Hypervisor.framework | 미검증 | — | 시제품이 나오면 메인테이너의 Mac 에서 확인 예정 |
@@ -39,6 +39,54 @@
 | 8 | 메시지를 보낸다 | `/reply` 뒤 방에 실제로 표시 |
 
 1~5 는 카카오톡 계정 없이 확인할 수 있습니다. 6~8 은 계정과 휴대폰이 필요합니다.
+
+## 확인 기록
+
+### Linux x86_64 · direct (2026-12-07)
+
+환경: Ubuntu 26.04.1, 커널 7.0.0-44-generic (`binder_linux` 모듈, binderfs), x86_64, Docker 29.1.3 + Compose,
+redroid 14 (`redroid/redroid@sha256:a3e654ca…0092f1c`, 2024-05-27 빌드), Iris-EX 0.1.0 개발판(CI 빌드).
+카카오톡 계정이 없는 환경이라 6~8 은 하지 못했습니다.
+
+| # | 결과 | 본 것 |
+|---|---|---|
+| 1 | 통과 | `doctor`: Docker·binderfs·4KB 페이지 확인, x86_64 주의 한 줄, "실행할 수 있습니다" |
+| 2 | 통과 | `up` 뒤 8.3~8.6초에 `sys.boot_completed=1`, `status` 에 "안드로이드 부팅: 완료" |
+| 3 | 통과 (속성만) | `ro.product.model=SM-T970`, `ro.product.brand=Samsung`, `ro.build.characteristics=tablet`, `wm size` 1200x1920, `wm density` 240. 단 `ro.product.manufacturer` 는 `redroid`, `ro.product.device` 는 `redroid_x86_64`, `ro.product.system.model` 은 `redroid14_x86_64` 그대로임. 카카오톡이 이것을 태블릿으로 받아들이는지는 6번에서 확인해야 함 |
+| 4 | 통과 | 부팅 뒤 `init.svc.iris-firstboot=stopped`(한 번 실행), `init.svc.iris-ex=running`. 카카오톡 DB 폴더가 생기면 Iris-EX 가 뜨고(가짜 데이터로 확인) 호스트의 `127.0.0.1:3000/healthz` 가 200, `status` 에 "Iris-EX 0.1.0 · 감지 방식 inotify". 데몬을 `kill -9` 하면 약 1.5초 뒤 다시 응답. `iris-restart` 동작 |
+| 5 | 통과 (카카오톡 제외) | `down` → `up` 뒤 설치한 앱 2개·앱 데이터 파일·`android_id`·`/data/iris-ex` 유지, 첫 부팅 설정은 다시 실행되지 않음. `backup` → 컨테이너와 볼륨 삭제 → `restore --yes` 뒤에도 같음 (`/data/misc/keystore/persistent.sqlite` 의 해시 포함). 카카오톡 로그인과 그 키가 복원 뒤에도 쓰이는지는 미확인 |
+| 6~8 | 미확인 | 카카오톡 계정 필요 |
+
+함께 확인한 것:
+
+- **APK 흘려 넣기**: `docker exec -i … pm install -r -S <크기>` 로 F-Droid 클라이언트(12.8 MB)를 약 1초에 설치.
+  분할 APK 경로의 명령(`pm install-create` → `install-write -S … -` → `install-commit`)도 같은 APK 한 개로 실행해 성공.
+  **실제 분할 APK 묶음(여러 파일)은 구하지 못해 시험하지 못했습니다.**
+- **ARM 번역기**: arm64 전용 APK(VLC 3.7.2 arm64-v8a, F-Droid)가 `primaryCpuAbi=arm64-v8a` 로 설치되고 첫 화면까지 뜸
+  (`ndk_translation: Initialized NDK translation (aarch64)`). 카카오톡 자체는 시험하지 못했습니다.
+- **Iris-EX 쪽**(inotify 지연, TLS, 인증, 대시보드)은 Iris-EX 저장소의
+  [기기 검증](https://github.com/delivery-junior/Iris-EX/blob/main/docs/VERIFICATION.md) 에 있습니다.
+
+돌려 보고 고친 것:
+
+- `up` 이 컨테이너를 켠 직후 토큰을 넣다가 실패했습니다 (`exec /system/bin/sh: no such file or directory` — 켠 뒤 약 0.3초 동안은
+  안드로이드가 셸을 실행할 준비가 안 됨). 될 때까지 다시 시도하게 했습니다.
+- `restore` 가 컨테이너를 지운 뒤에는 "되돌렸습니다"라고 하고도 켜지 못했습니다 (`compose start` 는 없는 컨테이너를 만들지 않음).
+  `up -d` 로 켜고 실패하면 알립니다.
+- 백업 파일이 root 소유에 누구나 읽을 수 있는 권한(644)으로 만들어졌습니다. 실행한 사용자 소유, 600 으로 만듭니다.
+- `backup` 은 꺼져 있던 컨테이너를 켜 버렸습니다. 켜져 있던 경우에만 다시 켭니다.
+- `shell` 이 터미널이 아닌 곳(파이프, `ssh 호스트 명령`)에서 실패했습니다. 그때는 `-t` 없이 실행합니다.
+- `logs` 가 카카오톡 로그인 전에는 `tail` 오류를 냈습니다. 안내를 보여 줍니다.
+- `install-kakao` 가 카카오톡이 아닌 APK 를 설치하고도 "카카오톡을 설치했습니다"라고 했습니다. 설치 뒤 패키지를 확인합니다.
+
+알게 된 것 (고치지 않았거나 고칠 수 없는 것):
+
+- 안드로이드가 부팅하면서 호스트의 커널 설정을 바꿉니다. 목록은 [HOSTS.md](HOSTS.md#안드로이드가-호스트에-남기는-것).
+- `down` 은 약 10초 걸립니다. 안드로이드의 init 이 종료 신호(SIGTERM)를 무시해서 docker 가 10초 뒤 강제로 끝냅니다.
+  호스트 커널은 살아 있으므로 이미 쓴 데이터는 남습니다.
+- 설치되지 않은 패키지의 데이터 폴더는 안드로이드가 부팅 때 지웁니다. 가짜 카카오톡 데이터는 다시 켜면 사라집니다.
+- 복원한 볼륨으로 켜면 Compose 가 "volume … was not created by Docker Compose" 경고를 냅니다. 동작에는 영향이 없습니다.
+- Iris-EX 로그(`/data/iris-ex/iris.log`)는 계속 쌓이기만 합니다. 아직 정리하지 않습니다.
 
 ## 내 환경에서 확인해 주기
 

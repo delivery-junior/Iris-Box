@@ -1,6 +1,7 @@
 # 로드맵 (2027-12 까지)
 
-> **설계 단계 — 아직 동작 확인 전입니다.** 아래는 계획이고, 끝난 항목은 "한 것"에만 적습니다.
+> **시제품 단계.** 아래는 계획이고, 끝난 항목은 "한 것"에만 적습니다. 무엇을 실제로 돌려 확인했는지는
+> [VERIFICATION.md](VERIFICATION.md) 에 있습니다.
 
 메인테이너 한 명이 여유 시간에 운영하는 프로젝트라 날짜는 약속하지 않습니다. 순서는 우선순위입니다.
 설계의 근거와 열려 있는 질문은 [DESIGN.md](DESIGN.md) 에 있습니다.
@@ -8,16 +9,19 @@
 ## 한 것
 
 - 호스트 조건 조사 ([HOSTS.md](HOSTS.md)), v0 설계 ([DESIGN.md](DESIGN.md)).
-- 이미지 정의(`image/`, `compose.yaml`) 작성 — 빌드·부팅은 확인하지 않음.
-- direct 드라이버 CLI 시제품과 단위 테스트(줄·분기·함수 커버리지 100%, CI 가 강제) — 실제 docker 로는 확인하지 않음.
+- 이미지 정의(`image/`, `compose.yaml`) 작성. redroid 이미지를 digest 로 고정.
+- direct 드라이버 CLI 시제품과 단위 테스트(줄·분기·함수 커버리지 100%, CI 가 강제).
+- **direct 드라이버 실기 확인 (카카오톡 없이 할 수 있는 데까지)** — 2026-12-07, Ubuntu 26.04 · 커널 7.0 · x86_64 에서
+  빌드, 부팅, init 서비스, APK 설치, 백업·복원을 실제로 돌리고 찾은 문제 7가지를 고침.
+  [DESIGN.md 의 가정](DESIGN.md#아직-확인하지-못한-것) 1·2·4 확인, 3·6 일부, 5 는 남음.
 - 저장소 기본 틀: CI, CodeQL, Scorecard, Dependabot, 보안 제보 절차, 운영 문서.
 - MCP 서버 `iris-box mcp` ([MCP.md](MCP.md)) — stdio, 읽기 도구 8개와 허용 목록 기반 `send_message`. 단위 테스트와 Claude Code 실제 연결(가짜 Iris-EX 상대)로 확인, 실제 Iris-EX·카카오톡으로는 미확인.
 
 ## 할 것
 
-1. **direct 드라이버 실기 확인** — binder 가 있는 Linux(Ubuntu 24.04, ARM64 우선)에서 이미지를 빌드해 띄우고,
-   [DESIGN.md 의 가정 1~6](DESIGN.md#아직-확인하지-못한-것)을 하나씩 확인합니다. 틀린 가정은 문서와 코드를 함께 고칩니다.
-   확인된 뒤에 redroid 이미지를 digest 로 고정합니다.
+1. **direct 드라이버 실기 확인의 나머지** — 카카오톡 계정으로 설치·보조 기기 로그인·수신·전송을 확인하고
+   ([VERIFICATION.md](VERIFICATION.md) 의 6~8, [DESIGN.md 의 가정](DESIGN.md#아직-확인하지-못한-것) 3·5·6),
+   ARM64 Linux 에서 같은 확인을 합니다. 여러 파일로 된 분할 APK 설치도 이때 확인합니다.
 2. **vm 드라이버 시제품** — binder 를 켠 작은 Linux VM 을 QEMU 로 띄우는 가장 단순한 형태를 한 운영체제에서 먼저
    만들고(가정 7·8·10), 부팅 시간·메모리·내려받는 크기를 잽니다. 그 숫자로 "가볍다"의 기준을 정합니다.
 3. **드라이버 자동 선택** — `doctor` 가 direct 를 쓸 수 있는지 판정하고, 아니면 vm 으로 넘어갑니다. 여기까지 되면
@@ -45,9 +49,10 @@
 
 ---
 
-**English summary** (through 2027-12, no fixed dates; **nothing is verified on a real machine yet**): done so far —
-host research, the v0 design, an image definition and a unit-tested CLI prototype of the *direct* driver. Next, in
-order: verify the direct driver on a Linux host with binder; prototype the *vm* driver (a small Linux VM with binder
+**English summary** (through 2027-12, no fixed dates; **KakaoTalk login and messaging are not verified yet**): done so far —
+host research, the v0 design, an image definition, a unit-tested CLI prototype of the *direct* driver, and a real run
+of that driver on one Linux x86_64 host without KakaoTalk (boot, init service, APK install, backup/restore). Next, in
+order: finish verifying the direct driver with a KakaoTalk account and on ARM64; prototype the *vm* driver (a small Linux VM with binder
 booted by the CLI through QEMU with KVM/WHPX/HVF); pick the driver automatically so that one command works on Windows,
 macOS and Linux; connect scrcpy for the login screen; harden the MCP server (`iris-box mcp`, already implemented over stdio: read-only tools plus an allow-listed
 `send_message`; still to verify against a live Iris-EX, then Streamable HTTP); wire up bot projects; harden backups; publish to npm. **Not planned**: bundling or

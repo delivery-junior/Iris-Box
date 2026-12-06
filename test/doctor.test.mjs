@@ -56,6 +56,16 @@ test('주의 항목: x86_64, Rust binder, dma_heap 없음', () => {
   assert.match(formatChecks(evaluate(f)), /실행할 수 있습니다/);
 });
 
+test('주의 항목: 모듈 자동 적재가 꺼졌는데 xt_nat 이 없으면 포트 연결이 실패할 수 있다', () => {
+  // 안드로이드 컨테이너를 한 번 켠 호스트에서 실제로 본 상태 (Ubuntu 26.04, 커널 7.0)
+  const warned = evaluate({ ...linuxOk, moduleAutoloadOff: true, natModuleLoaded: false });
+  assert.match(warned.find((c) => c.title === '포트 연결').detail, /sudo modprobe xt_nat/);
+  assert.equal(warned.find((c) => c.title === '포트 연결').level, 'warn');
+  for (const fine of [{ moduleAutoloadOff: true, natModuleLoaded: true }, { moduleAutoloadOff: false, natModuleLoaded: false }]) {
+    assert.ok(!evaluate({ ...linuxOk, ...fine }).some((c) => c.title === '포트 연결'));
+  }
+});
+
 test('.env 읽고 쓰기', () => {
   const env = parseEnv('# 주석\nIRIS_TOKEN=abc=def\n\nIRIS_BOX_PORT = 3000\r\n잘못된줄\n');
   assert.deepEqual(env, { IRIS_TOKEN: 'abc=def', IRIS_BOX_PORT: '3000' });
@@ -87,7 +97,10 @@ const sysWith = (over) => ({ platform: 'linux', arch: 'x64', capture: hostCaptur
 test('probe: Linux 에서 모으는 사실', () => {
   const config = gzipSync('CONFIG_ANDROID_BINDER_IPC=y\n');
   const fs = fakeHostFs(
-    { '/proc/filesystems': 'nodev\tbinder\n', '/proc/version': 'Linux version 6.6 (Microsoft)', '/proc/config.gz': config },
+    {
+      '/proc/filesystems': 'nodev\tbinder\n', '/proc/version': 'Linux version 6.6 (Microsoft)', '/proc/config.gz': config,
+      '/proc/sys/kernel/modprobe': '\n', '/proc/modules': 'nf_nat 61440 2 xt_nat,xt_MASQUERADE, Live\nxt_nat 12288 0 - Live\n',
+    },
     ['/dev/binderfs']
   );
   assert.deepEqual(probe(sysWith({ fs })), {
@@ -95,7 +108,12 @@ test('probe: Linux 에서 모으는 사실', () => {
     dockerOs: 'Ubuntu 24.04', dockerKernel: '6.8.0', dockerArch: 'aarch64', composeAvailable: true,
     filesystems: 'nodev\tbinder\n', binderDevice: true, pageSize: 4096,
     kernelConfig: 'CONFIG_ANDROID_BINDER_IPC=y\n', isWsl: true, dmaHeap: false,
+    moduleAutoloadOff: true, natModuleLoaded: true,
   });
+  // 보통의 호스트: 자동 적재가 켜져 있고(/sbin/modprobe) xt_nat 은 아직 올라오지 않음
+  const usual = probe(sysWith({ fs: fakeHostFs({ '/proc/sys/kernel/modprobe': '/sbin/modprobe\n', '/proc/modules': 'nf_nat 61440 1 xt_MASQUERADE, Live\n' }) }));
+  assert.equal(usual.moduleAutoloadOff, false);
+  assert.equal(usual.natModuleLoaded, false);
 });
 
 test('probe: 읽을 수 없는 것은 null, docker 가 없거나 접속하지 못할 때', () => {
@@ -104,6 +122,7 @@ test('probe: 읽을 수 없는 것은 null, docker 가 없거나 접속하지 �
   assert.deepEqual(missing, {
     platform: 'linux', arch: 'x64', dockerInstalled: false, dockerReachable: false, dockerError: null, composeAvailable: false,
     filesystems: null, binderDevice: true, pageSize: null, kernelConfig: null, isWsl: false, dmaHeap: false,
+    moduleAutoloadOff: false, natModuleLoaded: false,
   });
   const denied = probe({ ...none, capture: () => bad('permission denied while trying to connect\nmore') });
   assert.equal(denied.dockerInstalled, true);

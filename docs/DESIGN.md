@@ -1,8 +1,8 @@
 # 설계
 
-> **설계 단계 — 아직 동작 확인 전입니다.** 이 문서는 계획과 조사 결과입니다. 실제 컴퓨터에서 안드로이드를 띄워
-> 확인한 것은 아직 없습니다. "확인했다"고 적은 것은 문서·소스·이미지 내용을 읽어 확인했다는 뜻이고, 출처를 함께 적었습니다.
-> 확인하지 못한 가정은 [맨 아래 표](#아직-확인하지-못한-것)에 모았습니다.
+> **시제품 단계.** 이 문서는 계획과 조사 결과입니다. direct 드라이버는 Linux x86_64 한 곳에서 실제로 돌려 봤고
+> ([VERIFICATION.md](VERIFICATION.md)), 그 결과를 [맨 아래 표](#아직-확인하지-못한-것)에 반영했습니다. 그 밖에 "확인했다"고
+> 적은 것은 문서·소스·이미지 내용을 읽어 확인했다는 뜻이고, 출처를 함께 적었습니다.
 
 2026-12-07 조사 결과를 바탕으로 한 v0 설계에, 같은 날 정한 방향 전환(실행 방식을 드라이버 두 개로 나눔)을 반영했습니다.
 
@@ -26,7 +26,7 @@ redroid 는 가상 머신이 아니라 호스트 커널을 그대로 쓰는 컨�
 
 | 드라이버 | 언제 | 하는 일 | 상태 |
 |---|---|---|---|
-| `direct` | 호스트가 Linux 이고 커널에 binder 가 있을 때 | 안드로이드 컨테이너를 호스트의 Docker 로 직접 실행 | CLI 시제품 있음 ([`lib/cli.mjs`](../lib/cli.mjs)). 실기 미확인 |
+| `direct` | 호스트가 Linux 이고 커널에 binder 가 있을 때 | 안드로이드 컨테이너를 호스트의 Docker 로 직접 실행 | CLI 시제품 있음 ([`lib/cli.mjs`](../lib/cli.mjs)). Linux x86_64 에서 카카오톡 없이 확인 ([VERIFICATION.md](VERIFICATION.md)) |
 | `vm` | 그 밖의 모든 경우 (Windows, macOS, binder 없는 Linux) | CLI 가 binder 를 넣은 작은 Linux VM 을 QEMU 로 띄우고(가속: Linux KVM, Windows WHPX, macOS HVF) 그 안에서 같은 컨테이너를 실행 | 설계만. 코드 없음 |
 
 드라이버 선택은 `iris-box doctor` 의 판정([`lib/doctor.mjs`](../lib/doctor.mjs))을 넓혀 자동으로 하는 것이 목표다.
@@ -63,7 +63,8 @@ Android Studio 에 들어 있는 공식 에뮬레이터는 세 운영체제에�
 
 `docker exec … app_process` 로 직접 띄우는 방식은 쓰지 않는다. Android 13+ 는 `BOOTCLASSPATH` 를 부팅 중에
 만들어 init 에 넣는데, `docker exec` 로 만든 프로세스는 init 의 자식이 아니라 이 환경을 물려받지 못한다
-(redroid 14 이미지의 `init.environ.rc` 에 `BOOTCLASSPATH` 가 비어 있음을 확인).
+(redroid 14 이미지의 `init.environ.rc` 에 `BOOTCLASSPATH` 가 비어 있음을 확인. 실제로 띄워 보니 `docker exec` 의
+환경에는 `PATH`·`HOME`·`HOSTNAME` 뿐이었고, `ANDROID_ROOT` 도 없어 `sqlite3` 같은 도구도 ICU 초기화에서 죽었다).
 
 대신 `/system/etc/init/iris-ex.rc` 에 서비스를 정의한다. AOSP init 은 `/{system,vendor,…}/etc/init/` 의 rc 를
 모두 읽고([init README](https://android.googlesource.com/platform/system/core/+/refs/heads/main/init/README.md)),
@@ -86,13 +87,16 @@ adb 포트(5555)는 인증 없는 root 셸이므로 **바깥에 열지 않는다
 - upstream Iris 의 `install_redroid` 와 실계정 검증 사례가 있는 선행 프로젝트가 쓰는 버전.
 - 최신 카카오톡(26.10)의 일부 변형이 Android 12L(API 32) 이상을 요구하므로 11·12 는 피한다.
 - 11~16 태그 모두 amd64+arm64 멀티아치. 다만 14 이미지는 2024-05 빌드 이후 갱신이 없다.
-- 릴리스할 때는 태그가 아니라 digest 로 고정한다 (아직 고정하지 않음 — 처음 띄워 본 뒤에 고정).
+- 태그가 아니라 digest 로 고정한다 ([`image/Dockerfile`](../image/Dockerfile) — 2026-12-07 에 부팅을 확인한
+  `sha256:a3e654ca…0092f1c`, amd64·arm64 를 함께 담은 목록의 digest).
 
 ### 4. 기기 속성: 실제 태블릿처럼, upstream 관행까지만
 
 `ro.product.model=SM-T970`, `ro.product.brand=Samsung`, `ro.build.characteristics=tablet`, 1200×1920 240dpi
 ([`compose.yaml`](../compose.yaml)). 모델과 브랜드는 upstream Iris 의 `iris_control`(`install_redroid`)이 쓰는 값과 같고,
-`ro.build.characteristics=tablet` 과 화면 크기는 여기서 더한 것이다(이 속성이 실행 인자로 실제 반영되는지는 미확인).
+`ro.build.characteristics=tablet` 과 화면 크기는 여기서 더한 것이다. 실행 인자로 준 값이 `getprop`·`wm size`·`wm density`
+에 그대로 반영되는 것은 확인했다. 다만 `ro.product.manufacturer`(`redroid`), `ro.product.device`(`redroid_x86_64`),
+`ro.product.system.model`(`redroid14_x86_64`) 은 그대로다 — upstream 관행도 모델과 브랜드만 바꾼다.
 태블릿으로 보여 보조 기기 로그인 선택지가 나오게 하려는 것이고, 그 이상의 위장은 넣지 않는다.
 redroid 는 속성을 컨테이너 실행 인자로 받으므로 시스템 이미지를 고칠 필요가 없다 — 공식 에뮬레이터 대신 redroid 를
 유지하는 이유 중 하나다.
@@ -138,14 +142,16 @@ SDK 를 쓰지 않은 이유, 확인한 것과 못 한 것은 [MCP.md](MCP.md) �
 
 파생 이미지에는 redroid 가 넣은 ARM 번역기(`libndk_translation`)가 들어 있는데, 그 바이너리의 재배포 조건을
 1차 출처에서 확인하지 못했다. 확인될 때까지는 Dockerfile 만 배포하고 각자 컴퓨터에서 빌드한다(`iris-box build`).
-`RUN` 이 없는 Dockerfile 이라 빌드는 몇 초면 끝날 것으로 본다. vm 드라이버가 VM 이미지를 내려받게 되면 같은 문제를 다시 따져야 한다.
+`RUN` 이 없는 Dockerfile 이라 빌드는 약 2초에 끝난다(측정). vm 드라이버가 VM 이미지를 내려받게 되면 같은 문제를 다시 따져야 한다.
 
 ## 부팅 흐름 (direct 드라이버 시제품)
 
-1. `iris-box up` → `doctor` 통과 확인 → `docker compose up -d` → 토큰을 `/data/iris-ex/env` 에 기록.
+1. `iris-box up` → `doctor` 통과 확인 → `docker compose up -d` → 토큰을 `/data/iris-ex/env` 에 기록
+   (켠 직후에는 안드로이드가 셸을 실행하지 못하므로 될 때까지 다시 시도한다).
 2. 안드로이드 부팅 → `sys.boot_completed=1` → `iris-firstboot`(한 번만: 화면 꺼짐 방지, 로케일·시간대)
    → `iris-ex` 시작.
 3. `run-iris.sh` 는 카카오톡 DB 폴더가 생길 때까지 기다렸다가(= 설치 + 로그인 후) Iris-EX 를 실행한다.
+   폴더는 있는데 DB 파일이 아직 없으면 Iris-EX 는 이유를 로그에 남기고 끝나고, init 이 다시 띄운다.
 4. 사용자가 `install-kakao` 로 설치하고 화면에서 로그인한다.
 5. Iris-EX 가 뜨면 `iris-box status` 에 버전과 감지 방식이 나온다.
 
@@ -166,18 +172,19 @@ SDK 를 쓰지 않은 이유, 확인한 것과 못 한 것은 [MCP.md](MCP.md) �
 
 ## 아직 확인하지 못한 것
 
-아직 실제 기기에서 아무것도 띄워 보지 못했다. 구현을 더 쌓기 전에 아래를 먼저 확인한다.
+2026-12-07 에 direct 드라이버를 Linux x86_64 한 곳(Ubuntu 26.04 · 커널 7.0 · redroid 14)에서 돌려 봤다.
+기록은 [VERIFICATION.md](VERIFICATION.md) 에 있다. 카카오톡 계정이 있어야 하는 것은 그대로 남아 있다.
 
 direct 드라이버·이미지:
 
-| # | 가정 | 확인 방법 | 틀리면 |
+| # | 가정 | 상태 | 결과 |
 |---|---|---|---|
-| 1 | 우리 rc 서비스가 redroid 에서 뜬다 | `up` 후 `getprop init.svc.iris-ex` | rc 위치를 `/vendor/etc/init/` 로, 또는 `class`·트리거 조정 |
-| 2 | `docker exec -i … pm install -S <크기>` 로 스트리밍 설치가 된다 | 아무 APK 로 시험 | `docker cp` 후 `pm install <경로>` 로 변경 |
-| 3 | 볼륨 tar 를 새 컨테이너에 풀면 로그인·키스토어가 유지된다 | 로그인 → backup → 볼륨 삭제 → restore | "같은 컨테이너에서만 복원"으로 범위를 줄임 |
-| 4 | Iris-EX 의 inotify·TLS 가 redroid 에서 동작한다 | Iris-EX ROADMAP 의 검증 표 | Iris-EX 쪽 수정 |
-| 5 | x86_64(번역기)에서 카카오톡이 안정적으로 돈다 | 실계정 시험 | ARM64 만 지원으로 명시 |
-| 6 | 실행 인자로 준 속성(SM-T970, Samsung, tablet)이 반영되고 "서브로 사용하기"가 나온다 | `getprop` 과 로그인 화면 확인 | 문서에 조건 명시, 속성 조정은 신중히 |
+| 1 | 우리 rc 서비스가 redroid 에서 뜬다 | **확인** | `/system/etc/init/iris-ex.rc` 를 init 이 읽고, 부팅 뒤 `init.svc.iris-firstboot=stopped`, `init.svc.iris-ex=running`. 첫 부팅 설정(화면 꺼짐 방지, `ko-KR`, `Asia/Seoul`)이 적용되고 다음 부팅에는 다시 실행되지 않음. 죽이면 다시 뜸 |
+| 2 | `docker exec -i … pm install -S <크기>` 로 스트리밍 설치가 된다 | **확인** (APK 하나) | F-Droid 클라이언트 12.8 MB 를 약 1초에 설치. 세션 방식 명령도 APK 하나로는 성공. 여러 파일로 된 분할 APK 는 **미확인** |
+| 3 | 볼륨 tar 를 새 컨테이너에 풀면 로그인·키스토어가 유지된다 | **일부** | 컨테이너와 볼륨을 지우고 복원해도 설치한 앱, 앱 데이터, `android_id`, 키스토어 DB 파일이 그대로. 카카오톡 로그인과 그 키가 실제로 쓰이는지는 **미확인** |
+| 4 | Iris-EX 의 inotify·TLS 가 redroid 에서 동작한다 | **확인** (가짜 데이터) | [Iris-EX 의 기기 검증](https://github.com/delivery-junior/Iris-EX/blob/main/docs/VERIFICATION.md). 실시간 감지에서 문제 하나를 찾아 Iris-EX 쪽에서 고침 |
+| 5 | x86_64(번역기)에서 카카오톡이 안정적으로 돈다 | **미확인** | 번역기가 있고 arm64 전용 APK(VLC)가 설치·실행되는 것까지만 확인. 카카오톡은 시험하지 못함 |
+| 6 | 실행 인자로 준 속성(SM-T970, Samsung, tablet)이 반영되고 "서브로 사용하기"가 나온다 | **일부** | 속성과 화면 크기는 반영됨. 로그인 화면은 **미확인** |
 
 방향 전환으로 새로 생긴 가정:
 

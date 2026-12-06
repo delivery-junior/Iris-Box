@@ -156,10 +156,31 @@ test('up: 실패하는 경우들', async (t) => {
   assert.equal(await main(['up'], composeFails), 1);
   assert.ok(!composeFails.calls.some((c) => c.args[0] === 'exec'));
 
-  const putFails = fakeSys(t, { capture: (cmd, args) => (args[0] === 'exec' ? bad('no such container') : null) });
+  const putFails = fakeSys(t, { capture: (cmd, args) => (args[0] === 'exec' ? bad('no such container\nmore') : null) });
   writeConfig(putFails);
   assert.equal(await main(['up'], putFails), 1);
-  assert.match(lastErr(putFails), /토큰을 컨테이너에 넣지 못했습니다/);
+  assert.equal(lastErr(putFails), '오류: 토큰을 컨테이너에 넣지 못했습니다: no such container');
+  // 30초 동안(0.5초 간격 60번) 다시 해 본 뒤에 포기한다
+  assert.equal(putFails.calls.filter((c) => c.args?.[0] === 'exec').length, 60);
+  assert.deepEqual(putFails.calls.filter((c) => c.kind === 'sleep').map((c) => c.ms), Array(59).fill(500));
+
+  const silent = fakeSys(t, { capture: (cmd, args) => (args[0] === 'exec' ? bad('') : null) });
+  writeConfig(silent);
+  assert.equal(await main(['up'], silent), 1);
+  assert.equal(lastErr(silent), '오류: 토큰을 컨테이너에 넣지 못했습니다.');
+});
+
+test('up: 막 켜진 컨테이너가 아직 셸을 실행하지 못하면 될 때까지 다시 넣는다', async (t) => {
+  // redroid 14 에서 본 것: 켠 직후 약 0.3초 동안 `exec /system/bin/sh: no such file or directory`
+  let execs = 0;
+  const sys = fakeSys(t, {
+    capture: (cmd, args) => (args[0] === 'exec' && ++execs < 3 ? bad('exec /system/bin/sh: no such file or directory') : null),
+  });
+  writeConfig(sys);
+  assert.equal(await main(['up'], sys), 0);
+  assert.equal(execs, 3);
+  assert.equal(sys.calls.filter((c) => c.kind === 'sleep').length, 2);
+  assert.match(sys.lines.out.at(-1), /켰습니다/);
 });
 
 test('down, restart: compose 의 종료 코드를 그대로 돌려준다', async (t) => {
@@ -262,6 +283,17 @@ test('install-kakao: APK 하나는 크기를 알려 주고 흘려 넣는다', as
     { kind: 'pipe', file: apk, cmd: 'docker', args: ['exec', '-i', 'iris-box', '/system/bin/sh', '-c', 'pm install -r -S 5'] },
   ]);
   assert.match(sys.lines.out[0], /서브로 사용하기/);
+  assert.equal(shellOf(sys.calls.at(-1).args), 'pm list packages com.kakao.talk');
+
+  // 설치는 됐지만 카카오톡이 아닌 APK (비슷한 이름의 패키지에도 속지 않는다)
+  for (const listed of ['', 'package:com.kakao.talk.fake\npackage:org.example']) {
+    const other = fakeSys(t, { capture: (cmd, args) => (args[0] === 'exec' && shellOf(args).startsWith('pm list') ? ok(listed) : null) });
+    writeConfig(other);
+    writeFileSync(join(other.base, 'k.apk'), '1');
+    assert.equal(await main(['install-kakao', join(other.base, 'k.apk')], other), 1);
+    assert.match(lastErr(other), /카카오톡\(com\.kakao\.talk\)이 아닙니다/);
+    assert.deepEqual(other.lines.out, []);
+  }
 
   const fails = fakeSys(t, { pipeFile: () => 1 });
   writeConfig(fails);
@@ -296,6 +328,7 @@ test('install-kakao: 여러 파일은 분할 APK 세션으로 설치한다', asy
     'pm install-write -S 3 42 part0.apk -',
     'pm install-write -S 7 42 part1.apk -',
     'pm install-commit 42',
+    'pm list packages com.kakao.talk',
   ]);
 });
 
@@ -322,11 +355,18 @@ test('logs, shell: 컨테이너가 켜져 있어야 하고 종료 코드를 그�
   assert.equal(await main(['logs'], sys), 0);
   assert.equal(await main(['logs', '--android'], sys), 0);
   assert.equal(await main(['shell'], sys), 130);
-  assert.deepEqual(dockerArgs(sys, 'run'), [
-    ['exec', 'box1', '/system/bin/sh', '-c', 'tail -n 200 /data/iris-ex/iris.log'],
-    ['exec', 'box1', '/system/bin/sh', '-c', 'logcat -d -t 300'],
-    ['exec', '-it', 'box1', '/system/bin/sh'],
-  ]);
+  const [irisLog, logcat, shell] = dockerArgs(sys, 'run');
+  assert.deepEqual(irisLog.slice(0, 4), ['exec', 'box1', '/system/bin/sh', '-c']);
+  // 로그 파일이 아직 없으면(카카오톡 로그인 전) tail 오류 대신 안내를 찍는다
+  assert.match(shellOf(irisLog), /^if \[ -f \/data\/iris-ex\/iris\.log \]; then tail -n 200 \/data\/iris-ex\/iris\.log; else echo "아직 Iris-EX 로그가 없습니다/);
+  assert.deepEqual(logcat, ['exec', 'box1', '/system/bin/sh', '-c', 'logcat -d -t 300']);
+  assert.deepEqual(shell, ['exec', '-it', 'box1', '/system/bin/sh']);
+
+  // 터미널이 아니면(파이프, ssh 명령) -t 를 붙이지 않는다
+  const piped = fakeSys(t, { props: { isTTY: false } });
+  writeConfig(piped);
+  assert.equal(await main(['shell'], piped), 0);
+  assert.deepEqual(dockerArgs(piped, 'run'), [['exec', '-i', 'box1', '/system/bin/sh']]);
 
   for (const name of ['logs', 'shell', 'iris-restart']) {
     const off = fakeSys(t, { capture: stopped });
@@ -370,12 +410,24 @@ test('backup: 끄고 → 볼륨을 tar 로 → 다시 켠다', async (t) => {
   assert.equal(await main(['backup', out], sys), 0);
   const [stop, tar, start] = dockerArgs(sys, 'run');
   assert.equal(stop.at(-1), 'stop');
+  // 만든 사람만 읽는 파일(umask 077)로, 실행한 사용자의 것으로(chown) 남긴다. 이름과 소유자는 인자로 넘긴다.
   assert.deepEqual(tar, [
-    'run', '--rm', '-v', 'iris-box_android-data:/data:ro', '-v', `${sys.base}:/backup`, 'busybox',
-    'tar', '-cpf', '/backup/new backup.tar', '--numeric-owner', '-C', '/data', '.',
+    'run', '--rm', '-v', 'iris-box_android-data:/data:ro', '-v', `${sys.base}:/backup`, 'busybox', 'sh', '-c',
+    'umask 077 && tar -cpf "/backup/$1" --numeric-owner -C /data . && chown "$2" "/backup/$1"', 'sh', 'new backup.tar', '1000:1000',
   ]);
   assert.equal(start.at(-1), 'start');
+  assert.match(sys.lines.out[0], /잠시 끕니다/);
   assert.match(sys.lines.out.at(-1), /로그인 정보가 그대로/);
+});
+
+test('backup: 꺼져 있던 컨테이너는 켜지 않는다', async (t) => {
+  const sys = fakeSys(t, { capture: stopped });
+  writeConfig(sys);
+  assert.equal(await main(['backup', join(sys.base, 'b.tar')], sys), 0);
+  const runs = dockerArgs(sys, 'run');
+  assert.equal(runs.length, 1);
+  assert.equal(runs[0][0], 'run');
+  assert.match(sys.lines.out[0], /^백업: /);
 });
 
 test('backup: 실패해도 컨테이너는 다시 켠다', async (t) => {
@@ -414,8 +466,19 @@ test('restore: 파일 이름을 셸 문자열에 끼워 넣지 않는다', async
       'run', '--rm', '-v', 'iris-box_android-data:/data', '-v', `${sys.base}:/backup:ro`, 'busybox', 'sh', '-c',
       'find /data -mindepth 1 -delete && tar -xpf "/backup/$1" --numeric-owner -C /data', 'sh', name,
     ]);
-    assert.equal(start.at(-1), 'start');
+    // 컨테이너가 없어도(지운 뒤, 새 컴퓨터) 켜지도록 start 가 아니라 up -d
+    assert.deepEqual(start.slice(-2), ['up', '-d']);
   }
+});
+
+test('restore: 데이터는 되돌렸는데 컨테이너를 켜지 못하면 알린다', async (t) => {
+  const sys = fakeSys(t, { run: (cmd, args) => (args.at(-1) === '-d' ? 1 : 0) });
+  writeConfig(sys);
+  const file = join(sys.base, 'b.tar');
+  writeFileSync(file, '');
+  assert.equal(await main(['restore', file, '--yes'], sys), 1);
+  assert.match(lastErr(sys), /데이터는 되돌렸지만 컨테이너를 켜지 못했습니다/);
+  assert.deepEqual(sys.lines.out, []);
 });
 
 test('restore: 실패하면 컨테이너를 켜지 않는다', async (t) => {
@@ -425,7 +488,7 @@ test('restore: 실패하면 컨테이너를 켜지 않는다', async (t) => {
   writeFileSync(file, '');
   assert.equal(await main(['restore', file, '--yes'], sys), 1);
   assert.match(lastErr(sys), /되돌리지 못했습니다/);
-  assert.ok(!dockerArgs(sys, 'run').some((a) => a.at(-1) === 'start'));
+  assert.ok(!dockerArgs(sys, 'run').some((a) => a.at(-1) === '-d'));
 });
 
 test('bot: create-node-iris-app 을 실행하고 접속 주소를 알려 준다', async (t) => {
