@@ -163,7 +163,8 @@ claude mcp add --transport stdio iris-box -- node /path/to/Iris-Box/bin/iris-box
 | [docs/STUDIO.md](docs/STUDIO.md) | Studio 명세: 기능 모델, 코드 생성과 손수정 감지, 샌드박스, 화면 | 계획 |
 | [docs/WORK-BREAKDOWN.md](docs/WORK-BREAKDOWN.md) | 구현을 나눈 작업 묶음 14개 | 계획 |
 | [`packages/studio-core/schema/`](packages/studio-core/schema) | Studio 기능 모델의 JSON Schema (v1) | 있음 |
-| [`packages/`](packages), [`apps/`](apps) | TypeScript 패키지의 자리와 인터페이스(형·상수), 화면 ↔ 백엔드 호출 계약 | 뼈대만 있음 — **구현은 비어 있습니다** |
+| [`packages/`](packages) | TypeScript 패키지의 자리와 인터페이스(형·상수), 화면 ↔ 백엔드 호출 계약 | 뼈대만 있음 — **구현은 대부분 비어 있습니다** |
+| [`apps/desktop`](apps/desktop) | 최소 실행 틀: 창 하나에 "설계 단계" 화면이 뜨고 백엔드와 한 번 왕복(`app.ping`)합니다 | 있음. CI 가 세 운영체제에서 포장 전 앱을 띄워 확인합니다. **기능은 없습니다** |
 
 ## 꼭 알아야 할 것
 
@@ -187,6 +188,10 @@ npm ci              # 테스트·검사에 필요한 개발 의존성 설치 (CL
 npm test            # 단위 테스트: 옛 CLI(node:test) + 패키지(vitest). docker·네트워크·홈 폴더를 쓰지 않습니다
 npm run coverage    # 커버리지 보고. 두 범위 모두 줄·분기·함수 100% 미만이면 실패
 npm run typecheck && npm run lint && npm run format:check
+
+# 데스크톱 앱 틀을 띄워 보려면 (Electron 바이너리를 한 번 받습니다)
+node node_modules/electron/install.js
+npm run build && npm start -w @iris-box/desktop
 ```
 
 기여 방법은 [CONTRIBUTING.md](CONTRIBUTING.md), 운영 방식은 [GOVERNANCE.md](GOVERNANCE.md),
