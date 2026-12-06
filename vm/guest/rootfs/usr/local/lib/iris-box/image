@@ -1,0 +1,26 @@
+# 안드로이드 바탕 이미지 이름을 podman 이 받는 모양으로 바꾼다. sh 로 불러서(.) 쓴다.
+#   redroid/redroid:14           → docker.io/redroid/redroid:14   (레지스트리가 없는 짧은 이름은 Docker Hub)
+#   ghcr.io/a/b:1, localhost/x   → 그대로                         (첫 부분에 . 이나 : 이 있거나 localhost 면 레지스트리)
+#   이름:태그@sha256:…           → 이름@sha256:…                  (태그와 digest 가 함께 있으면 digest 만 남긴다)
+normalize_image() {
+	img=$1
+	case "$img" in
+		*/*)
+			first=${img%%/*}
+			case "$first" in
+				*.* | *:* | localhost) ;;
+				*) img=docker.io/$img ;;
+			esac
+			;;
+		*) img=docker.io/library/$img ;;
+	esac
+	case "$img" in
+		*@sha256:*)
+			digest=${img##*@}
+			name=${img%%@*}
+			case "${name##*/}" in *:*) name=${name%:*} ;; esac
+			img=$name@$digest
+			;;
+	esac
+	echo "$img"
+}

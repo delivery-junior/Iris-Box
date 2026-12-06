@@ -1,0 +1,23 @@
+# 게스트 스크립트가 함께 쓰는 디스크 함수. sh 로 불러서(.) 쓴다.
+# SYSFS 는 시험용이다 (test/vm-guest.test.mjs 가 가짜 /sys 폴더를 준다). 실제 게스트에서는 /sys.
+
+# QEMU 에서 -device virtio-blk-pci,serial=<이름> 으로 붙인 디스크의 장치 경로를 찾는다. 없으면 빈 줄.
+# virtio-blk 은 serial 을 디스크 자신의 속성(/sys/block/vdX/serial)으로 내보낸다 (리눅스 drivers/block/virtio_blk.c).
+disk_by_serial() {
+	for s in "${SYSFS:-/sys}"/block/vd*/serial; do
+		[ -r "$s" ] || continue
+		if [ "$(cat "$s")" = "$1" ]; then
+			echo "/dev/$(basename "$(dirname "$s")")"
+			return 0
+		fi
+	done
+	return 0
+}
+
+# 디스크가 "새것"인지: 맨 앞 1MiB 를 끝까지 읽을 수 있고 그 안이 전부 0 이면 0(참), 아니면 1.
+# 읽다가 실패하거나 1MiB 보다 덜 읽히면 새것으로 보지 않는다 — 읽기 오류를 빈 디스크로 착각해 포맷하지 않기 위해서다.
+disk_is_blank() {
+	n=$(head -c 1048576 "$1" 2>/dev/null | wc -c) || return 1
+	[ "$n" -eq 1048576 ] || return 1
+	[ "$(head -c 1048576 "$1" 2>/dev/null | tr -d '\0' | wc -c)" -eq 0 ]
+}
