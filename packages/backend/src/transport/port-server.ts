@@ -1,5 +1,6 @@
 // 전송 계층: 계약의 봉투(ClientFrame / ServerFrame)를 NestJS 의 패턴 처리기(@MessagePattern)에 잇는다.
-// 포트(BackendPort)가 무엇으로 만들어졌는지는 모른다 — 데스크톱은 Electron MessagePort, 테스트는 메모리 포트.
+// 포트(BackendPort)가 무엇으로 만들어졌는지는 모른다 — 데스크톱은 Electron MessagePort, 테스트는 메모리 포트,
+// (v2) headless 는 loopback 소켓. 처리기는 전송을 모른다.
 import {
   EVENTS,
   METHODS,
@@ -9,54 +10,95 @@ import {
   type MethodDef,
   type RpcError,
 } from '@iris-box/contract';
-import { isIrisBoxError } from '@iris-box/core';
-import { Server, type CustomTransportStrategy } from '@nestjs/microservices';
-import { Subscription, firstValueFrom } from 'rxjs';
+import {
+  Server,
+  type CustomTransportStrategy,
+  type MessageHandler,
+} from '@nestjs/microservices';
+import { Subscription, firstValueFrom, type Observable } from 'rxjs';
 import type { TSchema } from 'typebox';
 import { Value } from 'typebox/value';
 import type { BackendPort } from '../api/backend.ts';
-
-const INTERNAL: RpcError = {
-  code: 'internal',
-  message: '문제가 생겼습니다. 로그를 확인해 주세요.',
-};
+import { INTERNAL, RPC_MESSAGES, toRpcError } from './errors.ts';
 
 const methods: Readonly<Record<string, MethodDef>> = METHODS;
 const events: Readonly<Record<string, EventDef>> = EVENTS;
 
+/** 계약의 모든 이름 (메서드 + 이벤트) */
+export const CONTRACT_NAMES: readonly string[] = [
+  ...Object.keys(METHODS),
+  ...Object.keys(EVENTS),
+];
+
 /** 계약에 있는 이름일 때만 스키마를 준다 (Object.prototype 의 이름에 속지 않게 자기 속성만 본다) */
-function inputOf(method: string): TSchema | undefined {
-  return Object.hasOwn(methods, method) ? methods[method]?.input : undefined;
+function methodOf(name: string): MethodDef | undefined {
+  return Object.hasOwn(methods, name) ? methods[name] : undefined;
 }
 
-function paramsOf(event: string): TSchema | undefined {
-  return Object.hasOwn(events, event) ? events[event]?.params : undefined;
+function eventOf(name: string): EventDef | undefined {
+  return Object.hasOwn(events, name) ? events[name] : undefined;
 }
+
+export interface PortServerOptions {
+  /**
+   * 처리기가 돌려준 값(응답·이벤트)도 계약의 출력 스키마로 검사한다. 개발·테스트 빌드에서 켠다.
+   * 맞지 않으면 화면에는 internal, 백엔드 로그에는 어느 이름인지 남긴다.
+   */
+  checkOutput?: boolean;
+}
+
+type Invoked =
+  { ok: true; stream: Observable<unknown> } | { ok: false; error: RpcError };
 
 export class PortServer extends Server implements CustomTransportStrategy {
   private readonly backendVersion: string;
   private readonly report: (error: unknown) => void;
+  private readonly checkOutput: boolean;
   /** 포트마다 걸려 있는 구독 (구독 id → 해지) */
   private readonly ports = new Map<BackendPort, Map<number, Subscription>>();
+  /** 같은 이름에 처리기가 두 번 등록된 것 */
+  private readonly duplicates = new Set<string>();
 
   /**
    * @param report 예상하지 못한 오류를 받는다 (로그로 보낸다). 화면에는 자세한 내용을 보내지 않는다
    */
-  constructor(backendVersion: string, report: (error: unknown) => void) {
+  constructor(
+    backendVersion: string,
+    report: (error: unknown) => void,
+    options: PortServerOptions = {}
+  ) {
     super();
     this.backendVersion = backendVersion;
     this.report = report;
+    this.checkOutput = options.checkOutput ?? false;
   }
 
   listen(callback: () => void): void {
     callback();
   }
 
-  /** 계약에 있지만 아직 처리기가 없는 이름. 모든 영역이 채워지면 빈 배열이어야 한다 */
+  /** NestJS 가 처리기를 등록할 때 부른다. 같은 이름이 두 번 오면 기억해 두었다가 시작할 때 거절한다 */
+  override addHandler(
+    pattern: unknown,
+    callback: MessageHandler,
+    isEventHandler?: boolean,
+    extras?: Record<string, unknown>
+  ): void {
+    const name = this.normalizePattern(pattern as string);
+    if (this.getHandlerByPattern(name) !== null) this.duplicates.add(name);
+    super.addHandler(pattern, callback, isEventHandler, extras);
+  }
+
+  /** 계약에 있지만 아직 처리기가 없는 이름 */
   missing(): string[] {
-    return [...Object.keys(METHODS), ...Object.keys(EVENTS)].filter(
+    return CONTRACT_NAMES.filter(
       (name) => this.getHandlerByPattern(name) === null
     );
+  }
+
+  /** 처리기가 두 번 이상 등록된 이름 */
+  duplicated(): string[] {
+    return [...this.duplicates];
   }
 
   /** 새 연결(창 하나)을 붙인다. 인사를 먼저 보낸다 */
@@ -93,11 +135,14 @@ export class PortServer extends Server implements CustomTransportStrategy {
   }
 
   private toError(error: unknown): RpcError {
-    if (isIrisBoxError(error)) {
-      return { code: error.code, message: error.message };
-    }
-    this.report(error);
-    return INTERNAL;
+    return toRpcError(error, this.report);
+  }
+
+  /** 개발 빌드에서 처리기의 출력을 계약과 맞춰 본다. 맞으면 true */
+  private outputFits(name: string, schema: TSchema, value: unknown): boolean {
+    if (!this.checkOutput || Value.Check(schema, value)) return true;
+    this.report(new Error(`처리기의 출력이 계약과 다릅니다: ${name}`));
+    return false;
   }
 
   /** 이름과 입력을 확인하고 처리기를 부른다. 확인에 걸리면 처리기를 부르지 않는다 */
@@ -105,24 +150,29 @@ export class PortServer extends Server implements CustomTransportStrategy {
     name: string,
     schema: TSchema | undefined,
     params: unknown
-  ) {
-    const handler = schema ? this.getHandlerByPattern(name) : null;
-    if (!schema || !handler) {
-      const known = schema !== undefined;
-      const error: RpcError = {
-        code: 'unknown-method',
-        message: known
-          ? `아직 만들지 않은 기능입니다: ${name}`
-          : '모르는 요청입니다.',
+  ): Promise<Invoked> {
+    if (!schema) {
+      return {
+        ok: false,
+        error: { code: 'unknown-method', message: RPC_MESSAGES.unknown },
       };
-      return { ok: false as const, error };
+    }
+    const handler = this.getHandlerByPattern(name);
+    if (!handler) {
+      // 시작할 때 모든 이름이 채워지므로 보통은 오지 않는다 (PortServer 를 따로 쓰는 테스트·도구용)
+      return {
+        ok: false,
+        error: {
+          code: 'not-implemented',
+          message: RPC_MESSAGES.notImplemented(name),
+        },
+      };
     }
     if (!Value.Check(schema, params)) {
-      const error: RpcError = {
-        code: 'invalid',
-        message: `요청의 모양이 올바르지 않습니다: ${name}`,
+      return {
+        ok: false,
+        error: { code: 'invalid', message: RPC_MESSAGES.invalid(name) },
       };
-      return { ok: false as const, error };
     }
     // NestJS 를 거친 처리기는 던진 예외도 "오류를 내는 스트림"으로 바꿔 돌려준다 (PassThroughFilter 가 원래 오류를 싣는다).
     // 그래도 처리기를 부르는 단계에서 던져지는 것이 있으면 같은 방식으로 바꿔 답한다 — 백엔드가 죽지 않게.
@@ -130,9 +180,9 @@ export class PortServer extends Server implements CustomTransportStrategy {
       const stream = this.transformToObservable(
         await handler(params, undefined)
       );
-      return { ok: true as const, stream };
+      return { ok: true, stream };
     } catch (error) {
-      return { ok: false as const, error: this.toError(error) };
+      return { ok: false, error: this.toError(error) };
     }
   }
 
@@ -150,18 +200,19 @@ export class PortServer extends Server implements CustomTransportStrategy {
     }
     const { id } = frame;
     if (frame.t === 'req') {
-      const called = await this.invoke(
-        frame.method,
-        inputOf(frame.method),
-        frame.params
-      );
+      const def = methodOf(frame.method);
+      const called = await this.invoke(frame.method, def?.input, frame.params);
       if (!called.ok) {
         port.post({ t: 'res', id, ok: false, error: called.error });
         return;
       }
       try {
         const result: unknown = await firstValueFrom(called.stream);
-        port.post({ t: 'res', id, ok: true, result });
+        if (this.outputFits(frame.method, def!.output, result)) {
+          port.post({ t: 'res', id, ok: true, result });
+        } else {
+          port.post({ t: 'res', id, ok: false, error: INTERNAL });
+        }
       } catch (error) {
         port.post({ t: 'res', id, ok: false, error: this.toError(error) });
       }
@@ -174,13 +225,13 @@ export class PortServer extends Server implements CustomTransportStrategy {
     subscriptions.get(id)?.unsubscribe();
     const slot = new Subscription();
     subscriptions.set(id, slot);
-    const called = await this.invoke(
-      frame.event,
-      paramsOf(frame.event),
-      frame.params
-    );
+    const def = eventOf(frame.event);
+    const called = await this.invoke(frame.event, def?.params, frame.params);
     if (slot.closed) return;
+    // 한 번만 끝낸다 — 동기 원천은 slot.add 전에 틀린 값과 complete 를 연달아 낼 수 있다
     const finish = (error?: RpcError) => {
+      if (slot.closed) return;
+      slot.unsubscribe();
       subscriptions.delete(id);
       port.post(error ? { t: 'end', id, error } : { t: 'end', id });
     };
@@ -190,7 +241,14 @@ export class PortServer extends Server implements CustomTransportStrategy {
     }
     slot.add(
       called.stream.subscribe({
-        next: (payload: unknown) => port.post({ t: 'evt', id, payload }),
+        next: (payload: unknown) => {
+          if (slot.closed) return;
+          if (this.outputFits(frame.event, def!.payload, payload)) {
+            port.post({ t: 'evt', id, payload });
+          } else {
+            finish(INTERNAL);
+          }
+        },
         error: (error: unknown) => finish(this.toError(error)),
         complete: () => finish(),
       })

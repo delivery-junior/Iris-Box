@@ -58,15 +58,19 @@ function outside(): never {
 /**
  * 진짜 파일 시스템. 모든 경로는 root(보통 BackendEnvironment.homeDir) 안이어야 한다 —
  * `..` 로 나가거나, 밖을 가리키는 절대 경로이거나, 심볼릭 링크로 밖으로 이어지면 거절한다.
- * root 와 폴더는 필요할 때 0700 으로 만든다.
+ * root 와 폴더는 처음 쓸 때 0700 으로 만든다 (만들기만 해서는 파일 시스템을 건드리지 않는다).
  */
 export function nodeFiles(root: string): BackendFiles {
   const base = resolve(root);
-  mkdirSync(base, { recursive: true, mode: 0o700 });
-  const realBase = realpathSync(base);
+  let realBase: string | undefined;
   const checked = (path: string): string => {
     const full = resolve(base, path);
-    if (!isWithin(base, full) || !isWithin(realBase, realOf(full))) outside();
+    if (!isWithin(base, full)) outside();
+    if (realBase === undefined) {
+      mkdirSync(base, { recursive: true, mode: 0o700 });
+      realBase = realpathSync(base);
+    }
+    if (!isWithin(realBase, realOf(full))) outside();
     return full;
   };
   let serial = 0;
