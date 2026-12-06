@@ -10,7 +10,10 @@ import { fileURLToPath } from 'node:url';
 import { _electron as electron } from 'playwright-core';
 
 // 끝의 구분자를 뗀다: Windows 에서는 `…\desktop\"` 의 `\"` 가 따옴표를 지우는 것으로 읽혀 인자가 깨진다
-const appDir = fileURLToPath(new URL('..', import.meta.url)).replace(/[\\/]$/, '');
+const appDir = fileURLToPath(new URL('..', import.meta.url)).replace(
+  /[\\/]$/,
+  ''
+);
 const userData = mkdtempSync(join(tmpdir(), 'iris-box-e2e-'));
 const args = [appDir, `--user-data-dir=${userData}`];
 if (process.env.IRIS_BOX_E2E_NO_SANDBOX === '1') args.push('--no-sandbox');
