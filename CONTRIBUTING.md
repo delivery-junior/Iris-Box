@@ -17,15 +17,17 @@ Iris-Box 는 **설계 단계**입니다. 지금 가장 도움이 되는 것은 [
 
 ## 개발 환경
 
-- Node.js 22.12 이상, npm.
-- 저장소는 두 부분으로 되어 있습니다. **옛 CLI**(`bin/`, `lib/`, `test/` — 의존성 없는 `.mjs`)와, 데스크톱 앱·Studio 를 위한
-  **TypeScript 패키지**(`packages/*`, `apps/*` — npm workspaces). 구조와 옮기는 순서는 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) 에 있습니다.
-- CLI 만 실행하려면 설치가 필요 없습니다(`node bin/iris-box.mjs help`). 테스트·검사를 돌리려면 한 번 설치합니다.
+- Node.js 22.18 이상(nodejs.org 의 공식 배포판 — TypeScript 원본을 빌드 없이 실행), npm.
+- 코드는 모두 **TypeScript 패키지**(`packages/*`, `apps/*` — npm workspaces)에 있습니다. CLI 는 [`packages/cli`](packages/cli),
+  진입점은 [`bin/iris-box.mjs`](bin/iris-box.mjs) 입니다. 구조는 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) 에 있습니다.
+- CLI 만 실행하려면 설치가 필요 없습니다(`node bin/iris-box.mjs help` — Node 가 TypeScript 원본을 바로 실행). 배포판에 따라
+  (예: Ubuntu 의 `nodejs` 패키지) TypeScript 지원을 빼고 빌드한 Node 가 있습니다. 그때는 `npm ci && npm run build` 를 한 번 하면
+  빌드한 것으로 돕니다. 테스트·검사를 돌리려면 한 번 설치합니다.
 
 ```bash
 npm ci                        # 잠금 파일 그대로 설치. 의존성의 설치 스크립트는 실행하지 않습니다 (.npmrc)
-npm test                      # 옛 CLI 테스트(node:test) + 패키지 테스트(vitest). docker·네트워크·홈 폴더를 쓰지 않습니다
-npm run coverage              # 두 범위의 커버리지. 어느 쪽이든 줄·분기·함수 100% 미만이면 실패
+npm test                      # 패키지 테스트(vitest). docker·QEMU·네트워크·홈 폴더를 쓰지 않습니다
+npm run coverage              # 커버리지. 줄·분기·함수·문장 중 하나라도 100% 미만이면 실패
 npm run typecheck             # 패키지 빌드(tsc -b) + 테스트 형 검사
 npm run lint                  # ESLint — 일반 규칙과 패키지 사이 의존 방향
 npm run format:check          # Prettier (packages/, apps/ 와 설정 파일)
@@ -63,30 +65,28 @@ Dependabot 같은 자동화 PR 에는 적용하지 않습니다. 현재 CI 에�
 
 ## 코드 기준
 
-- 옛 CLI(`bin/`, `lib/`)는 의존성 없는 ES 모듈(`.mjs`)입니다. 여기에는 의존성을 더하지 않습니다.
 - 패키지(`packages/*`, `apps/*`)의 의존성은 [docs/ARCHITECTURE.md 의 의존성 표](docs/ARCHITECTURE.md#10-의존성-목록과-이유)에 이유와 함께
   적힌 것만 씁니다. 새 의존성은 이슈로 먼저 논의하고, 더하는 PR 이 그 표에 줄을 더합니다.
 - 패키지는 서로 정해진 방향으로만 가져다 씁니다([의존 방향 표](docs/ARCHITECTURE.md#의존-방향), `npm run lint` 가 확인).
   여러 작업이 함께 기대는 파일(`packages/*/src/api/`, `packages/contract/`)을 고칠 때는 그것만 담은 PR 을 따로 올립니다
   ([docs/WORK-BREAKDOWN.md](docs/WORK-BREAKDOWN.md#읽는-법)).
-- 바깥을 건드리는 일(자식 프로세스, 네트워크, 표준 출력)은 [`lib/system.mjs`](./lib/system.mjs) 에만 두고,
-  명령 로직([`lib/cli.mjs`](./lib/cli.mjs), [`lib/doctor.mjs`](./lib/doctor.mjs))은 `sys` 를 주입받아 씁니다.
+- 바깥을 건드리는 일(자식 프로세스, 네트워크, 표준 출력)은 [`packages/core/src/host/system.ts`](./packages/core/src/host/system.ts) 에만 두고,
+  명령 로직([`packages/cli`](./packages/cli/src), [`packages/core/src/driver`](./packages/core/src/driver))은 `sys`(`HostSystem`)를 주입받아 씁니다.
 - 자식 프로세스는 인자 배열로 실행합니다. 사용자 입력(파일 이름, 설정 값)을 셸 문자열에 끼워 넣지 않습니다.
-- 사용자에게 보여 줄 오류는 `CliError` 로 던집니다(한 줄 메시지 + 종료 코드 1). 그 밖의 예외는 버그로 보고 삼키지 않습니다.
+- 사용자에게 보여 줄 오류는 `IrisBoxError` 로 던집니다(CLI 는 한 줄 메시지 + 종료 코드 1). 그 밖의 예외는 버그로 보고 삼키지 않습니다.
 - 접속 토큰을 로그·오류 메시지에 넣지 않습니다(`iris-box token` 만 예외).
 
 ## 테스트 정책
 
 - **새 기능이나 동작 변경에는 그 동작을 확인하는 테스트를 같은 PR 에 추가합니다.** 버그 수정에는 그 버그를 재현하는 테스트를 넣어 주세요.
-- 옛 CLI 의 테스트는 Node 내장 `node:test` 로 `test/*.test.mjs` 에, 패키지의 테스트는 [vitest](https://vitest.dev) 로
-  각 패키지의 `test/` 에 씁니다(`src/` 밖).
-- **커버리지 기준은 줄·분기·함수 100%** 이고 CI 가 강제합니다. 대상은 `bin/` · `lib/` 전부와 `packages/*/src` · `apps/*/src` 의
-  모든 `.ts` · `.tsx` 입니다 — 패키지 쪽은 테스트가 한 번도 불러오지 않은 파일도 0% 로 잡힙니다. 무시 주석이나 제외 설정으로
+- 테스트는 [vitest](https://vitest.dev) 로 각 패키지의 `test/` 에 씁니다(`src/` 밖).
+- **커버리지 기준은 줄·분기·함수·문장 100%** 이고 CI 가 강제합니다. 대상은 `packages/*/src` · `apps/*/src` 의
+  모든 `.ts` · `.tsx` 입니다 — 테스트가 한 번도 불러오지 않은 파일도 0% 로 잡힙니다. 무시 주석이나 제외 설정으로
   맞추지 않습니다(`npm run check:coverage-honesty` 가 확인). 테스트하기 어려운 코드는 주입받는 구조로 바꿉니다.
   무엇이 대상이고 무엇이 아닌지는 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#8-테스트와-커버리지-100) 에 있습니다.
 - 테스트는 **실제 `docker` 를 부르지 않고, 아무것도 내려받지 않고, 진짜 홈 폴더를 건드리지 않습니다.**
-  [`test/helpers.mjs`](./test/helpers.mjs) 의 `fakeSys` 와 임시 폴더를 씁니다. 실제 자식 프로세스가 필요한
-  [`test/system.test.mjs`](./test/system.test.mjs) 는 `node` 자신을 실행합니다.
+  [`@iris-box/testkit`](./packages/testkit/src/system) 의 가짜 System(`createFakeSystem`, vm 용 `createVmSystem`)과 임시 폴더를 씁니다.
+  실제 자식 프로세스가 필요한 [`packages/core/test/host/system.test.ts`](./packages/core/test/host/system.test.ts) 는 `node` 자신을 실행합니다.
 - 단위 테스트는 "명령이 의도한 인자를 만든다"까지만 확인합니다. 실제 안드로이드에서 확인한 내용은 PR 설명에 환경과 함께 적어 주세요.
 
 ## 코드 리뷰 기준
@@ -124,6 +124,6 @@ PLAYWRIGHT_CORE=<playwright-core 의 index.js 경로> node render.mjs   # → ..
 **English summary**: Issues and pull requests are welcome in Korean or English. The project is at the design stage, so
 reports of what actually works (or not) on real machines are the most useful contribution. Requirements for a pull
 request: one change per PR, sign-off on every commit (`git commit -s`, DCO 1.1), tests for any behaviour change, and
-100% line/branch/function coverage of `bin/` + `lib/` and of every file in `packages/*/src` + `apps/*/src` (enforced by CI, no ignore comments or excludes). Tests must not call a real
+100% line/branch/function/statement coverage of every file in `packages/*/src` + `apps/*/src` (enforced by CI, no ignore comments or excludes). Tests must not call a real
 `docker`, download anything or touch the real home directory. Do not state unverified things as fact in the docs, and
 never include real tokens, room IDs, chat contents or IP addresses. Report security issues privately (see SECURITY.md).

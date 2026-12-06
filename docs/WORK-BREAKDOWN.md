@@ -32,7 +32,7 @@
 | # | 묶음 | 소유 폴더 | 먼저 끝나야 하는 것 | 지금 시작 |
 |---|---|---|---|---|
 | [WP-01](#wp-01) | core 옮기기 1: 실행 환경 · Iris-EX 클라이언트 · MCP · testkit | `packages/core/src/{host,iris,mcp}`, `packages/testkit` | — (MCP 와 direct 실기 확인은 병합됨) | 예 — `iris` · `mcp` · `testkit` 부터. `host` 는 vm 드라이버 시제품이 `lib/system.mjs` · `doctor.mjs` 를 고칠 수 있으므로 마지막에 |
-| [WP-02](#wp-02) | core 옮기기 2: 드라이버 · CLI · 옛 것 지우기 | `packages/core/src/driver`, `packages/cli`, `bin/`, (삭제) `lib/` `test/` | WP-01, vm 드라이버 시제품 병합 | **아니오** |
+| [WP-02](#wp-02) | core 옮기기 2: 드라이버 · CLI · 옛 것 지우기 | `packages/core/src/driver`, `packages/cli`, `bin/`, (삭제) `lib/` `test/` | WP-01, vm 드라이버 시제품 병합 | **끝남** |
 | [WP-03](#wp-03) | 내려받기 · 화면(scrcpy) | `packages/core/src/{artifacts,screen}` | — | 예 |
 | [WP-04](#wp-04) | 문구 엔진 · 검증 | `packages/studio-core/src/{template,validate}` | — | 예 |
 | [WP-05](#wp-05) | 코드 생성 · 손수정 감지 · 프로젝트 틀 | `packages/studio-core/src/{codegen,managed}`, `packages/studio-core/templates` | — | 예 |
@@ -85,7 +85,7 @@ vm 병합 뒤:  └─ WP-02                                                    
 
 ## WP-02
 
-**core 옮기기 2 — 드라이버, CLI, 옛 것 지우기**
+**core 옮기기 2 — 드라이버, CLI, 옛 것 지우기** — **끝남** (실기 확인은 [VERIFICATION.md](VERIFICATION.md) 의 기록만 믿는다)
 
 - **목표**: direct · vm 드라이버를 `RuntimeDriver` 로 맞추고, CLI 를 `packages/cli` 로 옮긴 뒤 `lib/` 를 없앤다. 3단계.
 - **소유 폴더**: `packages/core/src/driver/`, `packages/core/test/driver/`, `packages/cli/`, `bin/`, 그리고 **지울 것** `lib/`, `test/`

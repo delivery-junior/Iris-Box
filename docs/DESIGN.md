@@ -26,8 +26,8 @@ redroid 는 가상 머신이 아니라 호스트 커널을 그대로 쓰는 컨�
 
 | 드라이버 | 언제 | 하는 일 | 상태 |
 |---|---|---|---|
-| `direct` | 호스트가 Linux 이고 커널에 binder 가 있을 때 | 안드로이드 컨테이너를 호스트의 Docker 로 직접 실행 | CLI 시제품 있음 ([`lib/cli.mjs`](../lib/cli.mjs)). Linux x86_64 에서 카카오톡 없이 확인 ([VERIFICATION.md](VERIFICATION.md)) |
-| `vm` | 그 밖의 모든 경우 (Windows, macOS, binder 없는 Linux) | CLI 가 binder 를 넣은 작은 Linux VM 을 QEMU 로 띄우고(가속: Linux KVM, Windows WHPX, macOS HVF) 그 안에서 같은 컨테이너를 실행 | 시제품 있음 ([`lib/vm/`](../lib/vm), 게스트 이미지 [`vm/guest/`](../vm/guest)). Linux x86_64 + KVM 에서 확인 ([VERIFICATION.md](VERIFICATION.md)), macOS·Windows 미검증 |
+| `direct` | 호스트가 Linux 이고 커널에 binder 가 있을 때 | 안드로이드 컨테이너를 호스트의 Docker 로 직접 실행 | CLI 시제품 있음 ([`packages/core/src/driver/direct.ts`](../packages/core/src/driver/direct.ts)). Linux x86_64 에서 카카오톡 없이 확인 ([VERIFICATION.md](VERIFICATION.md)) |
+| `vm` | 그 밖의 모든 경우 (Windows, macOS, binder 없는 Linux) | CLI 가 binder 를 넣은 작은 Linux VM 을 QEMU 로 띄우고(가속: Linux KVM, Windows WHPX, macOS HVF) 그 안에서 같은 컨테이너를 실행 | 시제품 있음 ([`packages/core/src/driver/vm/`](../packages/core/src/driver/vm), 게스트 이미지 [`vm/guest/`](../vm/guest)). Linux x86_64 + KVM 에서 확인 ([VERIFICATION.md](VERIFICATION.md)), macOS·Windows 미검증 |
 
 `iris-box doctor` 는 두 드라이버를 모두 점검하고 권장을 한 줄로 알려 준다 (binder 가 있으면 direct, 아니면 vm, 둘 다 안 되면 종료 코드 1).
 아직 자동으로 고르지는 않는다 — vm 은 `iris-box init --driver vm`, `--driver vm`, `IRIS_BOX_DRIVER=vm` 으로 직접 골라야 켜진다.
@@ -139,7 +139,7 @@ redroid 는 속성을 컨테이너 실행 인자로 받으므로 시스템 이�
   을 쓰지 않은 볼륨은 Compose 가 만들고 관리한다). 이미 라벨 없이 만들어진 볼륨은 라벨을 나중에 붙일 수 없으므로 경고가 남는다.
   없애려면 `iris-box backup` → `docker compose -p iris-box down` → `docker volume rm iris-box_android-data` → `iris-box restore --yes`.
   `backup` 은 볼륨이 없으면(빈 볼륨을 새로 만들지 않도록) 멈춘다.
-- 백업·복원에 쓰는 도우미 컨테이너는 `busybox` 를 digest 로 고정한다 ([`lib/cli.mjs`](../lib/cli.mjs) 의 `HELPER_IMAGE` 한 곳).
+- 백업·복원에 쓰는 도우미 컨테이너는 `busybox` 를 digest 로 고정한다 ([`packages/core/src/driver/direct.ts`](../packages/core/src/driver/direct.ts) 의 `HELPER_IMAGE` 한 곳).
   Dependabot 은 코드 안의 문자열을 따라가지 못하므로 손으로 올린다. 여러 CPU 구조를 담은 목록의 digest 를 쓰고,
   docker 없이도 다음처럼 확인할 수 있다 (`1.38.0` 을 원하는 태그로):
 
@@ -206,14 +206,15 @@ SDK 를 쓰지 않은 이유, 확인한 것과 못 한 것은 [MCP.md](MCP.md) �
 
 | 파일 | 하는 일 |
 |---|---|
-| [`bin/iris-box.mjs`](../bin/iris-box.mjs) | 진입점. `main()` 을 부르고 종료 코드를 정한다 |
-| [`lib/cli.mjs`](../lib/cli.mjs) | 명령 로직. 바깥은 주입받은 `sys` 로만 건드린다 |
-| [`lib/system.mjs`](../lib/system.mjs) | 실제 자식 프로세스·네트워크·표준 출력 (`sys` 의 실제 구현) |
-| [`lib/doctor.mjs`](../lib/doctor.mjs) | 호스트 사실 수집(`probe`)과 판정(`evaluate`) |
-| [`lib/envfile.mjs`](../lib/envfile.mjs) | `KEY=VALUE` 설정 파일 읽기·쓰기 |
-| [`lib/mcp/`](../lib/mcp) | MCP 서버 (`iris-box mcp`). 구조는 [MCP.md](MCP.md#코드-구조) |
+| [`bin/iris-box.mjs`](../bin/iris-box.mjs) | 진입점. TypeScript 원본(`packages/cli/src/bin.ts`)을 빌드 없이 불러온다 (Node 22.18+). TypeScript 를 못 읽는 Node 면 빌드한 것을, 그것도 없으면 안내 한 줄 |
+| [`packages/cli/src/main.ts`](../packages/cli/src/main.ts) | 명령줄 해석(`--driver`, `--yes`)과 명령 고르기. 종료 코드를 돌려준다 |
+| [`packages/cli/src/commands.ts`](../packages/cli/src/commands.ts) · [`vm-commands.ts`](../packages/cli/src/vm-commands.ts) | 명령마다 드라이버를 부르고 끝난 뒤의 안내를 적는다 (direct · vm) |
+| [`packages/cli/src/mcp.ts`](../packages/cli/src/mcp.ts) | `iris-box mcp` 인자·접속 정보. 서버는 [`packages/core/src/mcp`](../packages/core/src/mcp) ([MCP.md](MCP.md#코드-구조)) |
+| [`packages/core/src/driver/`](../packages/core/src/driver) | direct · vm 드라이버(설정 단위 함수)와 `RuntimeDriver` 로 감싼 것(데스크톱용), 드라이버 고르기 |
+| [`packages/core/src/host/`](../packages/core/src/host) | 실제 자식 프로세스·네트워크·표준 출력(`createSystem` — `sys` 의 실제 구현), 호스트 점검(`probeHost`·`evaluateHost`), `.env` 읽기·쓰기, 로그 가림 |
 
-테스트는 `sys` 를 가짜로 바꿔 실행하므로 실제 docker 를 부르지 않고, 아무것도 내려받지 않고, 진짜 홈 폴더를 건드리지 않는다.
+명령 로직은 바깥을 주입받은 `sys`([`HostSystem`](../packages/core/src/api/system.ts))로만 건드린다.
+테스트는 `sys` 를 가짜([`@iris-box/testkit`](../packages/testkit/src/system))로 바꿔 실행하므로 실제 docker 를 부르지 않고, 아무것도 내려받지 않고, 진짜 홈 폴더를 건드리지 않는다.
 그래서 **테스트가 통과한다는 것은 "명령이 의도한 docker 인자를 만든다"까지만 보장**하고, 그 인자로 안드로이드가
 실제로 뜨는지는 보장하지 않는다.
 

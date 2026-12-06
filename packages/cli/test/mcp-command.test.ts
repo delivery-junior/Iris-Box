@@ -27,8 +27,9 @@ async function startIris(routes: Record<string, RouteHandler>) {
   return fake;
 }
 
-// bin/iris-box.mjs 는 lib/ 를 지우는 PR 에서 이 CLI 로 바뀐다. 그 전까지는 새 진입점(src/bin.ts)을 직접 띄운다.
-const bin = fileURLToPath(new URL('../src/bin.ts', import.meta.url));
+const bin = fileURLToPath(
+  new URL('../../../bin/iris-box.mjs', import.meta.url)
+);
 const MODERN = {
   'io.modelcontextprotocol/protocolVersion': '2026-07-28',
   'io.modelcontextprotocol/clientCapabilities': {},
@@ -305,18 +306,13 @@ it('실제 프로세스: bin/iris-box.mjs mcp 의 modern·legacy 핸드셰이크
   onTestFinished(() => rmSync(home, { recursive: true, force: true }));
 
   async function session(lines: unknown[]) {
-    const child = spawn(
-      process.execPath,
-      ['--conditions=@iris-box/source', bin, 'mcp', '--url', fake.url],
-      {
-        env: {
-          IRIS_BOX_HOME: home,
-          IRIS_TOKEN: TOKEN,
-          PATH: '',
-          NODE_V8_COVERAGE: process.env.NODE_V8_COVERAGE ?? '',
-        },
-      }
-    );
+    const child = spawn(process.execPath, [bin, 'mcp', '--url', fake.url], {
+      env: {
+        IRIS_BOX_HOME: home,
+        IRIS_TOKEN: TOKEN,
+        PATH: '',
+      },
+    });
     let out = '';
     let err = '';
     child.stdout.on('data', (d) => (out += d));
