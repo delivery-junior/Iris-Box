@@ -228,6 +228,14 @@ test('main: 모르는 드라이버 이름은 오류 (명령줄 · 환경변수)'
   assert.match(sys.lines.err[1], /모르는 드라이버입니다: nope/);
 });
 
+test('main: mcp 의 인자는 건드리지 않는다 (--driver 를 떼어 내지 않는다)', async (t) => {
+  const sys = vmSys(t);
+  writeConfig(sys);
+  const code = await main(['mcp', '--driver', 'docker'], sys);
+  assert.equal(code, 1);
+  assert.ok(!sys.lines.err.join('\n').includes('모르는 드라이버'), 'mcp 가 자기 옵션으로 읽고 스스로 판단한다');
+});
+
 test('main: init --driver vm 은 설정에 남기고, 그 뒤로는 옵션 없이도 vm 드라이버를 쓴다', async (t) => {
   const sys = vmSys(t, { agent: execAgent(() => ({ out: 'starting' })) });
   assert.equal(await main(['init', '--driver', 'vm'], sys), 0);

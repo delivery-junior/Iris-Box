@@ -146,7 +146,7 @@ test('prepare: 덧씌움 OS 디스크와 데이터 디스크를 만들고, 넘�
   assert.equal(payload.length % 512, 0);
   const text = payload.toString('latin1');
   for (const name of ['config', 'env', 'Dockerfile', 'NOTICE', 'Iris-EX.apk', 'run-iris.sh', 'firstboot.sh', 'iris-ex.rc']) assert.ok(text.includes(`${name}\0`), name);
-  assert.ok(text.includes('IMAGE=docker.io/redroid/redroid:14.0.0-latest\n'));
+  assert.ok(!text.includes('IMAGE='), '바탕 이미지를 정하지 않으면 게스트가 Dockerfile 의 값을 쓴다');
   assert.ok(text.includes('IRIS_TOKEN=secret-token\n'));
   assert.ok(text.includes('APK-BYTES'));
   assert.equal(statSync(driver.paths.payload).mode & 0o777, 0o600);
