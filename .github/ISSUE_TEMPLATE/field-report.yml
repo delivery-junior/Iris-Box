@@ -1,0 +1,31 @@
+name: 실기 확인 결과 / Field report
+description: 실제 컴퓨터에서 띄워 본 결과 (된 것, 안 된 것 모두)
+labels: [field-report]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        [DESIGN.md 의 "아직 확인하지 못한 것"](https://github.com/delivery-junior/Iris-Box/blob/main/docs/DESIGN.md#아직-확인하지-못한-것) 표의
+        가정을 실제로 확인한 결과를 알려 주세요. 토큰, 방 ID, 닉네임, 대화 내용은 지워 주세요.
+  - type: input
+    id: host
+    attributes:
+      label: 환경
+      description: 운영체제와 버전, 커널, CPU 구조, Docker 버전, redroid 이미지 태그
+    validations:
+      required: true
+  - type: input
+    id: assumption
+    attributes:
+      label: 확인한 가정 번호
+      placeholder: "1, 2"
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: 결과
+      description: 실행한 명령과 출력, 된 것과 안 된 것.
+      render: text
+    validations:
+      required: true

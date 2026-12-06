@@ -1,0 +1,20 @@
+# Codecov 설정. 커버리지는 CI(ci.yml)의 Node 내장 커버리지(lcov)에서 올라옵니다.
+# 범위: CLI(bin/, lib/). image/ 의 셸 스크립트와 compose.yaml 은 안드로이드 안에서 도는 것이라 여기에 들어 있지 않습니다.
+# 기준: 100%. CI 도 package.json 의 --test-coverage-lines/branches/functions=100 으로 같은 기준을 강제합니다.
+coverage:
+  precision: 2
+  round: down
+  status:
+    project:
+      default:
+        target: 100%
+        threshold: 0%
+    patch:
+      default:
+        target: 100%
+        threshold: 0%
+comment:
+  layout: "condensed_header, diff, files"
+  require_changes: true
+ignore:
+  - "test/**"

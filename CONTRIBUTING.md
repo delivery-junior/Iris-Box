@@ -1,0 +1,94 @@
+# 기여하기
+
+이슈와 풀 리퀘스트를 환영합니다. 한국어·영어 모두 괜찮습니다.
+
+Iris-Box 는 **설계 단계**입니다. 지금 가장 도움이 되는 것은 [docs/DESIGN.md 의 "아직 확인하지 못한 것"](docs/DESIGN.md#아직-확인하지-못한-것)을
+실제 컴퓨터에서 확인한 결과(운영체제, 커널, Docker 버전, 무엇이 되고 안 됐는지)입니다.
+
+## 버그 제보·기능 제안
+
+[GitHub Issues](https://github.com/delivery-junior/Iris-Box/issues) 에 올려 주세요.
+운영체제와 버전, CPU 구조, Node.js 버전, 실행한 명령, `iris-box doctor` 출력, 기대한 동작과 실제 동작을 적어 주세요.
+**토큰(`IRIS_TOKEN`), 방 ID, 닉네임, 대화 내용, 외부 IP 주소는 지우고** 올려 주세요.
+
+- 데몬 자체의 문제는 [Iris-EX](https://github.com/delivery-junior/Iris-EX/issues) 에,
+  봇 라이브러리의 문제는 [node-iris](https://github.com/delivery-junior/node-iris/issues) 에 올려 주세요.
+- 보안 문제는 공개 이슈 대신 [SECURITY.md](./SECURITY.md) 의 방법으로 알려 주세요.
+
+## 개발 환경
+
+- Node.js 22 이상. 의존성이 없어 `npm install` 이 필요 없습니다.
+
+```bash
+npm test                      # 단위 테스트 (docker·네트워크·홈 폴더를 쓰지 않습니다)
+npm run coverage              # 테스트 + 커버리지 보고·lcov.info (줄·분기·함수 100% 미만이면 실패)
+node bin/iris-box.mjs help    # CLI 실행
+for f in image/*.sh; do sh -n "$f"; done   # 이미지 안 셸 스크립트 문법 검사
+```
+
+CI([`ci.yml`](./.github/workflows/ci.yml))가 풀 리퀘스트마다 Node 22·24·26 에서 위 명령을 실행합니다.
+
+## DCO (Developer Certificate of Origin)
+
+기여한 코드를 이 프로젝트의 MIT 라이선스로 낼 권리가 있다는 뜻으로, 커밋마다
+[DCO 1.1](https://developercertificate.org/) 에 동의하는 `Signed-off-by` 줄을 붙여 주세요.
+
+```bash
+git commit -s -m "fix: ..."   # → Signed-off-by: 이름 <이메일>
+```
+
+Dependabot 같은 자동화 PR 에는 적용하지 않습니다. 현재 CI 에서 자동 검사하지는 않고, 병합 전에 메인테이너가 확인합니다.
+
+## 풀 리퀘스트
+
+- `main` 에서 브랜치를 만들어 GitHub 풀 리퀘스트로 보내 주세요. 병합은 squash 또는 rebase 로 합니다(선형 이력).
+- 한 PR 에는 한 가지 변경만 담아 주세요.
+- 동작이나 계획을 바꾸면 `README.md`, `docs/DESIGN.md`, `docs/ROADMAP.md` 를 함께 고쳐 주세요.
+- **확인하지 않은 것을 문서에 "된다"고 적지 않습니다.** 실제로 확인했다면 환경(운영체제, 커널, 이미지 태그)을 함께 적어 주세요.
+- 실제 토큰, 방 ID, 사용자 ID, 대화 내용, IP 주소를 코드·테스트·이슈에 올리지 마세요.
+
+## 코드 기준
+
+- 의존성 없는 ES 모듈(`.mjs`)입니다. 새 런타임 의존성은 꼭 필요할 때만, 이슈로 먼저 논의한 뒤 추가합니다.
+- 바깥을 건드리는 일(자식 프로세스, 네트워크, 표준 출력)은 [`lib/system.mjs`](./lib/system.mjs) 에만 두고,
+  명령 로직([`lib/cli.mjs`](./lib/cli.mjs), [`lib/doctor.mjs`](./lib/doctor.mjs))은 `sys` 를 주입받아 씁니다.
+- 자식 프로세스는 인자 배열로 실행합니다. 사용자 입력(파일 이름, 설정 값)을 셸 문자열에 끼워 넣지 않습니다.
+- 사용자에게 보여 줄 오류는 `CliError` 로 던집니다(한 줄 메시지 + 종료 코드 1). 그 밖의 예외는 버그로 보고 삼키지 않습니다.
+- 접속 토큰을 로그·오류 메시지에 넣지 않습니다(`iris-box token` 만 예외).
+
+## 테스트 정책
+
+- **새 기능이나 동작 변경에는 그 동작을 확인하는 테스트를 같은 PR 에 추가합니다.** 버그 수정에는 그 버그를 재현하는 테스트를 넣어 주세요.
+- 테스트는 Node 내장 `node:test` 로 `test/*.test.mjs` 에 씁니다.
+- **커버리지 기준은 줄·분기·함수 100%** 이고 CI 가 강제합니다(`bin/`, `lib/` 대상). 무시 주석(`node:coverage ignore`)이나
+  제외 설정으로 맞추지 않습니다. 테스트하기 어려운 코드는 주입받는 구조로 바꿉니다.
+- 테스트는 **실제 `docker` 를 부르지 않고, 아무것도 내려받지 않고, 진짜 홈 폴더를 건드리지 않습니다.**
+  [`test/helpers.mjs`](./test/helpers.mjs) 의 `fakeSys` 와 임시 폴더를 씁니다. 실제 자식 프로세스가 필요한
+  [`test/system.test.mjs`](./test/system.test.mjs) 는 `node` 자신을 실행합니다.
+- 단위 테스트는 "명령이 의도한 인자를 만든다"까지만 확인합니다. 실제 안드로이드에서 확인한 내용은 PR 설명에 환경과 함께 적어 주세요.
+
+## 코드 리뷰 기준
+
+모든 변경(메인테이너 자신의 것 포함)은 PR 로 들어가며, 병합 전에 아래를 확인합니다. 병합 조건과 승인 방식은
+[GOVERNANCE.md](./GOVERNANCE.md#결정-방식) 에 있습니다.
+
+- CI(Node 22·24·26)와 CodeQL 이 통과했다.
+- 동작 변경·버그 수정에 테스트가 있고 커버리지 100% 가 유지되었다.
+- 파일 이름·설정 값·자식 프로세스를 다루는 코드에 주입·경로 조작 문제가 없다([SECURITY.md](./SECURITY.md#범위)).
+- 문서가 코드와 맞고, 확인하지 않은 것을 사실처럼 적지 않았다.
+- 실제 토큰·방 ID·IP 같은 개인 정보가 없다.
+- 워크플로를 바꿨다면 액션이 커밋 SHA 로 고정되어 있고 권한이 필요한 만큼만이다.
+- 봇이 남긴 리뷰 코멘트는 실제로 고친 뒤에만 해결(resolve) 처리한다.
+
+## 행동 강령
+
+이 프로젝트는 [Contributor Covenant 2.1](./CODE_OF_CONDUCT.md) 을 따릅니다. 운영 방식과 역할은 [GOVERNANCE.md](./GOVERNANCE.md) 에 있습니다.
+
+---
+
+**English summary**: Issues and pull requests are welcome in Korean or English. The project is at the design stage, so
+reports of what actually works (or not) on real machines are the most useful contribution. Requirements for a pull
+request: one change per PR, sign-off on every commit (`git commit -s`, DCO 1.1), tests for any behaviour change, and
+100% line/branch/function coverage of `bin/` and `lib/` (enforced by CI, no ignore comments). Tests must not call a real
+`docker`, download anything or touch the real home directory. Do not state unverified things as fact in the docs, and
+never include real tokens, room IDs, chat contents or IP addresses. Report security issues privately (see SECURITY.md).

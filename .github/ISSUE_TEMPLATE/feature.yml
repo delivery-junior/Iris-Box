@@ -1,0 +1,44 @@
+name: 기능 제안 / Feature request
+description: Iris-Box 에 더하거나 바꾸고 싶은 것
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        한국어·영어 모두 괜찮습니다.
+
+        Iris-Box 는 안드로이드 인스턴스 · Iris-EX · 봇 프로젝트를 **묶는 일**만 합니다. 방향과 순서는
+        [DESIGN](https://github.com/delivery-junior/Iris-Box/blob/main/docs/DESIGN.md) 과
+        [ROADMAP](https://github.com/delivery-junior/Iris-Box/blob/main/docs/ROADMAP.md) 에 있습니다 ("하지 않을 것" 포함).
+  - type: textarea
+    id: problem
+    attributes:
+      label: 어떤 문제를 풀고 싶나요
+      description: 지금 무엇이 불편하거나 안 되는지 적어 주세요.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: 제안하는 동작
+      description: 명령·설정이 어떻게 바뀌면 좋을지.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: 지금 쓰는 우회 방법이나 다른 방법 (선택)
+  - type: dropdown
+    id: scope
+    attributes:
+      label: 어디에 해당하나요
+      options:
+        - 실행 방식 (direct / vm 드라이버, 지원 환경)
+        - CLI 명령 · 설정
+        - 화면 (scrcpy)
+        - MCP 서버
+        - 이미지 정의
+        - 문서
+        - 잘 모르겠음
+    validations:
+      required: true
