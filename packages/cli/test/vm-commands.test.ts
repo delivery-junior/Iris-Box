@@ -7,6 +7,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { main } from './helpers.ts';
 import type { ExecResult, EnvValues, VmStatus } from '@iris-box/core/driver';
+import { irisLogPoll, irisLogTail } from '@iris-box/core/driver';
 import type { Check } from '@iris-box/core/host';
 import type { FakeSystemOptions } from '@iris-box/testkit';
 import { describeState, vmCommands as commands } from '../src/vm-commands.ts';
@@ -317,10 +318,7 @@ it('logs: Iris-EX 로그 또는 logcat을 보여 주고 종료 코드를 그대�
   });
   assert.equal(await vmCommands.logs(c), 0);
   assert.equal(await vmCommands.logs(c, '--android'), 0);
-  assert.deepEqual(c.driver.log, [
-    'tail -n 200 /data/iris-ex/iris.log',
-    'logcat -d -t 300',
-  ]);
+  assert.deepEqual(c.driver.log, [irisLogTail(), 'logcat -d -t 300']);
   assert.deepEqual(c.sys.lines.out, ['line 1\nline 2', 'line 1\nline 2']);
 
   const failing = ctx({
@@ -575,12 +573,12 @@ it('backup · restore: 드라이버에 넘기고 끝난 뒤 안내한다 (restor
   ]);
 });
 
-it('logs -f: 새 줄을 이어서 보여 준다 (iris.log와 logcat 모두, 멈출 때까지)', async () => {
+it('logs -f: 새 줄을 이어서 보여 준다 (Iris-EX 로그와 logcat 모두, 멈출 때까지)', async () => {
   // 세 번째 물음에서 VM 이 끊긴 것처럼 던져 끝없는 흘려 읽기를 멈춘다
   const gone = new Error('끊김');
   const answers: (string | Error)[] = [
-    '77 2\na\nb',
-    '77 3\nc',
+    'w 77 2\na\nb',
+    'w 77 3\nc',
     gone,
     '2026-12-07 10:00:00.001 1 1 I t: x\n2026-12-07 10:00:00.002 1 1 I t: y',
     gone,
@@ -596,7 +594,7 @@ it('logs -f: 새 줄을 이어서 보여 준다 (iris.log와 logcat 모두, 멈�
   });
   await assert.rejects(vmCommands.logs(c, '-f'), /끊김/);
   assert.deepEqual(c.sys.lines.out, ['a', 'b', 'c']);
-  assert.match(scripts[0]!, /^f=\/data\/iris-ex\/iris\.log;/);
+  assert.equal(scripts[0], irisLogPoll({}));
   await assert.rejects(vmCommands.logs(c, '--android', '--follow'), /끊김/);
   assert.deepEqual(c.sys.lines.out.slice(3), [
     '2026-12-07 10:00:00.001 1 1 I t: x',

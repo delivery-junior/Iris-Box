@@ -17,6 +17,7 @@ import {
   createRuntimeDrivers,
   createVmRuntime,
   irisInfo,
+  irisLogTail,
   toProbe,
   tarEntry,
   acquireDriverLock,
@@ -274,7 +275,7 @@ it('direct: status — 꺼짐, 부팅 중, 준비됨(카카오톡·Iris-EX)', as
 
 it('direct: android · installApk · logs · backup · restore', async () => {
   const sys = fakeSys({
-    capture: androidUp({ getprop: 'SM-T970', 'if [': 'a\nb\nc', logcat: 'L1' }),
+    capture: androidUp({ getprop: 'SM-T970', 'W=': 'a\nb\nc', logcat: 'L1' }),
   });
   writeConfig(sys);
   const d = createDirectRuntime(sys, sys.home);
@@ -559,8 +560,7 @@ it('vm: android · installApk · logs · backup · restore', async () => {
   const seen: string[][] = [];
   const { sys, v } = runningVm((path, args) => {
     seen.push([path, ...args]);
-    if (args.at(-1) === 'tail -n 200 /data/iris-ex/iris.log')
-      return { out: 'i1\ni2' };
+    if (args.at(-1) === irisLogTail()) return { out: 'i1\ni2' };
     if (args.at(-1) === 'logcat -d -t 300') return { out: 'L' };
     return { out: 'SM-T970', code: 0 };
   });
@@ -603,7 +603,7 @@ it('logs follow: direct·vm 모두 새 줄을 이어서 (멈추면 끝), vm은 �
       return ok(
         String(args.at(-1)).startsWith('logcat')
           ? '2026-12-07 10:00:00.001 1 1 I t: x'
-          : `9 ${polls}\nline${polls}`
+          : `w 9 ${polls}\nline${polls}`
       );
     },
   });
@@ -637,7 +637,7 @@ it('logs follow: direct·vm 모두 새 줄을 이어서 (멈추면 끝), vm은 �
   const { sys: vsys, v } = runningVm((_path, args) => ({
     out: String(args.at(-1)).startsWith('logcat')
       ? '2026-12-07 10:00:00.002 1 1 I t: y'
-      : '9 1\nv1',
+      : 'w 9 1\nv1',
   }));
   const vlines: string[] = [];
   for (const source of ['iris-ex', 'android'] as const) {

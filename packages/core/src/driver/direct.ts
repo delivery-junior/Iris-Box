@@ -29,6 +29,7 @@ import {
   ensureAdbKey,
   sessionId,
 } from './adb-key.ts';
+import { irisLogTail } from './logs.ts';
 import { forwardLoopback, LOOPBACK } from './loopback.ts';
 import {
   ensureHostPorts,
@@ -52,16 +53,13 @@ const SHUTDOWN_REQUEST = 'sleep 2; setprop sys.powerctl shutdown';
 // 정상 종료를 기다리는 최대 시간(초). 넘으면 docker 가 강제로 끝낸다.
 const SHUTDOWN_TIMEOUT_S = '30';
 export const KAKAO_PACKAGE = 'com.kakao.talk';
-export const IRIS_LOG = '/data/iris-ex/iris.log';
 // `up` 직후 토큰을 넣을 때: 0.5초 간격으로 최대 30초.
 const TOKEN_PUT_ATTEMPTS = 60;
 const TOKEN_PUT_INTERVAL_MS = 500;
 
-// Iris-EX 는 카카오톡 DB 가 생긴 뒤에야 뜨므로, 그 전에는 로그 파일이 없다.
+// Iris-EX 는 카카오톡 DB 가 생긴 뒤에야 뜨므로, 그 전에는 로그 파일이 없다 (irisLogTail 이 안내를 찍는다).
 const logCommand = (android: boolean) =>
-  android
-    ? 'logcat -d -t 300'
-    : `if [ -f ${IRIS_LOG} ]; then tail -n 200 ${IRIS_LOG}; else echo "아직 Iris-EX 로그가 없습니다 (카카오톡 설치·로그인 후에 Iris-EX가 시작됩니다)."; fi`;
+  android ? 'logcat -d -t 300' : irisLogTail();
 
 // 컨테이너 안의 adbd 가 듣는 포트. 호스트로 내보내지 않고(compose.yaml), adbd 는 화면 보기 동안만 켜며
 // 그동안만 127.0.0.1 중계로 잇는다. 이 설치의 키로만 붙는다(ro.adb.secure=1, adb-key.ts).

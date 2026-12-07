@@ -36,11 +36,11 @@ import {
   followHostFile,
   followIrisLog,
   followLogcat,
+  irisLogTail,
   type AndroidShell,
 } from './logs.ts';
 import { sh } from './vm/flows.ts';
 
-const IRIS_LOG_TAIL = 'tail -n 200 /data/iris-ex/iris.log';
 const ANDROID_LOG = 'logcat -d -t 300';
 const CONSOLE_TAIL_LINES = 200;
 
@@ -97,7 +97,7 @@ const lease = (f: {
   close: () => f.close(),
 });
 
-/** iris-ex 는 iris.log, android 는 logcat 을 흘려 읽는다 (logs.ts) */
+/** iris-ex 는 Iris-EX 로그, android 는 logcat 을 흘려 읽는다 (logs.ts) */
 const follow = (
   source: 'iris-ex' | 'android',
   shell: AndroidShell,
@@ -440,7 +440,7 @@ export function createVmRuntime(
       }
       const r = await v.exec(
         config,
-        sh(source === 'android' ? ANDROID_LOG : IRIS_LOG_TAIL)
+        sh(source === 'android' ? ANDROID_LOG : irisLogTail())
       );
       yield* linesOf(r.out, signal);
     },

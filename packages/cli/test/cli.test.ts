@@ -14,7 +14,7 @@ import {
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
 import type { ArtifactSpec } from '@iris-box/core';
-import { HELPER_IMAGE, tarEntry } from '@iris-box/core/driver';
+import { HELPER_IMAGE, irisLogTail, tarEntry } from '@iris-box/core/driver';
 import { irisEndpoint as endpoint, resolveHome } from '@iris-box/core/host';
 import { HELP } from '../src/main.ts';
 import { main } from './helpers.ts';
@@ -744,11 +744,8 @@ it('logs, shell: 컨테이너가 켜져 있어야 하고 종료 코드를 그대
     '/system/bin/sh',
     '-c',
   ]);
-  // 로그 파일이 아직 없으면(카카오톡 로그인 전) tail 오류 대신 안내를 찍는다
-  assert.match(
-    shellOf(irisLog!),
-    /^if \[ -f \/data\/iris-ex\/iris\.log \]; then tail -n 200 \/data\/iris-ex\/iris\.log; else echo "아직 Iris-EX 로그가 없습니다/
-  );
+  // 로그 파일이 아직 없으면(카카오톡 로그인 전) tail 오류 대신 안내를 찍는다 (irisLogTail)
+  assert.equal(shellOf(irisLog!), irisLogTail());
   assert.deepEqual(logcat, [
     'exec',
     'box1',
@@ -786,7 +783,7 @@ it('logs -f: 켜진 컨테이너에서 새 줄을 이어서 보여 준다 (꺼�
       return ok(
         String(args.at(-1)).startsWith('logcat')
           ? '2026-12-07 10:00:00.001 1 1 I t: x'
-          : '5 1\nhello'
+          : 'w 5 1\nhello'
       );
     },
   });
