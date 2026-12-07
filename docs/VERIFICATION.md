@@ -247,7 +247,7 @@ scrcpy 가 `127.0.0.1:<빈 포트>` 로 붙어 `[redroid] Samsung SM-T970 (Andro
 
 이 묶음의 PR 들(잠금 · `screen` · direct 백업 메타데이터 · EPIPE, 그리고 adb 변경)을 합친 작업 사본을 두 호스트에서 새 CLI(Node 26.14)로 돌렸습니다.
 
-| 확인 | direct (djr-test) | vm (djr-test-kvm) |
+| 확인 | direct | vm |
 |---|---|---|
 | 작업 잠금 | `backup` 을 뒤에서 돌리는 동안 `driver.lock` 에 그 pid·`backup`, 그때 `up` 은 종료 코드 1 과 "다른 작업(백업, pid …, … 시작)이 진행 중입니다" — 아무것도 실행하지 않음. 백업은 0 으로 끝나고 잠금 파일이 남지 않음 | 같은 방법으로 `restart` · `install-kakao` 가 같은 안내로 1, 백업은 0, 잠금 남지 않음 |
 | `iris-box screen` | scrcpy 5.0.1(PATH, `SDL_VIDEODRIVER=offscreen`)이 `--tcpip=127.0.0.1:<포트>` 로 뜨고, 도는 동안 열린 것은 `127.0.0.1` 의 중계(node)와 이 화면의 adb 서버뿐. node 에 SIGINT → 종료 코드 0, "화면 보기를 닫았습니다", 포트·scrcpy·adb 서버 사라짐, `init.svc.adbd=stopped` | 같음 (전달은 QEMU 의 `127.0.0.1:<포트>`) |
