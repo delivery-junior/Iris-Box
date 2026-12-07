@@ -89,12 +89,13 @@ Android Studio 에 들어 있는 공식 에뮬레이터는 세 운영체제에�
 (redroid 14 이미지의 `init.environ.rc` 에 `BOOTCLASSPATH` 가 비어 있음을 확인. 실제로 띄워 보니 `docker exec` 의
 환경에는 `PATH`·`HOME`·`HOSTNAME` 뿐이었고, `ANDROID_ROOT` 도 없어 `sqlite3` 같은 도구도 ICU 초기화에서 죽었다).
 
-대신 `/system/etc/init/iris-ex.rc` 에 서비스를 정의한다. AOSP init 은 `/{system,vendor,…}/etc/init/` 의 rc 를
+대신 `iris-ex.rc` 에 서비스를 정의한다. AOSP init 은 `/{system,vendor,…}/etc/init/` 의 rc 를
 모두 읽고([init README](https://android.googlesource.com/platform/system/core/+/refs/heads/main/init/README.md)),
 redroid 는 SELinux 를 무력화해 두어서
 ([패치](https://github.com/remote-android/redroid-patches/blob/master/android-14.0.0_r2/external/selinux/0001-ignore-selinux.patch))
 `seclabel` 없이 셸 스크립트 서비스를 띄울 수 있다 — redroid 자신의 `vncserver.rc` 가 같은 형태다.
 얻는 것: 올바른 환경, 죽으면 자동 재시작, `setprop ctl.restart iris-ex` 로 제어.
+이 파일은 `/system/etc/iris-ex/iris-ex.rc` 에 두고 init 이 **맨 먼저** 읽게 한다 — 아래 8.
 
 ### 2. 조작은 `docker exec` 로 한다
 
@@ -160,7 +161,7 @@ redroid 는 속성을 컨테이너 실행 인자로 받으므로 시스템 이�
   `IsRebootCapable()` · `HandleSigtermSignal`) docker 의 종료 신호로는 정상 종료하지 않고, `stop_signal` 을 바꿔도 소용없다.
   그래서 `down`·`restart`·`backup` 은 `docker exec -d … 'sleep 2; setprop sys.powerctl shutdown'` 으로 요청을 걸어 두고
   `docker compose stop -t 30` 으로 꺼질 때까지 기다린다. 요청을 2초 늦추는 것은 `docker stop` 이 먼저 시작돼야
-  `restart: unless-stopped` 정책이 꺼진 컨테이너를 다시 켜지 않기 때문이다. 30초 안에 꺼지지 않으면 docker 가 강제로 끝낸다.
+  재시작 정책(`compose.yaml` 의 `restart`)이 꺼진 컨테이너를 다시 켜지 않기 때문이다. 30초 안에 꺼지지 않으면 docker 가 강제로 끝낸다.
   `stop_grace_period` 는 바꾸지 않았다 — 요청 없이 끄는 경로(실패 시 대체 경로, `restore`)까지 30초씩 기다리게 되기 때문이다.
   2026-12-07 Linux x86_64 에서 확인: init 이 서비스에 SIGTERM → 남은 것에 SIGKILL → `sync` → "Reboot ending" 순서로 내리고
   (로그는 logd 가 먼저 꺼지므로 logcat 이 아니라 호스트의 `dmesg` 에 남는다), 컨테이너는 종료 코드 130 으로 끝난다
@@ -226,6 +227,56 @@ redroid 는 속성을 컨테이너 실행 인자로 받으므로 시스템 이�
 
 stdio 전송으로 구현했다 (SDK 없이 직접, 2026-07-28 과 예전 `initialize` 방식을 함께 받음). 도구 목록, 안전 모델,
 SDK 를 쓰지 않은 이유, 확인한 것과 못 한 것은 [MCP.md](MCP.md) 에 있다. Streamable HTTP 는 아직 없다.
+
+### 8. 특권 컨테이너에서 막는 것
+
+안드로이드 컨테이너는 `--privileged` 로 뜬다. redroid 가 컨테이너 안에서 binderfs·cgroup·debugfs 를 붙이고 `/dev` 를 새로 만들기 때문에
+특권을 뺄 수 없다. 특권 컨테이너에서는 docker·podman 이 평소 가려 두는 `/proc/sysrq-trigger`, `/proc/sys` 가 그대로 열려 있고,
+안드로이드 init 은 그 둘을 실제로 쓴다. direct 에서는 호스트 커널, vm 에서는 게스트 커널이다.
+
+- **커널을 멈추기**: init 은 재부팅이 늦어지면(재부팅 감시 시간 초과) `/proc/sysrq-trigger` 에 `l`·`w`·`c` 를 쓴다. `c` 는 커널을 패닉시킨다.
+  같은 파일에 끄기가 늦으면 `s`·`u`(모든 파일시스템을 읽기 전용으로), 마운트 해제가 실패하면 `i`(init 을 뺀 **모든 프로세스** 종료)도 쓴다
+  ([reboot.cpp](https://android.googlesource.com/platform/system/core/+/refs/heads/android14-release/init/reboot.cpp)). 특권 컨테이너에서는 모두 호스트 전체에 걸린다.
+  ARM64 서버(direct)에서 기본 이미지가 부팅 초반 자체 시험으로 재부팅하다 이 줄까지 가서 **호스트가 다시 부팅**했다([VERIFICATION.md](VERIFICATION.md#apple-silicon-mac--안드로이드가-부팅을-마치지-못함-2026-12-07-rc3)).
+- **호스트 설정 바꾸기**: init.rc 와 bpfloader 가 `kernel.modprobe`(비움), `kernel.panic_on_oops=1`, `kernel.perf_event_paranoid`,
+  `kernel.unprivileged_bpf_disabled=0`, `vm.overcommit_memory=1` 등을 쓴다([HOSTS.md](HOSTS.md#안드로이드가-호스트에-남기는-것)).
+
+**런타임 옵션으로는 막을 수 없다.** init 은 첫 단계에서 `/proc` 에 procfs 를 새로 붙인다(컨테이너 안의 mountinfo 에 `/proc` 가 두 번,
+두 번째가 `hidepid=invisible`). 그래서 podman 의 `--security-opt mask=/proc/sysrq-trigger` 처럼 런타임이 가린 것은 init 에게 보이지 않는다.
+docker 는 `/proc` 아래에 bind 하는 것 자체를 거절한다(`-v /dev/null:/proc/sysrq-trigger` → 오류). `kernel.sysrq=0` 은 키보드만 막고
+`/proc/sysrq-trigger` 쓰기는 막지 않는다. `reboot` 시스템 호출은 문제가 아니다 — PID 이름공간 안의 `reboot` 는 그 이름공간의 init 만 끝낸다(컨테이너 종료 코드 129·130).
+
+**그래서 안드로이드 init 이 맨 먼저 읽는 rc 에서 막는다.** 이미지의 `ENTRYPOINT` 에 `androidboot.init_rc=/system/etc/iris-ex/iris-ex.rc` 를 더하면
+init 은 기본 rc 대신 그 파일을 읽는다([`init.cpp` 의 `LoadBootScripts`](https://android.googlesource.com/platform/system/core/+/refs/heads/android14-release/init/init.cpp)).
+[`iris-ex.rc`](../image/iris-ex.rc) 는 원래 읽던 것(`/system/etc/init/hw/init.rc`, `/{system,system_ext,vendor,odm,product}/etc/init`)을 같은 순서로 `import` 하고,
+같은 단계의 동작은 읽은 순서대로 돌므로 이 파일의 동작이 init.rc 보다 먼저 돈다.
+
+| 단계 | 하는 일 | 왜 이 단계인가 |
+|---|---|---|
+| `early-init` | `/proc/sysrq-trigger` 위에 빈 파일을 읽기 전용으로 덮음 | 쓰기가 `Read-only file system` 으로 실패 → init 은 `reboot` 로 넘어가 컨테이너만 끝남 |
+| `early-init` | `/proc/sys/kernel` 을 읽기 전용으로 다시 붙임 | init.rc 의 첫 줄(`kernel.sysrq`, `kernel.modprobe`)보다 먼저 |
+| `early-init` | `kernel.unprivileged_bpf_disabled` 자리에만 쓰기 가능한 빈 파일 | bpfloader 는 여기에 쓰지 못하면 `reboot_on_failure` 로 안드로이드를 재부팅한다. 쓰기는 성공하고 호스트 값은 그대로 |
+| `early-init` (32비트 이미지만) | 위보다 먼저 `kernel.pid_max=65535` | 32비트 프로세스의 PID 는 16비트여야 한다. redroid 의 rc 는 이것을 나중에 써서 막힌다. 커널 6.14 부터 `pid_max` 는 PID 이름공간마다 따로라 호스트 값은 그대로(커널 7.0 에서 확인). 그 전 커널에서는 예전처럼 호스트 값이 65535 가 된다(redroid 가 원래 하던 일과 같음) |
+| `init` | `/proc/sys/vm` 을 읽기 전용으로 | `early-init` 에 하면 그 직후 init 의 `vm.mmap_rnd_bits` 쓰기가 실패해 init 이 스스로 멈춘다(실제로 확인) |
+| `init` | 세 경로가 모두 쓰기 불가인지 확인하고, 하나라도 쓸 수 있으면 그 자리에서 멈춤(안드로이드가 더 부팅하지 않음) | 막기가 실패한 채 부팅하지 않게. 재부팅으로 끝내지 않는 것은 그 경로가 막지 못한 sysrq 를 쓰기 때문. `early-init` 에서는 런타임(apex)이 아직 없어 셸을 실행하지 못한다(실제로 127). 막는 줄을 일부러 뺀 이미지로 멈추는 것을 확인 |
+| 종료 시작 | `iris-shutdown-guard`(`shutdown critical` 서비스): 20초 뒤에도 끝나지 않았으면 `vdc` 를 5초마다 끝냄 | 아래 |
+
+**sysrq 를 막으면 생기는 일과 종료 감시.** 부팅 초반(binder 를 붙이기 전)에 재부팅하면 init 의 종료 절차가 `vdc volume abort_fuse` 에서 멈춘다 —
+`vdc` 가 끝내 뜨지 않는 servicemanager 를 기다리기 때문이다. 예전에는 5분 뒤 감시 스레드의 `c` 가 커널째 끝냈지만, 막은 뒤에는 쓰기가 실패하고
+감시 스레드는 다시 기다리기만 해서 **컨테이너가 끝나지 않은 채** 남았다(ARM64 에서 확인). 그래서 init 이 종료를 시작할 때 스스로 띄우는 `shutdown critical`
+서비스를 하나 두어, 20초 뒤에도 남아 있으면 `vdc` 를 끝낸다. 그러면 init 이 vold 를 내리고 `sync` 뒤 `reboot` 를 불러 컨테이너가 129 로 끝난다(한 번에 약 26초).
+정상 종료(`iris-box down`·`restart`)는 3초 안쪽에 끝나므로 이 서비스가 아무것도 하기 전에 컨테이너가 끝난다.
+
+- 그대로 남는 것: init 이 rc 를 읽기도 전에 쓰는 `kernel.kptr_restrict`(1→2, 더 엄격해지는 쪽, 실패하면 init 이 멈춤)과
+  `vm.mmap_rnd_bits`(최대로 올림). x86_64 이미지가 ARM 번역기를 등록하는 `binfmt_misc`(호스트 전체) — 이것을 막으면 ARM 실행 파일을 직접
+  실행하는 것이 깨질 수 있어 이번에는 두었다. `/sys` 와 `/dev` 는 그대로다(redroid 가 `/sys/power/state` 는 스스로 가린다).
+  컨테이너 안의 root 가 이 마운트를 직접 풀 수는 있다 — 이것은 안드로이드 init 의 **사고**를 막는 것이지, 특권 컨테이너를 보안 경계로 만드는 것이 아니다.
+- 바뀌는 것은 이미지(`image/`)뿐이라 direct 와 vm 모두 다음 `build`·`up` 에서 이미지를 다시 만들 때 적용된다. vm 의 게스트 이미지는 그대로다
+  (게스트의 android-up 은 호스트가 넘긴 `Dockerfile`·`iris-ex.rc` 로 이미지를 만든다).
+- **direct 의 재시작 정책은 `on-failure:3`** 이다(전에는 `unless-stopped`). 부팅이 계속 실패하는 이미지가 끝없이 다시 뜨지 않게, 실패로 끝나면 세 번까지만 다시 켠다.
+  횟수는 `iris-box up`·`restart` 가 컨테이너를 시작할 때마다 0 으로 돌아간다. Docker 데몬이 다시 뜰 때(호스트 재부팅 포함) 켜져 있던 컨테이너는 그대로 다시 켜진다(데몬 재시작으로 확인).
+  vm 의 android-up 은 안드로이드가 끝나면 계속 다시 띄운다(게스트 이미지 안이라 이번에 바꾸지 않음). 이제 VM 이 통째로 다시 부팅하지 않고 컨테이너만
+  다시 뜨며, 앱은 부팅 실패(`restarting`)를 보면 기다리기를 멈춘다(rc.4). 횟수 제한은 다음에 게스트 이미지를 새로 낼 때 넣을 일이다.
 
 ### 이미지를 배포하지 않는 이유
 
@@ -300,7 +351,7 @@ direct 드라이버·이미지:
 
 | # | 가정 | 상태 | 결과 |
 |---|---|---|---|
-| 1 | 우리 rc 서비스가 redroid 에서 뜬다 | **확인** | `/system/etc/init/iris-ex.rc` 를 init 이 읽고, 부팅 뒤 `init.svc.iris-firstboot=stopped`, `init.svc.iris-ex=running`. 첫 부팅 설정(화면 꺼짐 방지, `ko-KR`, `Asia/Seoul`)이 적용되고 다음 부팅에는 다시 실행되지 않음. 죽이면 다시 뜸 |
+| 1 | 우리 rc 서비스가 redroid 에서 뜬다 | **확인** | `iris-ex.rc` 를 init 이 읽고(지금은 `androidboot.init_rc` 로 맨 먼저 — 위 8), 부팅 뒤 `init.svc.iris-firstboot=stopped`, `init.svc.iris-ex=running`. 첫 부팅 설정(화면 꺼짐 방지, `ko-KR`, `Asia/Seoul`)이 적용되고 다음 부팅에는 다시 실행되지 않음. 죽이면 다시 뜸 |
 | 2 | `docker exec -i … pm install -S <크기>` 로 스트리밍 설치가 된다 | **확인** (APK 하나) | F-Droid 클라이언트 12.8 MB 를 약 1초에 설치. 세션 방식 명령도 APK 하나로는 성공. 여러 파일로 된 분할 APK 는 **미확인** |
 | 3 | 볼륨 tar 를 새 컨테이너에 풀면 로그인·키스토어가 유지된다 | **일부** | 컨테이너와 볼륨을 지우고 복원해도 설치한 앱, 앱 데이터, `android_id`, 키스토어 DB 파일이 그대로. 카카오톡 로그인과 그 키가 실제로 쓰이는지는 **미확인** |
 | 4 | Iris-EX 의 inotify·TLS 가 redroid 에서 동작한다 | **확인** (가짜 데이터) | [Iris-EX 의 기기 검증](https://github.com/delivery-junior/Iris-EX/blob/main/docs/VERIFICATION.md). 실시간 감지에서 문제 하나를 찾아 Iris-EX 쪽에서 고침 |

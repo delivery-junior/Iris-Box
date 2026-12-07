@@ -130,11 +130,13 @@ Iris-EX 가 JSON 숫자로 보내는 64비트 값(`/search` 의 `id`, 멤버의 
    `--confirm-timeout` 동안 **봇 자신이 같은 방에 같은 내용**을 보낸 메시지(`bot_id` 일치, `is_mine`, 또는 `origin=WRITE`)가
    돌아오는지 봅니다. 보이면 `delivered: true`, 안 보이면 `false`(늦게 나갈 수도 있음), `/ws` 를 쓸 수 없었으면 `"unknown"`.
    `enqueued: true` 는 `/reply` 가 성공한 뒤에만 돌려줍니다 (`/reply` 가 확인 시간보다 오래 걸려도 끝까지 기다림).
-   Iris-Box 가 고정해 설치하는 Iris-EX 는 [ex-v0.2.0](https://github.com/delivery-junior/Iris-EX/releases/tag/ex-v0.2.0) 입니다. 이 판에는
+   Iris-Box 가 고정해 설치하는 Iris-EX 는 [ex-v0.3.0](https://github.com/delivery-junior/Iris-EX/releases/tag/ex-v0.3.0) 입니다. 0.2.0 부터
    보낸 결과 확인(`/reply` 응답의 `ex_request_id`, `GET /ex/reply/{id}`, `WS /ex/ws`), 보내는 길의 상태(`/ex/info` 의 `send`,
-   `/healthz?deep=1`), 파일 로그와 `GET /ex/logs` 가 들어 있습니다(Iris-EX 쪽에서도 아직 실제 카카오톡으로는 확인하지 않은 기능).
-   이 MCP 서버는 아직 그 경로를 부르지 않고(경로 허용 목록에 없음) 위의 `/ws` 메아리로만 확인합니다. `/reply` 응답에 붙는
-   `ex_request_id` 는 읽지 않고 넘깁니다. `get_status` 도 `/ex/info` 의 새 필드는 내보내지 않습니다.
+   `/healthz?deep=1`), 파일 로그와 `GET /ex/logs` 가 들어 있고, 0.3.0 에서 전체 방 목록(`GET /rooms?all=true`), 오픈채팅 멤버 역할
+   (`GET /room/{id}/members?roles=true`), 닉네임 변경 이벤트(`member_profile_changed`, 기본 꺼짐 — `POST /config/memberevents`)가
+   늘었습니다(모두 Iris-EX 쪽에서도 아직 실제 카카오톡으로는 확인하지 않은 기능).
+   이 MCP 서버는 아직 그 경로·매개변수를 쓰지 않고(경로 허용 목록에 없음, `list_rooms`·`get_room_members` 는 쿼리 없이 부름) 위의 `/ws` 메아리로만 확인합니다. `/reply` 응답에 붙는
+   `ex_request_id` 는 읽지 않고 넘깁니다. `get_status` 도 `/ex/info` 의 새 필드(`send`, `member_events` 등)는 내보내지 않습니다.
 
 ## 안전 모델
 

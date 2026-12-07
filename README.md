@@ -147,7 +147,7 @@ node bin/iris-box.mjs help            # 아직 npm 에 배포하지 않았습니
 
 iris-box doctor                       # 이 컴퓨터에서 direct 드라이버로 돌릴 수 있는지 확인
 iris-box init                         # 설정과 접속 토큰 만들기 (~/.iris-box)
-iris-box build                        # redroid + Iris-EX 이미지 만들기 (Iris-EX 0.2.0 APK 를 받아 고정한 SHA-256 으로 확인. 직접 받은 APK 를 줄 수도 있음: build Iris-EX.apk)
+iris-box build                        # redroid + Iris-EX 이미지 만들기 (Iris-EX 0.3.0 APK 를 받아 고정한 SHA-256 으로 확인. 직접 받은 APK 를 줄 수도 있음: build Iris-EX.apk)
 iris-box up                           # 안드로이드 켜기 (Iris-EX 는 부팅 때 자동 실행)
 iris-box install-kakao KakaoTalk.apk  # 내가 받은 카카오톡 APK 설치
 iris-box open                         # 대시보드 주소
@@ -243,12 +243,13 @@ CLI와 같은 core 위에 **데스크톱 앱 하나**를 만들고 있습니다(
 - **계정 제한 위험.** 카카오톡 데이터를 읽고 자동으로 메시지를 보내는 일은 카카오 운영정책에 어긋날 수 있습니다.
   잃어도 되는 계정으로 시작하세요. 이 프로젝트는 카카오와 관계가 없습니다.
 - **전용 서버나 VM을 권합니다.** 안드로이드 컨테이너는 특권(`--privileged`) 컨테이너이고, redroid 14 이미지는
-  2024-05 이후 보안 패치가 없습니다. 또 안드로이드가 부팅하면서 **호스트의 커널 설정을 바꿉니다** (모듈 자동 적재 끔,
-  `perf`·BPF 제한 풀림 등 — [docs/HOSTS.md](docs/HOSTS.md#안드로이드가-호스트에-남기는-것)). 범위와 제보 방법은 [SECURITY.md](SECURITY.md)에 있습니다.
-- **호스트에 남는 변화.** direct 드라이버로 한 번 켜면 `kernel.modprobe`(비워짐), `perf_event_paranoid`, `unprivileged_bpf_disabled`,
-  `panic_on_oops`, `vm.overcommit_memory`, `binfmt_misc` 등록 같은 호스트 설정이 바뀌고, 컨테이너를 꺼도 **호스트를 재부팅할 때까지**
-  그대로입니다 (전체 표: [docs/HOSTS.md](docs/HOSTS.md#안드로이드가-호스트에-남기는-것)). 그래서 direct 드라이버는 이 용도로만 쓰는
-  전용 서버나 VM에서 돌리세요. vm 드라이버(시제품)는 안드로이드를 VM 안에서 돌리므로 이 변화가 VM(게스트) 안에만 생깁니다.
+  2024-05 이후 보안 패치가 없습니다. 범위와 제보 방법은 [SECURITY.md](SECURITY.md)에 있습니다.
+- **호스트 커널 보호.** 특권 컨테이너라서 안드로이드가 호스트의 커널 설정을 바꾸거나, 재부팅이 늦어지면 호스트 커널을 멈출 수 있었습니다.
+  다음 판부터 이미지가 안드로이드보다 먼저 이 경로(`/proc/sysrq-trigger`, `/proc/sys/kernel`, `/proc/sys/vm`)를 막습니다.
+  남는 변화는 `kernel.kptr_restrict`(더 엄격해짐)와 x86_64 의 `binfmt_misc` 등록 정도입니다
+  ([docs/HOSTS.md](docs/HOSTS.md#안드로이드가-호스트에-남기는-것)). rc.4 까지의 이미지로 한 번 켠 호스트는 재부팅해야 원래 값으로 돌아옵니다.
+  그래도 컨테이너 안의 root 는 호스트에 큰 권한을 가지므로 direct 드라이버는 이 용도로만 쓰는 전용 서버나 VM에서 돌리세요.
+  vm 드라이버(시제품)는 안드로이드를 VM 안에서 돌리므로 이런 일이 VM(게스트) 안에서만 생깁니다.
 
 ## 개발
 
@@ -282,7 +283,7 @@ Iris-Box가 바탕으로 삼거나 함께 쓰거나 참고한 프로젝트입니
 | 프로젝트 | 관계 |
 |---|---|
 | [dolidolih/Iris](https://github.com/dolidolih/Iris) | 카카오톡 봇 데몬 Iris의 원본(upstream). 태블릿 속성(`SM-T970` · `Samsung`)은 Iris의 `iris_control`(`install_redroid`)이 쓰는 값과 같습니다 |
-| [delivery-junior/Iris-EX](https://github.com/delivery-junior/Iris-EX) | Iris의 fork. Iris-Box가 안드로이드 안에서 자동 실행하는 데몬입니다(고정한 0.2.0 APK) |
+| [delivery-junior/Iris-EX](https://github.com/delivery-junior/Iris-EX) | Iris의 fork. Iris-Box가 안드로이드 안에서 자동 실행하는 데몬입니다(고정한 0.3.0 APK) |
 | [delivery-junior/node-iris](https://github.com/delivery-junior/node-iris) | Studio가 만드는 봇 프로젝트의 Node.js 라이브러리 |
 | [redroid](https://github.com/remote-android/redroid-doc) (`redroid/redroid:14.0.0`) | 안드로이드 컨테이너 이미지(Apache-2.0). Iris-Box 이미지의 바탕 |
 | [QEMU](https://www.qemu.org) | vm 드라이버의 가상 머신(GPL-2.0). Iris-Box가 빌드한 판을 [`qemu-v11.1.4-irisbox.1`](https://github.com/delivery-junior/Iris-Box/releases/tag/qemu-v11.1.4-irisbox.1) 릴리스로 소스와 함께 배포합니다 |
