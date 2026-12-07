@@ -331,6 +331,13 @@ export const HOSTS = {
       : `사설망 주소 ${n}개를 허용했습니다.`,
 } as const;
 
+/** 허용 주소를 이 컴퓨터에서 확인하기 전에는 봇을 켜지 않는다 (docs/STUDIO.md 2.6) */
+export const HOSTS_GATE = {
+  title: '먼저 허용 주소를 확인해 주세요',
+  message:
+    '이 프로젝트는 사설망 주소에 요청할 수 있습니다. 설정 → 허용 주소에서 목록을 확인한 뒤에 봇을 시작합니다.',
+} as const;
+
 export const TEMPLATES = {
   intro: '보낼 글입니다. 중괄호 안만 바뀝니다. 중괄호 자체를 쓰려면 {{ 와 }}.',
   key: '문구 이름',

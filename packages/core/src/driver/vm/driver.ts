@@ -26,6 +26,7 @@ import {
   type LocalArtifactStore,
 } from '../../artifacts/store.ts';
 import type { ConnectTarget, HostSystem } from '../../api/system.ts';
+import { syncCapture, type AsyncCapture } from '../../host/capture.ts';
 import type { Check } from '../../host/doctor.ts';
 import { irisEndpoint } from '../../host/paths.ts';
 import { bindWarning, fail, type EnvValues } from '../config.ts';
@@ -100,6 +101,11 @@ export interface VmDriverOptions {
   artifacts?: LocalArtifactStore;
   /** openAdb 가 고르는 127.0.0.1 빈 포트 (테스트에서 바꾼다) */
   freePort?: () => Promise<number>;
+  /**
+   * 점검(detect)과 QEMU 찾기가 짧은 명령(qemu --version, PowerShell, sysctl)을 기다리는 방법. 기본: sys.capture
+   * (이벤트 루프를 막는다 — CLI). 데스크톱 백엔드는 막지 않는 것(processCapture)을 넣는다
+   */
+  capture?: AsyncCapture;
 }
 
 /** 화면 보기 동안만 열린 adb 포트 (+ 이 설치의 키) */
@@ -133,6 +139,7 @@ export function createVmDriver(
     irisApk: apkSpec = irisApkSpec(),
     artifacts,
     freePort = freeLoopbackPort,
+    capture = syncCapture(sys),
   }: VmDriverOptions = {}
 ) {
   const dir = join(home, 'vm');
@@ -166,13 +173,13 @@ export function createVmDriver(
 
   const tools =
     host && arch
-      ? createVmTools({ sys, host, arch, store, vmDir: dir })
+      ? createVmTools({ sys, host, arch, store, vmDir: dir, capture })
       : undefined;
 
   /** 가속을 쓸 수 없는 까닭 (쓸 수 있으면 null) */
-  function accelProblem(
+  async function accelProblem(
     probe: Exclude<HostSpec['probe'], { kind: 'whpx' }>
-  ): string | null {
+  ): Promise<string | null> {
     if (probe.kind === 'device') {
       if (!sys.fs.existsSync(probe.path)) return probe.missing;
       try {
@@ -182,7 +189,7 @@ export function createVmDriver(
       }
       return null;
     }
-    const r = sys.capture(probe.cmd, probe.args);
+    const r = await capture(probe.cmd, probe.args);
     return r.ok && r.out.split(/\s+/).includes(probe.expect)
       ? null
       : probe.missing;
@@ -383,9 +390,9 @@ export function createVmDriver(
   }
 
   /** 이미 받았거나 설치된 QEMU (받지 않는다 — 받기는 prepare 가 한다) */
-  function installedQemu(config: Readonly<EnvValues>) {
+  async function installedQemu(config: Readonly<EnvValues>) {
     const { host: h, arch: a, tools: t } = supported();
-    const qemu = t.locateQemu(config);
+    const qemu = await t.locateQemu(config);
     if (!qemu.tools)
       fail(
         qemu.problem ??
@@ -396,22 +403,22 @@ export function createVmDriver(
   }
 
   /** 백업·되돌리기에 쓸 qemu-img (게스트 이미지는 필요 없다 — 켜 본 적이 있으면 이미 있다) */
-  function requireTools(config: Readonly<EnvValues>): {
+  async function requireTools(config: Readonly<EnvValues>): Promise<{
     img: QemuTools['img'];
     arch: ArchSpec;
-  } {
-    const { qemu, arch: a } = installedQemu(config);
+  }> {
+    const { qemu, arch: a } = await installedQemu(config);
     return { img: qemu.img, arch: a };
   }
 
   /** 켜기 직전: 이미 있는 QEMU·게스트 이미지 */
-  function ready(config: Readonly<EnvValues>): {
+  async function ready(config: Readonly<EnvValues>): Promise<{
     qemu: QemuTools['qemu'];
     guest: string;
     host: HostSpec;
     arch: ArchSpec;
-  } {
-    const { qemu, host: h, arch: a, tools: t } = installedQemu(config);
+  }> {
+    const { qemu, host: h, arch: a, tools: t } = await installedQemu(config);
     const guest = t.locateGuest(config);
     if (!guest.tools)
       fail(
@@ -427,7 +434,7 @@ export function createVmDriver(
     paths,
 
     /** 이 컴퓨터에서 vm 드라이버를 쓸 수 있는가 */
-    detect(config: Readonly<EnvValues>): Check[] {
+    async detect(config: Readonly<EnvValues>): Promise<Check[]> {
       const checks: Check[] = [];
       const add = (level: Check['level'], title: string, detail: string) =>
         checks.push({ level, title, detail });
@@ -440,35 +447,39 @@ export function createVmDriver(
         return checks;
       }
       const t = tools as NonNullable<typeof tools>;
-      const qemu = t.locateQemu(config);
+      const h = host;
+      /** 가속 점검 한 줄 (QEMU 찾기와 함께 기다린다 — 둘 다 바깥 명령을 띄운다) */
+      async function accelCheck(): Promise<Check> {
+        const line = (level: Check['level'], detail: string): Check => ({
+          level,
+          title: '가상화 가속',
+          detail,
+        });
+        const accel = config.IRIS_BOX_VM_ACCEL;
+        // 시험용: IRIS_BOX_VM_ACCEL=tcg 처럼 바꾸면 가속 없이 CPU 를 흉내 낸다. 켜지기는 하지만 쓸 수 없을 만큼 느리다.
+        if (accel && accel !== h.accel)
+          return line(
+            'warn',
+            `설정(IRIS_BOX_VM_ACCEL)에 따라 ${h.accelLabel} 대신 ${accel} 을(를) 씁니다. tcg 는 가속이 없어 매우 느립니다.`
+          );
+        if (h.probe.kind === 'whpx') {
+          // 확인 명령 자체가 실패하면(unknown) 막지 않고 주의만 준다 — 켜 보면 QEMU 가 알려 준다
+          const state = await probeWhpx(capture);
+          if (state === 'ready') return line('ok', h.accelLabel);
+          return line(state === 'unknown' ? 'warn' : 'fail', WHPX_TEXT[state]);
+        }
+        const problem = await accelProblem(h.probe);
+        return problem ? line('fail', problem) : line('ok', h.accelLabel);
+      }
+      const [qemu, accelLine] = await Promise.all([
+        t.locateQemu(config),
+        accelCheck(),
+      ]);
       if (qemu.tools) add('ok', 'QEMU', qemu.tools.qemu.version);
       else if (qemu.download)
         add('ok', 'QEMU', t.willDownload(qemu.download, 'QEMU'));
       else add('fail', 'QEMU', qemu.problem);
-
-      const accel = config.IRIS_BOX_VM_ACCEL;
-      if (accel && accel !== host.accel) {
-        // 시험용: IRIS_BOX_VM_ACCEL=tcg 처럼 바꾸면 가속 없이 CPU 를 흉내 낸다. 켜지기는 하지만 쓸 수 없을 만큼 느리다.
-        add(
-          'warn',
-          '가상화 가속',
-          `설정(IRIS_BOX_VM_ACCEL)에 따라 ${host.accelLabel} 대신 ${accel} 을(를) 씁니다. tcg 는 가속이 없어 매우 느립니다.`
-        );
-      } else if (host.probe.kind === 'whpx') {
-        // 확인 명령 자체가 실패하면(unknown) 막지 않고 주의만 준다 — 켜 보면 QEMU 가 알려 준다
-        const state = probeWhpx(sys);
-        if (state === 'ready') add('ok', '가상화 가속', host.accelLabel);
-        else
-          add(
-            state === 'unknown' ? 'warn' : 'fail',
-            '가상화 가속',
-            WHPX_TEXT[state]
-          );
-      } else {
-        const problem = accelProblem(host.probe);
-        if (problem) add('fail', '가상화 가속', problem);
-        else add('ok', '가상화 가속', host.accelLabel);
-      }
+      checks.push(accelLine);
 
       const guest = t.locateGuest(config);
       if (guest.tools !== undefined) add('ok', '게스트 이미지', guest.tools);
@@ -605,7 +616,7 @@ export function createVmDriver(
 
     /** QEMU 를 띄우고 게스트 에이전트가 답할 때까지 기다린다. 이미 켜져 있었으면 false */
     async start(config: Readonly<EnvValues>): Promise<boolean> {
-      const { qemu, guest, host: spec, arch: archSpec } = ready(config);
+      const { qemu, guest, host: spec, arch: archSpec } = await ready(config);
       if (await runningPid(config)) return false;
       for (const f of [paths.qmp, paths.agent, paths.pid])
         rmSync(f, { force: true });
@@ -789,7 +800,7 @@ export function createVmDriver(
         fail(
           '백업할 데이터 디스크(data.qcow2)가 없습니다. `iris-box up` 으로 한 번 켠 뒤에 백업하세요.'
         );
-      const { img, arch: archSpec } = requireTools(config);
+      const { img, arch: archSpec } = await requireTools(config);
       const wasRunning = await stopFor(config, '백업');
       // 복사본에도 로그인 정보가 들어 있다. 나만 들어갈 수 있는(700) 새 폴더 안에 만들고, 끝나면 그 폴더째 지운다
       const work = mkdtempSync(join(dirname(out), '.iris-box-backup-'));
@@ -836,7 +847,7 @@ export function createVmDriver(
           '지금 있는 안드로이드 데이터(로그인 포함)를 모두 지우고 백업으로 바꿉니다. 계속하려면 --yes 를 붙이세요.',
           'input'
         );
-      const { img, arch: archSpec } = requireTools(config);
+      const { img, arch: archSpec } = await requireTools(config);
       const contents = readBackup(file);
       const problems = backupMismatches(
         contents.meta,

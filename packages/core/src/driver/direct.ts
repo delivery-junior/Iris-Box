@@ -5,6 +5,7 @@ import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import type { ArtifactSpec } from '../api/artifacts.ts';
 import type { CaptureResult, HostSystem } from '../api/system.ts';
+import { syncCapture, type AsyncCapture } from '../host/capture.ts';
 import { checkHost, formatChecks, type Check } from '../host/doctor.ts';
 import { bindWarning, envFileOf, fail, type EnvValues } from './config.ts';
 import { fetchIrisApk, irisApkSpec } from './iris-apk.ts';
@@ -61,6 +62,11 @@ export interface DirectDriverOptions {
   irisApk?: ArtifactSpec;
   /** 기본: sys.run */
   runLong?: LongRunner;
+  /**
+   * 점검(detect)·상태(status)가 짧은 docker 명령을 기다리는 방법. 기본: sys.capture (이벤트 루프를 막는다 — CLI).
+   * 데스크톱 백엔드는 막지 않는 것(processCapture)을 넣는다
+   */
+  capture?: AsyncCapture;
   /** openAdb 의 127.0.0.1 중계 (테스트에서 바꾼다) */
   forward?: typeof forwardLoopback;
 }
@@ -96,6 +102,7 @@ export function createDirectDriver(
 
   const runLong: LongRunner =
     options.runLong ?? (async (cmd, args) => sys.run(cmd, args));
+  const capture = options.capture ?? syncCapture(sys);
   const composeArgs = (args: readonly string[]) => [
     'compose',
     '-f',
@@ -112,26 +119,26 @@ export function createDirectDriver(
   ) => runLong('docker', composeArgs(args), onLine);
   const containerName = (config: Readonly<EnvValues>) =>
     config.IRIS_BOX_NAME || 'iris-box';
+  const execArgs = (config: Readonly<EnvValues>, shellCommand: string) => [
+    'exec',
+    containerName(config),
+    '/system/bin/sh',
+    '-c',
+    shellCommand,
+  ];
   const android = (
     config: Readonly<EnvValues>,
     shellCommand: string
-  ): CaptureResult =>
-    sys.capture('docker', [
-      'exec',
-      containerName(config),
-      '/system/bin/sh',
-      '-c',
-      shellCommand,
-    ]);
-  const isRunning = (config: Readonly<EnvValues>) => {
-    const r = sys.capture('docker', [
-      'inspect',
-      '-f',
-      '{{.State.Running}}',
-      containerName(config),
-    ]);
-    return r.ok && r.out === 'true';
-  };
+  ): CaptureResult => sys.capture('docker', execArgs(config, shellCommand));
+  const inspectArgs = (config: Readonly<EnvValues>) => [
+    'inspect',
+    '-f',
+    '{{.State.Running}}',
+    containerName(config),
+  ];
+  const running = (r: CaptureResult) => r.ok && r.out === 'true';
+  const isRunning = (config: Readonly<EnvValues>) =>
+    running(sys.capture('docker', inspectArgs(config)));
   const requireRunning = (config: Readonly<EnvValues>) => {
     if (!isRunning(config))
       fail('컨테이너가 꺼져 있습니다. `iris-box up` 으로 켜세요.');
@@ -181,8 +188,8 @@ export function createDirectDriver(
     stopCleanlyLong,
 
     /** 이 컴퓨터에서 쓸 수 있는가. 설정은 바깥으로 열린 주소 경고에만 쓴다 */
-    detect(config: Readonly<EnvValues>): Check[] {
-      const checks = checkHost(sys);
+    async detect(config: Readonly<EnvValues>): Promise<Check[]> {
+      const checks = await checkHost(sys, capture);
       const warning = bindWarning(config);
       if (warning)
         checks.push({ level: 'warn', title: '열린 주소', detail: warning });
@@ -215,7 +222,7 @@ export function createDirectDriver(
       onLine?: (line: string) => void
     ): Promise<number> {
       if (!config.IRIS_TOKEN) fail(NO_TOKEN, 'config');
-      const checks = checkHost(sys);
+      const checks = await checkHost(sys, capture);
       if (checks.some((c) => c.level === 'fail')) {
         sys.out(formatChecks(checks));
         fail(
@@ -259,22 +266,27 @@ export function createDirectDriver(
       return code === 0 ? compose(['start']) : code;
     },
 
-    status(config: Readonly<EnvValues>): DirectStatus {
-      if (!isRunning(config)) return { running: false };
-      const booted = android(config, 'getprop sys.boot_completed').out === '1';
-      const kakao = android(
-        config,
-        'dumpsys package com.kakao.talk | grep -m1 versionName'
-      ).out.replace(/^\s*versionName=/, '');
-      // grep -c 는 개수를 찍는다. 명령이 실패해 출력이 비었을 때 "있음"으로 잘못 읽지 않도록 숫자로 판단한다.
-      const loggedIn =
-        Number(
-          android(
-            config,
-            'ls /data/data/com.kakao.talk/databases 2>/dev/null | grep -c KakaoTalk.db'
-          ).out
-        ) > 0;
-      return { running: true, booted, kakao, loggedIn };
+    /** 켜져 있는가, 켜져 있으면 안드로이드 쪽 상태. 명령은 capture 로 기다린다 (데스크톱에서 이벤트 루프를 막지 않게) */
+    async status(config: Readonly<EnvValues>): Promise<DirectStatus> {
+      if (!running(await capture('docker', inspectArgs(config))))
+        return { running: false };
+      const inAndroid = (shellCommand: string) =>
+        capture('docker', execArgs(config, shellCommand));
+      // 세 가지는 서로 기다릴 까닭이 없다
+      const [boot, version, databases] = await Promise.all([
+        inAndroid('getprop sys.boot_completed'),
+        inAndroid('dumpsys package com.kakao.talk | grep -m1 versionName'),
+        // grep -c 는 개수를 찍는다. 명령이 실패해 출력이 비었을 때 "있음"으로 잘못 읽지 않도록 숫자로 판단한다.
+        inAndroid(
+          'ls /data/data/com.kakao.talk/databases 2>/dev/null | grep -c KakaoTalk.db'
+        ),
+      ]);
+      return {
+        running: true,
+        booted: boot.out === '1',
+        kakao: version.out.replace(/^\s*versionName=/, ''),
+        loggedIn: Number(databases.out) > 0,
+      };
     },
 
     /** 카카오톡 APK 를 설치하고, 설치된 것이 카카오톡인지 확인한다 */

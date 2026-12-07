@@ -8,7 +8,9 @@ import {
   SkelCard,
   SkelGroup,
 } from '@iris-box/ui/components';
+import { EDITOR_IDS } from '@iris-box/contract';
 import { useState } from 'react';
+import { EDITOR_STORAGE_KEY } from '../runtime/index.ts';
 import { ConfirmDialog } from './ConfirmDialog.tsx';
 import { ErrorBlock } from './states.tsx';
 import { HAND, generatedFile } from './copy.ts';
@@ -16,22 +18,35 @@ import { useStudio } from './context.ts';
 import { parseUnifiedDiff } from './diff.ts';
 import { errorText, useLoad } from './load.ts';
 
+/** 설정에서 고른 편집기 (설정 → 편집기). 자동이거나 모르는 값이면 undefined — 백엔드가 고른다 */
+export function chosenEditor(): (typeof EDITOR_IDS)[number] | undefined {
+  const stored = window.localStorage.getItem(EDITOR_STORAGE_KEY);
+  return EDITOR_IDS.find((id) => id === stored);
+}
+
 /** 프로젝트 안의 파일을 편집기로 연다. 편집기가 없어 폴더를 열었으면 알려 준다 */
 export function useOpenInEditor(): (file: string) => void {
   const { client, projectId, notify } = useStudio();
   return (file: string) => {
-    client.call('app.openInEditor', { projectId, file }).then(
-      (result) => {
-        if (result.opened === 'folder')
-          notify({ tone: 'warn', title: HAND.openedFolder });
-      },
-      (error: unknown) =>
-        notify({
-          tone: 'bad',
-          title: HAND.openFailed,
-          message: errorText(error, ''),
-        })
-    );
+    const editor = chosenEditor();
+    client
+      .call('app.openInEditor', {
+        projectId,
+        file,
+        ...(editor ? { editor } : {}),
+      })
+      .then(
+        (result) => {
+          if (result.opened === 'folder')
+            notify({ tone: 'warn', title: HAND.openedFolder });
+        },
+        (error: unknown) =>
+          notify({
+            tone: 'bad',
+            title: HAND.openFailed,
+            message: errorText(error, ''),
+          })
+      );
   };
 }
 

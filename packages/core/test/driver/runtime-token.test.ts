@@ -20,6 +20,7 @@ import {
   peekConfig,
   processRunner,
 } from '../../src/driver/index.ts';
+import { syncCapture } from '../../src/host/capture.ts';
 import { dockerArgs, fakeSys, isCli, ok, writeConfig } from './helpers.ts';
 
 const SPEC: ArtifactSpec = {
@@ -141,7 +142,8 @@ it('createRuntimeDrivers({ processes, token }): 이미지 만들기·켜기·끄
   const { direct } = createRuntimeDrivers(sys, sys.home, {
     processes,
     token: async () => 'tok',
-    direct: { irisApk: SPEC },
+    // 켜기 전 점검의 짧은 명령은 가짜 sys 로 답한다 (processes 로 가는 것은 아래 시험이 본다)
+    direct: { irisApk: SPEC, capture: syncCapture(sys) },
   });
   const steps: string[] = [];
   await direct.prepare((p) => steps.push(p.step));
