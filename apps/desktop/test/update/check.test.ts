@@ -11,6 +11,7 @@ import {
   RELEASES_URL,
   checkForUpdate,
   pickNewerRelease,
+  readLimited,
   type FetchLike,
 } from '../../src/main/update/check.ts';
 import { parseVersion } from '../../src/main/update/version.ts';
@@ -134,7 +135,11 @@ describe('checkForUpdate', () => {
           ok: response.ok,
           status: response.status,
           headers: response.headers,
-          text: () => Promise.reject(new Error('읽으면 안 됨')),
+          body: new ReadableStream<Uint8Array>({
+            pull() {
+              throw new Error('읽으면 안 됨');
+            },
+          }),
         };
       },
       url,
@@ -211,7 +216,7 @@ describe('checkForUpdate', () => {
           ok: true,
           status: 200,
           headers: { get: () => null },
-          text: async () => '[]',
+          body: new Response('[]').body,
         };
       },
     });
@@ -219,6 +224,33 @@ describe('checkForUpdate', () => {
     expect(RELEASES_URL).toBe(
       'https://api.github.com/repos/delivery-junior/Iris-Box/releases?per_page=30'
     );
+  });
+});
+
+describe('readLimited', () => {
+  it('본문이 없으면 빈 글', async () => {
+    expect(await readLimited(null, 10)).toBe('');
+  });
+
+  it('한도를 넘으면 그 자리에서 받기를 멈춘다', async () => {
+    let pulled = 0;
+    let cancelled = false;
+    const endless = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        pulled++;
+        controller.enqueue(new Uint8Array(4));
+      },
+      cancel() {
+        cancelled = true;
+      },
+    });
+    expect(await readLimited(endless, 10)).toBeUndefined();
+    expect(cancelled).toBe(true);
+    expect(pulled).toBeLessThan(5);
+  });
+
+  it('한도 안이면 UTF-8 글로', async () => {
+    expect(await readLimited(new Response('새 판').body, 100)).toBe('새 판');
   });
 });
 

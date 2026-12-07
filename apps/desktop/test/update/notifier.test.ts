@@ -202,6 +202,76 @@ describe('UpdateNotifier', () => {
     expect(notifier.latest()).toBeUndefined();
   });
 
+  it('설정을 쓰지 못하면 켜고 끈 상태를 바꾸지 않는다', async () => {
+    const { timer, timers } = fakeTimer();
+    const notifier = new UpdateNotifier({
+      homeDir: HOME,
+      files: {
+        read: async () => undefined,
+        write: async () => {
+          throw new Error('디스크가 꽉 참');
+        },
+      },
+      check: async () => ({ status: 'current', current: '0.1.0' }),
+      onAvailable: () => {},
+      timer,
+    });
+    await notifier.start();
+    await expect(notifier.setEnabled(false)).rejects.toThrow('디스크가 꽉 참');
+    expect(notifier.isEnabled()).toBe(true);
+    expect(timers.size).toBe(1);
+  });
+
+  it('멈춘 뒤에는 끝나지 않은 시작·확인이 타이머를 걸거나 알리지 않는다', async () => {
+    // 설정을 읽는 사이에 멈춤
+    let release: () => void = () => {};
+    const { timer, timers } = fakeTimer();
+    const check = vi.fn(async () => available('0.2.0'));
+    const onAvailable = vi.fn();
+    const slow = new UpdateNotifier({
+      homeDir: HOME,
+      files: {
+        read: () =>
+          new Promise<string | undefined>((resolve) => {
+            release = () => resolve(undefined);
+          }),
+        write: async () => {},
+      },
+      check,
+      onAvailable,
+      timer,
+    });
+    const starting = slow.start();
+    slow.stop();
+    release();
+    await starting;
+    expect(timers.size).toBe(0);
+    expect(check).not.toHaveBeenCalled();
+    // 멈춘 뒤 켜도 타이머를 걸지 않는다
+    await slow.setEnabled(false);
+    await slow.setEnabled(true);
+    expect(timers.size).toBe(0);
+
+    // 확인하는 사이에 멈춤
+    let answer: (result: UpdateCheck) => void = () => {};
+    const pending = new UpdateNotifier({
+      homeDir: HOME,
+      files: memoryFiles().files,
+      check: () => new Promise((resolve) => (answer = resolve)),
+      onAvailable,
+      timer: fakeTimer().timer,
+    });
+    const started = pending.start();
+    await vi.waitFor(async () => {
+      await Promise.resolve();
+      expect(answer).not.toBeUndefined();
+    });
+    pending.stop();
+    answer(available('0.2.0'));
+    await started;
+    expect(onAvailable).not.toHaveBeenCalled();
+  });
+
   it('기본 타이머는 프로세스를 붙잡지 않고, 멈추면 지운다', async () => {
     const { files } = memoryFiles();
     const unref = vi.fn();
@@ -249,10 +319,11 @@ describe('createUpdateNotifier', () => {
           ok: true,
           status: 200,
           headers: { get: () => null },
-          text: async () =>
+          body: new Response(
             JSON.stringify([
               { tag_name: 'app-v0.2.0', draft: false, prerelease: false },
-            ]),
+            ])
+          ).body,
         };
       },
       onAvailable,

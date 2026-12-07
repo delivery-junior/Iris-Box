@@ -27,7 +27,7 @@ export interface FetchResponseLike {
   ok: boolean;
   status: number;
   headers: { get(name: string): string | null };
-  text(): Promise<string>;
+  body: ReadableStream<Uint8Array> | null;
 }
 export type FetchLike = (
   url: string,
@@ -56,6 +56,30 @@ export interface CheckOptions {
   fetch: FetchLike;
   url?: string;
   timeoutMs?: number;
+}
+
+/**
+ * 본문을 max 바이트까지만 읽는다. 넘으면 그 자리에서 받기를 멈추고(cancel) undefined — 다 받은 뒤에 크기를 재지 않는다.
+ */
+export async function readLimited(
+  body: ReadableStream<Uint8Array> | null,
+  max: number
+): Promise<string | undefined> {
+  if (!body) return '';
+  const reader = body.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > max) {
+      await reader.cancel();
+      return undefined;
+    }
+    chunks.push(value);
+  }
+  return Buffer.concat(chunks).toString('utf8');
 }
 
 const releasePage = (version: Version): AvailableRelease => {
@@ -108,7 +132,7 @@ export async function checkForUpdate(
   if (!parsedCurrent) return { status: 'error', current, reason: 'format' };
 
   let response: FetchResponseLike;
-  let body: string;
+  let body: string | undefined;
   try {
     response = await options.fetch(options.url ?? RELEASES_URL, {
       headers: {
@@ -123,13 +147,11 @@ export async function checkForUpdate(
     if (declared > MAX_RESPONSE_BYTES) {
       return { status: 'error', current, reason: 'format' };
     }
-    body = await response.text();
+    body = await readLimited(response.body, MAX_RESPONSE_BYTES);
   } catch {
     return { status: 'error', current, reason: 'network' };
   }
-  if (Buffer.byteLength(body) > MAX_RESPONSE_BYTES) {
-    return { status: 'error', current, reason: 'format' };
-  }
+  if (body === undefined) return { status: 'error', current, reason: 'format' };
   const latest = pickNewerRelease(body, parsedCurrent);
   if (latest === undefined)
     return { status: 'error', current, reason: 'format' };

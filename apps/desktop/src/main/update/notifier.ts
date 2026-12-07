@@ -59,6 +59,8 @@ export interface UpdateNotifierOptions {
 
 export class UpdateNotifier {
   private enabled = true;
+  /** stop() 뒤에는 끝나지 않은 시작·확인이 타이머를 걸거나 알리지 않는다 */
+  private stopped = false;
   private handle: unknown;
   private notified: string | undefined;
   private latestRelease: AvailableRelease | undefined;
@@ -74,8 +76,9 @@ export class UpdateNotifier {
         handle.unref();
         return handle;
       },
-      clearInterval: (handle) =>
-        clearInterval(handle as ReturnType<typeof setInterval>),
+      clearInterval: (handle) => {
+        clearInterval(handle as ReturnType<typeof setInterval>);
+      },
     };
   }
 
@@ -85,6 +88,7 @@ export class UpdateNotifier {
       this.options.homeDir,
       this.options.files
     );
+    if (this.stopped) return;
     this.enabled = settings.enabled;
     if (this.enabled) await this.schedule();
   }
@@ -98,14 +102,14 @@ export class UpdateNotifier {
     return this.latestRelease;
   }
 
-  /** 사용자가 켜고 끈다. 파일에 남기고, 켜면 바로 한 번 확인한다 */
+  /** 사용자가 켜고 끈다. 파일에 먼저 남기고(못 쓰면 그대로 두고 오류), 켜면 바로 한 번 확인한다 */
   async setEnabled(enabled: boolean): Promise<void> {
     if (enabled === this.enabled) return;
-    this.enabled = enabled;
     await saveUpdateSettings(this.options.homeDir, this.options.files, {
       enabled,
     });
-    if (enabled) await this.schedule();
+    this.enabled = enabled;
+    if (enabled && !this.stopped) await this.schedule();
     else this.cancel();
   }
 
@@ -113,8 +117,8 @@ export class UpdateNotifier {
   async checkNow(): Promise<UpdateCheck | undefined> {
     if (!this.enabled) return undefined;
     const result = await this.options.check();
-    // 결과가 오는 사이에 꺼졌으면 알리지 않는다
-    if (!this.enabled) return result;
+    // 결과가 오는 사이에 꺼졌거나 멈췄으면 알리지 않는다
+    if (!this.enabled || this.stopped) return result;
     this.options.onResult?.(result);
     if (result.status === 'available') {
       this.latestRelease = result.latest;
@@ -127,6 +131,7 @@ export class UpdateNotifier {
   }
 
   stop(): void {
+    this.stopped = true;
     this.cancel();
   }
 

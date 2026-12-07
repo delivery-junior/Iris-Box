@@ -847,6 +847,25 @@ describe('startMain', () => {
     expect(fake.notices).toHaveLength(1);
   });
 
+  it('저장된 설정을 읽은 뒤 메뉴의 체크를 맞춘다', async () => {
+    const updates = fakeUpdates();
+    const create = (onAvailable: Parameters<typeof updates.create>[0]) => {
+      const inner = updates.create(onAvailable);
+      return {
+        ...inner,
+        start: async () => {
+          updates.state.enabled = false; // update.json 에 꺼 둠
+        },
+      };
+    };
+    const fake = await started({ updates: create });
+    await settle();
+    expect(fake.menu()[2]).toMatchObject({
+      label: '새 버전 확인',
+      checked: false,
+    });
+  });
+
   it('포장 전 실행에서는 새 버전을 묻지 않고 메뉴에도 없다', async () => {
     const updates = fakeUpdates();
     const fake = await started({

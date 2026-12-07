@@ -366,7 +366,9 @@ export function startMain(electron: ElectronLike, config: MainConfig): boolean {
           ? [
               {
                 label: `새 버전 ${latest.version} 내려받기…`,
-                click: () => openRelease(latest),
+                click: () => {
+                  openRelease(latest);
+                },
               },
             ]
           : []),
@@ -408,7 +410,9 @@ export function startMain(electron: ElectronLike, config: MainConfig): boolean {
       title: `Iris-Box 새 버전 ${release.version}`,
       body: '눌러서 릴리스 페이지를 엽니다. 받은 설치 파일로 직접 설치합니다.',
     });
-    notice.on('click', () => openRelease(release));
+    notice.on('click', () => {
+      openRelease(release);
+    });
     notice.show();
   });
 
@@ -545,7 +549,13 @@ export function startMain(electron: ElectronLike, config: MainConfig): boolean {
     );
     refreshTray();
     // 확인이 실패해도 앱은 그대로 (결과는 알림으로만 쓴다)
-    if (checkForUpdates) void updates.start().catch(() => {});
+    // 저장된 설정(끔)을 읽은 뒤 메뉴의 체크를 맞춘다
+    if (checkForUpdates) {
+      void updates
+        .start()
+        .catch(() => {})
+        .then(refreshTray);
+    }
 
     void created.loadURL(APP_ENTRY);
   });
