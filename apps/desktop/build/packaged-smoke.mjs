@@ -1,0 +1,109 @@
+#!/usr/bin/env node
+// 포장한 앱을 한 번 띄워 본다: 창이 app:// 로 화면을 읽고, 화면이 백엔드(utilityProcess)와 왕복해 "백엔드 연결됨"이 된다.
+//
+//   node apps/desktop/build/packaged-smoke.mjs <실행 파일> [기대하는 판]
+//   예) xvfb-run -a node apps/desktop/build/packaged-smoke.mjs apps/desktop/out/release/linux-unpacked/iris-box 0.1.0
+//       xvfb-run -a node packaged-smoke.mjs /opt/Iris-Box/iris-box     (deb 로 설치한 앱)
+//
+// Playwright 의 _electron.launch 는 쓰지 않는다 — 포장한 앱은 fuse 로 --inspect 를 끊어서(EnableNodeCliInspectArguments)
+// Playwright 가 main 에 붙지 못한다. 대신 Chromium 의 --remote-debugging-port 로 화면에만 붙는다 (127.0.0.1, 빈 포트).
+// 설정 폴더는 임시 폴더를 쓰고 끝나면 지운다. Chromium sandbox 는 끄지 않는다 (IRIS_BOX_E2E_NO_SANDBOX=1 일 때만 — WSL 등).
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { chromium } from 'playwright-core';
+
+const [executable, expectedVersion] = process.argv.slice(2);
+if (!executable) {
+  console.error('쓰는 법: node packaged-smoke.mjs <실행 파일> [기대하는 판]');
+  process.exit(2);
+}
+
+const userData = mkdtempSync(join(tmpdir(), 'iris-box-packaged-'));
+const args = [
+  `--user-data-dir=${userData}`,
+  '--remote-debugging-port=0',
+  '--remote-debugging-address=127.0.0.1',
+];
+if (process.env.IRIS_BOX_E2E_NO_SANDBOX === '1') args.push('--no-sandbox');
+
+const child = spawn(executable, args, { stdio: ['ignore', 'pipe', 'pipe'] });
+let output = '';
+const endpoint = new Promise((resolve, reject) => {
+  const timer = setTimeout(
+    () => reject(new Error('60초 안에 DevTools 주소가 나오지 않았습니다')),
+    60_000
+  );
+  const onData = (chunk) => {
+    output += chunk;
+    const m = output.match(
+      /DevTools listening on (ws:\/\/127\.0\.0\.1:(\d+)\/\S+)/
+    );
+    if (m) {
+      clearTimeout(timer);
+      resolve(`http://127.0.0.1:${m[2]}`);
+    }
+  };
+  child.stdout.on('data', onData);
+  child.stderr.on('data', onData);
+  child.on('exit', (code) =>
+    reject(new Error(`앱이 먼저 끝났습니다 (종료 코드 ${code})`))
+  );
+});
+
+let passed = false;
+let browser;
+try {
+  browser = await chromium.connectOverCDP(await endpoint, { timeout: 30_000 });
+  const context = browser.contexts()[0];
+  const deadline = Date.now() + 30_000;
+  let page;
+  while (!page && Date.now() < deadline) {
+    page = context.pages().find((p) => p.url().startsWith('app://iris-box/'));
+    if (!page) await new Promise((r) => setTimeout(r, 250));
+  }
+  assert.ok(page, '30초 안에 app://iris-box/ 화면이 열려야 합니다');
+  console.log(`ok  화면을 app:// 로 읽음 (${page.url()})`);
+
+  await page
+    .getByTestId('backend-state')
+    .filter({ hasText: '백엔드 연결됨' })
+    .waitFor({ timeout: 30_000 });
+  const version =
+    (await page.getByTestId('backend-version').textContent())?.trim() ?? '';
+  assert.match(version, /^\d+\.\d+\.\d+/, '백엔드 판이 보여야 합니다');
+  if (expectedVersion)
+    assert.equal(
+      version,
+      expectedVersion,
+      '백엔드가 알려 준 판이 설치 파일의 판과 같아야 합니다'
+    );
+  console.log(`ok  백엔드 연결됨 — app.ping 왕복 (판 ${version})`);
+
+  const exposed = await page.evaluate(() => ({
+    require: typeof globalThis.require,
+    process: typeof globalThis.process,
+    origin: location.origin,
+  }));
+  assert.deepEqual(exposed, {
+    require: 'undefined',
+    process: 'undefined',
+    origin: 'app://iris-box',
+  });
+  console.log('ok  화면에 require / process 가 없다');
+  passed = true;
+} catch (error) {
+  console.error(`실패: ${error.message}`);
+  console.error('--- 앱 출력 (마지막 40줄) ---');
+  console.error(output.split('\n').slice(-40).join('\n'));
+} finally {
+  await browser?.close().catch(() => {});
+  child.kill('SIGTERM');
+  await new Promise((r) => setTimeout(r, 2000));
+  if (child.exitCode === null) child.kill('SIGKILL');
+  rmSync(userData, { recursive: true, force: true });
+}
+console.log(passed ? '포장한 앱 확인 통과' : '포장한 앱 확인 실패');
+process.exit(passed ? 0 : 1);
