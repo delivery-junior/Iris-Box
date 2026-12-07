@@ -64,19 +64,19 @@ describe('앱에 든 목록', () => {
     }
   });
 
-  it('Iris-EX APK는 릴리스 ex-v0.2.0의 값으로 고정되어 있다', () => {
-    expect(IRIS_EX_VERSION).toBe('0.2.0');
+  it('Iris-EX APK는 릴리스 ex-v0.3.0의 값으로 고정되어 있다', () => {
+    expect(IRIS_EX_VERSION).toBe('0.3.0');
     expect(IRIS_EX_ARTIFACT).toMatchObject({
       id: 'iris-ex-apk',
-      version: '0.2.0',
+      version: '0.3.0',
       platform: 'any',
       arch: 'any',
-      url: 'https://github.com/delivery-junior/Iris-EX/releases/download/ex-v0.2.0/Iris-EX.apk',
+      url: 'https://github.com/delivery-junior/Iris-EX/releases/download/ex-v0.3.0/Iris-EX.apk',
       sha256:
-        'aa714a6ff6628fa0964aa076de2cd9a56dde8893aebd57270f76ea3f00699055',
-      bytes: 20_435_017,
+        '2c23a64e4f85d3c6660b02f7c494f6f957534b0dd4e95855604ce6d81f0d550f',
+      bytes: 20_457_217,
       license: 'MIT',
-      sourceUrl: 'https://github.com/delivery-junior/Iris-EX/tree/ex-v0.2.0',
+      sourceUrl: 'https://github.com/delivery-junior/Iris-EX/tree/ex-v0.3.0',
       format: 'file',
       stripPrefix: 'Iris-EX.apk',
       executables: [],
