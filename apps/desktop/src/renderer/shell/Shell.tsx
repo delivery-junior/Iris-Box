@@ -1,5 +1,6 @@
 // 화면 틀: 왼쪽 사이드바 + 위 막대 + 백엔드 상태 띠 + 본문 (docs/STUDIO.md 7장의 그림).
-// 길 찾기는 상태 하나(route)로 한다. 실행 화면(WP-12)·Studio 화면(WP-13)이 생기면 SCREENS 의 자리 표시를 바꾼다.
+// 길 찾기는 상태 하나(route)로 한다. Studio 화면(기능 · 샌드박스 · 로그)은 renderer/studio 의 StudioScreen 이 그린다.
+// 실행 화면(WP-12)이 생기면 나머지 자리 표시를 바꾼다.
 import { Kicker, Tag } from '@iris-box/ui';
 import {
   LiveDot,
@@ -10,6 +11,7 @@ import {
 } from '@iris-box/ui/components';
 import { Fragment, useEffect, useState } from 'react';
 import type { BackendStatus } from '../rpc/connect.ts';
+import { StudioScreen, type StudioRoute } from '../studio/StudioScreen.tsx';
 import { App, type Connection } from './App.tsx';
 import {
   BACKEND_STATE,
@@ -22,6 +24,11 @@ import {
 } from './copy.ts';
 
 export type { Connection } from './App.tsx';
+
+/** Studio 화면(WP-13)이 맡는 길 */
+const STUDIO_ROUTES: readonly Route[] = ['features', 'sandbox', 'logs'];
+const isStudio = (route: Route): route is StudioRoute =>
+  STUDIO_ROUTES.includes(route);
 
 export interface ShellProps {
   connection: Connection;
@@ -136,6 +143,17 @@ export function Shell({
           <BackendBand status={status} />
           {route === 'home' ? (
             <App connection={connection} />
+          ) : isStudio(route) ? (
+            <StudioScreen
+              route={route}
+              client={
+                connection.state === 'connected' ? connection.client : null
+              }
+              onNavigate={setRoute}
+              onOpenAllowedHosts={() => {
+                setRoute('settings');
+              }}
+            />
           ) : (
             <Placeholder route={route} />
           )}
