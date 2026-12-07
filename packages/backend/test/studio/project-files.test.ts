@@ -229,6 +229,25 @@ describe('쓰기', () => {
     expect(await files.writeIfAbsent('src/hooks/a.ts', 'b')).toBe(false);
     expect(readFileSync(join(dir, 'src/hooks/a.ts'), 'utf8')).toBe('a');
   });
+
+  it('처음 한 번만 쓰는 이진 파일: 폴더를 만들며 쓰고, 자리에 무엇이든 있으면 그대로 둔다. 가는 길이 링크면 denied', async () => {
+    const dir = temp();
+    const outside = temp();
+    const files = await open(dir);
+    const bytes = new Uint8Array([0x1f, 0x8b, 0, 255]);
+    expect(await files.writeBytesIfAbsent('vendor/a.tgz', bytes)).toBe(true);
+    expect(
+      await files.writeBytesIfAbsent('vendor/a.tgz', new Uint8Array([1]))
+    ).toBe(false);
+    expect([...readFileSync(join(dir, 'vendor/a.tgz'))]).toEqual([
+      0x1f, 0x8b, 0, 255,
+    ]);
+    symlinkSync(outside, join(dir, 'linked'));
+    await expect(
+      files.writeBytesIfAbsent('linked/a.tgz', bytes)
+    ).rejects.toMatchObject({ code: 'denied' });
+    expect(readdirSync(outside)).toEqual([]);
+  });
 });
 
 describe('옮기기·지우기', () => {

@@ -4,7 +4,6 @@ import type { MethodInput, MethodOutput } from '@iris-box/contract';
 import type { SandboxResult } from '@iris-box/studio-core';
 import { Controller, Inject } from '@nestjs/common';
 import { MessagePattern } from '@nestjs/microservices';
-import { notImplemented } from '../transport/errors.ts';
 import type { StudioService } from './studio.service.ts';
 import { STUDIO_SERVICE } from './tokens.ts';
 
@@ -25,17 +24,14 @@ export class StudioController {
   createProject(
     params: MethodInput<'studio.createProject'>
   ): Promise<MethodOutput<'studio.createProject'>> {
-    // 새 폴더(folder)를 만드는 길은 다음 PR 에서 채운다. 그때까지 folder 를 모른 척하고 고른 폴더에 바로 만들지 않는다
-    if (params.folder !== undefined) {
-      return Promise.reject(notImplemented('studio.createProject'));
-    }
     return this.studio.createProject(params);
   }
 
-  /** 이미 있는 프로젝트 열기 — 처리기는 다음 PR 에서 채운다 (계약의 이름마다 처리기가 하나여야 백엔드가 뜬다) */
   @MessagePattern('studio.openProject')
-  openProject(): Promise<MethodOutput<'studio.openProject'>> {
-    return Promise.reject(notImplemented('studio.openProject'));
+  openProject(
+    params: MethodInput<'studio.openProject'>
+  ): Promise<MethodOutput<'studio.openProject'>> {
+    return this.studio.openProject(params);
   }
 
   @MessagePattern('studio.project')

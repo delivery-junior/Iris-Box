@@ -8,6 +8,7 @@
 // 화면은 표(grant)만 안다 (docs/ARCHITECTURE.md "preload 가 내놓는 것", "비밀값이 사는 곳").
 import { randomBytes } from 'node:crypto';
 import { existsSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import {
   channelSecretStore,
@@ -33,7 +34,12 @@ import {
   type ApkGrants,
   type LocalInstance,
 } from '@iris-box/backend/runtime';
-import { ProjectRegistry, StudioAreaModule } from '@iris-box/backend/studio';
+import {
+  ProjectRegistry,
+  STUDIO_MESSAGES,
+  StudioAreaModule,
+  type RuntimePackage,
+} from '@iris-box/backend/studio';
 import { createArtifactStore } from '@iris-box/core/artifacts';
 import {
   createRuntimeDrivers,
@@ -48,7 +54,7 @@ import {
 } from '@iris-box/core/host';
 import { createIrisExClientFactory } from '@iris-box/core/iris';
 import { createScreenViewer } from '@iris-box/core/screen';
-import type { SecretStore } from '@iris-box/core';
+import { IrisBoxError, type SecretStore } from '@iris-box/core';
 import type { HostServices } from './host.ts';
 
 /**
@@ -122,9 +128,51 @@ export function localInstance(
 
 /**
  * 새 Studio 프로젝트의 package.json 에 적는 @iris-box/studio-runtime 의 판. packages/studio-runtime 의 판과 같아야 한다
- * (테스트가 확인한다). 런타임 패키지를 앱에 묶지 않으려고 값만 둔다.
+ * (테스트가 확인한다). 런타임 묶음(studioRuntimePackages)을 찾지 못했을 때만 쓴다 — 런타임이 npm 에 없는 동안은 그 설치가 실패한다.
  */
 export const STUDIO_RUNTIME_VERSION = '0.0.1';
+
+/** 런타임 묶음이 있는 폴더 이름 (포장한 앱의 resources/ 아래, 포장 전에는 apps/desktop/out/vendor/ 아래 — build/stage.mjs) */
+export const STUDIO_PACKAGES_DIR = 'studio-packages';
+
+/**
+ * 새 프로젝트에 넣을 런타임 묶음 (build/studio-packages.mjs 가 만든 packages.json 과 .tgz). dirs 중 packages.json 이 있는
+ * 첫 폴더를 쓴다. 없으면 빈 목록 (그러면 Studio 가 STUDIO_RUNTIME_VERSION 을 적는다). 부를 때마다 다시 읽는다.
+ * 이름·파일 이름의 모양은 studio 영역이 다시 확인한다 — 여기서는 폴더 밖을 읽지 않게 파일 이름의 마지막 부분만 쓴다.
+ */
+export function studioRuntimePackages(
+  dirs: readonly string[],
+  exists: (path: string) => boolean = existsSync
+): () => Promise<RuntimePackage[]> {
+  return async () => {
+    const dir = dirs.find((candidate) =>
+      exists(join(candidate, 'packages.json'))
+    );
+    if (dir === undefined) return [];
+    const manifest = JSON.parse(
+      await readFile(join(dir, 'packages.json'), 'utf8')
+    ) as { packages?: unknown };
+    if (!Array.isArray(manifest.packages)) {
+      throw new IrisBoxError(
+        'config',
+        STUDIO_MESSAGES.badRuntimePackage('packages.json')
+      );
+    }
+    const packages: RuntimePackage[] = [];
+    for (const item of manifest.packages as {
+      name: string;
+      fileName: string;
+    }[]) {
+      const fileName = basename(String(item.fileName));
+      packages.push({
+        name: String(item.name),
+        fileName,
+        bytes: new Uint8Array(await readFile(join(dir, fileName))),
+      });
+    }
+    return packages;
+  };
+}
 
 /** 포장한 앱에 함께 넣는 npm 의 자리 (resources/npm/bin/npm-cli.js) */
 export function bundledNpmCli(resourcesDir: string): string {
@@ -235,6 +283,18 @@ export function backendOptions(
         resolveDirGrant: (grant) => services.resolveGrant(grant, 'project-dir'),
         testSender: { useExisting: IrisService },
         runtimeVersion: STUDIO_RUNTIME_VERSION,
+        // 포장한 앱은 resources/studio-packages, 포장 전 실행은 stage.mjs 를 돌렸으면 out/vendor/studio-packages
+        runtimePackages: studioRuntimePackages([
+          join(environment.resourcesDir, STUDIO_PACKAGES_DIR),
+          join(
+            host.root,
+            'apps',
+            'desktop',
+            'out',
+            'vendor',
+            STUDIO_PACKAGES_DIR
+          ),
+        ]),
       }),
     },
   };

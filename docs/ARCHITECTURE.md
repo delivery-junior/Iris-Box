@@ -142,7 +142,7 @@ packages/<이름>/
 | 이름 | 무엇 | 상태 |
 |---|---|---|
 | `iris-box` (npm) | CLI. `npx iris-box …` | 이름이 비어 있음을 확인(2026-12-07). **선점은 소유자 결정** |
-| `@iris-box/studio-runtime` (npm) | 생성 코드가 import 하는 런타임 | `@iris-box` 조직이 없음을 확인. **조직을 만들지, `@delivery-junior/…` 로 낼지 소유자 결정**. 이름은 [`GENERATED_IMPORTS`](../packages/studio-core/src/api/codegen.ts) 한 곳에만 있다 |
+| `@iris-box/studio-runtime` (npm) | 생성 코드가 import 하는 런타임 | `@iris-box` 조직이 없음을 확인. **조직을 만들지, `@delivery-junior/…` 로 낼지 소유자 결정**. 이름은 [`GENERATED_IMPORTS`](../packages/studio-core/src/api/codegen.ts) 한 곳에만 있다. 내기 전까지는 데스크톱 앱이 `npm pack` 한 묶음(studio-core 포함)을 싣고 새 프로젝트의 `vendor/` 에 넣는다([STUDIO.md 3장](STUDIO.md#3-만들어지는-프로젝트)) |
 | 데스크톱 앱 | GitHub Releases 의 설치 파일 | npm 으로 내지 않는다 |
 | 그 밖의 `@iris-box/*` | 저장소 안에서만 쓰는 이름 (`private: true`) | 배포하지 않는다. CLI·런타임을 낼 때 필요한 것은 묶어서(bundle) 넣는다 |
 

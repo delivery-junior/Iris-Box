@@ -405,6 +405,15 @@ Iris-EX 접속 옵션(`BotOptions.token` · `tlsFingerprint`)은 node-iris 1.9.0
 런타임([`@iris-box/studio-runtime`](../packages/studio-runtime/src/index.ts))은 npm 으로 받는 일반 라이브러리다. node-iris 를
 peerDependency 로 가진다. 생성물이 아니므로 해시 대상이 아니다.
 
+> **npm 에 내기 전까지 — 앱이 묶음을 들고 다닌다.** 런타임의 배포 이름은 아직 소유자 결정이다([ARCHITECTURE.md "배포 이름"](ARCHITECTURE.md#배포-이름)).
+> 그동안 데스크톱 앱은 `studio-core` · `studio-runtime` 을 `npm pack` 한 파일을 `resources/studio-packages/` 에 싣고
+> ([`build/studio-packages.mjs`](../apps/desktop/build/studio-packages.mjs)), 새 프로젝트를 만들 때 그 파일을 프로젝트의
+> `vendor/` 에 넣는다. `package.json` 은 `"@iris-box/studio-runtime": "file:vendor/iris-box-studio-runtime-<판>.tgz"`(studio-core 도 같이)를
+> 적는다 — 프로젝트 폴더만 있으면 앱 없이도 `npm install` 이 된다. 이미 있는 node-iris 프로젝트에 더할 때는 `package.json` 이 사람 것이라
+> 넣지 않는다. 묶음을 찾지 못하면(포장 전 실행에서 `stage.mjs` 를 돌리지 않음) 판(`0.0.1`)만 적고, 그때는 설치가 실패한다.
+> 두 패키지는 `main` · `types` 를 함께 적어, 프로젝트 틀의 `module: commonjs`(옛 모듈 해석)에서도 형이 풀린다.
+> 끝에서 끝 확인: [`studio-project.e2e.test.ts`](../apps/desktop/test/studio-project.e2e.test.ts) — 묶음으로 만든 프로젝트를 빌드·실행하고 샌드박스로 답을 본다.
+
 ---
 
 ## 4. 코드 생성과 손수정 감지

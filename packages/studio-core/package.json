@@ -4,6 +4,11 @@
   "private": true,
   "description": "Studio 기능 모델(스키마), 검증, 코드 생성, 손수정 감지 — 순수 TypeScript",
   "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "files": [
+    "dist"
+  ],
   "license": "MIT",
   "exports": {
     ".": {

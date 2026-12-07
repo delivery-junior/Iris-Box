@@ -9,7 +9,11 @@
 // - 사람의 파일은 글자로만 읽는다 (해석하지 않는다).
 import { basename } from 'node:path';
 import { IrisBoxError } from '@iris-box/core';
-import type { MethodInput, MethodOutput } from '@iris-box/contract';
+import {
+  FOLDER_NAME,
+  type MethodInput,
+  type MethodOutput,
+} from '@iris-box/contract';
 import {
   EJECTED_DIR,
   FEATURES_DIR,
@@ -100,16 +104,62 @@ export interface StudioDeps {
   resolveDirGrant(grant: string): string | undefined;
   clock: () => number;
   log: SourceLogger;
-  /** 새 프로젝트의 package.json 에 적을 @iris-box/studio-runtime 의 판 */
+  /** 새 프로젝트의 package.json 에 적을 @iris-box/studio-runtime 의 판 (runtimePackages 가 없을 때) */
   runtimeVersion: string;
+  /**
+   * 새 프로젝트에 함께 넣을 런타임 묶음(npm pack 한 파일). 런타임이 아직 npm 에 없어서 앱이 들고 다닌다.
+   * 있으면 vendor/ 에 넣고 package.json 의 의존성을 "file:vendor/…" 로 적는다. 없거나 비면 runtimeVersion 을 적는다
+   */
+  runtimePackages?: () => Promise<readonly RuntimePackage[]>;
   fs?: ProjectFs;
   /** 기능 하나의 코드. 기본은 studio-core 의 생성기 (시험에서 바꾼다) */
   generateFeature?: (feature: Feature, project: Project) => GeneratedFile;
 }
 
+/** 새 프로젝트에 함께 넣는 런타임 묶음 하나 */
+export interface RuntimePackage {
+  /** 패키지 이름 (RUNTIME_PACKAGE_NAMES 중 하나) */
+  name: string;
+  /** vendor/ 에 둘 파일 이름 (영문 소문자·숫자·점·하이픈, .tgz) */
+  fileName: string;
+  bytes: Uint8Array;
+}
+
+/** 새 프로젝트에서 런타임 묶음이 들어가는 폴더 (프로젝트 기준) */
+export const VENDOR_DIR = 'vendor';
+/** 앱이 들고 다니는 런타임 묶음의 이름 — studio-runtime 과 그것이 기대는 studio-core */
+export const RUNTIME_PACKAGE_NAMES: readonly string[] = [
+  '@iris-box/studio-runtime',
+  '@iris-box/studio-core',
+];
+const PACKAGE_FILE = /^[a-z0-9][a-z0-9.-]{0,99}\.tgz$/;
+const FOLDER_PATTERN = new RegExp(FOLDER_NAME);
+
+/** package.json 글자의 dependencies 에 묶음 파일을 가리키는 판을 적는다 (나머지는 그대로, 2칸 들여쓰기) */
+function withPackages(
+  text: string,
+  packages: readonly RuntimePackage[]
+): string {
+  const manifest = JSON.parse(text) as {
+    dependencies: Record<string, string>;
+  };
+  for (const item of packages) {
+    manifest.dependencies[item.name] = `file:${VENDOR_DIR}/${item.fileName}`;
+  }
+  return json(manifest);
+}
+
 export const STUDIO_MESSAGES = {
   noProject: '프로젝트를 찾을 수 없습니다.',
   noGrant: '고른 폴더를 찾을 수 없습니다. 폴더를 다시 골라 주세요.',
+  notProject:
+    '고른 폴더는 Iris-Box 봇 프로젝트가 아닙니다. 안에 studio 폴더(studio/project.json)가 있는 프로젝트 폴더를 골라 주세요.',
+  badFolder:
+    '폴더 이름으로 쓸 수 없는 이름입니다. / \\ : * ? " < > | 같은 글자를 빼고, 점이나 빈칸으로 시작하거나 끝나지 않게 적어 주세요.',
+  folderExists: (name: string) =>
+    `"${name}" 폴더가 이미 있습니다. 다른 이름을 적거나 다른 곳을 골라 주세요.`,
+  badRuntimePackage: (fileName: string) =>
+    `앱에 든 Studio 런타임 묶음이 올바르지 않습니다 (${fileName}). 앱을 다시 설치해 주세요.`,
   badProject: (detail: string) =>
     `프로젝트 설정(studio/project.json)을 읽을 수 없습니다. ${detail}`,
   badFeatureId: '기능 ID 로 쓸 수 없는 값입니다.',
@@ -267,28 +317,61 @@ export class StudioService {
     return { projects };
   }
 
+  /** 고르기 창의 표 → 폴더 (모르는 표면 denied) */
+  private async grantedDir(grant: string): Promise<ProjectFiles> {
+    const dir = this.deps.resolveDirGrant(grant);
+    if (dir === undefined) {
+      throw new IrisBoxError('denied', STUDIO_MESSAGES.noGrant);
+    }
+    return ProjectFiles.open(this.fs, dir);
+  }
+
+  /** 이미 studio/project.json 이 있는 폴더를 목록에 더한다 (읽을 수 없는 설정이어도 — 화면이 그 문제를 보여 준다) */
+  private async register(files: ProjectFiles): Promise<string> {
+    const loaded = await loadProject(files);
+    const preferred = loaded.value?.id ?? slugOf(basename(files.root));
+    const projectId = this.deps.registry.add(files.root, preferred);
+    this.deps.log.info('프로젝트를 열었습니다', { projectId });
+    return projectId;
+  }
+
   /**
-   * 새 프로젝트를 만든다. 고른 폴더에 이미 studio/project.json 이 있으면 그 프로젝트를 연다(목록에 더한다).
-   * package.json 이 있는 node-iris 프로젝트면 studio/ 와 src/studio/generated/ 만 만들고 app.ts 는 건드리지 않는다.
+   * 이미 있는 Studio 프로젝트 폴더를 연다. studio/project.json 이 없으면 아무것도 쓰지 않고 input 오류
+   * (createProject 와 달리 틀을 만들지 않는다 — 아무 폴더나 골라도 그 안을 바꾸지 않게).
+   */
+  async openProject(
+    params: MethodInput<'studio.openProject'>
+  ): Promise<MethodOutput<'studio.openProject'>> {
+    const files = await this.grantedDir(params.dir);
+    if ((await files.entry(PROJECT_FILE)).kind === 'absent') {
+      throw new IrisBoxError('input', STUDIO_MESSAGES.notProject);
+    }
+    return { projectId: await this.register(files) };
+  }
+
+  /**
+   * 새 프로젝트를 만든다.
+   * - folder 가 있으면: 고른 폴더 아래에 그 이름의 새 폴더를 만들어 거기에 만든다. 이미 있으면 input 오류 (덮어쓰지 않는다).
+   * - folder 가 없으면: 고른 폴더에 바로. 이미 studio/project.json 이 있으면 그 프로젝트를 연다(목록에 더한다).
+   *   package.json 이 있는 node-iris 프로젝트면 studio/ 와 src/studio/generated/ 만 만들고 app.ts 는 건드리지 않는다.
+   * 런타임 묶음(runtimePackages)이 있으면 새 프로젝트의 vendor/ 에 넣고 package.json 이 그 파일을 가리키게 한다.
    */
   async createProject(
     params: MethodInput<'studio.createProject'>
   ): Promise<MethodOutput<'studio.createProject'>> {
-    const dir = this.deps.resolveDirGrant(params.dir);
-    if (dir === undefined) {
-      throw new IrisBoxError('denied', STUDIO_MESSAGES.noGrant);
+    const parent = await this.grantedDir(params.dir);
+    const { folder } = params;
+    if (folder !== undefined && !FOLDER_PATTERN.test(folder)) {
+      throw new IrisBoxError('input', STUDIO_MESSAGES.badFolder);
     }
-    const files = await ProjectFiles.open(this.fs, dir);
-    const existing = await files.entry(PROJECT_FILE);
-    if (existing.kind !== 'absent') {
-      const loaded = await loadProject(files);
-      const preferred = loaded.value?.id ?? slugOf(basename(files.root));
-      const projectId = this.deps.registry.add(files.root, preferred);
-      this.deps.log.info('프로젝트를 열었습니다', { projectId });
-      return { projectId };
+    if (
+      folder === undefined &&
+      (await parent.entry(PROJECT_FILE)).kind !== 'absent'
+    ) {
+      return { projectId: await this.register(parent) };
     }
 
-    const id = slugOf(basename(files.root));
+    const id = slugOf(folder ?? basename(parent.root));
     const project: Project = {
       $schema: PROJECT_SCHEMA_ID,
       schemaVersion: PROJECT_SCHEMA_VERSION,
@@ -308,15 +391,38 @@ export class StudioService {
     if (hasError(checked.issues)) {
       throw new IrisBoxError('input', firstMessage(checked.issues));
     }
+    let files = parent;
+    if (folder !== undefined) {
+      const target = this.fs.join(parent.root, folder);
+      if ((await this.fs.kind(target)) !== null) {
+        throw new IrisBoxError('input', STUDIO_MESSAGES.folderExists(folder));
+      }
+      await this.fs.mkdir(target);
+      files = await ProjectFiles.open(this.fs, target);
+    }
     const nodeProject = (await files.entry('package.json')).kind !== 'absent';
+    // 이미 있는 node-iris 프로젝트의 package.json 은 사람 것이라 건드리지 않는다 — 묶음도 넣지 않는다
+    const packages = nodeProject ? [] : await this.runtimePackages();
     const scaffold = scaffoldProject(project, {
       runtimeVersion: this.deps.runtimeVersion,
-    }).filter(
-      (file) =>
-        !nodeProject ||
-        file.path.startsWith('studio/') ||
-        file.path.startsWith('src/studio/generated/')
-    );
+    })
+      .filter(
+        (file) =>
+          !nodeProject ||
+          file.path.startsWith('studio/') ||
+          file.path.startsWith('src/studio/generated/')
+      )
+      .map((file) =>
+        file.path === 'package.json' && packages.length > 0
+          ? { path: file.path, text: withPackages(file.text, packages) }
+          : file
+      );
+    for (const item of packages) {
+      await files.writeBytesIfAbsent(
+        `${VENDOR_DIR}/${item.fileName}`,
+        item.bytes
+      );
+    }
     for (const file of scaffold) {
       await files.writeIfAbsent(file.path, file.text);
     }
@@ -324,8 +430,26 @@ export class StudioService {
     this.deps.log.info('프로젝트를 만들었습니다', {
       projectId,
       addedToExisting: nodeProject,
+      vendored: packages.length,
     });
     return { projectId };
+  }
+
+  /** 런타임 묶음. 이름·파일 이름이 정한 모양이 아니면 하나도 쓰지 않는다 (앱을 잘못 포장한 것) */
+  private async runtimePackages(): Promise<readonly RuntimePackage[]> {
+    const packages = (await this.deps.runtimePackages?.()) ?? [];
+    for (const item of packages) {
+      if (
+        !RUNTIME_PACKAGE_NAMES.includes(item.name) ||
+        !PACKAGE_FILE.test(item.fileName)
+      ) {
+        throw new IrisBoxError(
+          'config',
+          STUDIO_MESSAGES.badRuntimePackage(item.fileName)
+        );
+      }
+    }
+    return packages;
   }
 
   private async context(
