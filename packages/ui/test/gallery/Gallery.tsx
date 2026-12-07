@@ -166,7 +166,7 @@ export function Gallery({
   return (
     <div className="dj-shell">
       <aside className="dj-sidebar" aria-label="메뉴">
-        <div className="dj-sidebar-head">IRIS-BOX</div>
+        <div className="dj-sidebar-head">Iris-Box</div>
         <nav className="dj-nav">
           <span className="dj-nav-group">
             <Kicker>Runtime</Kicker>

@@ -1482,6 +1482,34 @@ button.dj-setsec-heading {
   letter-spacing: -0.02em;
   border-bottom: 1px solid var(--app-border);
 }
+/* 브랜드: 앱 아이콘(28px, 토큰 색 — 어두운 테마에서는 밝은 타일) + 이름(대소문자 그대로) + 그 아래 흐린 앱 판(모노) */
+.dj-brand-mark {
+  flex: none;
+  display: block;
+}
+.dj-brand-text {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 0.125rem;
+  line-height: 1.15;
+}
+.dj-brand-name {
+  color: var(--app-text);
+  letter-spacing: -0.01em;
+  text-transform: none;
+}
+.dj-brand-version {
+  overflow: hidden;
+  color: var(--app-text-muted);
+  font-family: var(--font-mono), var(--font-sans);
+  font-size: 0.6875rem;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .dj-nav {
   display: flex;
   flex-direction: column;
