@@ -4,6 +4,7 @@ import { Button, Card, Kicker, Tag } from '@iris-box/ui';
 import {
   Checkbox,
   Meter,
+  SettingSegment,
   SkelCard,
   SkelTable,
   Table,
@@ -11,6 +12,12 @@ import {
 } from '@iris-box/ui/components';
 import { useEffect, useState } from 'react';
 import { ConnectionForm } from './Connections.tsx';
+import {
+  effectiveDriver,
+  readDriverChoice,
+  writeDriverChoice,
+  type DriverChoice,
+} from './driver-choice.ts';
 import {
   ARTIFACT_NAME,
   CHECK_LEVEL,
@@ -76,6 +83,13 @@ export function NoticeStep({
 }
 
 // ── 2. 이 컴퓨터 점검 ──────────────────────────────────────────────────────
+export const DRIVER_CHOICES: readonly { value: DriverChoice; label: string }[] =
+  [
+    { value: 'auto', label: SETUP.check.choiceAuto },
+    { value: 'direct', label: DRIVER_NAME.direct },
+    { value: 'vm', label: DRIVER_NAME.vm },
+  ];
+
 export function CheckStep({
   client,
   onUsable,
@@ -93,10 +107,16 @@ export function CheckStep({
   const c = SETUP.check;
   const os = detectOs(userAgent);
 
-  const selected = probe.load.state === 'ok' ? probe.load.data.selected : null;
+  const [choice, setChoice] = useState<DriverChoice>(() => readDriverChoice());
+  const selected =
+    probe.load.state === 'ok' ? effectiveDriver(choice, probe.load.data) : null;
   useEffect(() => {
     onUsable(selected !== null);
   }, [selected, onUsable]);
+  const choose = (next: DriverChoice) => {
+    writeDriverChoice(next);
+    setChoice(next);
+  };
 
   return (
     <div className="dj-stack">
@@ -111,11 +131,21 @@ export function CheckStep({
       ) : null}
       {probe.load.state === 'ok' ? (
         <>
+          <SettingSegment
+            label={c.choiceLabel}
+            value={choice}
+            onChange={choose}
+            options={DRIVER_CHOICES}
+          />
           <p role="status" className="dj-row">
             {selected === null ? (
               <>
                 <Tag tone="bad">{c.unusable.text}</Tag>
-                <span>{c.noneUsable}</span>
+                <span>
+                  {choice === 'auto'
+                    ? c.noneUsable
+                    : c.chosenUnusable(DRIVER_NAME[choice])}
+                </span>
               </>
             ) : (
               <>

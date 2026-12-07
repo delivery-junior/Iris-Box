@@ -27,7 +27,14 @@ import {
   SETUP,
 } from './copy.ts';
 import type { RuntimeScreenProps } from './Home.tsx';
+import {
+  effectiveDriver,
+  readDriverChoice,
+  writeDriverChoice,
+  type DriverChoice,
+} from './driver-choice.ts';
 import { LicensesView } from './Licenses.tsx';
+import { DRIVER_CHOICES } from './setup-steps.tsx';
 import { LoadError, StateTag, SupportMatrix, WaitingNote } from './parts.tsx';
 import { useCall } from './rpc.ts';
 
@@ -43,6 +50,8 @@ export interface SettingsScreenProps extends RuntimeScreenProps {
   secretProtection?: SecretProtection;
   /** 편집기 선택을 둘 저장소 (테스트용). 기본은 localStorage */
   store?: Pick<Storage, 'getItem' | 'setItem'>;
+  /** "설정 → 허용 주소" 로 왔으면 그 자리로 옮기고 포커스를 둔다 */
+  focusAllowedHosts?: boolean;
 }
 
 export function SettingsScreen(props: SettingsScreenProps) {
@@ -62,6 +71,7 @@ function SettingsView({
   onTheme,
   secretProtection,
   store = window.localStorage,
+  focusAllowedHosts = false,
   onLicenses,
 }: SettingsScreenProps & { onLicenses: () => void }) {
   const ping = useCall(client, 'app.ping', { nonce: 'settings' });
@@ -86,9 +96,13 @@ function SettingsView({
           />
         </SettingRow>
       </SettingSection>
-      <DriverSection client={client} />
+      <DriverSection client={client} store={store} />
       <ConnectionsSection client={client} />
-      <AllowedHostsSection client={client} store={store} />
+      <AllowedHostsSection
+        client={client}
+        store={store}
+        focus={focusAllowedHosts}
+      />
       <SettingSection
         title={SETTINGS.secrets}
         description={SETTINGS.secretsDescription}
@@ -127,10 +141,21 @@ function SettingsView({
   );
 }
 
-function DriverSection({ client }: RuntimeScreenProps) {
+function DriverSection({
+  client,
+  store,
+}: RuntimeScreenProps & { store: Pick<Storage, 'getItem' | 'setItem'> }) {
   const probe = useCall(client, 'runtime.probe', {});
   const slow = probe.load.state === 'loading';
-  const selected = probe.load.state === 'ok' ? probe.load.data.selected : null;
+  const [choice, setChoice] = useState<DriverChoice>(() =>
+    readDriverChoice(store)
+  );
+  const selected =
+    probe.load.state === 'ok' ? effectiveDriver(choice, probe.load.data) : null;
+  const choose = (next: DriverChoice) => {
+    writeDriverChoice(next, store);
+    setChoice(next);
+  };
   return (
     <SettingSection
       title={SETTINGS.driver}
@@ -149,6 +174,18 @@ function DriverSection({ client }: RuntimeScreenProps) {
       {probe.load.state === 'error' ? (
         <LoadError load={probe.load} onRetry={probe.reload} />
       ) : null}
+      <SettingRow
+        title={SETTINGS.driverChoice}
+        description={SETTINGS.driverChoiceDescription}
+        layout="stack"
+      >
+        <SettingSegment
+          label={SETUP.check.choiceLabel}
+          value={choice}
+          onChange={choose}
+          options={DRIVER_CHOICES}
+        />
+      </SettingRow>
       {probe.load.state === 'ok' ? (
         <>
           <SettingRow title={SETTINGS.driverSelected}>
