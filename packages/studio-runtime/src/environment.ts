@@ -62,6 +62,8 @@ export interface Environment {
     request: HttpRequest,
     checkAddress: (address: string) => string | null
   ): Promise<HttpResponse>;
+  /** 이름 하나를 풀어 나온 주소 전부 (연결한 Iris 의 이름이 어디로 풀리는지 보려고 쓴다). 못 풀면 던진다 */
+  resolveAll(hostname: string): Promise<string[]>;
   cards(options: CardOptions): CardSender;
   /** 샌드박스 전용 프로세스가 빌드된 생성 코드(dist/studio/generated/index.js)를 불러 컨트롤러를 등록한다 */
   importModule(path: string): Promise<unknown>;
