@@ -49,17 +49,14 @@ const RUNTIME_SHOTS = [
     name: 'home-empty',
     hash: '#home-empty',
     ready: (page) =>
-      page.getByText('아직 안드로이드가 준비되지 않았습니다').waitFor(),
+      page.getByText('처음 설정이 아직 끝나지 않았습니다').waitFor(),
   },
   {
     name: 'setup-download',
     hash: '#setup',
     fullPage: true,
     ready: async (page) => {
-      await page
-        .getByRole('button', { name: '처음 설정 시작' })
-        .first()
-        .click();
+      await page.getByRole('button', { name: '처음 설정 시작' }).click();
       // 진짜 체크 상자는 모양 상자 아래에 있다 — 이름표를 누른다 (사람이 누르는 곳)
       await page
         .getByText('위 내용을 읽었고, 잃어도 되는 계정으로 시작합니다.')

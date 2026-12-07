@@ -16,6 +16,7 @@ import {
   HomeScreen,
   ScreenViewerScreen,
   SettingsScreen,
+  useActivityLog,
 } from '../runtime/index.ts';
 import { StudioScreen, type StudioRoute } from '../studio/StudioScreen.tsx';
 import {
@@ -111,6 +112,8 @@ export function Shell({
   const client =
     connection.state === 'connected' ? connection.client : undefined;
   const unavailable = connection.state === 'unavailable';
+  // 활동 기록은 틀이 쥔다 — 어느 메뉴를 보든, 백엔드와 다시 이어져도 계속 쌓이고 홈에 다시 와도 남아 있다
+  const activity = useActivityLog(client);
   // 저장해 둔 테마도 처음 그릴 때 main 에 알린다 (창 테두리·고르기 창이 따라오게)
   useEffect(() => {
     onTheme?.(theme);
@@ -159,7 +162,13 @@ export function Shell({
         <main className="dj-main dj-stack" aria-label={ROUTE_LABEL[route]}>
           <BackendBand status={status} />
           {route === 'home' ? (
-            <HomeScreen client={client} unavailable={unavailable} pick={pick} />
+            <HomeScreen
+              client={client}
+              unavailable={unavailable}
+              pick={pick}
+              activity={activity}
+              onOpenLogs={() => setRoute('logs')}
+            />
           ) : route === 'screen' ? (
             <ScreenViewerScreen client={client} unavailable={unavailable} />
           ) : route === 'settings' ? (

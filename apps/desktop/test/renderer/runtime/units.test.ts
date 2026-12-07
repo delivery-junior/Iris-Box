@@ -16,6 +16,7 @@ import {
   detectOs,
   formatAgo,
   formatBytes,
+  formatClock,
   formatTime,
   percent,
 } from '../../../src/renderer/runtime/format.ts';
@@ -28,7 +29,17 @@ import {
 import {
   doneFromStatus,
   firstOpenStep,
-} from '../../../src/renderer/runtime/Setup.tsx';
+  isSetupComplete,
+  LOCAL_STEPS,
+  mergeDone,
+  readSetup,
+  SETUP_STORAGE_KEY,
+  writeSetup,
+} from '../../../src/renderer/runtime/setup-progress.ts';
+import {
+  ACTIVITY_STORAGE_KEY,
+  createActivityLog,
+} from '../../../src/renderer/runtime/activity.ts';
 import { artifactRows } from '../../../src/renderer/runtime/setup-steps.tsx';
 import { cleanUrl, DATA_FILE, REPO, render } from './licenses.ts';
 import { absentStatus, ARTIFACTS, status } from './fake-client.ts';
@@ -54,6 +65,19 @@ describe('글자 서식', () => {
   it('시각은 연도를 넣은 24시간제', () => {
     const at = new Date(2026, 11, 7, 14, 3, 9).getTime();
     expect(formatTime(at)).toBe('2026-12-07 14:03:09');
+  });
+
+  it('활동 기록의 시각: 오늘이면 시:분:초, 다른 날이면 연도를 넣은 날짜까지', () => {
+    const now = new Date(2026, 11, 7, 0, 0, 1).getTime();
+    expect(formatClock(new Date(2026, 11, 7, 0, 0, 0).getTime(), now)).toBe(
+      '00:00:00'
+    );
+    expect(formatClock(new Date(2026, 11, 6, 23, 59, 59).getTime(), now)).toBe(
+      '2026-12-06 23:59:59'
+    );
+    expect(formatClock(new Date(2025, 11, 7, 9, 5, 0).getTime(), now)).toBe(
+      '2025-12-07 09:05:00'
+    );
   });
 
   it('진행 비율', () => {
@@ -224,5 +248,126 @@ describe('오픈 소스 라이선스 목록', () => {
     expect(cleanUrl('ssh://git@github.com/a/b.git')).toBe(
       'https://github.com/a/b'
     );
+  });
+});
+
+/** 시험용 저장소 (localStorage 의 getItem·setItem 만) */
+function memoryStore(initial: Record<string, string> = {}) {
+  const data = new Map(Object.entries(initial));
+  return {
+    data,
+    getItem: (key: string) => data.get(key) ?? null,
+    setItem: (key: string, value: string) => void data.set(key, value),
+  };
+}
+
+describe('처음 설정 — 저장한 진행', () => {
+  it('없거나 망가졌으면 처음부터, 모르는 단계는 버린다', () => {
+    const empty = { path: 'local', done: [] };
+    expect(readSetup(memoryStore())).toEqual(empty);
+    for (const raw of ['{', 'null', '3', '"x"']) {
+      expect(readSetup(memoryStore({ [SETUP_STORAGE_KEY]: raw }))).toEqual(
+        empty
+      );
+    }
+    expect(
+      readSetup(memoryStore({ [SETUP_STORAGE_KEY]: '{"done":"verify"}' }))
+    ).toEqual(empty);
+    expect(
+      readSetup(
+        memoryStore({
+          [SETUP_STORAGE_KEY]: JSON.stringify({
+            path: 'remote',
+            done: ['check', 'nope', 'notice', 7],
+          }),
+        })
+      )
+    ).toEqual({ path: 'remote', done: ['notice', 'check'] });
+  });
+
+  it('쓴 것을 그대로 읽는다, 끝남은 7단계(또는 이미 있는 Iris 연결)뿐', () => {
+    const store = memoryStore();
+    writeSetup({ path: 'local', done: ['notice', 'login'] }, store);
+    expect(readSetup(store)).toEqual({
+      path: 'local',
+      done: ['notice', 'login'],
+    });
+    expect(isSetupComplete(readSetup(store))).toBe(false);
+    expect(isSetupComplete({ path: 'local', done: ['verify'] })).toBe(true);
+    expect(isSetupComplete({ path: 'remote', done: ['remote'] })).toBe(true);
+  });
+
+  it('상태로 아는 단계(3~6)는 저장한 값을 믿지 않는다, 1·2·7단계는 저장한 값으로', () => {
+    const saved = {
+      path: 'local' as const,
+      done: [...LOCAL_STEPS],
+    };
+    expect([...mergeDone(absentStatus(), saved)]).toEqual([
+      'notice',
+      'check',
+      'verify',
+    ]);
+    // 상태를 모르면 저장한 것만
+    expect([
+      ...mergeDone(undefined, { path: 'local', done: ['notice'] }),
+    ]).toEqual(['notice']);
+    // 모두 끝났으면 마지막 단계
+    expect(firstOpenStep(new Set(LOCAL_STEPS))).toBe('verify');
+    expect(
+      firstOpenStep(new Set(['notice', 'check', 'remote']), 'remote')
+    ).toBe('remote');
+  });
+});
+
+describe('활동 기록 — 저장', () => {
+  it('저장한 줄을 읽어 새 것이 위로, 망가진 줄은 버린다', () => {
+    const store = memoryStore({
+      [ACTIVITY_STORAGE_KEY]: JSON.stringify([
+        { id: 1, atMs: 100, text: '가' },
+        { id: 2, atMs: 300, text: '나', key: 'k' },
+        { id: 3, atMs: 'x', text: '다' },
+        { id: 4, atMs: 200, text: '라', key: 5 },
+        null,
+        { id: 5, atMs: 300, text: '마' },
+      ]),
+    });
+    const log = createActivityLog(store);
+    expect(log.entries().map((e) => e.text)).toEqual(['마', '나', '가']);
+    for (const raw of ['{', '{"a":1}']) {
+      expect(
+        createActivityLog(
+          memoryStore({ [ACTIVITY_STORAGE_KEY]: raw })
+        ).entries()
+      ).toEqual([]);
+    }
+  });
+
+  it('정해진 줄 수까지만, 같은 표의 줄은 한 번, 바뀌면 알리고 그만 들으면 알리지 않는다', () => {
+    const store = memoryStore();
+    const log = createActivityLog(store, 2);
+    const heard: number[] = [];
+    const stop = log.subscribe(() => heard.push(log.entries().length));
+    const before = log.entries();
+    log.add({ text: '하나', atMs: 1, key: 'a' });
+    log.add({ text: '하나', atMs: 1, key: 'a' });
+    expect(log.entries()).not.toBe(before);
+    log.add({ text: '둘', atMs: 2 });
+    log.add({ text: '둘', atMs: 3 });
+    log.add({ text: '셋', atMs: 4 });
+    expect(heard).toEqual([1, 2, 2]);
+    expect(log.entries().map((e) => e.text)).toEqual(['셋', '둘']);
+    expect(JSON.parse(store.data.get(ACTIVITY_STORAGE_KEY) as string)).toEqual([
+      { id: 3, atMs: 4, text: '셋' },
+      { id: 2, atMs: 2, text: '둘' },
+    ]);
+    stop();
+    log.add({ text: '넷', atMs: 5 });
+    expect(heard).toHaveLength(3);
+    // 다시 열면 그대로
+    expect(
+      createActivityLog(store, 2)
+        .entries()
+        .map((e) => e.text)
+    ).toEqual(['넷', '셋']);
   });
 });

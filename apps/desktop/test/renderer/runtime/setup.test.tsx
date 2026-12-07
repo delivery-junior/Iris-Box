@@ -10,6 +10,10 @@ import {
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { MethodOutput } from '@iris-box/contract';
 import { SetupWizard } from '../../../src/renderer/runtime/Setup.tsx';
+import {
+  isSetupComplete,
+  readSetup,
+} from '../../../src/renderer/runtime/setup-progress.ts';
 import { CheckStep } from '../../../src/renderer/runtime/setup-steps.tsx';
 import {
   absentStatus,
@@ -24,7 +28,11 @@ import {
   type Handlers,
 } from './fake-client.ts';
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  // 마법사는 진행을 localStorage 에 남긴다 — 시험끼리 섞이지 않게
+  window.localStorage.clear();
+});
 
 type Status = MethodOutput<'runtime.status'>;
 
@@ -208,6 +216,8 @@ describe('처음 설정 — 흐름', () => {
     // 단계 목록: 모두 끝남
     const steps = screen.getByRole('list', { name: '설정 단계' });
     expect(within(steps).getAllByText('끝남')).toHaveLength(7);
+    // 7단계를 마쳐야 비로소 "설정 끝남"으로 남는다
+    expect(isSetupComplete(readSetup())).toBe(true);
   });
 
   it('끝난 단계는 다시 하지 않는다 — 상태에서 이어 시작', async () => {
@@ -249,11 +259,19 @@ describe('처음 설정 — 흐름', () => {
     expect(client.count('runtime.up')).toBe(1);
   });
 
-  it('"나중에 하기"', async () => {
-    const { onExit } = wizard({ 'runtime.status': () => absentStatus() });
-    await screen.findByRole('heading', { name: '알아 둘 것' });
+  it('"나중에 하기"는 끝냈다고 적지 않고, 한 데까지만 남긴다 — 다시 열면 거기서', async () => {
+    const { onExit, view } = wizard({ 'runtime.status': () => absentStatus() });
+    await passNotice();
+    await screen.findByRole('heading', { name: '이 컴퓨터 점검' });
     fireEvent.click(button('나중에 하기'));
     expect(onExit).toHaveBeenCalled();
+    expect(readSetup()).toEqual({ path: 'local', done: ['notice'] });
+    expect(isSetupComplete(readSetup())).toBe(false);
+    view.unmount();
+    // 앱을 다시 연 것처럼: 상태로는 아무것도 모르지만(absent) 동의한 1단계는 다시 하지 않는다
+    wizard({ 'runtime.status': () => absentStatus() });
+    await screen.findByRole('heading', { name: '이 컴퓨터 점검' });
+    expect(current()).toContain('이 컴퓨터 점검');
   });
 
   it('알아 둘 것: 동의를 다시 끄면 다음으로 갈 수 없다', async () => {
@@ -757,6 +775,25 @@ describe('처음 설정 — 이미 있는 Iris 에 연결', () => {
     expect(client.count('runtime.up')).toBe(0);
     fireEvent.click(button('홈으로'));
     expect(onExit).toHaveBeenCalled();
+    expect(readSetup()).toEqual({
+      path: 'remote',
+      done: ['notice', 'check', 'remote'],
+    });
+    expect(isSetupComplete(readSetup())).toBe(true);
+  });
+
+  it('이 길을 고른 채 멈췄으면 다시 열 때도 이 길에서 이어 한다', async () => {
+    window.localStorage.setItem(
+      'iris-box.setup',
+      JSON.stringify({ path: 'remote', done: ['notice', 'check'] })
+    );
+    wizard({ 'runtime.status': () => absentStatus() });
+    await screen.findByRole('heading', { name: '이미 있는 Iris 에 연결' });
+    expect(
+      within(screen.getByRole('list', { name: '설정 단계' })).getAllByRole(
+        'listitem'
+      )
+    ).toHaveLength(3);
   });
 });
 
