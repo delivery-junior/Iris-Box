@@ -80,10 +80,18 @@ export interface RuntimeEndpoints {
 /**
  * adb 를 127.0.0.1 의 포트 하나에만, close 할 때까지 연다 (scrcpy 용).
  * close 하면 그 포트가 닫히고 이어져 있던 연결도 끊긴다. 여러 번 불러도 된다.
+ * 안드로이드의 adbd 는 하나라 화면 보기는 한 번에 하나다: 새 lease 를 열면 먼저 연 lease 는 끊길 수 있다(새 lease 를 닫을 때,
+ * vm 은 열 때 남은 포트 전달을 정리하므로 바로). 먼저 연 lease 를 닫아도 나중 lease 는 끊기지 않는다.
  */
 export interface AdbLease {
   host: '127.0.0.1';
   port: number;
+  /**
+   * adb 가 인증에 쓸 개인 키 파일의 절대 경로 (adb 의 ADB_VENDOR_KEYS). 안드로이드의 adbd 는 이 설치에서 만든 키만
+   * 받아들인다(ro.adb.secure=1) — 127.0.0.1 포트에 붙을 수 있는 다른 사용자·프로세스가 root 셸을 얻지 못하게.
+   * 없으면 인증 없이 붙는 옛 이미지다.
+   */
+  keyFile?: string;
   close(): Promise<void>;
 }
 
@@ -108,6 +116,11 @@ export type ProgressListener = (progress: Progress) => void;
 
 export type LogSource = 'iris-ex' | 'android' | 'vm';
 
+/**
+ * 같은 설정 폴더(~/.iris-box)에서 상태를 바꾸는 일(prepare · up · down · installApk · backup · restore)은 CLI·데스크톱을
+ * 통틀어 한 번에 하나만 한다. 다른 프로세스(또는 같은 프로세스의 다른 호출)가 하고 있으면 기다리지 않고
+ * IrisBoxError('runtime') 로 거절한다 — 무엇을 하고 있는지 한국어 한 줄로 알린다.
+ */
 export interface RuntimeDriver {
   readonly id: DriverId;
   /** 이 컴퓨터에서 이 드라이버를 쓸 수 있는지. 아무것도 바꾸지 않는다. */
@@ -161,6 +174,7 @@ export interface RuntimeDriver {
    * 약속: adb 를 127.0.0.1 에만, 돌려준 AdbLease 를 close 할 때까지 연다 (화면 보기 동안만). 꺼져 있으면 IrisBoxError('runtime').
    * 정한 방법 — direct: 이 프로세스가 127.0.0.1 에 연 중계 → 컨테이너의 adbd (이 프로세스가 끝나면 함께 사라진다).
    * vm: QEMU 에 127.0.0.1 포트 전달을 잠시 더했다가 close 때 뺀다 (VM 을 끄면 함께 사라진다).
+   * 두 드라이버 모두 안드로이드의 adbd 자체를 이 동안만 켜고(close 때 끈다), 이 설치의 키(AdbLease.keyFile)로만 붙게 한다.
    * 아직 구현하지 않은 드라이버는 IrisBoxError('runtime') 로 거절한다 (지금 상태는 driver/runtime.ts).
    */
   openAdb(): Promise<AdbLease>;
