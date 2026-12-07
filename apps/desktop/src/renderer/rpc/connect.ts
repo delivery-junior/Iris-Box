@@ -10,8 +10,34 @@ type PortListener = (event: {
   ports: readonly unknown[];
 }) => void;
 
+/** main 이 알려 주는 백엔드 상태 (preload 의 BackendStatePayload 와 같은 모양) */
+export interface BackendStatus {
+  state: 'starting' | 'ready' | 'restarting' | 'failed';
+  /** 비밀값이 어떻게 지켜지는지. 값·이름은 오지 않는다 */
+  secretProtection: 'os' | 'weak' | 'unavailable';
+}
+
+export type ThemeChoice = 'light' | 'dark' | 'system';
+
+/** 고르기 창의 종류 (preload 의 PickKind) */
+export type PickKind = 'apk' | 'project-dir' | 'backup-file';
+/** 고르기 창의 결과 — 경로가 아니라 표(grant) */
+export type PickResult = { grants: string[] } | { canceled: true };
+
+/** preload 가 내놓는 window.irisBox (preload/bridge.ts 의 IrisBoxBridge 와 같은 모양) */
+export interface IrisBoxApi {
+  connect(): void;
+  onBackendState(listener: (status: BackendStatus) => void): () => void;
+  /** 고르기 창. 돌려받는 것은 경로가 아니라 표(grant) */
+  pick(kind: PickKind): Promise<PickResult>;
+  windowControl(request: {
+    action: 'theme';
+    theme: ThemeChoice;
+  }): Promise<void>;
+}
+
 export interface BridgedWindow {
-  irisBox?: { connect(): void };
+  irisBox?: IrisBoxApi;
   addEventListener(type: 'message', listener: PortListener): void;
   removeEventListener(type: 'message', listener: PortListener): void;
 }

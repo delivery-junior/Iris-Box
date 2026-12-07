@@ -2,8 +2,9 @@ import { describe, expect, it, vi } from 'vitest';
 import { ARTIFACT_IDS, IrisBoxError } from '@iris-box/core';
 import {
   DEFAULT_MANIFEST,
+  IRIS_EX_ARTIFACT,
+  IRIS_EX_VERSION,
   PENDING,
-  PENDING_ARTIFACTS,
   SCRCPY_ARTIFACTS,
   SCRCPY_VERSION,
   createArtifactStore,
@@ -63,18 +64,36 @@ describe('앱에 든 목록', () => {
     }
   });
 
+  it('Iris-EX APK 는 릴리스 ex-v0.1.0 의 값으로 고정되어 있다', () => {
+    expect(IRIS_EX_VERSION).toBe('0.1.0');
+    expect(IRIS_EX_ARTIFACT).toMatchObject({
+      id: 'iris-ex-apk',
+      version: '0.1.0',
+      platform: 'any',
+      arch: 'any',
+      url: 'https://github.com/delivery-junior/Iris-EX/releases/download/ex-v0.1.0/Iris-EX.apk',
+      sha256:
+        'e9ab1c5efcc79cd010780d9bb2b5eecd2307858bb1795c8fc3ffaafb502e8d70',
+      bytes: 20_336_713,
+      license: 'MIT',
+      sourceUrl: 'https://github.com/delivery-junior/Iris-EX/tree/ex-v0.1.0',
+      format: 'file',
+      stripPrefix: 'Iris-EX.apk',
+      executables: [],
+    });
+    expect(isPending(IRIS_EX_ARTIFACT)).toBe(false);
+    expect(Object.isFrozen(IRIS_EX_ARTIFACT)).toBe(true);
+    expect(DEFAULT_MANIFEST.filter((e) => e.id === 'iris-ex-apk')).toEqual([
+      IRIS_EX_ARTIFACT,
+    ]);
+  });
+
   it('정하지 않은 것은 "미정" 으로 두고, 카카오톡 APK 는 없다', () => {
     expect(PENDING).toBe('미정');
-    expect(PENDING_ARTIFACTS.map((e) => e.id)).toEqual([
-      'qemu',
-      'guest-image',
-      'iris-ex-apk',
-    ]);
-    for (const e of PENDING_ARTIFACTS) {
-      expect(e.url).toBe(PENDING);
-      expect(e.sha256).toBe(PENDING);
-      expect(isPending(e)).toBe(true);
-    }
+    // 아직 "미정"인 것: 공개 전 릴리스의 QEMU·게스트 이미지 (artifacts/vm.ts, test/artifacts/vm.test.ts)
+    expect([
+      ...new Set(DEFAULT_MANIFEST.filter(isPending).map((e) => e.id)),
+    ]).toEqual(['qemu', 'guest-image']);
     expect(new Set(DEFAULT_MANIFEST.map((e) => e.id))).toEqual(
       new Set(ARTIFACT_IDS)
     );
@@ -88,9 +107,6 @@ describe('앱에 든 목록', () => {
     ['win32', 'x64', 'scrcpy-win64-v5.0.1'],
     // 공식 미리 빌드가 없다 → PATH 의 scrcpy 를 쓴다
     ['linux', 'arm64', undefined],
-    // 앱의 대상이 아니다
-    ['win32', 'arm64', undefined],
-    ['win32', 'ia32', undefined],
   ] as const)('%s %s 의 scrcpy 는 %s', (platform, arch, prefix) => {
     const store = createArtifactStore({
       dir: '/nonexistent',
@@ -106,6 +122,22 @@ describe('앱에 든 목록', () => {
     );
   });
 
+  it.each([
+    // 앱의 대상이 아니다. QEMU 도 없고, Windows ARM64 는 vm 드라이버가 받지 않지만 게스트 이미지 항목은 CPU 구조로만 고른다
+    ['win32', 'arm64', ['guest-image', 'iris-ex-apk']],
+    ['win32', 'ia32', ['iris-ex-apk']],
+  ] as const)('%s %s 에는 scrcpy·QEMU 가 없다', (platform, arch, ids) => {
+    const store = createArtifactStore({
+      dir: '/nonexistent',
+      platform,
+      arch,
+      fetch: vi.fn(),
+    });
+    expect(store.entry('scrcpy')).toBeUndefined();
+    expect(store.entry('qemu')).toBeUndefined();
+    expect(store.required().map((e) => e.id)).toEqual(ids);
+  });
+
   it('기본 목록의 "미정" 항목은 내려받기를 시작하지 않는다', async () => {
     const fetch = vi.fn<typeof globalThis.fetch>();
     const store = createArtifactStore({
@@ -114,7 +146,7 @@ describe('앱에 든 목록', () => {
       arch: 'x64',
       fetch,
     });
-    for (const id of ['qemu', 'guest-image', 'iris-ex-apk'] as const) {
+    for (const id of ['qemu', 'guest-image'] as const) {
       const spec = store.entry(id)!;
       await expect(store.install(spec)).rejects.toThrow(IrisBoxError);
     }

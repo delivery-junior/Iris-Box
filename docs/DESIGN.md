@@ -26,8 +26,8 @@ redroid 는 가상 머신이 아니라 호스트 커널을 그대로 쓰는 컨�
 
 | 드라이버 | 언제 | 하는 일 | 상태 |
 |---|---|---|---|
-| `direct` | 호스트가 Linux 이고 커널에 binder 가 있을 때 | 안드로이드 컨테이너를 호스트의 Docker 로 직접 실행 | CLI 시제품 있음 ([`lib/cli.mjs`](../lib/cli.mjs)). Linux x86_64 에서 카카오톡 없이 확인 ([VERIFICATION.md](VERIFICATION.md)) |
-| `vm` | 그 밖의 모든 경우 (Windows, macOS, binder 없는 Linux) | CLI 가 binder 를 넣은 작은 Linux VM 을 QEMU 로 띄우고(가속: Linux KVM, Windows WHPX, macOS HVF) 그 안에서 같은 컨테이너를 실행 | 시제품 있음 ([`lib/vm/`](../lib/vm), 게스트 이미지 [`vm/guest/`](../vm/guest)). Linux x86_64 + KVM 에서 확인 ([VERIFICATION.md](VERIFICATION.md)), macOS·Windows 미검증 |
+| `direct` | 호스트가 Linux 이고 커널에 binder 가 있을 때 | 안드로이드 컨테이너를 호스트의 Docker 로 직접 실행 | CLI 시제품 있음 ([`packages/core/src/driver/direct.ts`](../packages/core/src/driver/direct.ts)). Linux x86_64 에서 카카오톡 없이 확인 ([VERIFICATION.md](VERIFICATION.md)) |
+| `vm` | 그 밖의 모든 경우 (Windows, macOS, binder 없는 Linux) | CLI 가 binder 를 넣은 작은 Linux VM 을 QEMU 로 띄우고(가속: Linux KVM, Windows WHPX, macOS HVF) 그 안에서 같은 컨테이너를 실행 | 시제품 있음 ([`packages/core/src/driver/vm/`](../packages/core/src/driver/vm), 게스트 이미지 [`vm/guest/`](../vm/guest)). Linux x86_64 + KVM 에서 확인 ([VERIFICATION.md](VERIFICATION.md)), macOS·Windows 미검증 |
 
 `iris-box doctor` 는 두 드라이버를 모두 점검하고 권장을 한 줄로 알려 준다 (binder 가 있으면 direct, 아니면 vm, 둘 다 안 되면 종료 코드 1).
 아직 자동으로 고르지는 않는다 — vm 은 `iris-box init --driver vm`, `--driver vm`, `IRIS_BOX_DRIVER=vm` 으로 직접 골라야 켜진다.
@@ -36,9 +36,18 @@ redroid 는 가상 머신이 아니라 호스트 커널을 그대로 쓰는 컨�
 
 - **게스트**: Alpine 3.23 + 배포판의 `linux-lts` 커널(binder·binderfs 가 켜져 있음. `linux-virt` 에는 없음) + podman/crun. 약 89 MB(x86_64).
   커널을 직접 부팅(`-kernel`)해서 부트로더·UEFI 가 필요 없고, 로그인 경로(SSH·getty)는 없으며 조작은 QEMU 게스트 에이전트로만 한다.
-- **QEMU**: 사용자가 설치한다 (apt, Homebrew, Windows 설치 프로그램). CLI 가 받아 오지 않는다.
+- **QEMU**: **사용자가 설치하지 않는다** (소유자 결정 — Homebrew·설치 프로그램·PATH 를 손으로 다루게 하면 처음 쓰는 사람이 틀린다).
+  이 저장소의 CI 가 공식 소스로 운영체제·구조마다 빌드해([`vm/qemu/`](../vm/qemu/README.md)) 이 저장소의 릴리스에 GPL 소스와 함께 올리고,
+  앱·CLI 의 vm 드라이버가 처음 켤 때 앱에 든 주소·SHA-256 으로 받아 `~/.iris-box/artifacts/qemu` 에 둔다. macOS 묶음은 하이퍼바이저 권한을
+  넣어 임시 서명한 것이고, 받은 뒤에도 권한을 확인한다. Linux 도 판을 고정하려고 이것을 먼저 쓰고, 이 판의 앱에 받을 것이 없을 때만 이미
+  설치된 QEMU(8.2 이상)를 쓴다. Windows 의 "Windows 하이퍼바이저 플랫폼" 기능은 QEMU 와 별개로 처음 한 번 켜야 하며(관리자 권한 + 다시 시작,
+  피할 수 없음), 앱이 사용자의 동의를 받아 UAC 창으로 대신 켠다. **릴리스를 아직 공개하지 않아** 지금 목록의 해시는 "미정"이다.
 - **넘기는 파일**: 설정·토큰·`image/`·Iris-EX APK 를 tar 하나로 묶어 읽기 전용 디스크로 붙인다. 안드로이드 이미지는 게스트가 받고, Iris-EX 를 얹은 이미지는 VM 안에서만 만든다.
-- **데이터와 포트**: `~/.iris-box/vm/data.qcow2` 하나에 안드로이드 `/data` 와 받은 이미지가 들어간다. 호스트로 넘기는 포트는 `127.0.0.1` 의 Iris-EX 포트 하나 (adb 없음).
+- **데이터와 포트**: `~/.iris-box/vm/data.qcow2` 하나에 안드로이드 `/data` 와 받은 이미지가 들어간다. 호스트로 늘 넘기는 포트는 `127.0.0.1` 의 Iris-EX 포트 하나.
+  adb 는 화면을 보는 동안만 QMP 로 `127.0.0.1` 포트 전달(`hostfwd_add`)을 더했다가 뺀다 (아래 2).
+  `backup` 은 VM 을 게스트 안에서 정상 종료한 뒤 `qemu-img convert` 로 디스크를 복사해 메타데이터(CPU 구조, 안드로이드 바탕 이미지, 기기 속성,
+  SHA-256)와 함께 tar 하나로 묶고, `restore` 는 메타데이터가 지금 환경과 다르면 거절한다
+  ([`backup.ts`](../packages/core/src/driver/vm/backup.ts)). 되돌릴 디스크가 다른 파일(backing file·data-file)을 가리키면 쓰지 않는다.
   Windows 는 제어 채널을 인증 없는 TCP 로 열어야 해서 `IRIS_BOX_VM_TCP_CONTROL=1` 로 직접 허용해야 한다.
 
 ### vm 드라이버에서 정하지 못한 것
@@ -47,12 +56,14 @@ redroid 는 가상 머신이 아니라 호스트 커널을 그대로 쓰는 컨�
 
 - **게스트 커널·배포판**: binder(binderfs)를 켠 가장 작은 구성이 무엇인지. 기존 배포판의 커널 패키지를 쓸지 직접 빌드할지.
   커널은 GPL 이라 바이너리를 배포하면 소스 제공 의무가 따른다.
-- **QEMU 를 어떻게 준비하나**: 사용자가 설치하게 할지, CLI 가 받아 올지. 받아 온다면 무결성 검증(해시·서명) 방법.
+- **게스트 이미지를 어떻게 나눠 주나**: CI 가 만들고 부팅까지 확인하지만(`.github/workflows/qemu.yml`), 커널·busybox 등 GPL 부품의
+  그 판 소스를 같은 릴리스에 어떻게 둘지 정하기 전에는 올리지 않는다(소유자 결정). 그때까지는 `vm/guest/build.sh` 로 만든 폴더를 지정한다.
 - **가속이 없을 때**: WHPX·HVF·KVM 을 쓸 수 없는 컴퓨터(가상화가 꺼진 PC, 중첩 가상화가 없는 클라우드)에서는
   사실상 쓸 수 없을 만큼 느릴 것으로 예상한다. 그때 무엇을 안내할지.
 - **CPU 구조**: 카카오톡 APK 에는 ARM 용 네이티브 라이브러리만 있다. x86_64 호스트에서는 x86_64 게스트 + redroid 의
   번역기(`libndk_translation`)를 거치게 되고, Apple Silicon 에서는 arm64 게스트를 그대로 쓴다. 번역기를 거친 구성의 안정성은 미확인.
-- **데이터와 포트**: VM 디스크를 어디에 두고 어떻게 백업할지, Iris-EX 포트(3000)와 scrcpy 연결을 호스트로 어떻게 넘길지.
+- **데이터와 포트**: 위 "시제품에서 정한 것" 에서 정했다 (2026-12-07 Linux + KVM 에서 백업·복원과 화면 보기 adb 를 확인 — [VERIFICATION.md](VERIFICATION.md#새-cli-로-처음-돌려-본-명령-2026-12-07-core-남은-것)).
+  백업 암호화는 아직 없다.
 - **가벼움의 기준**: 내려받는 크기, 디스크, 메모리의 목표치. 아직 숫자를 정하지 않았다.
 
 ### 검토했지만 1순위에서 뺀 것: 공식 Android Emulator
@@ -89,7 +100,16 @@ redroid 는 SELinux 를 무력화해 두어서
 `install-create`/`install-write`/`install-commit`). 파일을 마운트하거나 복사하지 않는다.
 
 adb 포트(5555)는 인증 없는 root 셸이므로 **바깥에 열지 않는다**. 다만 scrcpy 는 adb 로 연결하므로(아래 6),
-"열지 않는다"는 "기본으로, 그리고 `127.0.0.1` 밖으로는 열지 않는다"로 바뀐다. 구체적인 방법은 미정이다.
+"열지 않는다"는 "기본으로, 그리고 `127.0.0.1` 밖으로는 열지 않는다"로 바뀐다. 화면을 보는 동안만 연다(`RuntimeDriver.openAdb`):
+
+- direct: 켜진 컨테이너에는 포트를 더할 수 없고, 늘 내보내 두면 화면을 보지 않을 때도 열려 있게 된다. 그래서 포트를 내보내지 않고,
+  화면을 여는 프로세스가 `127.0.0.1` 의 빈 포트에 작은 중계를 열어 컨테이너 주소의 5555 로 잇는다
+  ([`loopback.ts`](../packages/core/src/driver/loopback.ts)). 화면을 닫거나 그 프로세스가 끝나면 함께 닫힌다.
+  컨테이너 안의 adbd 는 원래부터 컨테이너 네트워크(같은 Docker 네트워크의 다른 컨테이너, 이 호스트의 프로세스)에서는 닿는다 — 이번에 생긴 일은 아니다.
+- vm: QMP 로 `hostfwd_add net0 tcp:127.0.0.1:<빈 포트>-:5555` 를 더하고 닫을 때 `hostfwd_remove` 한다. 게스트의 컨테이너는
+  `--network host` 라 게스트의 5555 가 곧 adbd 다. VM 을 끄면 전달도 사라진다.
+- 화면 보기(scrcpy)는 이 화면만 쓰는 adb 서버를 `127.0.0.1` 의 빈 포트에 띄우고(`ANDROID_ADB_SERVER_PORT`), 끝나면
+  `adb disconnect` → `adb kill-server` 뒤 위의 포트를 닫는다 — 끝난 뒤에는 adb 가 아무 포트도 듣지 않는다.
 
 ### 3. 베이스는 redroid 14
 
@@ -139,7 +159,7 @@ redroid 는 속성을 컨테이너 실행 인자로 받으므로 시스템 이�
   을 쓰지 않은 볼륨은 Compose 가 만들고 관리한다). 이미 라벨 없이 만들어진 볼륨은 라벨을 나중에 붙일 수 없으므로 경고가 남는다.
   없애려면 `iris-box backup` → `docker compose -p iris-box down` → `docker volume rm iris-box_android-data` → `iris-box restore --yes`.
   `backup` 은 볼륨이 없으면(빈 볼륨을 새로 만들지 않도록) 멈춘다.
-- 백업·복원에 쓰는 도우미 컨테이너는 `busybox` 를 digest 로 고정한다 ([`lib/cli.mjs`](../lib/cli.mjs) 의 `HELPER_IMAGE` 한 곳).
+- 백업·복원에 쓰는 도우미 컨테이너는 `busybox` 를 digest 로 고정한다 ([`packages/core/src/driver/direct.ts`](../packages/core/src/driver/direct.ts) 의 `HELPER_IMAGE` 한 곳).
   Dependabot 은 코드 안의 문자열을 따라가지 못하므로 손으로 올린다. 여러 CPU 구조를 담은 목록의 digest 를 쓰고,
   docker 없이도 다음처럼 확인할 수 있다 (`1.38.0` 을 원하는 태그로):
 
@@ -164,7 +184,7 @@ redroid 는 속성을 컨테이너 실행 인자로 받으므로 시스템 이�
 - redroid 내장 VNC 는 소프트웨어 렌더링에서 동작하지 않는다
   ([메인테이너](https://github.com/remote-android/redroid-doc/issues/534)).
 - ws-scrcpy 는 adb 와 별도 서버가 필요하고 자체 인증이 없다.
-- scrcpy 는 adb 연결이 필요하다. adb 를 `127.0.0.1` 에만, 필요할 때만 여는 방법을 정해야 한다 (위 2).
+- scrcpy 는 adb 연결이 필요하다. adb 는 `127.0.0.1` 에만, 화면을 보는 동안만 연다 (위 2 — 2026-12-07 두 드라이버에서 확인).
 - 화면 인코더는 호스트의 `/dev/dma_heap/system` 이 없으면 동작하지 않을 수 있다 (`doctor` 가 주의로 알림).
   소프트웨어 렌더링(`redroid_gpu_mode=guest`)에서 scrcpy 가 실제로 되는지는 미확인.
 - scrcpy 를 사용자가 설치하게 할지, CLI 가 받아 올지 미정.
@@ -198,7 +218,8 @@ SDK 를 쓰지 않은 이유, 확인한 것과 못 한 것은 [MCP.md](MCP.md) �
    폴더는 있는데 DB 파일이 아직 없으면 Iris-EX 는 이유를 로그에 남기고 끝나고, init 이 다시 띄운다.
    로그(`/data/iris-ex/iris.log`)는 시작할 때마다 크기를 보고 5 MB 를 넘으면 `iris.log.1` 로 넘긴다(한 세대만).
    데몬이 파일을 연 채 쓰므로 실행 중에는 돌리지 않는다 — 오래 켜 두면 다음 (재)시작까지 5 MB 를 넘을 수 있다.
-   `iris-box logs` 는 지금 파일(`iris.log`)만 읽는다.
+   `iris-box logs` 는 지금 파일(`iris.log`)만 읽는다. `-f` 는 1초마다 새로 생긴 줄만 물어본다(줄 수와 inode 로 회전을 알아챔 —
+   계속 떠 있는 `tail -f` 를 안드로이드에 남기지 않는다).
 4. 사용자가 `install-kakao` 로 설치하고 화면에서 로그인한다.
 5. Iris-EX 가 뜨면 `iris-box status` 에 버전과 감지 방식이 나온다.
 
@@ -206,14 +227,15 @@ SDK 를 쓰지 않은 이유, 확인한 것과 못 한 것은 [MCP.md](MCP.md) �
 
 | 파일 | 하는 일 |
 |---|---|
-| [`bin/iris-box.mjs`](../bin/iris-box.mjs) | 진입점. `main()` 을 부르고 종료 코드를 정한다 |
-| [`lib/cli.mjs`](../lib/cli.mjs) | 명령 로직. 바깥은 주입받은 `sys` 로만 건드린다 |
-| [`lib/system.mjs`](../lib/system.mjs) | 실제 자식 프로세스·네트워크·표준 출력 (`sys` 의 실제 구현) |
-| [`lib/doctor.mjs`](../lib/doctor.mjs) | 호스트 사실 수집(`probe`)과 판정(`evaluate`) |
-| [`lib/envfile.mjs`](../lib/envfile.mjs) | `KEY=VALUE` 설정 파일 읽기·쓰기 |
-| [`lib/mcp/`](../lib/mcp) | MCP 서버 (`iris-box mcp`). 구조는 [MCP.md](MCP.md#코드-구조) |
+| [`bin/iris-box.mjs`](../bin/iris-box.mjs) | 진입점. TypeScript 원본(`packages/cli/src/bin.ts`)을 빌드 없이 불러온다 (Node 22.18+). TypeScript 를 못 읽는 Node 면 빌드한 것을, 그것도 없으면 안내 한 줄 |
+| [`packages/cli/src/main.ts`](../packages/cli/src/main.ts) | 명령줄 해석(`--driver`, `--yes`)과 명령 고르기. 종료 코드를 돌려준다 |
+| [`packages/cli/src/commands.ts`](../packages/cli/src/commands.ts) · [`vm-commands.ts`](../packages/cli/src/vm-commands.ts) | 명령마다 드라이버를 부르고 끝난 뒤의 안내를 적는다 (direct · vm) |
+| [`packages/cli/src/mcp.ts`](../packages/cli/src/mcp.ts) | `iris-box mcp` 인자·접속 정보. 서버는 [`packages/core/src/mcp`](../packages/core/src/mcp) ([MCP.md](MCP.md#코드-구조)) |
+| [`packages/core/src/driver/`](../packages/core/src/driver) | direct · vm 드라이버(설정 단위 함수)와 `RuntimeDriver` 로 감싼 것(데스크톱용), 드라이버 고르기 |
+| [`packages/core/src/host/`](../packages/core/src/host) | 실제 자식 프로세스·네트워크·표준 출력(`createSystem` — `sys` 의 실제 구현), 호스트 점검(`probeHost`·`evaluateHost`), `.env` 읽기·쓰기, 로그 가림 |
 
-테스트는 `sys` 를 가짜로 바꿔 실행하므로 실제 docker 를 부르지 않고, 아무것도 내려받지 않고, 진짜 홈 폴더를 건드리지 않는다.
+명령 로직은 바깥을 주입받은 `sys`([`HostSystem`](../packages/core/src/api/system.ts))로만 건드린다.
+테스트는 `sys` 를 가짜([`@iris-box/testkit`](../packages/testkit/src/system))로 바꿔 실행하므로 실제 docker 를 부르지 않고, 아무것도 내려받지 않고, 진짜 홈 폴더를 건드리지 않는다.
 그래서 **테스트가 통과한다는 것은 "명령이 의도한 docker 인자를 만든다"까지만 보장**하고, 그 인자로 안드로이드가
 실제로 뜨는지는 보장하지 않는다.
 

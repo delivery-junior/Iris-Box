@@ -1,0 +1,104 @@
+// iris-box 명령줄 해석과 명령 고르기. lib/cli.mjs 의 main 을 옮겼다.
+// 바깥(자식 프로세스·네트워크·표준 출력)은 주입받은 HostSystem 으로만 건드린다.
+import { isIrisBoxError, type HostSystem } from '@iris-box/core';
+import { redact, resolveHome } from '@iris-box/core/host';
+import {
+  chooseDriver,
+  createVmDriver,
+  loadConfig,
+  peekConfig,
+  takeDriverFlag,
+} from '@iris-box/core/driver';
+import { commands, createCommands, type CommandDeps } from './commands.ts';
+import type { CliContext } from './index.ts';
+import { vmCommands } from './vm-commands.ts';
+
+export const HELP = `Iris-Box — 카카오톡 봇 환경(안드로이드 + Iris-EX)을 명령 하나로
+시제품: 아래 명령은 binder 가 있는 Linux 호스트용입니다. 확인된 범위는 docs/VERIFICATION.md 에 있습니다.
+
+  iris-box doctor                이 컴퓨터에서 돌릴 수 있는지 확인
+  iris-box init                  설정과 접속 토큰 만들기 (~/.iris-box)
+  iris-box build [Iris-EX.apk]   이미지 만들기 (APK 를 주지 않으면 고정한 판을 받아 SHA-256 확인)
+  iris-box up | down | restart   안드로이드 컨테이너 켜기 / 끄기 / 다시 켜기
+  iris-box status                부팅·카카오톡·Iris-EX 상태
+  iris-box install-kakao <apk…>  카카오톡 APK 설치 (여러 파일이면 분할 APK 로 설치)
+  iris-box open                  대시보드 주소 보기
+  iris-box token                 접속 토큰 보기
+  iris-box logs [--android] [-f] Iris-EX 로그 (--android 는 logcat, -f 는 새 줄을 이어서 — Ctrl+C 로 끝)
+  iris-box shell                 안드로이드 root 셸
+  iris-box iris-restart          Iris-EX 만 다시 시작
+  iris-box backup <파일.tar>     로그인 상태 포함 전체 백업 (컨테이너·VM 을 잠시 끕니다)
+  iris-box restore <파일.tar>    백업 되돌리기 (지금 데이터는 지워집니다)
+  iris-box bot <폴더>            이 환경에 연결된 봇 프로젝트 만들기 (create-node-iris-app)
+  iris-box mcp [옵션]            AI 도구용 MCP 서버 (stdio, 기본 읽기 전용 — iris-box mcp --help)
+
+  --driver direct|vm             실행 방식. direct(기본): 이 컴퓨터의 Docker 로 바로 · vm(시제품): 작은 Linux VM 을 QEMU 로 띄워 그 안에서.
+                                 iris-box init --driver vm 으로 정해 두거나 환경변수 IRIS_BOX_DRIVER 로 줄 수 있습니다.
+`;
+
+/** 명령을 실행하고 종료 코드를 돌려준다. argv 는 `process.argv.slice(2)` */
+export async function main(
+  argv: readonly string[],
+  sys: HostSystem,
+  deps: CommandDeps = {}
+): Promise<number> {
+  const yes = argv.includes('--yes');
+  let name: string | undefined;
+  let args: string[];
+  let driverFlag: CliContext['driverFlag'];
+  try {
+    const rest = argv.filter((a) => a !== '--yes');
+    // mcp 는 드라이버와 상관없는 명령이고 자기 옵션을 스스로 읽는다. 그 인자는 건드리지 않고 그대로 넘긴다.
+    const taken =
+      rest[0] === 'mcp' ? { driver: null, rest } : takeDriverFlag(rest);
+    driverFlag = taken.driver;
+    [name, ...args] = taken.rest;
+  } catch (e) {
+    sys.err(`오류: ${(e as Error).message}`);
+    return 1;
+  }
+  if (!name || name === 'help' || name === '--help' || name === '-h') {
+    sys.out(HELP);
+    return 0;
+  }
+  if (!Object.hasOwn(commands, name)) {
+    sys.err(`모르는 명령입니다: ${name}\n`);
+    sys.out(HELP);
+    return 1;
+  }
+  try {
+    const ctx: CliContext = {
+      sys,
+      home: resolveHome(sys.env),
+      yes,
+      driverFlag,
+    };
+    // vm 드라이버를 골랐고 그 드라이버에 같은 이름의 명령이 있으면 그쪽으로 보낸다. 나머지(init, token, mcp …)는 공통이다.
+    if (
+      chooseDriver(driverFlag, sys.env, peekConfig(ctx.home)) === 'vm' &&
+      Object.hasOwn(vmCommands, name)
+    ) {
+      const vm = vmCommands[name] as (typeof vmCommands)[string];
+      return await vm(
+        {
+          sys,
+          home: ctx.home,
+          driver: createVmDriver(sys, ctx.home, deps),
+          loadEnv: () => loadConfig(ctx.home),
+          yes,
+        },
+        ...args
+      );
+    }
+    const command = createCommands(deps)[name] as (typeof commands)[string];
+    return await command(ctx, ...args);
+  } catch (e) {
+    if (!isIrisBoxError(e)) throw e;
+    // 오류 글에는 바깥(docker·게스트)이 돌려준 글이 섞인다. 접속 토큰이 거기 들어 있어도 화면에 남기지 않는다.
+    const home = resolveHome(sys.env);
+    sys.err(
+      `오류: ${redact(e.message, [sys.env.IRIS_TOKEN, peekConfig(home).IRIS_TOKEN])}`
+    );
+    return 1;
+  }
+}

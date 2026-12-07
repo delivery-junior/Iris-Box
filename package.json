@@ -8,14 +8,12 @@
     "iris-box": "bin/iris-box.mjs"
   },
   "engines": {
-    "node": ">=22.12.0"
+    "node": ">=22.18.0"
   },
   "scripts": {
-    "test": "npm run test:legacy && npm run test:packages",
-    "test:legacy": "node --test \"test/*.test.mjs\"",
+    "test": "npm run test:packages",
     "test:packages": "vitest run",
-    "coverage": "npm run coverage:legacy && npm run coverage:packages",
-    "coverage:legacy": "node --test --experimental-test-coverage --test-coverage-lines=100 --test-coverage-branches=100 --test-coverage-functions=100 --test-reporter=spec --test-reporter-destination=stdout --test-reporter=lcov --test-reporter-destination=lcov.info \"test/*.test.mjs\"",
+    "coverage": "npm run coverage:packages",
     "coverage:packages": "vitest run --coverage",
     "typecheck": "tsc -b && tsc -p tsconfig.tests.json",
     "build": "tsc -b && npm run build --workspaces --if-present",

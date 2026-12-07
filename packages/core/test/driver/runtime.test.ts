@@ -1,0 +1,588 @@
+// direct · vm 드라이버를 RuntimeDriver(데스크톱이 쓰는 모양)로 감싼 것. 가짜 System 으로 무엇을 부르고 무엇을 돌려주는지 본다.
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { it } from 'vitest';
+import {
+  IrisBoxError,
+  type ArtifactSpec,
+  type Progress,
+  type RuntimeDriver,
+} from '../../src/index.ts';
+import {
+  bindWarning,
+  createDirectRuntime,
+  createRuntimeDrivers,
+  createVmRuntime,
+  irisInfo,
+  toProbe,
+  vmPhase,
+} from '../../src/driver/index.ts';
+import {
+  bad,
+  dockerArgs,
+  execAgent,
+  fakeSys,
+  isCli,
+  ok,
+  ourQmp,
+  vmSys,
+  writeConfig,
+} from './helpers.ts';
+
+const SPEC: ArtifactSpec = {
+  id: 'iris-ex-apk',
+  version: 'v0.36',
+  platform: 'any',
+  arch: 'any',
+  url: 'https://example.invalid/Iris-EX.apk',
+  sha256: createHash('sha256').update('APK').digest('hex'),
+  bytes: 3,
+  license: 'MIT',
+  sourceUrl: 'https://example.invalid/src',
+};
+
+async function collect(
+  driver: RuntimeDriver,
+  source: 'iris-ex' | 'android' | 'vm',
+  signal = new AbortController().signal
+): Promise<string[]> {
+  const lines: string[] = [];
+  for await (const line of driver.logs(source, signal)) lines.push(line);
+  return lines;
+}
+
+/** 컨테이너가 켜져 있고 안드로이드가 답하는 docker */
+const androidUp =
+  (answers: Record<string, string>) =>
+  (_cmd: string, args: readonly string[]) => {
+    if (args[0] === 'inspect') return ok('true');
+    if (args[0] !== 'exec') return null;
+    const sh = args.at(-1) as string;
+    for (const [prefix, out] of Object.entries(answers))
+      if (sh.startsWith(prefix)) return ok(out);
+    return ok('');
+  };
+
+it('bindWarning: 이 컴퓨터 밖에서 닿는 주소일 때만 경고', () => {
+  for (const bind of [undefined, '127.0.0.1', 'localhost', '::1', '[::1]'])
+    assert.equal(bindWarning(bind ? { IRIS_BOX_BIND: bind } : {}), null);
+  assert.match(
+    bindWarning({ IRIS_BOX_BIND: '0.0.0.0' }) as string,
+    /^IRIS_BOX_BIND=0\.0\.0\.0 — Iris-EX 포트가 이 컴퓨터 밖/
+  );
+  assert.match(
+    bindWarning({ IRIS_BOX_BIND: '192.0.2.7' }) as string,
+    /192\.0\.2\.7/
+  );
+});
+
+it('irisInfo: 판 번호·감지 방식이 문자열일 때만 구조로 옮긴다', async () => {
+  const sys = fakeSys({
+    fetch: async () => ({
+      ok: true,
+      json: async () => ({
+        name: 'Iris-EX',
+        version: 3,
+        realtime: { mode: 7 },
+      }),
+    }),
+  });
+  assert.deepEqual(await irisInfo(sys, { IRIS_TOKEN: 't' }), {
+    reachable: true,
+    text: 'Iris-EX 3 · 감지 방식 7',
+    version: undefined,
+    realtimeMode: undefined,
+  });
+});
+
+it('toProbe · vmPhase', () => {
+  assert.deepEqual(toProbe('direct', []), {
+    driver: 'direct',
+    usable: true,
+    checks: [],
+  });
+  const fail = [{ level: 'fail' as const, title: 'x', detail: 'y' }];
+  assert.deepEqual(toProbe('vm', fail, 'kvm'), {
+    driver: 'vm',
+    usable: false,
+    checks: fail,
+    accelerator: 'kvm',
+  });
+  assert.equal(vmPhase('error: no space'), 'error');
+  assert.equal(vmPhase('starting'), 'booting');
+  assert.equal(vmPhase('stopping'), 'stopping');
+  for (const state of [
+    'booting',
+    'preparing',
+    'building',
+    'pulling x',
+    'restarting',
+    'new',
+  ])
+    assert.equal(vmPhase(state), 'starting');
+});
+
+it('direct: probe 는 doctor 와 같은 점검 + 열린 주소 경고, endpoints 는 늘 127.0.0.1 로 안내', async () => {
+  const sys = fakeSys();
+  const d = createDirectRuntime(sys, sys.home);
+  assert.equal(d.id, 'direct');
+  const probe = await d.probe();
+  assert.equal(probe.usable, true);
+  assert.deepEqual(
+    probe.checks.map((c) => c.title),
+    ['Docker', 'binder', '메모리 페이지']
+  );
+  assert.deepEqual(await d.endpoints(), { irisUrl: 'http://127.0.0.1:3000' });
+  writeConfig(sys, 'IRIS_BOX_BIND=0.0.0.0\nIRIS_BOX_PORT=3100\nIRIS_TOKEN=t\n');
+  assert.equal((await d.probe()).checks.at(-1)!.title, '열린 주소');
+  assert.deepEqual(await d.endpoints(), { irisUrl: 'http://127.0.0.1:3100' });
+});
+
+it('direct: prepare 는 이미지를 만든다 (고정 해시로 받은 APK), 실패하면 한 줄 오류', async () => {
+  const sys = fakeSys({
+    fetch: async () => new Response('APK', { status: 200 }),
+  });
+  writeConfig(sys);
+  const steps: Progress[] = [];
+  await createDirectRuntime(sys, sys.home, { irisApk: SPEC }).prepare((p) =>
+    steps.push(p)
+  );
+  assert.deepEqual(
+    steps.map((p) => p.step),
+    ['build-image']
+  );
+  assert.deepEqual(dockerArgs(sys), [
+    ['build', '-t', 'iris-box:local', join(sys.root, 'image')],
+  ]);
+  await createDirectRuntime(sys, sys.home, { irisApk: SPEC }).prepare();
+
+  const failing = fakeSys({
+    fetch: async () => new Response('APK', { status: 200 }),
+    run: () => 2,
+  });
+  writeConfig(failing);
+  await assert.rejects(
+    createDirectRuntime(failing, failing.home, { irisApk: SPEC }).prepare(),
+    isCli(/이미지를 만들지 못했습니다 \(docker build 종료 코드 2\)/)
+  );
+});
+
+it('direct: up 은 켜져 있으면 아무것도 안 하고, 꺼져 있으면 켜고 토큰을 넣는다. 0.0.0.0 이면 경고', async () => {
+  const on = fakeSys();
+  writeConfig(on);
+  await createDirectRuntime(on, on.home).up();
+  assert.deepEqual(dockerArgs(on, 'run'), []);
+
+  const off = fakeSys({
+    capture: (_c, args) => (args[0] === 'inspect' ? ok('false') : null),
+  });
+  writeConfig(off, 'IRIS_BOX_BIND=0.0.0.0\nIRIS_TOKEN=t\n');
+  const steps: string[] = [];
+  await createDirectRuntime(off, off.home).up((p) => steps.push(p.step));
+  assert.deepEqual(steps, ['start-container']);
+  assert.ok(dockerArgs(off, 'run').some((a) => a!.includes('up')));
+  assert.match(off.lines.err[0]!, /^주의: IRIS_BOX_BIND=0\.0\.0\.0/);
+  await createDirectRuntime(off, off.home).up();
+
+  const broken = fakeSys({
+    capture: (_c, args) => (args[0] === 'inspect' ? ok('false') : null),
+    run: () => 1,
+  });
+  writeConfig(broken);
+  await assert.rejects(
+    createDirectRuntime(broken, broken.home).up(),
+    isCli(/컨테이너를 켜지 못했습니다/)
+  );
+});
+
+it('direct: down 은 정상 종료를 요청하고, docker 가 실패하면 한 줄 오류', async () => {
+  const sys = fakeSys();
+  writeConfig(sys);
+  await createDirectRuntime(sys, sys.home).down();
+  assert.ok(dockerArgs(sys, 'run').some((a) => a!.includes('stop')));
+  const failing = fakeSys({ run: () => 3 });
+  writeConfig(failing);
+  await assert.rejects(
+    createDirectRuntime(failing, failing.home).down(),
+    isCli(/끄지 못했습니다 \(docker compose stop 종료 코드 3\)/)
+  );
+});
+
+it('direct: status — 꺼짐, 부팅 중, 준비됨(카카오톡·Iris-EX)', async () => {
+  const off = fakeSys({
+    capture: (_c, args) => (args[0] === 'inspect' ? ok('false') : null),
+  });
+  writeConfig(off);
+  assert.deepEqual(await createDirectRuntime(off, off.home).status(), {
+    driver: 'direct',
+    phase: 'stopped',
+    android: { booted: false },
+    kakaoTalk: { installed: false, loggedIn: 'unknown' },
+    irisEx: { reachable: false },
+  });
+
+  const booting = fakeSys({
+    capture: androidUp({}),
+    fetch: async () => {
+      throw new Error('ECONNREFUSED');
+    },
+  });
+  writeConfig(booting);
+  assert.deepEqual(await createDirectRuntime(booting, booting.home).status(), {
+    driver: 'direct',
+    phase: 'booting',
+    android: { booted: false },
+    kakaoTalk: { installed: false, loggedIn: false },
+    irisEx: { reachable: false },
+  });
+
+  const ready = fakeSys({
+    capture: androidUp({
+      getprop: '1',
+      dumpsys: 'versionName=26.10.0',
+      'ls ': '1',
+    }),
+    fetch: async () => ({
+      ok: true,
+      json: async () => ({
+        name: 'Iris-EX',
+        version: '0.36',
+        realtime: { mode: 'inotify' },
+      }),
+    }),
+  });
+  writeConfig(ready);
+  assert.deepEqual(await createDirectRuntime(ready, ready.home).status(), {
+    driver: 'direct',
+    phase: 'ready',
+    android: { booted: true },
+    kakaoTalk: { installed: true, version: '26.10.0', loggedIn: true },
+    irisEx: { reachable: true, version: '0.36', realtimeMode: 'inotify' },
+  });
+});
+
+it('direct: android · installApk · logs · backup · restore', async () => {
+  const sys = fakeSys({
+    capture: androidUp({ getprop: 'SM-T970', 'if [': 'a\nb\nc', logcat: 'L1' }),
+  });
+  writeConfig(sys);
+  const d = createDirectRuntime(sys, sys.home);
+  assert.deepEqual(await d.android('getprop ro.product.model'), ok('SM-T970'));
+
+  const apk = join(sys.base, 'k.apk');
+  writeFileSync(apk, 'k');
+  await assert.rejects(
+    d.installApk([apk]),
+    isCli(/카카오톡\(com\.kakao\.talk\)이 아닙니다/)
+  );
+
+  assert.deepEqual(await collect(d, 'iris-ex'), ['a', 'b', 'c']);
+  assert.deepEqual(await collect(d, 'android'), ['L1']);
+  const stop = new AbortController();
+  stop.abort();
+  assert.deepEqual(await collect(d, 'iris-ex', stop.signal), []);
+  await assert.rejects(
+    collect(d, 'vm'),
+    (e) => e instanceof IrisBoxError && e.code === 'input'
+  );
+
+  // backup: 켜진 컨테이너가 끝내 꺼지지 않으면 묶지 않는다
+  await assert.rejects(
+    d.backup(join(sys.base, 'b.tar')),
+    isCli(/끄지 못해 백업하지 않았습니다/)
+  );
+
+  const box = fakeSys({
+    capture: (_c, args) => (args[0] === 'inspect' ? ok('false') : null),
+  });
+  writeConfig(box);
+  const r = createDirectRuntime(box, box.home);
+  await r.backup(join(box.base, 'b.tar'));
+  assert.ok(
+    dockerArgs(box, 'run').some((a) =>
+      a!.includes(
+        'umask 077 && tar -cpf "/backup/$1" --numeric-owner -C /data . && chown "$2" "/backup/$1"'
+      )
+    )
+  );
+  const file = join(box.base, 'old.tar');
+  writeFileSync(file, '');
+  await r.restore(file);
+  assert.deepEqual(dockerArgs(box, 'run').at(-1), [
+    'compose',
+    '-f',
+    join(box.root, 'compose.yaml'),
+    '--env-file',
+    join(box.home, '.env'),
+    'up',
+    '-d',
+  ]);
+  await assert.rejects(
+    r.restore(join(box.base, 'none.tar')),
+    isCli(/되돌릴 백업 파일을 지정하세요/)
+  );
+});
+
+/** 우리 VM 이 켜져 있고 게스트가 run(path, args) 로 답한다 */
+function runningVm(run: Parameters<typeof execAgent>[0], opts = {}) {
+  const sys = vmSys({ agent: execAgent(run), ...opts });
+  writeConfig(sys, 'IRIS_TOKEN=t\nIRIS_BOX_PORT=3100\n');
+  mkdirSync(sys.vmDir, { recursive: true });
+  writeFileSync(join(sys.vmDir, 'qemu.pid'), '4242\n');
+  return { sys, v: createVmRuntime(sys, sys.home, { pingTimeoutMs: 5 }) };
+}
+
+it('vm: probe 는 고른 가속 방식을 알려 준다 (모르는 값·지원하지 않는 환경은 없음)', async () => {
+  const sys = vmSys();
+  const v = createVmRuntime(sys, sys.home, { pingTimeoutMs: 5 });
+  assert.equal(v.id, 'vm');
+  const probe = await v.probe();
+  assert.equal(probe.usable, true);
+  assert.equal(probe.accelerator, 'kvm');
+  writeConfig(sys, 'IRIS_BOX_VM_ACCEL=tcg\n');
+  assert.equal((await v.probe()).accelerator, 'tcg');
+  writeConfig(sys, 'IRIS_BOX_VM_ACCEL=kvm,thread=multi\n');
+  assert.equal((await v.probe()).accelerator, undefined);
+  const bsd = vmSys({ platform: 'freebsd' });
+  const p = await createVmRuntime(bsd, bsd.home).probe();
+  assert.equal(p.usable, false);
+  assert.equal(p.accelerator, undefined);
+  assert.equal('accelerator' in p, false);
+});
+
+it('vm: prepare · up · down 은 드라이버의 같은 흐름을 쓴다', async () => {
+  // QEMU 는 끝나지 않는 것처럼 보이고(가짜), QMP 의 quit 에 답한 뒤 강제로 끝낸다
+  const sys = vmSys({
+    agent: execAgent(() => ({ out: 'starting' })),
+    qmp: ourQmp({ quit: () => ({}) }),
+  });
+  writeConfig(sys, 'IRIS_TOKEN=t\nIRIS_BOX_BIND=0.0.0.0\n');
+  const v = createVmRuntime(sys, sys.home, { pingTimeoutMs: 5 });
+  const steps: string[] = [];
+  await v.prepare((p) => steps.push(p.step));
+  await v.prepare();
+  await v.up((p) => steps.push(p.step));
+  await v.up();
+  assert.deepEqual(steps, ['prepare-vm', 'boot-vm']);
+  assert.equal(sys.calls.filter((c) => c.kind === 'spawn').length, 1);
+  assert.match(sys.lines.err.join('\n'), /주의: IRIS_BOX_BIND=0\.0\.0\.0/);
+  const spawn = sys.calls.find((c) => c.kind === 'spawn')!;
+  assert.ok(
+    spawn.args!.some((a) => a.includes('hostfwd=tcp:0.0.0.0:3000-:3000'))
+  );
+  await v.down();
+  assert.deepEqual(sys.vm.killed, [4242]);
+  assert.deepEqual(await v.endpoints(), { irisUrl: 'http://127.0.0.1:3000' });
+});
+
+it('vm: status — 꺼짐, 게스트 진행 상태, 오류, 안드로이드 준비됨', async () => {
+  const off = vmSys();
+  writeConfig(off);
+  assert.equal(
+    (await createVmRuntime(off, off.home).status()).phase,
+    'stopped'
+  );
+
+  const pulling = runningVm(() => ({
+    out: 'pulling redroid/redroid:14.0.0-latest',
+  }));
+  assert.deepEqual(await pulling.v.status(), {
+    driver: 'vm',
+    phase: 'starting',
+    android: { booted: false },
+    kakaoTalk: { installed: false, loggedIn: 'unknown' },
+    irisEx: { reachable: false },
+  });
+  const broken = runningVm(() => ({ out: 'error: could not pull' }));
+  const s = await broken.v.status();
+  assert.equal(s.phase, 'error');
+  assert.equal(s.message, 'could not pull');
+
+  const answers: Record<string, string> = {
+    'getprop sys.boot_completed': '1',
+    'dumpsys package com.kakao.talk | grep -m1 versionName':
+      'versionName=26.10.0',
+    'ls /data/data/com.kakao.talk/databases 2>/dev/null | grep -c KakaoTalk.db':
+      '0',
+  };
+  const ready = runningVm((path, args) =>
+    path === '/bin/cat' ? { out: 'running' } : { out: answers[args[2]!] ?? '' }
+  );
+  assert.deepEqual(await ready.v.status(), {
+    driver: 'vm',
+    phase: 'ready',
+    android: { booted: true },
+    kakaoTalk: { installed: true, version: '26.10.0', loggedIn: false },
+    irisEx: { reachable: false },
+  });
+  const booting = runningVm((path) =>
+    path === '/bin/cat' ? { out: 'running' } : { out: '' }
+  );
+  assert.equal((await booting.v.status()).phase, 'booting');
+});
+
+it('vm: android · installApk · logs · backup · restore', async () => {
+  const seen: string[][] = [];
+  const { sys, v } = runningVm((path, args) => {
+    seen.push([path, ...args]);
+    if (args.at(-1) === 'tail -n 200 /data/iris-ex/iris.log')
+      return { out: 'i1\ni2' };
+    if (args.at(-1) === 'logcat -d -t 300') return { out: 'L' };
+    return { out: 'SM-T970', code: 0 };
+  });
+  assert.deepEqual(await v.android('getprop ro.product.model'), ok('SM-T970'));
+  assert.deepEqual(seen[0], [
+    '/usr/local/bin/iris-android',
+    '/system/bin/sh',
+    '-c',
+    'getprop ro.product.model',
+  ]);
+  await assert.rejects(v.installApk([]), isCli(/APK 파일을 지정하세요/));
+  assert.deepEqual(await collect(v, 'iris-ex'), ['i1', 'i2']);
+  assert.deepEqual(await collect(v, 'android'), ['L']);
+
+  // vm: 호스트의 게스트 콘솔 로그 (없으면 빈 줄 하나, 길면 마지막 200줄)
+  assert.deepEqual(await collect(v, 'vm'), ['']);
+  writeFileSync(
+    join(sys.vmDir, 'console.log'),
+    `${Array.from({ length: 250 }, (_, i) => `c${i}`).join('\n')}\n`
+  );
+  const lines = await collect(v, 'vm');
+  assert.equal(lines.length, 200);
+  assert.equal(lines[0], 'c50');
+  assert.equal(lines.at(-1), 'c249');
+
+  // backup · restore 는 드라이버의 것을 부른다 (자세한 경우는 vm-backup.test.ts)
+  await assert.rejects(v.backup('/x.tar'), isCli(/data\.qcow2/));
+  await assert.rejects(v.restore('/x.tar'), isCli(/되돌릴 백업 파일/));
+});
+
+it('logs follow: direct·vm 모두 새 줄을 이어서 (멈추면 끝), vm 은 게스트 콘솔도', async () => {
+  // direct: 두 번째 물음에서 멈춘다
+  const stop = new AbortController();
+  let polls = 0;
+  const sys = fakeSys({
+    capture: (_c, args) => {
+      if (args[0] === 'inspect') return ok('true');
+      if (args[0] !== 'exec') return null;
+      if (++polls === 3) stop.abort();
+      return ok(
+        String(args.at(-1)).startsWith('logcat')
+          ? '2026-12-07 10:00:00.001 1 1 I t: x'
+          : `9 ${polls}\nline${polls}`
+      );
+    },
+  });
+  writeConfig(sys);
+  const d = createDirectRuntime(sys, sys.home);
+  const lines: string[] = [];
+  for await (const line of d.logs('iris-ex', stop.signal, { follow: true }))
+    lines.push(line);
+  assert.deepEqual(lines, ['line1', 'line2']);
+  const stopAndroid = new AbortController();
+  for await (const line of d.logs('android', stopAndroid.signal, {
+    follow: true,
+  })) {
+    lines.push(line);
+    stopAndroid.abort();
+  }
+  assert.equal(lines.at(-1), '2026-12-07 10:00:00.001 1 1 I t: x');
+  const off = fakeSys({
+    capture: (_c, args) => (args[0] === 'inspect' ? ok('false') : null),
+  });
+  writeConfig(off);
+  await assert.rejects(
+    createDirectRuntime(off, off.home)
+      .logs('iris-ex', new AbortController().signal, { follow: true })
+      [Symbol.asyncIterator]()
+      .next(),
+    isCli(/컨테이너가 꺼져 있습니다/)
+  );
+
+  // vm: 안드로이드 쪽은 게스트 에이전트로 같은 스크립트를, 콘솔은 호스트 파일을
+  const { sys: vsys, v } = runningVm((_path, args) => ({
+    out: String(args.at(-1)).startsWith('logcat')
+      ? '2026-12-07 10:00:00.002 1 1 I t: y'
+      : '9 1\nv1',
+  }));
+  const vlines: string[] = [];
+  for (const source of ['iris-ex', 'android'] as const) {
+    const stopVm = new AbortController();
+    for await (const line of v.logs(source, stopVm.signal, { follow: true })) {
+      vlines.push(line);
+      stopVm.abort();
+    }
+  }
+  writeFileSync(join(vsys.vmDir, 'console.log'), 'boot\n');
+  const stopConsole = new AbortController();
+  for await (const line of v.logs('vm', stopConsole.signal, {
+    follow: true,
+  })) {
+    vlines.push(line);
+    // 첫 줄 뒤에 한 줄을 더 쓰고, 그 줄이 나오면 멈춘다 (사이에 한 번 쉰다)
+    if (line === 'boot')
+      appendFileSync(join(vsys.vmDir, 'console.log'), 'more\n');
+    else stopConsole.abort();
+  }
+  assert.deepEqual(vlines, [
+    'v1',
+    '2026-12-07 10:00:00.002 1 1 I t: y',
+    'boot',
+    'more',
+  ]);
+});
+
+it('createRuntimeDrivers: direct 가 되면 direct, 아니면 vm, 둘 다 안 되면 없음 — 점검 결과는 늘 둘 다', async () => {
+  const both = vmSys();
+  const a = createRuntimeDrivers(both, both.home);
+  const pickA = await a.selector.select();
+  assert.equal(pickA.driver, a.direct);
+  assert.deepEqual(
+    pickA.probes.map((p) => p.driver),
+    ['direct', 'vm']
+  );
+
+  const noBinder = vmSys({
+    capture: (cmd) => (cmd === 'docker' ? bad('no docker') : null),
+  });
+  const b = createRuntimeDrivers(noBinder, noBinder.home, {
+    direct: {},
+    vm: { pingTimeoutMs: 5 },
+  });
+  assert.equal((await b.selector.select()).driver, b.vm);
+
+  const none = vmSys({
+    platform: 'freebsd',
+    capture: (cmd) => (cmd === 'docker' ? bad('no docker') : null),
+  });
+  const c = createRuntimeDrivers(none, none.home);
+  const pickC = await c.selector.select();
+  assert.equal(pickC.driver, null);
+  assert.deepEqual(
+    pickC.probes.map((p) => p.usable),
+    [false, false]
+  );
+});
+
+it('createRuntimeDrivers: 고른 방식(prefer)이 있으면 그것만 — 쓸 수 없으면 다른 것으로 바꾸지 않고 없음', async () => {
+  const both = vmSys();
+  const a = createRuntimeDrivers(both, both.home);
+  assert.equal((await a.selector.select('vm')).driver, a.vm);
+  assert.equal((await a.selector.select('direct')).driver, a.direct);
+
+  const noBinder = vmSys({
+    capture: (cmd) => (cmd === 'docker' ? bad('no docker') : null),
+  });
+  const b = createRuntimeDrivers(noBinder, noBinder.home, {
+    direct: {},
+    vm: { pingTimeoutMs: 5 },
+  });
+  const pick = await b.selector.select('direct');
+  assert.equal(pick.driver, null);
+  assert.deepEqual(
+    pick.probes.map((p) => p.driver),
+    ['direct', 'vm']
+  );
+});

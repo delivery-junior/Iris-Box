@@ -1,15 +1,19 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { fileURLToPath } from 'node:url';
 import type {
   Backend,
   BackendEnvironment,
+  BackendOptions,
   BackendPort,
 } from '@iris-box/backend';
 import {
   startBackendHost,
   toBackendPort,
+  type HostServices,
   type ParentPortLike,
   type PortLike,
 } from '../src/backend-host/host.ts';
+import { GRANT_LIMIT } from '../src/backend-host/protocol.ts';
 
 const environment: BackendEnvironment = {
   version: '1.2.3',
@@ -104,7 +108,11 @@ describe('startBackendHost', () => {
 
     host.send({ type: 'init', environment });
     await settle();
-    expect(create).toHaveBeenCalledWith(environment);
+    expect(create).toHaveBeenCalledWith(environment, {
+      requestSecret: expect.any(Function),
+      resolveGrant: expect.any(Function),
+      consumeGrant: expect.any(Function),
+    });
     expect(host.posted).toEqual([{ type: 'ready' }]);
 
     host.send({ type: 'attach' }, [fakePort().port]);
@@ -149,6 +157,93 @@ describe('startBackendHost', () => {
     expect(exit).toHaveBeenCalledWith(0);
   });
 
+  it('init 이 두 번 와도 백엔드는 하나만 띄운다', async () => {
+    const host = fakeParent();
+    const create = vi.fn(async () => fakeBackend().backend);
+    startBackendHost(host.parent, create, vi.fn());
+    host.send({ type: 'init', environment });
+    host.send({ type: 'init', environment });
+    await settle();
+    expect(create).toHaveBeenCalledTimes(1);
+  });
+
+  it('비밀값은 main 에 묻고 같은 번호의 답으로 끝난다 (실패는 그 문장 그대로)', async () => {
+    const host = fakeParent();
+    let services!: HostServices;
+    startBackendHost(
+      host.parent,
+      async (_environment, given) => {
+        services = given;
+        return fakeBackend().backend;
+      },
+      vi.fn()
+    );
+    host.send({ type: 'init', environment });
+    await settle();
+
+    const first = services.requestSecret({ op: 'get', name: 'iris-token' });
+    const second = services.requestSecret({ op: 'list' });
+    expect(host.posted).toEqual([
+      { type: 'ready' },
+      { type: 'secret', id: 1, request: { op: 'get', name: 'iris-token' } },
+      { type: 'secret', id: 2, request: { op: 'list' } },
+    ]);
+    host.send({ type: 'secret-answer', id: 2, error: '암호화할 수 없습니다.' });
+    host.send({ type: 'secret-answer', id: 1, answer: { value: 'v' } });
+    host.send({ type: 'secret-answer', id: 9, answer: {} }); // 모르는 번호는 버린다
+    await expect(first).resolves.toEqual({ value: 'v' });
+    await expect(second).rejects.toMatchObject({
+      code: 'config',
+      message: '암호화할 수 없습니다.',
+    });
+  });
+
+  it('고른 경로는 main 이 알려 준 표와 종류가 맞을 때만 돌려준다', async () => {
+    const host = fakeParent();
+    let services!: HostServices;
+    startBackendHost(
+      host.parent,
+      async (_environment, given) => {
+        services = given;
+        return fakeBackend().backend;
+      },
+      vi.fn()
+    );
+    host.send({ type: 'init', environment });
+    host.send({ type: 'grant', grant: 'g-1', kind: 'apk', path: '/x/a.apk' });
+    await settle();
+    expect(services.resolveGrant('g-1', 'apk')).toBe('/x/a.apk');
+    expect(services.resolveGrant('g-1', 'project-dir')).toBeUndefined();
+    expect(services.resolveGrant('g-2', 'apk')).toBeUndefined();
+    // 쓴 표는 잊는다. 모르는 표를 잊으라고 해도 아무 일도 없다
+    services.consumeGrant('g-1');
+    services.consumeGrant('g-2');
+    expect(services.resolveGrant('g-1', 'apk')).toBeUndefined();
+  });
+
+  it('고른 경로는 main 과 같은 한도까지만 기억하고 오래된 것부터 잊는다', async () => {
+    const host = fakeParent();
+    let services!: HostServices;
+    startBackendHost(
+      host.parent,
+      async (_environment, given) => {
+        services = given;
+        return fakeBackend().backend;
+      },
+      vi.fn()
+    );
+    host.send({ type: 'init', environment });
+    await settle();
+    for (let i = 0; i <= GRANT_LIMIT; i += 1) {
+      host.send({ type: 'grant', grant: `g${i}`, kind: 'apk', path: `/${i}` });
+    }
+    expect(services.resolveGrant('g0', 'apk')).toBeUndefined();
+    expect(services.resolveGrant('g1', 'apk')).toBe('/1');
+    expect(services.resolveGrant(`g${GRANT_LIMIT}`, 'apk')).toBe(
+      `/${GRANT_LIMIT}`
+    );
+  });
+
   it('모르는 메시지는 버린다', async () => {
     const host = fakeParent();
     const create = vi.fn(async () => fakeBackend().backend);
@@ -185,13 +280,16 @@ describe('진입 파일 (backend-host/main.ts)', () => {
     delete (process as { parentPort?: unknown }).parentPort;
   });
 
-  it('process.parentPort 에 붙어 진짜 createBackend 로 시작하고, 끝낼 때 process.exit 를 부른다', async () => {
+  it('process.parentPort 에 붙어 진짜 구현을 꽂은 createBackend 로 시작하고, 끝낼 때 process.exit 를 부른다', async () => {
     const host = fakeParent();
     (process as unknown as { parentPort: ParentPortLike }).parentPort =
       host.parent;
     const { backend } = fakeBackend();
     const createBackend = vi.fn(async () => backend);
-    vi.doMock('@iris-box/backend', () => ({ createBackend }));
+    vi.doMock('@iris-box/backend', async (importOriginal) => ({
+      ...(await importOriginal<object>()),
+      createBackend,
+    }));
     const exit = vi
       .spyOn(process, 'exit')
       .mockImplementation((() => {}) as never);
@@ -199,7 +297,21 @@ describe('진입 파일 (backend-host/main.ts)', () => {
     await import('../src/backend-host/main.ts');
     host.send({ type: 'init', environment });
     await settle();
-    expect(createBackend).toHaveBeenCalledWith(environment);
+    expect(createBackend).toHaveBeenCalledTimes(1);
+    const [given, options] = createBackend.mock.calls[0] as unknown as [
+      BackendEnvironment,
+      BackendOptions,
+    ];
+    expect(given).toBe(environment);
+    expect(Object.keys(options.areas ?? {}).sort()).toEqual([
+      'iris',
+      'runtime',
+    ]);
+    expect(options.secrets).toBeDefined();
+    expect(options.system?.root).toBe(
+      fileURLToPath(new URL('../../../', import.meta.url))
+    );
+    expect(options.processHost).toBeDefined();
     expect(host.posted).toEqual([{ type: 'ready' }]);
     host.send({ type: 'shutdown' });
     await settle();

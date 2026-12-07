@@ -8,15 +8,19 @@
   "dependencies": {
     "@iris-box/backend": "0.0.1",
     "@iris-box/contract": "0.0.1",
+    "@iris-box/studio-core": "0.0.1",
+    "@iris-box/core": "0.0.1",
     "@iris-box/ui": "0.0.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },
   "devDependencies": {
+    "@electron/fuses": "1.8.0",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.1",
     "electron": "^45.6.1",
+    "electron-builder": "26.18.0",
     "playwright-core": "^1.65.2",
     "vite": "^8.4.1"
   },
@@ -24,6 +28,8 @@
   "scripts": {
     "build": "vite build && vite build -c vite.preload.config.ts",
     "start": "electron .",
-    "e2e": "node e2e/smoke.mjs"
+    "e2e": "node e2e/smoke.mjs",
+    "package": "node build/package.mjs",
+    "icons": "node build/icons.mjs"
   }
 }

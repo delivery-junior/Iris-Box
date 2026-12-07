@@ -19,7 +19,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # engines: >=22.12. 26 은 운영 봇이 쓰는 버전
+        # engines: >=22.18 (TypeScript 원본을 빌드 없이 실행). 26 은 운영 봇이 쓰는 버전
         node: [22, 24, 26]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -31,10 +31,7 @@ jobs:
       # 잠금 파일 그대로 설치합니다. .npmrc 의 ignore-scripts=true 로 의존성의 설치 스크립트는 실행하지 않습니다
       # (Electron 바이너리도 받지 않습니다 — 이 작업에는 필요 없습니다).
       - run: npm ci
-      # 옛 CLI(bin/, lib/): Node 내장 테스트. docker 를 부르지 않고 아무것도 내려받지 않습니다.
-      - name: Test (legacy CLI)
-        run: npm run test:legacy
-      # 새 패키지(packages/*, apps/*): 형 검사(빌드 포함) → lint → 서식 → 커버리지를 숨기는 설정이 없는지 → 테스트
+      # 패키지(packages/*, apps/*): 형 검사(빌드 포함) → lint → 서식 → 커버리지를 숨기는 설정이 없는지 → 테스트
       - name: Typecheck
         run: npm run typecheck
       - name: Lint
@@ -46,20 +43,8 @@ jobs:
       - name: Test (packages)
         if: matrix.node != 24
         run: npm run test:packages
-      # 커버리지는 한 버전에서만 잽니다. 두 범위 모두 줄·분기·함수 중 하나라도 100% 미만이면 실패합니다.
-      # - 옛 CLI: package.json 의 --test-coverage-*=100 → lcov.info
-      # - 새 패키지: vitest.config.ts 의 thresholds → coverage/lcov.info (테스트가 불러오지 않은 파일도 0% 로 들어갑니다)
-      - name: Coverage (legacy CLI)
-        if: matrix.node == 24
-        run: |
-          set -o pipefail
-          npm run coverage:legacy | tee coverage.txt
-          {
-            echo '### Test coverage (Node built-in, bin/ + lib/)'
-            echo '```'
-            sed -n '/start of coverage report/,/end of coverage report/p' coverage.txt | sed 's/^ℹ //'
-            echo '```'
-          } >> "$GITHUB_STEP_SUMMARY"
+      # 커버리지는 한 버전에서만 잽니다. 줄·분기·함수·문장 중 하나라도 100% 미만이면 실패합니다.
+      # vitest.config.ts 의 thresholds → coverage/lcov.info (테스트가 불러오지 않은 파일도 0% 로 들어갑니다)
       - name: Coverage (packages)
         if: matrix.node == 24
         run: |
@@ -76,9 +61,7 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: lcov
-          path: |
-            lcov.info
-            coverage/lcov.info
+          path: coverage/lcov.info
           if-no-files-found: error
           retention-days: 7
       - name: Shell syntax (image/*.sh, vm/guest)
@@ -86,10 +69,11 @@ jobs:
           for f in image/*.sh vm/guest/*.sh vm/guest/rootfs/usr/local/bin/* vm/guest/rootfs/usr/local/lib/iris-box/* vm/guest/rootfs/etc/init.d/*; do
             sh -n "$f"
           done
+      # 빌드 없이 TypeScript 원본으로 (packages/cli)
       - name: CLI help runs
         run: node bin/iris-box.mjs help
 
-  # 데스크톱 앱: 실제 Electron 을 띄워 창 → preload → MessagePort → 백엔드(utilityProcess)까지 왕복하는지 본다.
+  # 데스크톱 앱: 실제 Electron 을 띄워 창 → preload → MessagePort → 백엔드(utilityProcess)까지 왕복하는지 본다. ubuntu 에서는 화면 비교도.
   # 커버리지에는 들어가지 않는다 (단위 테스트만으로 100% 다). 필수 검사가 아니다 — 안정되면 올린다 (docs/ARCHITECTURE.md "CI/CD").
   desktop:
     name: desktop (${{ matrix.os }})
@@ -123,6 +107,21 @@ jobs:
       - name: E2E
         if: runner.os != 'Linux'
         run: npm run e2e
+      # 화면 비교: 부품 모음을 밝은·어두운 테마로 찍어 apps/desktop/e2e/visual/*.png 와 비교한다 (글꼴 렌더링 때문에 Linux 만).
+      # 기준 그림을 고치는 법: apps/desktop/e2e/visual/README.md
+      - name: Visual comparison (Linux, xvfb)
+        if: runner.os == 'Linux'
+        run: xvfb-run -a -s '-screen 0 1920x1080x24' node apps/desktop/e2e/visual.mjs
+      - name: Keep visual differences
+        if: failure() && runner.os == 'Linux'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: visual-actual
+          path: apps/desktop/e2e/visual/.actual/
+          # .actual 은 숨은 폴더라 명시해야 올라간다
+          include-hidden-files: true
+          if-no-files-found: ignore
+          retention-days: 7
 
   # Codecov 업로드. OIDC 토큰(id-token: write)이 필요한 이 작업에만 권한을 줍니다.
   # codecov.io 에서 저장소가 활성화되지 않았을 때도 CI 를 막지 않습니다 (fail_ci_if_error: false).
@@ -140,9 +139,10 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: lcov
-      - uses: codecov/codecov-action@0fb7174895f61a3b6b78fc075e0cd60383518dac # v5.5.5
+      - uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
         with:
-          files: lcov.info,coverage/lcov.info
+          # upload-artifact 는 파일 하나를 올릴 때 폴더를 떼고 담는다 — 받은 파일은 lcov.info
+          files: lcov.info
           disable_search: true
           use_oidc: true
           fail_ci_if_error: false

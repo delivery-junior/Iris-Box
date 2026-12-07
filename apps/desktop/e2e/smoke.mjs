@@ -3,10 +3,18 @@
 //   npm run build && npm run build -w @iris-box/desktop && xvfb-run -a npm run e2e -w @iris-box/desktop
 // 운영체제가 Chromium sandbox 를 허용하지 않는 환경(일부 컨테이너·WSL)에서만 IRIS_BOX_E2E_NO_SANDBOX=1 을 준다.
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync } from 'node:fs';
+import {
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { spawnSync } from 'node:child_process';
+import electronBinary from 'electron';
 import { _electron as electron } from 'playwright-core';
 
 // 끝의 구분자를 뗀다: Windows 에서는 `…\desktop\"` 의 `\"` 가 따옴표를 지우는 것으로 읽혀 인자가 깨진다
@@ -18,37 +26,99 @@ const userData = mkdtempSync(join(tmpdir(), 'iris-box-e2e-'));
 const args = [appDir, `--user-data-dir=${userData}`];
 if (process.env.IRIS_BOX_E2E_NO_SANDBOX === '1') args.push('--no-sandbox');
 
+// 화면에서 넣는 접속 토큰(시험용 값). 어디에도 글자 그대로 남지 않아야 한다
+const TOKEN = 'e2e-token-7f3a9c1d5b2e8f4a6c0d';
+// 앱의 프로세스들이 낸 출력과 화면의 콘솔을 모두 모은다.
+// stdout·stderr 는 조각을 이어 붙여 둔다 (토큰이 두 조각에 걸쳐 나와도 찾게)
+const streams = { stdout: '', stderr: '' };
+const output = [];
+
+let passed = false;
+// 띄운 뒤 백엔드가 처음 답할 때까지의 시간 (느려지면 로그에서 바로 보이게)
+const launchedAt = performance.now();
 const app = await electron.launch({ args, timeout: 30_000 });
+for (const name of ['stdout', 'stderr']) {
+  app.process()[name]?.on('data', (chunk) => {
+    streams[name] += String(chunk);
+  });
+}
 try {
   const page = await app.firstWindow();
-  page.on('console', (message) => console.log(`[renderer] ${message.text()}`));
+  page.on('console', (message) => {
+    output.push(message.text());
+    console.log(`[renderer] ${message.text()}`);
+  });
 
-  // 1. 화면이 뜨고, 백엔드와 왕복한 결과가 보인다
+  // 1. 화면이 뜨고(홈), 백엔드와 왕복한 결과가 보인다
   await page
-    .getByRole('heading', { name: '설계 단계' })
+    .getByText('설계 단계의 앱입니다. 운영에 쓰지 마세요.')
     .waitFor({ timeout: 15_000 });
-  const state = page.getByTestId('backend-state');
-  await state.filter({ hasText: '백엔드 연결됨' }).waitFor({ timeout: 15_000 });
-  const version = await page.getByTestId('backend-version').textContent();
-  assert.match(version ?? '', /^\d+\.\d+\.\d+/, '백엔드 버전이 보여야 합니다');
-  console.log(`ok  app.ping 왕복 (backend ${version})`);
+  const version = page.getByTestId('backend-version');
+  await version.waitFor({ timeout: 15_000 });
+  assert.match(
+    (await version.textContent()) ?? '',
+    /^\d+\.\d+\.\d+/,
+    '백엔드 버전이 보여야 합니다'
+  );
+  console.log(
+    `ok  app.ping 왕복 (backend ${await version.textContent()}, 띄운 뒤 ${Math.round(performance.now() - launchedAt)}ms)`
+  );
 
-  // 2. 화면에는 Node 도 Electron 도 없다. 내놓은 것은 irisBox.connect 하나다
+  // 1-1. 화면 틀: 사이드바로 화면을 옮기고(주소는 그대로) 홈으로 돌아온다
+  await page.getByRole('button', { name: '설정', exact: true }).click();
+  await page.getByRole('heading', { name: '설정', exact: true }).waitFor();
+  assert.ok(page.url().startsWith('app://iris-box/index.html'));
+  await page.getByRole('button', { name: '홈', exact: true }).click();
+  await version.waitFor({ timeout: 15_000 });
+  console.log('ok  화면 틀: 사이드바로 화면을 옮긴다');
+
+  // 2. 화면에는 Node 도 Electron 도 없다. 내놓은 것은 irisBox 의 네 함수뿐이다
   const exposed = await page.evaluate(() => ({
     require: typeof globalThis.require,
     process: typeof globalThis.process,
     module: typeof globalThis.module,
-    bridge: Object.keys(globalThis.irisBox ?? {}),
+    bridge: Object.keys(globalThis.irisBox ?? {}).sort(),
     origin: location.origin,
   }));
   assert.deepEqual(exposed, {
     require: 'undefined',
     process: 'undefined',
     module: 'undefined',
-    bridge: ['connect'],
+    bridge: ['connect', 'onBackendState', 'pick', 'windowControl'],
     origin: 'app://iris-box',
   });
   console.log('ok  화면에 require / process 가 없다');
+
+  // 2-1. 화면이 받는 백엔드 상태에는 상태와 "비밀값을 어떻게 지키는지"만 있다 (비밀값·이름은 화면으로 오지 않는다)
+  const statePayload = await page.evaluate(
+    () =>
+      new Promise((resolve) => {
+        // 이미 받은 상태가 있으면 onBackendState 가 곧바로 부른다
+        globalThis.irisBox.onBackendState((payload) => {
+          if (payload.state === 'ready') resolve(payload);
+        });
+      })
+  );
+  assert.deepEqual(Object.keys(statePayload).sort(), [
+    'secretProtection',
+    'state',
+  ]);
+  assert.ok(
+    ['os', 'weak', 'unavailable'].includes(statePayload.secretProtection)
+  );
+  console.log(
+    `ok  백엔드 상태 ready (비밀값 보호: ${statePayload.secretProtection})`
+  );
+
+  // 2-2. 고르기 창의 종류가 아닌 값은 main 이 거절한다
+  const refused = await page.evaluate(() =>
+    globalThis.irisBox.pick('../../etc').then(
+      () => 'allowed',
+      () => 'refused'
+    )
+  );
+  assert.equal(refused, 'refused');
+  console.log('ok  고르기 창은 정해진 종류만 받는다');
 
   // 3. CSP: 인라인 스크립트와 바깥 요청이 막힌다
   const blocked = await page.evaluate(async () => {
@@ -88,7 +158,29 @@ try {
   });
   console.log('ok  창 보안 설정');
 
-  // 5. 백엔드 프로세스가 사라지면 화면이 알아차린다 (다시 띄우는 것은 아직 없다 — docs/WORK-BREAKDOWN.md WP-11)
+  // 4-1. 같은 설정 폴더로 두 번째 실행을 하면 그 프로세스는 곧바로 끝나고 창은 그대로 하나다
+  const second = spawnSync(electronBinary, args, {
+    timeout: 20_000,
+    env: { ...process.env, ELECTRON_ENABLE_LOGGING: '0' },
+  });
+  assert.equal(second.status, 0, `두 번째 실행의 종료 코드: ${second.status}`);
+  assert.equal(app.windows().length, 1);
+  console.log('ok  앱은 하나만 뜬다 (두 번째 실행은 바로 끝난다)');
+
+  // 5. 백엔드 프로세스가 사라지면 화면이 알아차리고, main 이 다시 띄워 다시 이어진다
+  // 다시 뜬 백엔드와 이어질 새 포트를 시험 8 이 쓰도록 붙잡아 둔다 (화면의 클라이언트도 같은 포트를 쓴다)
+  await page.evaluate(() => {
+    globalThis.addEventListener('message', (event) => {
+      if (event.data === 'iris-box:port' && event.ports[0]) {
+        globalThis.__e2ePort = event.ports[0];
+      }
+    });
+  });
+  const states = await page.evaluateHandle(() => {
+    const seen = [];
+    globalThis.irisBox.onBackendState((payload) => seen.push(payload.state));
+    return seen;
+  });
   const killed = await app.evaluate(({ app: electronApp }) => {
     const backend = electronApp
       .getAppMetrics()
@@ -101,11 +193,85 @@ try {
     return true;
   });
   assert.equal(killed, true, '백엔드 프로세스를 찾아야 합니다');
-  await state
-    .filter({ hasText: '백엔드 연결 중' })
+  await page
+    .getByText('백엔드와 연결하는 중입니다.')
     .waitFor({ timeout: 15_000 });
-  assert.equal(await page.getByTestId('backend-version').count(), 0);
   console.log('ok  백엔드가 사라지면 화면이 연결 끊김을 보여 준다');
+  await version.waitFor({ timeout: 20_000 });
+  const seen = await states.evaluate((list) => [...list]);
+  assert.deepEqual(seen.slice(-2), ['restarting', 'ready'], `상태: ${seen}`);
+  console.log('ok  main 이 백엔드를 다시 띄우고 화면이 다시 이어진다');
+
+  // 8. 화면에서 넣은 접속 토큰은 백엔드 → main(safeStorage) 으로만 간다. 화면으로 돌아오지 않고 로그·파일에 글자 그대로 없다.
+  //    비밀값을 암호화할 수 없는 컴퓨터(unavailable)에서는 저장하지 않고 정해진 한 문장(config 오류)으로 답한다.
+  const saved = await page.evaluate(
+    (token) =>
+      new Promise((resolve, reject) => {
+        const port = globalThis.__e2ePort;
+        if (!port) return reject(new Error('포트를 받지 못했습니다'));
+        const frames = [];
+        const ID = 900_001;
+        port.addEventListener('message', (event) => {
+          frames.push(event.data);
+          if (event.data?.t === 'res' && event.data.id === ID) {
+            resolve({ frame: event.data, frames });
+          }
+        });
+        port.start();
+        port.postMessage({
+          t: 'req',
+          id: ID,
+          method: 'iris.saveConnection',
+          // 닫힌 포트: 저장 뒤 연결 상태는 unreachable
+          params: { name: 'e2e', url: 'http://127.0.0.1:9', token },
+        });
+      }),
+    TOKEN
+  );
+  const protection = statePayload.secretProtection;
+  const secretsFile = join(userData, 'secrets.json');
+  if (protection === 'unavailable') {
+    assert.equal(saved.frame.ok, false);
+    assert.deepEqual(saved.frame.error, {
+      code: 'config',
+      message: '이 컴퓨터에서는 비밀값을 암호화해 저장할 수 없습니다.',
+    });
+    assert.equal(existsSync(secretsFile), false);
+  } else {
+    assert.equal(saved.frame.ok, true, JSON.stringify(saved.frame));
+    assert.equal(saved.frame.result.saved, true);
+    const { entries } = JSON.parse(readFileSync(secretsFile, 'utf8'));
+    const name = `iris.${saved.frame.result.connection.profileId}.token`;
+    // 넣은 접속 정보의 토큰 하나뿐이다. 홈 화면이 runtime.status·runtime.probe 를 물어도 이 앱이 띄울 인스턴스의
+    // 토큰(iris.local.token)은 만들지 않는다 — 읽기만 하는 질문은 비밀값을 만들지 않고, 켜기(runtime.up)가 만든다
+    const names = Object.keys(entries).sort();
+    assert.deepEqual(names, [name], `비밀값: ${names}`);
+    // safeStorage 로 암호화한 값만 있다. 넣은 토큰이 글자 그대로 없고, 읽을 수 있는 글자로만 되어 있지도 않다
+    // (암호문에는 인쇄할 수 없는 바이트가 섞인다 — 평문 토큰은 모두 인쇄 가능)
+    for (const key of names) {
+      const bytes = Buffer.from(entries[key], 'base64');
+      assert.ok(!bytes.toString('latin1').includes(TOKEN), key);
+      assert.ok(
+        bytes.some((byte) => byte < 0x20 || byte > 0x7e),
+        `${key} 가 평문처럼 보입니다`
+      );
+    }
+  }
+  assert.ok(
+    !JSON.stringify(saved.frames).includes(TOKEN),
+    '화면으로 돌아온 봉투'
+  );
+  const rendered = await page.evaluate(() =>
+    JSON.stringify([
+      new XMLSerializer().serializeToString(document),
+      { ...localStorage },
+      { ...sessionStorage },
+    ])
+  );
+  assert.ok(!rendered.includes(TOKEN), '화면의 DOM·저장소');
+  console.log(
+    `ok  화면에서 넣은 토큰은 main 의 safeStorage 로만 간다 (${protection})`
+  );
 
   // (이동을 시도하면 그 뒤에는 화면의 요소를 기다릴 수 없어서 맨 마지막에 둔다)
   // 6. 우리 화면 밖으로 이동하지 않고, 새 창이 열리지 않는다
@@ -121,7 +287,39 @@ try {
   await page.waitForTimeout(500);
   assert.equal(app.windows().length, 1);
   console.log('ok  바깥 주소로 이동·새 창이 막힌다');
+  passed = true;
 } finally {
   await app.close();
+  if (passed) {
+    // 7. 끝낼 때 창 위치·크기를 설정 폴더에 남긴다
+    const saved = JSON.parse(
+      readFileSync(join(userData, 'window-state.json'), 'utf8')
+    );
+    assert.equal(typeof saved.width, 'number');
+    // 실행기의 화면이 작으면(macOS) 창이 최대화로 보일 수 있다 — 값의 모양만 본다
+    assert.equal(typeof saved.maximized, 'boolean');
+    console.log('ok  창 위치·크기를 남긴다');
+
+    // 8-1. 앱을 끝낸 뒤: 로그 폴더·설정 폴더의 글 파일·프로세스 출력·화면 콘솔 어디에도 토큰이 없다
+    const logsDir = join(userData, 'logs');
+    const texts = [
+      ...(existsSync(logsDir) ? readdirSync(logsDir) : []).map((file) =>
+        readFileSync(join(logsDir, file), 'utf8')
+      ),
+      ...['iris-connections.json', 'secrets.json']
+        .map((file) => join(userData, file))
+        .filter((file) => existsSync(file))
+        .map((file) => readFileSync(file, 'latin1')),
+      streams.stdout,
+      streams.stderr,
+      ...output,
+    ];
+    assert.ok(texts.length > 0);
+    assert.ok(
+      texts.every((text) => !text.includes(TOKEN)),
+      '로그·파일·출력에 토큰이 있습니다'
+    );
+    console.log('ok  로그·파일·출력에 토큰이 없다');
+  }
   rmSync(userData, { recursive: true, force: true });
 }
