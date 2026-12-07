@@ -225,6 +225,22 @@ scrcpy 가 `127.0.0.1:<빈 포트>` 로 붙어 `[redroid] Samsung SM-T970 (Andro
 
 끝난 뒤 vm 은 `down`(8.8초), direct 는 `down` 뒤 호스트를 재부팅했습니다(남은 열린 포트·컨테이너 없음 확인).
 
+### 작업 잠금 · `iris-box screen` · direct 백업 메타데이터 · EPIPE (2026-12-07, core 후속)
+
+이 묶음의 PR 들(잠금 · `screen` · direct 백업 메타데이터 · EPIPE, 그리고 adb 변경)을 합친 작업 사본을 두 호스트에서 새 CLI(Node 26.14)로 돌렸습니다.
+
+| 확인 | direct (djr-test) | vm (djr-test-kvm) |
+|---|---|---|
+| 작업 잠금 | `backup` 을 뒤에서 돌리는 동안 `driver.lock` 에 그 pid·`backup`, 그때 `up` 은 종료 코드 1 과 "다른 작업(백업, pid …, … 시작)이 진행 중입니다" — 아무것도 실행하지 않음. 백업은 0 으로 끝나고 잠금 파일이 남지 않음 | 같은 방법으로 `restart` · `install-kakao` 가 같은 안내로 1, 백업은 0, 잠금 남지 않음 |
+| `iris-box screen` | scrcpy 5.0.1(PATH, `SDL_VIDEODRIVER=offscreen`)이 `--tcpip=127.0.0.1:<포트>` 로 뜨고, 도는 동안 열린 것은 `127.0.0.1` 의 중계(node)와 이 화면의 adb 서버뿐. node 에 SIGINT → 종료 코드 0, "화면 보기를 닫았습니다", 포트·scrcpy·adb 서버 사라짐, `init.svc.adbd=stopped` | 같음 (전달은 QEMU 의 `127.0.0.1:<포트>`) |
+| direct 백업 메타데이터 | 켜진 채 `backup` 3.7초, 25 MB, 600. `tar -tvf` 첫 항목 `iris-box-backup.json`(amd64 · Dockerfile 의 redroid digest · 기기 속성 · SHA-256), 그 뒤 `./…`. `restore --yes` 11.8초 — 백업 뒤 지운 표시 파일이 돌아오고 뒤에 만든 파일은 사라지며 `/data/iris-box-backup.json` 은 남지 않음 | — (vm 은 #64 에서 확인) |
+| 거절 (모두 종료 코드 1, 데이터 그대로 — 컨테이너를 끄지도 않음) | 중간 3바이트를 바꾼 백업 → "내용의 SHA-256 이 메타데이터와 다릅니다". 0 으로 찬 100 KB 파일 → "빈 tar 입니다". `image/Dockerfile` 의 바탕 이미지를 바꾸면 → "안드로이드 이미지가 다릅니다 (백업 …, 지금 …)". 설정의 이미지를 `FROM scratch` 로 만든 arm64 이미지로 → "CPU 구조가 다릅니다 (백업 amd64, 지금 arm64)" | — |
+| 옛 형식 백업 | busybox tar 로 볼륨만 묶은 파일 → "주의: 메타데이터가 없는 옛 형식의 백업이라 …" 를 찍고 되돌림, 표시 파일 확인 | — |
+| EPIPE | `iris-box status \| head -1` · `logs --android \| head -2` → 스택 없이 0. `restart \| head -1` 은 node 는 조용했지만 출력을 물려받은 `docker compose` 가 255 로 끝남(범위 밖) | — |
+
+이 확인 중 한 번, 고치기 전의 코드가 0 으로 찬 파일을 "메타데이터가 없는 옛 백업"으로 받아 시험 컨테이너의 `/data` 를 지웠습니다(카카오톡 없는 시험 데이터).
+그래서 옛 형식도 첫 머리가 올바른 tar 일 때만 받도록 고쳤고, 위 표의 "빈 tar" 거절은 고친 뒤의 결과입니다.
+
 ## 내 환경에서 확인해 주기
 
 직접 돌려 보셨다면 결과를 [실기 확인 결과 이슈](https://github.com/delivery-junior/Iris-Box/issues/new?template=field-report.yml)로
