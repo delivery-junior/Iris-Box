@@ -274,3 +274,60 @@ describe('샌드박스', () => {
     });
   });
 });
+
+describe('샌드박스의 빌드는 봇의 상태를 건드리지 않는다', () => {
+  it('봇이 떠 있을 때 코드가 바뀌어 다시 빌드해도, 그 뒤 정지는 봇을 바로 멈춘다', async () => {
+    const h = setup();
+    await h.manager.start(PROJECT_ID);
+    await until(() => h.statuses.at(-1) === 'running');
+    const run = h.host.last;
+    await h.manager.codeChanged(PROJECT_ID);
+    await h.manager.sandbox(PROJECT_ID, input);
+    expect(h.host.children.map(h.kindOf)).toEqual([
+      'build',
+      'run',
+      'build',
+      'sandbox',
+    ]);
+    expect((await h.manager.stop(PROJECT_ID)).state).toBe('stopped');
+    expect(run.sent).toContainEqual({ type: 'shutdown' });
+  });
+
+  it('봇을 멈춘 뒤에도 코드가 바뀌면 샌드박스가 다시 빌드한다', async () => {
+    const h = setup();
+    await h.manager.start(PROJECT_ID);
+    await until(() => h.statuses.at(-1) === 'running');
+    await h.manager.stop(PROJECT_ID);
+    await h.manager.codeChanged(PROJECT_ID);
+    expect((await h.manager.sandbox(PROJECT_ID, input)).matched).toEqual([
+      'hello',
+    ]);
+    expect(h.host.children.map(h.kindOf)).toEqual([
+      'build',
+      'run',
+      'build',
+      'sandbox',
+    ]);
+  });
+
+  it('샌드박스 빌드의 오류 줄은 봇의 마지막 오류로 남지 않는다', async () => {
+    const h = setup();
+    await h.manager.start(PROJECT_ID);
+    await until(() => h.statuses.at(-1) === 'running');
+    const run = h.host.last;
+    await h.manager.codeChanged(PROJECT_ID);
+    h.pilot.buildExit = null;
+    const waiting = h.manager.sandbox(PROJECT_ID, input);
+    await until(() => h.host.children.length === 3);
+    h.host.last.line('stderr', 'sandbox build error');
+    h.host.last.exit(1);
+    await expect(waiting).rejects.toMatchObject({
+      message: BOT_MESSAGES.sandboxBuildFailed,
+    });
+    run.exit(5);
+    await until(() => h.statuses.at(-1) === 'crashed');
+    expect((await h.manager.status(PROJECT_ID)).lastError).toBe(
+      BOT_MESSAGES.exited(5)
+    );
+  });
+});

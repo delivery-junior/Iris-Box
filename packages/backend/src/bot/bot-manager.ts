@@ -193,7 +193,7 @@ interface ProjectState {
   child?: SupervisedChild;
   handle?: ChildHandle;
   stopRequested: boolean;
-  lastLine?: string;
+  /** 실행 단계(dist/index.js)의 마지막 오류 줄 — crashed 일 때 보여 준다 */
   lastErrorLine?: string;
   codeCommands: CodeCommand[];
   reloads: Array<(ok: boolean) => void>;
@@ -243,7 +243,9 @@ function withTimer<T>(
       }
     }, ms);
   });
-  return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
+  return Promise.race([promise, timeout]).finally(() => {
+    clearTimeout(timer);
+  });
 }
 
 export class BotManager implements BotLink {
@@ -362,10 +364,6 @@ export class BotManager implements BotLink {
     const entry: BotLogLine = { timeMs: this.deps.clock(), stream, line };
     state.lines.push(entry);
     if (state.lines.length > BOT_LOG_LINES) state.lines.shift();
-    if (line.trim() !== '') {
-      state.lastLine = line;
-      if (stream === 'stderr') state.lastErrorLine = line;
-    }
     try {
       this.deps.files.append(
         join(this.deps.homeDir, 'logs', `bot-${projectId}.log`),
@@ -462,7 +460,7 @@ export class BotManager implements BotLink {
       ipc: boolean;
     },
     stop: StopPlan,
-    observe?: (line: string) => void
+    observe?: (stream: 'stdout' | 'stderr', line: string) => void
   ): { child: SupervisedChild; handle: ChildHandle } {
     const prefix = stage === 'sandbox' ? '[샌드박스] ' : '';
     const child = this.supervisor.start(
@@ -478,7 +476,7 @@ export class BotManager implements BotLink {
         order: SHUTDOWN_ORDER.bot,
         stop,
         onLine: (stream, line) => {
-          observe?.(line);
+          observe?.(stream, line);
           this.pushLine(projectId, stream, prefix + line);
         },
       }
@@ -503,7 +501,6 @@ export class BotManager implements BotLink {
     if (ACTIVE.includes(state.status.state)) return state.status;
 
     state.stopRequested = false;
-    state.lastLine = undefined;
     state.lastErrorLine = undefined;
     state.status = { ...state.status, restartPending: false };
     const status = this.update(projectId, {
@@ -533,12 +530,17 @@ export class BotManager implements BotLink {
     return status;
   }
 
-  /** 설치·빌드 같은 짧은 단계 하나. 끝난 결과를 돌려준다 */
+  /**
+   * 설치·빌드 같은 짧은 단계 하나. 끝난 결과와 마지막 줄을 돌려준다.
+   * owner 가 bot 이면 봇의 시작 과정이다 (정지 요청을 보고, 정지할 때 멈출 자식으로 둔다).
+   * sandbox 면 샌드박스를 위한 빌드다 — 떠 있는 봇의 상태(멈출 자식, 정지 요청)를 건드리지 않는다.
+   */
   private async step(
     projectId: string,
     stage: 'install' | 'build',
-    prepared: Prepared
-  ): Promise<ChildExit> {
+    prepared: Prepared,
+    owner: 'bot' | 'sandbox'
+  ): Promise<{ exit: ChildExit; lastLine: string }> {
     const state = this.state(projectId);
     const command =
       stage === 'install'
@@ -549,7 +551,10 @@ export class BotManager implements BotLink {
           )
         : this.deps.runner.npm(['run', 'build']);
     // 준비하는 사이에 정지가 들어왔으면 띄우지 않는다 (sequence 가 stopped 로 마무리한다)
-    if (state.stopRequested) return { code: null, signal: null };
+    if (owner === 'bot' && state.stopRequested) {
+      return { exit: { code: null, signal: null }, lastLine: '' };
+    }
+    let lastLine = '';
     const { child } = this.spawn(
       projectId,
       stage,
@@ -559,13 +564,15 @@ export class BotManager implements BotLink {
         env: this.baseEnv(prepared.project, {}),
         ipc: false,
       },
-      { signalGraceMs: this.timing.stopGraceMs }
+      { signalGraceMs: this.timing.stopGraceMs },
+      (_stream, line) => {
+        if (line.trim() !== '') lastLine = line;
+      }
     );
-    state.child = child;
-    state.lastLine = undefined;
+    if (owner === 'bot') state.child = child;
     const exit = await child.exited;
-    state.child = undefined;
-    return exit;
+    if (owner === 'bot') state.child = undefined;
+    return { exit, lastLine };
   }
 
   private async sequence(
@@ -580,32 +587,40 @@ export class BotManager implements BotLink {
       return true;
     };
     if (!prepared.installed) {
-      const exit = await this.step(projectId, 'install', prepared);
+      const { exit, lastLine } = await this.step(
+        projectId,
+        'install',
+        prepared,
+        'bot'
+      );
       if (stopped()) return;
       if (exit.code !== 0) {
         this.update(projectId, {
           state: 'crashed',
           exitCode: exit.code,
-          lastError: BOT_MESSAGES.installFailed(state.lastLine ?? ''),
+          lastError: BOT_MESSAGES.installFailed(lastLine),
         });
         return;
       }
       this.update(projectId, { state: 'starting' });
     }
     const version = state.codeVersion;
-    const exit = await this.step(projectId, 'build', prepared);
+    const { exit, lastLine } = await this.step(
+      projectId,
+      'build',
+      prepared,
+      'bot'
+    );
     if (stopped()) return;
     if (exit.code !== 0) {
       this.update(projectId, {
         state: 'crashed',
         exitCode: exit.code,
-        lastError: BOT_MESSAGES.buildFailed(state.lastLine ?? ''),
+        lastError: BOT_MESSAGES.buildFailed(lastLine),
       });
       return;
     }
     state.builtVersion = version;
-    state.lastLine = undefined;
-    state.lastErrorLine = undefined;
 
     const { child, handle } = this.spawn(
       projectId,
@@ -616,11 +631,18 @@ export class BotManager implements BotLink {
         message: { type: 'shutdown' } satisfies ToBot,
         messageGraceMs: this.timing.stopGraceMs,
         signalGraceMs: this.timing.stopGraceMs,
+      },
+      (stream, line) => {
+        if (stream === 'stderr' && line.trim() !== '') {
+          state.lastErrorLine = line;
+        }
       }
     );
     state.child = child;
     state.handle = handle;
-    handle.onMessage((raw) => this.onBotMessage(projectId, handle, raw));
+    handle.onMessage((raw) => {
+      this.onBotMessage(projectId, handle, raw);
+    });
     this.update(projectId, {
       state: 'starting',
       pid: child.pid,
@@ -801,7 +823,7 @@ export class BotManager implements BotLink {
       }
       const version = state.codeVersion;
       await state.sandbox?.child.stop();
-      const exit = await this.step(projectId, 'build', prepared);
+      const { exit } = await this.step(projectId, 'build', prepared, 'sandbox');
       if (exit.code !== 0) {
         throw new IrisBoxError('runtime', BOT_MESSAGES.sandboxBuildFailed);
       }
@@ -827,7 +849,9 @@ export class BotManager implements BotLink {
     const state = this.state(projectId);
     const secrets = await this.projectSecrets(projectId, prepared.project);
     let lastLine = '';
-    // Iris 주소·토큰은 주지 않는다: 샌드박스는 아무것도 보내지 않는다
+    // Iris 주소·토큰은 주지 않는다: 샌드박스는 카카오톡으로 아무것도 보내지 않는다.
+    // 프로젝트 비밀값은 준다 — "코드 함수" 단계의 사람 함수는 샌드박스에서도 실제로 실행되고(docs/STUDIO.md 5.2,
+    // 화면이 "이 기능은 직접 쓴 코드를 실행합니다" 로 알린다) secret() 으로 그 값을 읽는다. http 단계는 기본이 가짜 응답이다
     const env = this.baseEnv(prepared.project, {
       ...secrets,
       TZ: prepared.project.bot.timezone,
@@ -843,7 +867,7 @@ export class BotManager implements BotLink {
         messageGraceMs: this.timing.stopGraceMs,
         signalGraceMs: this.timing.stopGraceMs,
       },
-      (line) => {
+      (_stream, line) => {
         if (line.trim() !== '') lastLine = line;
       }
     );

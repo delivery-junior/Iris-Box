@@ -211,8 +211,33 @@ describe('시작', () => {
       h.manager.start(PROJECT_ID),
       h.manager.start(PROJECT_ID),
     ]);
-    expect(a.state).toBe('starting');
+    // 어느 쪽이 먼저 들어갔든 둘 다 진행 중인 상태를 받고, 봇은 한 번만 띄운다
+    expect(['starting', 'running']).toContain(a.state);
     expect(['starting', 'running']).toContain(b.state);
+    await idle(h, 'running');
+    expect(h.host.children.map(h.kindOf)).toEqual(['build', 'run']);
+  });
+
+  it('접속 정보를 기다리는 사이에 먼저 시작된 것이 있으면 그 상태를 돌려준다', async () => {
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    let first = true;
+    const h = setup({
+      connections: {
+        async connection() {
+          if (first) {
+            first = false;
+            await gate;
+          }
+          return { url: 'http://127.0.0.1:9' };
+        },
+      },
+    });
+    const slow = h.manager.start(PROJECT_ID);
+    const fast = await h.manager.start(PROJECT_ID);
+    expect(fast.state).toBe('starting');
+    release();
+    expect(['starting', 'running']).toContain((await slow).state);
     await idle(h, 'running');
     expect(h.host.children.map(h.kindOf)).toEqual(['build', 'run']);
   });
