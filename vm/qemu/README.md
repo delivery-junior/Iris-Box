@@ -54,12 +54,13 @@ COPYING  COPYING.LIB  LICENSE  NOTICE  THIRD-PARTY.txt
 QEMU 는 GPL-2.0 이다(일부 LGPL·BSD 등). 우리가 바이너리를 배포하므로 **같은 릴리스에** 아래를 함께 올린다
 (GPL-2.0 3조: 같은 곳에서 소스를 받을 수 있게 하면 소스를 함께 배포한 것으로 본다).
 
-| 릴리스 파일                                                            | 내용                                                                                                                                                 |
-| ---------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `qemu-<판>-source.tar.xz` (+ `.sig`)                                   | 빌드에 쓴 **바로 그** 공식 소스 묶음. `qemu.env` 의 SHA-256 과 같다. 펌웨어(`share/qemu/`, Windows 는 `bin/share/`)의 소스도 이 안의 `roms/` 에 있다 |
-| `iris-box-qemu-build-scripts.tar.gz`                                   | 이 폴더, `vm/guest/`, 워크플로 — 빌드를 다시 하는 데 필요한 스크립트 전부                                                                            |
-| `third-party-sources-<os>-<arch>.tar`                                  | 함께 넣은 라이브러리(glib 은 LGPL-2.1+)의 그 판 소스와 목록(`-bom.txt`)                                                                              |
-| 묶음 안의 `COPYING` `COPYING.LIB` `LICENSE` `NOTICE` `THIRD-PARTY.txt` | 라이선스 전문, 출처, 함께 넣은 것의 목록                                                                                                             |
+| 릴리스 파일                                                            | 내용                                                                                                                                                                 |
+| ---------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `qemu-<판>-source.tar.xz` (+ `.sig`)                                   | 빌드에 쓴 **바로 그** 공식 소스 묶음. `qemu.env` 의 SHA-256 과 같다. 펌웨어(`share/qemu/`, Windows 는 `bin/share/`)의 소스도 이 안의 `roms/` 에 있다                 |
+| `iris-box-qemu-build-scripts.tar.gz`                                   | 이 폴더, `vm/guest/`, 워크플로 — 빌드를 다시 하는 데 필요한 스크립트 전부                                                                                            |
+| `third-party-sources-<os>-<arch>.tar`                                  | 함께 넣은 라이브러리(glib 은 LGPL-2.1+)의 그 판 소스와 목록(`-bom.txt`)                                                                                              |
+| `iris-box-guest-<판>-sources.tar`                                      | 게스트 이미지에 든 Alpine 패키지(커널 linux-lts, busybox 등)의 소스: 패키지를 빌드한 aports 커밋의 APKBUILD·패치와 `source=` 파일. 목록은 안의 `guest-srclist-*.txt` |
+| 묶음 안의 `COPYING` `COPYING.LIB` `LICENSE` `NOTICE` `THIRD-PARTY.txt` | 라이선스 전문, 출처, 함께 넣은 것의 목록                                                                                                                             |
 
 앱의 "받을 것" 화면과 라이선스 표시는 목록의 `license`·`sourceUrl`(이 릴리스 주소)·`notice` 를 그대로 보여 준다.
 
@@ -79,6 +80,16 @@ QEMU 는 GPL-2.0 이다(일부 LGPL·BSD 등). 우리가 바이너리를 배포�
 ## 게스트 이미지
 
 `guest` 작업이 `vm/guest/build.sh` 로 x86_64·aarch64 이미지를 만들고 `guest-pack.sh` 로 묶어, QEMU 부팅 확인에 쓴다.
-**릴리스에는 아직 올리지 않는다.** 커널(linux-lts)·busybox 등이 GPL 이라, 올리려면 그 판의 소스(Alpine aports + distfiles)를
-같은 릴리스에 함께 두는 방법을 먼저 정해야 한다(지금 묶음의 `NOTICE` 는 출처 주소만 적는다 — 주소만으로는 미러가 옛 판을 지우면
-의무를 지키지 못한다). 정해지기 전까지 앱의 게스트 이미지 항목은 "미정"이다.
+태그에서는 **QEMU 와 같은 릴리스**에 `iris-box-guest-<판>-<구조>.tar.gz` 로 올린다(소유자 결정, 2026-12-07).
+
+커널(linux-lts)·busybox 등이 GPL 이라 그 판의 소스를 같은 릴리스에 둔다(`guest-sources` 작업):
+
+1. `provision.sh` 가 루트 파일시스템의 apk 설치 기록(`lib/apk/db/installed`)을 남긴다(묶음에는 넣지 않음).
+2. `guest-srclist.py` 가 그 기록에서 파일이 있는 패키지마다 origin(APKBUILD 이름)·판·빌드한 aports 커밋을 뽑는다.
+   파일이 없는 메타 패키지(alpine-base, linux-firmware-none 등)는 배포하는 바이너리가 없어 뺀다.
+3. `guest-sources.sh` 가 게스트를 만든 것과 같은 alpine 컨테이너에서 (origin, 판)마다 그 커밋의 aports 폴더를 git 으로 받고(GitHub 미러 — gitlab.alpinelinux.org 는 자동 요청을 HTTP 418 로 막는다. 커밋 해시가 내용을 고정한다)(APKBUILD 판이
+   설치된 판과 같은지 확인), 구조(x86_64·aarch64)마다 `abuild fetch verify` 로 `source=` 파일을 받아 sha512sums 로 확인한다
+   (Alpine distfiles 미러를 먼저). 폴더는 `<repo>/<origin>-<판>/` 이다.
+4. 두 구조의 목록을 합쳐 `iris-box-guest-<판>-sources.tar` 하나로 묶는다.
+
+앱의 게스트 이미지 항목(`artifacts/vm.ts`)은 릴리스를 공개하고 해시를 넣기 전까지 "미정"이다.

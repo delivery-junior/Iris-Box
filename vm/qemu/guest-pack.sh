@@ -23,8 +23,9 @@ $NAME — Iris-Box vm driver guest image (https://github.com/delivery-junior/Iri
 Built by vm/guest/build.sh from Alpine Linux $BRANCH packages (signed by Alpine, verified by apk).
 The package list with exact versions is in manifest.txt. Main licences: linux-lts kernel GPL-2.0-only,
 busybox GPL-2.0-only, e2fsprogs GPL-2.0, podman Apache-2.0, qemu-guest-agent GPL-2.0.
-Upstream sources of these exact versions: Alpine aports ($BRANCH-stable branch,
-https://gitlab.alpinelinux.org/alpine/aports) and https://distfiles.alpinelinux.org/distfiles/v$BRANCH/
+Sources of these exact versions (the aports APKBUILD and patches at the commit each package was built from,
+and every source= file) are published next to this file in the same GitHub release:
+iris-box-guest-$GUEST_VERSION-sources.tar. Upstream: https://gitlab.alpinelinux.org/alpine/aports
 
 Iris-Box files added on top (vm/guest/rootfs/) are MIT. 딜리버리 막내 · Iris-Box is not affiliated with Alpine Linux.
 NOTICE
