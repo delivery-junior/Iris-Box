@@ -863,11 +863,13 @@ export const studioControllers = [
 | 보여 주는 것 | Iris-EX | 비고 |
 |---|---|---|
 | 연결 상태: 이름·버전, 인증, TLS 지문, 봇 ID, 실시간 감지 방식 | `GET /healthz`, `GET /ex/info` | `https` 이면 처음 연결할 때 지문을 보여 주고 확인받아 고정한다 |
-| 방 목록 | `GET /rooms?limit=100` | **최근 대화가 있던 방만** 나온다 → 목록에 없는 방은 ID 를 직접 넣게 한다([공백 6](#9-먼저-메워야-할-공백)) |
-| 멤버 목록 (봇 관리자 고르기, 샌드박스의 보낸 사람) | `GET /room/{id}/members` | 역할(방장·부방장)이 없다 → 샌드박스에서 역할은 직접 고른다([공백 6](#9-먼저-메워야-할-공백)) |
+| 방 목록 | `GET /rooms?limit=100`, Iris-EX 0.3.0 이상이면 `GET /rooms?all=true&limit&cursor` | 0.3.0 이상이면 최근 대화가 없던 방까지 모두, 방 종류·인원과 함께 나온다. 그 전 판은 **최근 대화가 있던 방만** 나온다 → 목록에 없는 방은 ID 를 직접 넣게 한다([공백 6](#9-먼저-메워야-할-공백)) |
+| 멤버 목록 (봇 관리자 고르기, 샌드박스의 보낸 사람, 방 화면) | `GET /room/{id}/members`, 0.3.0 이상이면 `?roles=true` | 0.3.0 이상이면 오픈채팅 역할(방장·부방장·일반·봇)을 함께 보여 준다. 그 전 판은 역할이 없다 → 샌드박스에서 역할은 직접 고른다 |
 | 최근 메시지 ("이 메시지로 시험") | `GET /chat/{room}/messages` | 글은 잘라서, 글자로만 보여 준다 |
 | 실시간 메시지 | `WS /ws` | 구독자가 여럿이어도 된다(봇과 Studio 가 함께 붙는다) |
-| 데몬 로그 | `GET /process-status` 의 `logs` | |
+| 데몬 로그 (로그 화면의 "Iris-EX 로그") | Iris-EX 0.2.0 이상이면 `GET /ex/logs?since&limit` | 마지막으로 본 줄 뒤부터 이어 읽고, 최근 1,000줄까지 둔다. 버퍼에서 밀려난 줄이 있으면(`gap`) 알린다. 그 전 판은 "0.2.0 이상이 필요"만 보인다 |
+| 시험 전송 결과 | Iris-EX 0.2.0 이상이면 `GET /ex/reply/{id}` | 전송 확인됨 · 시간 초과 · 실패 · 확인 중을 알림으로 보인다 |
+| 닉네임 변경 알림 켜기·끄기 (방 화면) | Iris-EX 0.3.0 이상이면 `POST /config/memberevents` | 켜는 것은 확인 창을 거친다(그 Iris-EX 에 붙은 모든 봇에 적용). Iris-EX 가 설정을 저장하지 못하면 다시 시작할 때 돌아간다고 알린다 |
 | 설정 경고 | `GET /config` | 시스템 이벤트가 꺼져 있으면 "입장·퇴장 기능이 동작하지 않습니다" |
 
 부르지 않는 것: `/aot`, `/query`, `/decrypt`, `DELETE /chat/logs`, `/process-command`
@@ -1029,7 +1031,8 @@ node-iris 에는 프레임을 실제 수신과 같은 경로로 흘려보내는 
 | 5 | 기능 편집 | `DjModal` 의 서랍(`dj-drawer-xl`), `AdminSegmentedTabs`, `SettingSection` · `SettingRow` · `ToggleSwitch`, `SettingSegment` · `SettingChoiceList` · `SettingSearchInput`, `FIELD_INPUT` · `FIELD_SELECT`, `SaveStateTag`, `ModalSaveFooter` + `useUnsavedCloseGuard` | `studio.feature` `studio.saveFeature` |
 | 6 | 샌드박스 | 두 칸 나눔, `dj-card`, `dj-table`(단계별 기록), `[data-ai-pending]` 모양("시험 중" 표시) | `studio.sandbox` `studio.testSend` `iris.recentMessages` |
 | 7 | "직접 수정됨" 카드 | `dj-card-muted`, `dj-tag-warn`, `dj-btn-ink` + `dj-btn-line` | `studio.diff` `studio.revert` `studio.eject` `app.openInEditor` |
-| 8 | 봇 로그 | `AdminSegmentedTabs`(로그 / 실행 기록), 모노 목록, `SettingSearchInput` | `bot.log` `bot.trace` `runtime.log` |
+| 8 | 봇 로그 | `AdminSegmentedTabs`(로그 / 실행 기록 / Iris-EX 로그), 모노 목록, `SettingSearchInput` | `bot.log` `bot.trace` `runtime.log` `iris.daemonLogs` |
+| 11 | 방 | `TabHeader`(연결 이름 · Iris-EX 버전 · 답장 상태 뱃지), `SettingSection` · `ToggleSwitch`(닉네임 변경 알림), `dj-table`(방 · 멤버), "더 보기" | `iris.connections` `iris.allRooms` `iris.rooms` `iris.members` `iris.setMemberEvents` |
 | 9 | 설정 | `SettingSection` · `SettingRow`, `ToggleSwitch`, `DjModal`(가운데 `sm`) | `iris.saveConnection` `app.editors` |
 | 10 | 봇 프로젝트 만들기·열기, 프로젝트 띠 | `SettingEmpty`(빈 화면, 주황 채움 "새 봇 만들기" 하나), `DjModal`(가운데 `md`), `dj-card` 띠 + `dj-tag` | `studio.projects` `studio.createProject` `studio.openProject` `iris.connections` `bot.status` `bot.start` `bot.stop` |
 
@@ -1281,6 +1284,19 @@ Studio 쪽 길(기능 · 샌드박스 · 로그)의 맨 위. 처음 쓰는 사�
 
 - 실행 기록 보기: 기능별로 묶은 표(시각 · 기능 · 어디서 · 결과 · 비고). 막힘은 `dj-tag-warn`, 오류는 `dj-tag-bad`.
 - 빈 상태: "봇이 꺼져 있습니다" + "봇 시작". 봇이 죽었으면 위에 `dj-tag-bad` "멈춤 (종료 코드 1)" + 마지막 오류 줄 + "다시 시작".
+- Iris-EX 로그 보기: 프로젝트가 쓰는 Iris-EX 의 데몬 로그(`iris.daemonLogs`, 0.2.0 이상). 새로고침은 마지막 줄 뒤부터 이어 읽는다.
+  봇 로그와 달리 지우기는 없다. 연결이 끊겼거나 그 전 판이면 그 이유 한 줄만 보인다.
+
+#### 화면 11 — 방
+
+프로젝트의 접속 프로필로 연결한 Iris 의 방과 멤버. 위 뱃지에 연결 이름, Iris-EX 이름·버전, 답장 상태(`textReply`: 답장 정상 / 답장 주의).
+
+- **닉네임 변경 알림**(Iris-EX 0.3.0 이상): `ToggleSwitch`. 켜면 런타임의 `studio.onNicknameChange` 로 이벤트가 온다.
+  Iris-EX 전체 설정이라 켜기는 확인 창을 거친다. 그 전 판이면 꺼진 채 "0.3.0 이상에서 사용할 수 있습니다".
+- **방 목록**: 0.3.0 이상이면 전체 방(`iris.allRooms`, 50개씩 "더 보기") — 방 이름 · 종류(오픈채팅 · 그룹 · 1:1 · 나와의 채팅) · 인원 · 최근 대화 · 방 ID.
+  그 전 판은 최근 대화가 있던 방만(`iris.rooms`), 종류 · 인원 칸 없이.
+- **멤버**: 방의 "멤버"를 누르면 아래에 표(닉네임 · 역할 · 사용자 ID). 역할은 0.3.0 이상의 오픈채팅방에서만.
+- 연결이 끊겼으면 `dj-tag-bad` "연결 끊김" + 다시 시도. 방 이름·닉네임은 Iris 에서 온 글이라 글자로만 그린다.
 
 #### 화면 9 — 설정
 

@@ -6,7 +6,7 @@ import { createContext, useContext } from 'react';
 import type { LogBuffer } from './BotLogs.tsx';
 
 /** Studio 가 맡는 화면 (화면 틀의 Route 가운데 Studio 쪽) */
-export type StudioRoute = 'features' | 'sandbox' | 'logs';
+export type StudioRoute = 'features' | 'rooms' | 'sandbox' | 'logs';
 
 export interface StudioContextValue {
   client: RpcClient;

@@ -1,4 +1,4 @@
-// 화면 8 — 봇 로그. 두 보기: 로그(표준 출력 · 오류를 줄 단위로, 최근 5,000줄) / 실행 기록(기능별 트리거 → 조건 → 단계).
+// 화면 8 — 봇 로그. 세 보기: 로그(표준 출력 · 오류를 줄 단위로, 최근 5,000줄) / 실행 기록(기능별 트리거 → 조건 → 단계) / Iris-EX 로그(IrisLogs).
 // 로그에는 대화 내용이 들어 있다 — 글자로만 그리고, 이 컴퓨터 밖으로 보내지 않는다.
 import type { EventPayload, RpcClient } from '@iris-box/contract';
 import { Button } from '@iris-box/ui';
@@ -21,6 +21,7 @@ import { useBotStatus } from './FeatureList.tsx';
 import { useAllowedHostsGate } from './hostsGate.ts';
 import { errorText } from './load.ts';
 import { ErrorBlock } from './states.tsx';
+import { IrisLogs } from './IrisLogs.tsx';
 import { traceLabel } from './trace.ts';
 
 /** 화면에 남기는 줄 수 (docs/STUDIO.md 5.5) */
@@ -88,7 +89,7 @@ export function BotLogs() {
   const { lines, traces } = logs;
   const { bot, setBot } = useBotStatus();
   const guarded = useAllowedHostsGate();
-  const [view, setView] = useState<'log' | 'trace'>('log');
+  const [view, setView] = useState<'log' | 'trace' | 'iris'>('log');
   const [filter, setFilter] = useState<'all' | 'errors'>('all');
   const [query, setQuery] = useState('');
   const [follow, setFollow] = useState(true);
@@ -148,11 +149,18 @@ export function BotLogs() {
                   label: LOGS.viewTrace,
                   panelId: 'studio-logs-panel',
                 },
+                {
+                  value: 'iris',
+                  label: LOGS.viewIris,
+                  panelId: 'studio-logs-panel',
+                },
               ]}
             />
-            <Button onClick={() => logs.clear(view)}>
-              <span>{LOGS.clear}</span>
-            </Button>
+            {view === 'iris' ? null : (
+              <Button onClick={() => logs.clear(view)}>
+                <span>{LOGS.clear}</span>
+              </Button>
+            )}
           </>
         }
         footer={
@@ -185,122 +193,130 @@ export function BotLogs() {
           ) : undefined
         }
       />
-      {bot === null ? (
-        <SkelGroup>
-          <SkelCard lines={2} />
-        </SkelGroup>
-      ) : null}
-      {bot?.state === 'crashed' ? (
-        <ErrorBlock
-          title={LOGS.crashed(bot.exitCode)}
-          message={bot.lastError ?? ''}
-          extra={
-            <Button
-              variant="ink"
-              disabled={busy}
-              onClick={() => act('bot.restart')}
-            >
-              <span>{LOGS.restart}</span>
-            </Button>
-          }
-        />
-      ) : null}
-      {bot?.state === 'stopped' && lines.length === 0 ? (
-        <div className="dj-card">
-          <SettingEmpty
-            title={LOGS.offTitle}
-            description={LOGS.offDescription}
-            action={
-              <Button
-                variant="ink"
-                disabled={busy}
-                onClick={() => act('bot.start')}
-              >
-                <span>{LOGS.start}</span>
-              </Button>
-            }
-          />
+      {view === 'iris' ? (
+        <div id="studio-logs-panel" role="tabpanel" aria-label={LOGS.viewIris}>
+          <IrisLogs />
         </div>
       ) : (
-        <div
-          id="studio-logs-panel"
-          role="tabpanel"
-          aria-label={view === 'log' ? LOGS.viewLog : LOGS.viewTrace}
-        >
-          {view === 'log' ? (
-            <div className="dj-card dj-pad">
-              {lines.length === 0 ? (
-                <p className="dj-note">{LOGS.empty}</p>
-              ) : shown.length === 0 ? (
-                <p className="dj-note">{LOGS.noMatch}</p>
-              ) : null}
-              <ol
-                ref={listRef}
-                className="dj-block-list dj-mono"
-                role="log"
-                aria-label={LOGS.list}
-              >
-                {shown.map((line) => (
-                  <li key={line.seq}>
-                    <span className="dj-muted">{clock(line.timeMs)}</span>{' '}
-                    {line.stream === 'stderr' ? (
-                      <ToneTag tone="bad" text={LOGS.stderr} />
-                    ) : (
-                      <span className="dj-muted">{LOGS.stdout}</span>
-                    )}{' '}
-                    {line.line}
-                  </li>
-                ))}
-              </ol>
-              <p className="dj-hint">{LOGS.kept(MAX_LINES)}</p>
+        <>
+          {bot === null ? (
+            <SkelGroup>
+              <SkelCard lines={2} />
+            </SkelGroup>
+          ) : null}
+          {bot?.state === 'crashed' ? (
+            <ErrorBlock
+              title={LOGS.crashed(bot.exitCode)}
+              message={bot.lastError ?? ''}
+              extra={
+                <Button
+                  variant="ink"
+                  disabled={busy}
+                  onClick={() => act('bot.restart')}
+                >
+                  <span>{LOGS.restart}</span>
+                </Button>
+              }
+            />
+          ) : null}
+          {bot?.state === 'stopped' && lines.length === 0 ? (
+            <div className="dj-card">
+              <SettingEmpty
+                title={LOGS.offTitle}
+                description={LOGS.offDescription}
+                action={
+                  <Button
+                    variant="ink"
+                    disabled={busy}
+                    onClick={() => act('bot.start')}
+                  >
+                    <span>{LOGS.start}</span>
+                  </Button>
+                }
+              />
             </div>
           ) : (
-            <Table
-              caption={LOGS.traceCaption}
-              rows={[...traces].sort(
-                (a, b) =>
-                  a.featureId.localeCompare(b.featureId) || b.seq - a.seq
+            <div
+              id="studio-logs-panel"
+              role="tabpanel"
+              aria-label={view === 'log' ? LOGS.viewLog : LOGS.viewTrace}
+            >
+              {view === 'log' ? (
+                <div className="dj-card dj-pad">
+                  {lines.length === 0 ? (
+                    <p className="dj-note">{LOGS.empty}</p>
+                  ) : shown.length === 0 ? (
+                    <p className="dj-note">{LOGS.noMatch}</p>
+                  ) : null}
+                  <ol
+                    ref={listRef}
+                    className="dj-block-list dj-mono"
+                    role="log"
+                    aria-label={LOGS.list}
+                  >
+                    {shown.map((line) => (
+                      <li key={line.seq}>
+                        <span className="dj-muted">{clock(line.timeMs)}</span>{' '}
+                        {line.stream === 'stderr' ? (
+                          <ToneTag tone="bad" text={LOGS.stderr} />
+                        ) : (
+                          <span className="dj-muted">{LOGS.stdout}</span>
+                        )}{' '}
+                        {line.line}
+                      </li>
+                    ))}
+                  </ol>
+                  <p className="dj-hint">{LOGS.kept(MAX_LINES)}</p>
+                </div>
+              ) : (
+                <Table
+                  caption={LOGS.traceCaption}
+                  rows={[...traces].sort(
+                    (a, b) =>
+                      a.featureId.localeCompare(b.featureId) || b.seq - a.seq
+                  )}
+                  rowKey={(row) => String(row.seq)}
+                  empty={<SettingEmpty compact title={LOGS.traceEmpty} />}
+                  columns={[
+                    {
+                      key: 'time',
+                      header: LOGS.colTime,
+                      numeric: true,
+                      render: (row) => clock(row.receivedMs),
+                    },
+                    {
+                      key: 'feature',
+                      header: LOGS.colFeature,
+                      render: (row) => (
+                        <span className="dj-mono">{row.featureId}</span>
+                      ),
+                    },
+                    {
+                      key: 'at',
+                      header: LOGS.colAt,
+                      render: (row) => traceLabel(row.at),
+                    },
+                    {
+                      key: 'outcome',
+                      header: LOGS.colOutcome,
+                      render: (row) => (
+                        <ToneTag
+                          tone={OUTCOME[row.outcome].tone}
+                          text={OUTCOME[row.outcome].text}
+                        />
+                      ),
+                    },
+                    {
+                      key: 'note',
+                      header: LOGS.colNote,
+                      render: (row) => row.note ?? '',
+                    },
+                  ]}
+                />
               )}
-              rowKey={(row) => String(row.seq)}
-              empty={<SettingEmpty compact title={LOGS.traceEmpty} />}
-              columns={[
-                {
-                  key: 'time',
-                  header: LOGS.colTime,
-                  numeric: true,
-                  render: (row) => clock(row.receivedMs),
-                },
-                {
-                  key: 'feature',
-                  header: LOGS.colFeature,
-                  render: (row) => (
-                    <span className="dj-mono">{row.featureId}</span>
-                  ),
-                },
-                {
-                  key: 'at',
-                  header: LOGS.colAt,
-                  render: (row) => traceLabel(row.at),
-                },
-                {
-                  key: 'outcome',
-                  header: LOGS.colOutcome,
-                  render: (row) => (
-                    <ToneTag
-                      tone={OUTCOME[row.outcome].tone}
-                      text={OUTCOME[row.outcome].text}
-                    />
-                  ),
-                },
-                {
-                  key: 'note',
-                  header: LOGS.colNote,
-                  render: (row) => row.note ?? '',
-                },
-              ]}
-            />
+            </div>
           )}
-        </div>
+        </>
       )}
     </section>
   );

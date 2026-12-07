@@ -1,11 +1,10 @@
 // 화면 틀: 왼쪽 사이드바 + 위 막대 + 백엔드 상태 띠 + 본문 (docs/STUDIO.md 7장의 그림).
 // 길 찾기는 상태 하나(route)로 한다. 실행 화면(홈·화면 보기·설정)은 renderer/runtime(WP-12),
-// Studio 화면(기능 · 샌드박스 · 로그)은 renderer/studio 의 StudioScreen(WP-13) — 아직 없는 화면은 자리 표시.
+// Studio 화면(기능 · 방 · 샌드박스 · 로그)은 renderer/studio 의 StudioScreen(WP-13).
 import type { RpcClient } from '@iris-box/contract';
 import { Kicker } from '@iris-box/ui';
 import {
   LiveDot,
-  SettingEmpty,
   ThemeToggle,
   useTheme,
   type Theme,
@@ -31,16 +30,9 @@ import {
   SettingsScreen,
   useActivityLog,
 } from '../runtime/index.ts';
-import { StudioScreen, type StudioRoute } from '../studio/StudioScreen.tsx';
+import { StudioScreen } from '../studio/StudioScreen.tsx';
 import { SidebarBrand } from './Brand.tsx';
-import {
-  BACKEND_STATE,
-  BAND,
-  NAV,
-  PLACEHOLDER,
-  ROUTE_LABEL,
-  type Route,
-} from './copy.ts';
+import { BACKEND_STATE, BAND, NAV, ROUTE_LABEL, type Route } from './copy.ts';
 
 export type Connection =
   | { state: 'waiting' }
@@ -57,11 +49,6 @@ const NAV_ICON: Record<Route, LucideIcon> = {
   logs: ScrollText,
   settings: Settings,
 };
-
-/** Studio 화면(WP-13)이 맡는 길 */
-const STUDIO_ROUTES: readonly Route[] = ['features', 'sandbox', 'logs'];
-const isStudio = (route: Route): route is StudioRoute =>
-  STUDIO_ROUTES.includes(route);
 
 export interface ShellProps {
   connection: Connection;
@@ -109,17 +96,6 @@ export function BackendBand({ status }: { status: BackendStatus | undefined }) {
         </div>
       ))}
     </>
-  );
-}
-
-function Placeholder({ route }: { route: Route }) {
-  return (
-    <section className="dj-card" aria-label={ROUTE_LABEL[route]}>
-      <SettingEmpty
-        title={PLACEHOLDER.title}
-        description={PLACEHOLDER.description}
-      />
-    </section>
   );
 }
 
@@ -213,7 +189,8 @@ export function Shell({
               secretProtection={status?.secretProtection}
               focusAllowedHosts={focusAllowedHosts}
             />
-          ) : isStudio(route) ? (
+          ) : (
+            // 나머지 길(기능 · 방 · 샌드박스 · 로그)은 Studio 화면이 맡는다
             <StudioScreen
               route={route}
               client={client ?? null}
@@ -224,8 +201,6 @@ export function Shell({
                 setRoute('settings');
               }}
             />
-          ) : (
-            <Placeholder route={route} />
           )}
         </main>
       </div>
