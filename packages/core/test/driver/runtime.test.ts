@@ -385,7 +385,9 @@ it('vm: prepare · up · down 은 드라이버의 같은 흐름을 쓴다', asyn
   // 안드로이드를 기다리는 동안에는 작업 잠금을 풀어 둔다 (그사이 다른 작업 — 예: 끄기 — 이 잠금을 잡을 수 있다)
   const lockFree: boolean[] = [];
   const sys = vmSys({
-    agent: execAgent(() => {
+    agent: execAgent((path) => {
+      // 켤 때 시계를 맞추는 명령(date)은 상태 읽기가 아니다
+      if (path !== '/bin/cat') return { out: '' };
       if (states.length > 0) {
         try {
           acquireDriverLock(sys.home, 'down').release();
