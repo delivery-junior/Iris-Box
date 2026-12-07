@@ -29,6 +29,7 @@ import {
   rooms,
   welcome,
 } from '../../../studio-core/test/fixtures.ts';
+import { nodeProjectFs, type ProjectFs } from '../../src/studio/project-fs.ts';
 import { GRANT, HOME, studioHarness } from './harness.ts';
 
 const cleanups: (() => void)[] = [];
@@ -283,6 +284,44 @@ describe('새 폴더에 만들기 (createProject 의 folder)', () => {
     expect(readdirSync(h.dir)).toEqual([]);
   });
 
+  it('런타임 묶음이 틀리면 폴더를 만들기 전에 config 오류 (빈 폴더를 남기지 않는다)', async () => {
+    const h = setup({
+      deps: {
+        runtimePackages: async () => [
+          { name: 'left-pad', fileName: 'x.tgz', bytes: new Uint8Array() },
+        ],
+      },
+    });
+    await expect(create(h, '새 봇')).rejects.toMatchObject({ code: 'config' });
+    expect(readdirSync(h.dir)).toEqual([]);
+  });
+
+  it('폴더를 만든 뒤 쓰기에 실패하면 그 폴더를 지우고 처음 오류를 알린다 (다시 만들 수 있게)', async () => {
+    const real = nodeProjectFs();
+    let failWrites = true;
+    let failRemove = false;
+    const fs: ProjectFs = {
+      ...real,
+      writeNew: async (path, data) => {
+        if (failWrites) throw new Error('ENOSPC');
+        await real.writeNew(path, data);
+      },
+      removeTree: async (path) => {
+        if (failRemove) throw new Error('EBUSY');
+        await real.removeTree(path);
+      },
+    };
+    const h = setup({ deps: { fs } });
+    await expect(create(h, '새 봇')).rejects.toThrow('ENOSPC');
+    expect(readdirSync(h.dir)).toEqual([]);
+    expect(await h.service.projects()).toEqual({ projects: [] });
+    // 지우기마저 실패해도 처음 오류
+    failRemove = true;
+    await expect(create(h, '둘째')).rejects.toThrow('ENOSPC');
+    failWrites = false;
+    expect(await create(h, '새 봇')).toEqual({ projectId: 'bot' });
+  });
+
   it('고른 폴더 자체가 Studio 프로젝트여도 folder 가 있으면 그 아래에 새로 만든다', async () => {
     const h = setup();
     h.write('studio/project.json', JSON.stringify(fixtureProject));
@@ -364,6 +403,35 @@ describe('런타임 묶음 (runtimePackages)', () => {
     expect(asked).toBe(0);
     expect(existsSync(join(h.dir, VENDOR_DIR))).toBe(false);
     expect(h.read('package.json')).toBe('{"name":"mine"}');
+  });
+
+  it('vendor/ 에 같은 내용이 이미 있으면 그대로 두고, 다른 것이 있으면 아무것도 쓰지 않고 input', async () => {
+    const same = setup({ deps: { runtimePackages: async () => packages } });
+    mkdirSync(join(same.dir, VENDOR_DIR));
+    writeFileSync(
+      join(same.dir, VENDOR_DIR, packages[0]!.fileName),
+      new Uint8Array([1, 2, 3])
+    );
+    await same.create();
+    expect(existsSync(join(same.dir, 'studio/project.json'))).toBe(true);
+
+    const path = `${VENDOR_DIR}/${packages[1]!.fileName}`;
+    for (const conflict of ['다름', 'folder', 'link']) {
+      const h = setup({ deps: { runtimePackages: async () => packages } });
+      mkdirSync(join(h.dir, VENDOR_DIR));
+      const target = join(h.dir, path);
+      if (conflict === '다름') writeFileSync(target, 'other');
+      if (conflict === 'folder') mkdirSync(target);
+      if (conflict === 'link') symlinkSync(join(h.root, 'none'), target);
+      await expect(h.create()).rejects.toMatchObject({
+        code: 'input',
+        message: STUDIO_MESSAGES.vendorConflict(path),
+      });
+      expect(readdirSync(h.dir)).toEqual([VENDOR_DIR]);
+      expect(readdirSync(join(h.dir, VENDOR_DIR))).toEqual([
+        packages[1]!.fileName,
+      ]);
+    }
   });
 
   it('정한 이름·파일 이름이 아니면 하나도 쓰지 않고 config 오류', async () => {

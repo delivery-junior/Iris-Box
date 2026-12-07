@@ -8,7 +8,7 @@
 // 화면은 표(grant)만 안다 (docs/ARCHITECTURE.md "preload 가 내놓는 것", "비밀값이 사는 곳").
 import { randomBytes } from 'node:crypto';
 import { existsSync } from 'node:fs';
-import { readFile } from 'node:fs/promises';
+import { lstat, readFile } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import {
   channelSecretStore,
@@ -149,26 +149,41 @@ export function studioRuntimePackages(
       exists(join(candidate, 'packages.json'))
     );
     if (dir === undefined) return [];
-    const manifest = JSON.parse(
-      await readFile(join(dir, 'packages.json'), 'utf8')
-    ) as { packages?: unknown };
-    if (!Array.isArray(manifest.packages)) {
-      throw new IrisBoxError(
-        'config',
-        STUDIO_MESSAGES.badRuntimePackage('packages.json')
-      );
+    const bad = (what: string) =>
+      new IrisBoxError('config', STUDIO_MESSAGES.badRuntimePackage(what));
+    let manifest: { packages?: unknown } | null;
+    try {
+      manifest = JSON.parse(
+        await readFile(join(dir, 'packages.json'), 'utf8')
+      ) as { packages?: unknown } | null;
+    } catch {
+      throw bad('packages.json');
     }
+    if (!Array.isArray(manifest?.packages)) throw bad('packages.json');
+    // 하나라도 모양이 틀리면 아무 파일도 읽지 않는다. 파일 이름은 이 폴더 바로 아래의 .tgz 만
+    const entries = (manifest.packages as unknown[]).map((item) => {
+      const { name, fileName } = (item ?? {}) as Record<string, unknown>;
+      if (
+        typeof name !== 'string' ||
+        typeof fileName !== 'string' ||
+        basename(fileName) !== fileName ||
+        !fileName.endsWith('.tgz')
+      ) {
+        throw bad(String(fileName));
+      }
+      return { name, fileName };
+    });
     const packages: RuntimePackage[] = [];
-    for (const item of manifest.packages as {
-      name: string;
-      fileName: string;
-    }[]) {
-      const fileName = basename(String(item.fileName));
-      packages.push({
-        name: String(item.name),
-        fileName,
-        bytes: new Uint8Array(await readFile(join(dir, fileName))),
-      });
+    for (const { name, fileName } of entries) {
+      const path = join(dir, fileName);
+      let bytes: Uint8Array;
+      try {
+        if (!(await lstat(path)).isFile()) throw bad(fileName);
+        bytes = new Uint8Array(await readFile(path));
+      } catch {
+        throw bad(fileName);
+      }
+      packages.push({ name, fileName, bytes });
     }
     return packages;
   };

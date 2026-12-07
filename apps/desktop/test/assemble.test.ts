@@ -21,6 +21,7 @@ import {
 import { IrisBoxError } from '@iris-box/core';
 import type { ProcessLike } from '@iris-box/core/host';
 import { bundledNode } from '@iris-box/backend/bot';
+import { STUDIO_MESSAGES } from '@iris-box/backend/studio';
 import {
   STUDIO_PACKAGES_DIR,
   STUDIO_RUNTIME_VERSION,
@@ -220,22 +221,54 @@ describe('studioRuntimePackages', () => {
       packages: [
         {
           name: '@iris-box/studio-core',
-          fileName: '../../x/iris-box-studio-core-0.0.1.tgz',
+          fileName: 'iris-box-studio-core-0.0.1.tgz',
         },
       ],
     });
     const again = await studioRuntimePackages([first, second])();
-    // 폴더 밖을 가리키는 이름은 마지막 부분만 — 그 폴더 안의 파일을 읽는다
     expect(again.map((p) => p.fileName)).toEqual([
       'iris-box-studio-core-0.0.1.tgz',
     ]);
   });
 
-  it('packages.json 의 모양이 틀리면 config 오류', async () => {
+  it.each([
+    ['모양이 틀림', { packages: 'x' }, 'packages.json'],
+    ['null', null, 'packages.json'],
+    ['항목이 null', { packages: [null] }, 'undefined'],
+    ['이름이 없음', { packages: [{ fileName: 'a.tgz' }] }, 'a.tgz'],
+    [
+      '폴더 밖을 가리킴',
+      { packages: [{ name: 'n', fileName: '../x/a.tgz' }] },
+      '../x/a.tgz',
+    ],
+    ['tgz 가 아님', { packages: [{ name: 'n', fileName: 'a.txt' }] }, 'a.txt'],
+    [
+      '파일이 없음',
+      { packages: [{ name: 'n', fileName: 'none.tgz' }] },
+      'none.tgz',
+    ],
+  ])('packages.json 이 %s 이면 config 오류', async (_, manifest, what) => {
     const dir = join(scratch(), STUDIO_PACKAGES_DIR);
-    fakePackages(dir, { packages: 'x' });
+    fakePackages(dir, manifest);
     await expect(studioRuntimePackages([dir])()).rejects.toMatchObject({
       code: 'config',
+      message: STUDIO_MESSAGES.badRuntimePackage(what),
+    });
+  });
+
+  it('깨진 JSON, 폴더인 묶음도 config 오류 (날 오류를 그대로 올리지 않는다)', async () => {
+    const dir = join(scratch(), STUDIO_PACKAGES_DIR);
+    fakePackages(dir);
+    writeFileSync(join(dir, 'packages.json'), '{');
+    await expect(studioRuntimePackages([dir])()).rejects.toMatchObject({
+      code: 'config',
+      message: STUDIO_MESSAGES.badRuntimePackage('packages.json'),
+    });
+    fakePackages(dir, { packages: [{ name: 'n', fileName: 'sub.tgz' }] });
+    mkdirSync(join(dir, 'sub.tgz'));
+    await expect(studioRuntimePackages([dir])()).rejects.toMatchObject({
+      code: 'config',
+      message: STUDIO_MESSAGES.badRuntimePackage('sub.tgz'),
     });
   });
 });

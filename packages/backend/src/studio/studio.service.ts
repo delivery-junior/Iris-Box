@@ -135,6 +135,10 @@ export const RUNTIME_PACKAGE_NAMES: readonly string[] = [
 const PACKAGE_FILE = /^[a-z0-9][a-z0-9.-]{0,99}\.tgz$/;
 const FOLDER_PATTERN = new RegExp(FOLDER_NAME);
 
+function sameBytes(a: Uint8Array, b: Uint8Array): boolean {
+  return a.length === b.length && a.every((byte, index) => byte === b[index]);
+}
+
 /** package.json 글자의 dependencies 에 묶음 파일을 가리키는 판을 적는다 (나머지는 그대로, 2칸 들여쓰기) */
 function withPackages(
   text: string,
@@ -160,6 +164,8 @@ export const STUDIO_MESSAGES = {
     `"${name}" 폴더가 이미 있습니다. 다른 이름을 적거나 다른 곳을 골라 주세요.`,
   badRuntimePackage: (fileName: string) =>
     `앱에 든 Studio 런타임 묶음이 올바르지 않습니다 (${fileName}). 앱을 다시 설치해 주세요.`,
+  vendorConflict: (path: string) =>
+    `프로젝트 폴더에 이미 ${path} 가 있는데 앱에 든 Studio 런타임 묶음과 다릅니다. 그 파일을 옮기거나 다른 폴더를 골라 주세요.`,
   badProject: (detail: string) =>
     `프로젝트 설정(studio/project.json)을 읽을 수 없습니다. ${detail}`,
   badFeatureId: '기능 ID 로 쓸 수 없는 값입니다.',
@@ -391,18 +397,57 @@ export class StudioService {
     if (hasError(checked.issues)) {
       throw new IrisBoxError('input', firstMessage(checked.issues));
     }
+    // 새 폴더에 만들 때는 package.json 이 있을 수 없다. 묶음은 폴더를 만들기 전에 읽어 둔다 (읽기 실패가 빈 폴더를 남기지 않게)
+    const nodeProject =
+      folder === undefined &&
+      (await parent.entry('package.json')).kind !== 'absent';
+    // 이미 있는 node-iris 프로젝트의 package.json 은 사람 것이라 건드리지 않는다 — 묶음도 넣지 않는다
+    const packages = nodeProject ? [] : await this.runtimePackages();
     let files = parent;
     if (folder !== undefined) {
       const target = this.fs.join(parent.root, folder);
       if ((await this.fs.kind(target)) !== null) {
         throw new IrisBoxError('input', STUDIO_MESSAGES.folderExists(folder));
       }
+      // mkdir 은 이미 있으면 실패한다 — 그러니 아래에서 지우는 폴더는 이번에 만든 것뿐이다
       await this.fs.mkdir(target);
-      files = await ProjectFiles.open(this.fs, target);
+      try {
+        files = await ProjectFiles.open(this.fs, target);
+        await this.writeScaffold(files, project, nodeProject, packages);
+      } catch (error) {
+        // 반쯤 만든 폴더가 남아 다시 만들기를 막지 않게 지운다. 지우기가 실패해도 처음 오류를 알린다
+        await this.fs.removeTree(target).catch(() => undefined);
+        throw error;
+      }
+    } else {
+      await this.writeScaffold(files, project, nodeProject, packages);
     }
-    const nodeProject = (await files.entry('package.json')).kind !== 'absent';
-    // 이미 있는 node-iris 프로젝트의 package.json 은 사람 것이라 건드리지 않는다 — 묶음도 넣지 않는다
-    const packages = nodeProject ? [] : await this.runtimePackages();
+    const projectId = this.deps.registry.add(files.root, id);
+    this.deps.log.info('프로젝트를 만들었습니다', {
+      projectId,
+      addedToExisting: nodeProject,
+      vendored: packages.length,
+    });
+    return { projectId };
+  }
+
+  /** 틀 파일과 런타임 묶음을 쓴다. vendor/ 에 같은 이름의 다른 것이 있으면 아무것도 쓰기 전에 input 오류 */
+  private async writeScaffold(
+    files: ProjectFiles,
+    project: Project,
+    nodeProject: boolean,
+    packages: readonly RuntimePackage[]
+  ): Promise<void> {
+    const pending: RuntimePackage[] = [];
+    for (const item of packages) {
+      const path = `${VENDOR_DIR}/${item.fileName}`;
+      const found = await files.entry(path);
+      if (found.kind === 'absent') {
+        pending.push(item);
+      } else if (found.kind !== 'file' || !sameBytes(found.bytes, item.bytes)) {
+        throw new IrisBoxError('input', STUDIO_MESSAGES.vendorConflict(path));
+      }
+    }
     const scaffold = scaffoldProject(project, {
       runtimeVersion: this.deps.runtimeVersion,
     })
@@ -417,7 +462,7 @@ export class StudioService {
           ? { path: file.path, text: withPackages(file.text, packages) }
           : file
       );
-    for (const item of packages) {
+    for (const item of pending) {
       await files.writeBytesIfAbsent(
         `${VENDOR_DIR}/${item.fileName}`,
         item.bytes
@@ -426,13 +471,6 @@ export class StudioService {
     for (const file of scaffold) {
       await files.writeIfAbsent(file.path, file.text);
     }
-    const projectId = this.deps.registry.add(files.root, id);
-    this.deps.log.info('프로젝트를 만들었습니다', {
-      projectId,
-      addedToExisting: nodeProject,
-      vendored: packages.length,
-    });
-    return { projectId };
   }
 
   /** 런타임 묶음. 이름·파일 이름이 정한 모양이 아니면 하나도 쓰지 않는다 (앱을 잘못 포장한 것) */
