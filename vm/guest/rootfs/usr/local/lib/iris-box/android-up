@@ -8,7 +8,8 @@
 #
 # 런타임은 podman(+crun)이다. 데몬이 없어 메모리를 거의 쓰지 않는다. 이 VM 에는 안드로이드 하나만 있으므로
 # 컨테이너 네트워크를 따로 만들지 않고 게스트의 네트워크를 그대로 쓴다(--network host): Iris-EX 의 3000 번이
-# 곧 게스트의 3000 번이고, 호스트는 그 포트만 127.0.0.1 로 넘겨받는다. adb(5555)는 넘기지 않는다.
+# 곧 게스트의 3000 번이고, 호스트는 그 포트만 127.0.0.1 로 넘겨받는다. adb(5555)는 넘기지 않는다 — adbd 는 화면 보기
+# 동안만 켜지고(iris-ex.rc), 그동안만 호스트가 127.0.0.1 포트 전달을 더하며, 이 설치의 키로만 붙는다(ro.adb.secure=1).
 set -u
 . /usr/local/lib/iris-box/env
 . /usr/local/lib/iris-box/disk
@@ -96,7 +97,7 @@ $PODMAN run -d --name "$NAME" --privileged --network host --systemd=false \
 	"$tag" \
 	"androidboot.redroid_width=$WIDTH" "androidboot.redroid_height=$HEIGHT" "androidboot.redroid_dpi=$DPI" \
 	androidboot.redroid_gpu_mode=guest androidboot.use_memfd=1 \
-	"ro.product.model=$MODEL" "ro.product.brand=$BRAND" ro.build.characteristics=tablet \
+	"ro.product.model=$MODEL" "ro.product.brand=$BRAND" ro.build.characteristics=tablet ro.adb.secure=1 \
 	|| { state "error: could not start the Android container"; exit 1; }
 
 while :; do
