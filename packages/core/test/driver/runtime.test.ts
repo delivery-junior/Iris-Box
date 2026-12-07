@@ -570,9 +570,11 @@ it('vm: 게스트가 부팅을 마치지 못하고 다시 시작하면(restartin
   // VM 이 다시 부팅하는 동안(게스트 에이전트 응답 없음 → booting, 그 뒤 preparing)에도 오류로 남는다
   failed.states.splice(0, failed.states.length, 'booting');
   assert.equal((await failed.v.status()).phase, 'error');
-  // 안드로이드가 끝내 뜨면 그대로 보인다
+  // 안드로이드가 끝내 뜨면 그대로 보이고, 그 뒤의 정상적인 재부팅은 다시 "시작 중"
   failed.states.splice(0, failed.states.length, 'running');
   assert.notEqual((await failed.v.status()).phase, 'error');
+  failed.states.splice(0, failed.states.length, 'restarting');
+  assert.equal((await failed.v.status()).phase, 'starting');
   // 끄면 잊는다
   await failed.v.down();
   assert.deepEqual(failed.sys.vm.killed, [4242]);

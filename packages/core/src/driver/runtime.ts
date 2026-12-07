@@ -418,7 +418,9 @@ export function createVmRuntime(
       const s = await v.status(peekConfig(home));
       if (!s.running) return stopped('vm');
       const state = s.state as string;
-      if (bootFailure !== undefined && state !== 'running')
+      // 안드로이드가 끝내 뜨면 잊는다 — 그 뒤의 정상적인 재부팅(restarting)이 지난 오류로 보이지 않게
+      if (state === 'running') bootFailure = undefined;
+      if (bootFailure !== undefined)
         return { ...stopped('vm'), phase: 'error', message: bootFailure };
       if (state !== 'running') {
         const phase = vmPhase(state);

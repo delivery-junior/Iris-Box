@@ -12,9 +12,15 @@
 /** Node 의 process.arch(arm64) 와 게스트·커널 이름(aarch64) 모두 */
 const ARM64 = new Set(['arm64', 'aarch64']);
 
-/** Dockerfile 의 `ARG <name>=<값>` 줄의 값. 없으면 undefined */
-const argOf = (dockerfile: string, name: string): string | undefined =>
-  new RegExp(`^ARG ${name}=(\\S+)`, 'm').exec(dockerfile)?.[1];
+/** Dockerfile 의 `ARG <name>=<값>` 줄의 값(공백 앞까지). 없으면 undefined. 이름은 이 파일의 두 상수뿐이다 */
+function argOf(
+  dockerfile: string,
+  name: 'REDROID_IMAGE' | 'REDROID_IMAGE_ARM64'
+): string | undefined {
+  const prefix = `ARG ${name}=`;
+  const line = dockerfile.split('\n').find((l) => l.startsWith(prefix));
+  return line?.slice(prefix.length).split(/\s/)[0] || undefined;
+}
 
 /** 이 CPU 구조에서 쓸 redroid 이미지. ARM64 는 REDROID_IMAGE_ARM64(없으면 기본값). 읽지 못하면 빈 문자열 */
 export function redroidImage(dockerfile: string, arch: string): string {

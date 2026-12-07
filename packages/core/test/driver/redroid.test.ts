@@ -28,6 +28,14 @@ it('redroidImage: ARM64(arm64 · aarch64)는 64비트 전용 이미지, 그 밖�
     'redroid/redroid:14.0.0-latest@sha256:aaa'
   );
   assert.equal(redroidImage('FROM x\n', 'arm64'), '');
+  // 값 뒤의 공백·주석은 값이 아니다. 값이 비어 있으면 없는 것으로
+  assert.equal(
+    redroidImage(
+      'ARG REDROID_IMAGE=a:1 # x\nARG REDROID_IMAGE_ARM64=\n',
+      'arm64'
+    ),
+    'a:1'
+  );
 });
 
 it('redroidBuildArgs: 기본값과 다른 이미지를 쓸 때만 --build-arg (x86_64 의 build 명령은 그대로)', () => {
