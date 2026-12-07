@@ -26,35 +26,53 @@ DEST="$OUT/$NAME"
 TMP=$(mktemp -d)
 mkdir -p "$DEST"
 cp "$@" "$DEST/"
-cat "$@" | cut -d' ' -f1-3 | sort -u > "$TMP/want"
-echo "소스를 모을 origin: $(wc -l < "$TMP/want")"
+# 한 줄 = origin 판 커밋 구조. 구조는 목록 파일 이름(guest-srclist-<구조>.txt)에서 온다.
+# 같은 origin 이라도 구조마다 판·커밋이 다를 수 있어 폴더를 <repo>/<origin>-<판> 으로 나누고,
+# APKBUILD 의 source= 가 구조마다 다를 수 있어 구조마다 따로 받는다(CHOST 로 abuild 의 CARCH 를 정한다).
+for list in "$@"; do
+  arch=$(basename "$list" .txt)
+  arch=${arch#guest-srclist-}
+  case "$arch" in x86_64 | aarch64) ;; *) echo "목록 파일 이름에서 구조를 알 수 없음: $list" >&2; exit 1 ;; esac
+  while read -r origin version commit _pkgs; do echo "$origin $version $commit $arch"; done < "$list"
+done | sort -u > "$TMP/want"
+echo "소스를 모을 (origin, 판, 구조): $(wc -l < "$TMP/want")"
 
-while read -r origin version commit; do
-  got=
+while read -r origin version commit arch; do
+  target=
   for repo in main community; do
-    rm -rf "$TMP/a"
-    mkdir -p "$TMP/a"
-    if curl -fsSL --retry 3 "$AP/$commit/aports-$commit.tar.gz?path=$repo/$origin" | tar -xz -C "$TMP/a" 2>/dev/null; then
-      dir=$(find "$TMP/a" -path "*/$repo/$origin/APKBUILD" | head -n1)
-      if [ -n "$dir" ]; then got="$repo"; break; fi
-    fi
+    if [ -d "$DEST/$repo/$origin-$version" ]; then target="$DEST/$repo/$origin-$version"; break; fi
   done
-  [ -n "$got" ] || { echo "aports 에서 찾지 못함: $origin ($commit)" >&2; exit 1; }
-  target="$DEST/$got/$origin"
-  mkdir -p "$target"
-  cp -a "$(dirname "$dir")"/. "$target/"
+  if [ -z "$target" ]; then
+    got=
+    for repo in main community; do
+      rm -rf "$TMP/a"
+      mkdir -p "$TMP/a"
+      if curl -fsSL --retry 3 "$AP/$commit/aports-$commit.tar.gz?path=$repo/$origin" | tar -xz -C "$TMP/a" 2>/dev/null; then
+        dir=$(find "$TMP/a" -path "*/$repo/$origin/APKBUILD" | head -n1)
+        if [ -n "$dir" ]; then got="$repo"; break; fi
+      fi
+    done
+    [ -n "$got" ] || { echo "aports 에서 찾지 못함: $origin ($commit)" >&2; exit 1; }
+    target="$DEST/$got/$origin-$version"
+    mkdir -p "$target"
+    cp -a "$(dirname "$dir")"/. "$target/"
+    echo "$commit" > "$target/.aports-commit"
+  fi
+  # 같은 판인데 커밋이 다르면 같은 폴더에 섞이지 않게 멈춘다
+  [ "$(cat "$target/.aports-commit")" = "$commit" ] || { echo "$origin $version: aports 커밋이 구조마다 다름" >&2; exit 1; }
   # APKBUILD 의 판이 설치된 판과 같아야 한다 (같은 커밋이면 같다 — 다르면 멈춘다)
   have=$(cd "$target" && sh -c '. ./APKBUILD >/dev/null 2>&1; echo "$pkgver-r$pkgrel"')
   [ "$have" = "$version" ] || { echo "$origin: APKBUILD 판 $have != 설치된 판 $version" >&2; exit 1; }
-  echo "$got/$origin $version ($commit)"
-  (cd "$target" && SRCDEST="$target" abuild -F fetch verify)
+  echo "${target#"$DEST"/} ($commit, $arch)"
+  (cd "$target" && CHOST="$arch-alpine-linux-musl" SRCDEST="$target" abuild -F fetch verify)
 done < "$TMP/want"
 
 {
   echo "$NAME — 게스트 이미지(iris-box-guest-$GUEST_VERSION-*)에 든 Alpine Linux $ALPINE_BRANCH 패키지의 소스."
   echo
-  echo "<repo>/<origin>/ 폴더마다: 그 패키지를 빌드한 aports 커밋의 APKBUILD·패치(gitlab.alpinelinux.org/alpine/aports)와"
-  echo "APKBUILD 의 source= 파일(sha512sums 로 확인). 어느 패키지가 어느 origin 에서 왔는지는 guest-srclist-*.txt."
+  echo "<repo>/<origin>-<판>/ 폴더마다: 그 패키지를 빌드한 aports 커밋(.aports-commit)의 APKBUILD·패치"
+  echo "(gitlab.alpinelinux.org/alpine/aports)와, 두 구조(x86_64·aarch64) 각각의 APKBUILD source= 파일(sha512sums 로 확인)."
+  echo "어느 패키지가 어느 origin 에서 왔는지는 guest-srclist-<구조>.txt."
   echo "파일이 없는 메타 패키지(alpine-base, linux-firmware-none 등)는 배포하는 바이너리가 없어 뺐다."
   echo "Iris-Box 가 얹은 파일(vm/guest/rootfs/)과 빌드 스크립트는 iris-box-qemu-build-scripts.tar.gz 에 있다."
 } > "$DEST/README.txt"
