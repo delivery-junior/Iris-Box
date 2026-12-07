@@ -59,6 +59,16 @@ const bindWarned = (o: Outcome): Outcome => ({
   err: [`주의: ${BIND_WARNING}`, ...o.err],
 });
 
+const directRestoreRefused = (o: Outcome): Outcome => ({
+  ...o,
+  code: 1,
+  out: [],
+  err: [
+    '오류: 이 파일은 Iris-Box direct 드라이버의 백업이 아닙니다: 파일이 너무 짧습니다',
+  ],
+  calls: [],
+});
+
 /** 일부러 바꾼 것: 옛 기록 → 새 기대값 */
 const CHANGES: Record<string, (o: Outcome) => Outcome> = {
   help: helpChanged,
@@ -104,6 +114,34 @@ const CHANGES: Record<string, (o: Outcome) => Outcome> = {
     ...o,
     err: ['오류: 되돌릴 백업 파일을 지정하세요.'],
   }),
+  // direct 백업에 메타데이터가 생겼다: 이미지의 CPU 구조를 묻고, 메타데이터를 이 프로세스가 먼저 쓴 파일에 볼륨 내용을 덧붙인다
+  backup: (o) => ({
+    ...o,
+    calls: [
+      o.calls[0]!,
+      {
+        kind: 'capture',
+        cmd: 'docker',
+        args: ['image', 'inspect', '-f', '{{.Architecture}}', 'iris-box:local'],
+      },
+      ...(o.calls.slice(1) as { kind: string; args?: string[] }[]).map((c) =>
+        c.kind === 'run' && c.args?.[0] === 'run'
+          ? {
+              ...c,
+              args: [
+                ...c.args.slice(0, 9),
+                'tar -cpf - --numeric-owner -C /data . >> "/backup/$1"',
+                'sh',
+                'b.tar',
+              ],
+            }
+          : c
+      ),
+    ],
+  }),
+  // 대본의 백업 파일은 빈 파일이다 — 이제는 지우기 전에 백업인지 확인하고 거절한다 (예전에는 데이터를 지운 뒤 tar 가 실패했다)
+  'restore --yes': directRestoreRefused,
+  'restore create fails': directRestoreRefused,
   'vm build reset': (o) => ({
     ...o,
     out: [
