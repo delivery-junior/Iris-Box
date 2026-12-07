@@ -277,12 +277,17 @@ function RoomList({
           },
         ]}
       />
-      {all ? <p className="dj-hint">{ROOM_SCREEN.memberCountHint}</p> : null}
-      {cursor !== undefined ? (
-        <div className="dj-row">
-          <Button disabled={busy} onClick={() => more(cursor)}>
-            <span>{busy ? ROOM_SCREEN.loadingMore : ROOM_SCREEN.more}</span>
-          </Button>
+      {all ? (
+        // 표 아래 줄(전체 목록일 때만 — "더 보기"도 전체 목록에만 있다): 다른 행처럼 안쪽 여백을 둔다
+        <div className="dj-setrow dj-stack">
+          <p className="dj-hint">{ROOM_SCREEN.memberCountHint}</p>
+          {cursor !== undefined ? (
+            <div className="dj-row">
+              <Button disabled={busy} onClick={() => more(cursor)}>
+                <span>{busy ? ROOM_SCREEN.loadingMore : ROOM_SCREEN.more}</span>
+              </Button>
+            </div>
+          ) : null}
         </div>
       ) : null}
     </SettingSection>
