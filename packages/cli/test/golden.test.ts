@@ -5,6 +5,7 @@
 // 일부러 바꾼 것은 아래 CHANGES 에만 있다 (그 밖의 차이는 모두 실패):
 // - Iris-EX APK 를 "최신 릴리스"가 아니라 목록에 고정한 판(0.1.0)의 주소에서 받고 SHA-256 으로 확인한다 (#13 리뷰).
 //   그래서 도움말의 build 줄, build(APK 없이)의 받는 주소·안내, vm build(받아 둔 APK 지우기)의 안내가 바뀌었다.
+// - logs 에 -f(흘려 읽기)를 더했고, vm 드라이버에 backup·restore 가 생겼다 (도움말 두 줄, vm backup·restore 의 안내).
 // - IRIS_BOX_BIND 가 127.0.0.1 밖(0.0.0.0 등)이면 up 이 표준 오류에 경고하고, doctor 가 두 드라이버 모두에 [주의] 를 단다 (#13 리뷰).
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -24,9 +25,23 @@ const OLD_BUILD_LINE =
   '  iris-box build [Iris-EX.apk]   이미지 만들기 (APK 를 주지 않으면 최신 릴리스를 받음)';
 const NEW_BUILD_LINE =
   '  iris-box build [Iris-EX.apk]   이미지 만들기 (APK 를 주지 않으면 고정한 판을 받아 SHA-256 확인)';
+// logs 에 -f(흘려 읽기)를 더했고, vm 드라이버에도 backup·restore 가 생겼다
+const OLD_LOGS_LINE =
+  '  iris-box logs [--android]      Iris-EX 로그 (--android 는 logcat)';
+const NEW_LOGS_LINE =
+  '  iris-box logs [--android] [-f] Iris-EX 로그 (--android 는 logcat, -f 는 새 줄을 이어서 — Ctrl+C 로 끝)';
+const OLD_BACKUP_LINE =
+  '  iris-box backup <파일.tar>     로그인 상태 포함 전체 백업 (컨테이너를 잠시 끕니다)';
+const NEW_BACKUP_LINE =
+  '  iris-box backup <파일.tar>     로그인 상태 포함 전체 백업 (컨테이너·VM 을 잠시 끕니다)';
 const helpChanged = (o: Outcome): Outcome => ({
   ...o,
-  out: o.out.map((l) => l.replace(OLD_BUILD_LINE, NEW_BUILD_LINE)),
+  out: o.out.map((l) =>
+    l
+      .replace(OLD_BUILD_LINE, NEW_BUILD_LINE)
+      .replace(OLD_LOGS_LINE, NEW_LOGS_LINE)
+      .replace(OLD_BACKUP_LINE, NEW_BACKUP_LINE)
+  ),
 });
 
 const PINNED_APK =
@@ -73,6 +88,17 @@ const CHANGES: Record<string, (o: Outcome) => Outcome> = {
           : section
     ),
   }),
+  // vm 의 backup·restore 가 생겼다 (대본의 VM 에는 데이터 디스크도, x.tar 도 없다)
+  'vm backup': (o) => ({
+    ...o,
+    err: [
+      '오류: 백업할 데이터 디스크(data.qcow2)가 없습니다. `iris-box up` 으로 한 번 켠 뒤에 백업하세요.',
+    ],
+  }),
+  'vm restore': (o) => ({
+    ...o,
+    err: ['오류: 되돌릴 백업 파일을 지정하세요.'],
+  }),
   'vm build reset': (o) => ({
     ...o,
     out: [
@@ -106,7 +132,8 @@ it('기록: 모든 시나리오가 있고, 일부러 바꾼 것은 정말 달라
     assert.ok(recorded, name);
     assert.notDeepEqual(change(recorded), recorded, name);
   }
-  assert.ok(HELP.includes(NEW_BUILD_LINE));
+  for (const line of [NEW_BUILD_LINE, NEW_LOGS_LINE, NEW_BACKUP_LINE])
+    assert.ok(HELP.includes(line), line);
   assert.ok(golden.outcomes[0]!.out[0]!.includes(OLD_BUILD_LINE));
 });
 
