@@ -6,6 +6,27 @@ import { event, method } from './define.ts';
 const Empty = Type.Object({}, { additionalProperties: false });
 const Id = Type.String({ pattern: '^-?[0-9]{1,20}$' });
 
+/**
+ * 연결한 Iris-EX 의 버전으로 판단한 기능 (core 의 IRIS_EX_FEATURES 와 같은 목록).
+ * replyStatus·sendHealth 는 0.2.0, allRooms·memberRoles·memberEvents 는 0.3.0 부터. upstream Iris 는 없음.
+ */
+export const IRIS_EX_FEATURE_NAMES = [
+  'replyStatus',
+  'sendHealth',
+  'allRooms',
+  'memberRoles',
+  'memberEvents',
+] as const;
+
+/** 오픈채팅 역할: 방장 · 부방장 · 일반 · 오픈채팅 봇 · 그 밖 */
+export const MEMBER_ROLES = [
+  'HOST',
+  'MANAGER',
+  'NORMAL',
+  'BOT',
+  'UNKNOWN',
+] as const;
+
 export const ConnectionSummary = Type.Object({
   profileId: Type.String(),
   name: Type.String(),
@@ -24,17 +45,29 @@ export const ConnectionSummary = Type.Object({
   realtimeMode: Type.Optional(Type.String()),
   /** 입장·퇴장 같은 시스템 이벤트가 꺼져 있으면 false (해당 트리거가 동작하지 않는다는 경고용) */
   systemEvents: Type.Optional(Type.Boolean()),
+  /** 연결됐을 때만. 이 Iris-EX 가 갖춘 기능 — 없는 기능의 화면은 "Iris-EX 0.3.0 이상 필요"를 보여 준다 */
+  features: Type.Optional(Type.Array(Type.Enum(IRIS_EX_FEATURE_NAMES))),
+  /** 텍스트 답장이 실제로 나가고 있는지 (/ex/info 의 send.text.status, 0.2.0 이상). 모르는 값은 싣지 않는다 */
+  textReply: Type.Optional(Type.Enum(['ok', 'degraded'])),
+  /** 닉네임 변경 이벤트가 켜져 있는지 (/ex/info 의 member_events.enabled, 0.3.0 이상) */
+  memberEvents: Type.Optional(Type.Boolean()),
 });
 
 export const RoomSummary = Type.Object({
   id: Id,
   name: Type.String(),
   updatedAt: Type.Optional(Type.String()),
+  /** 전체 목록(iris.allRooms)에만: 방 종류 — DirectChat(1:1), MultiChat(그룹), MemoChat(나와의 채팅), OM(오픈채팅), OD(오픈채팅 1:1), 그 밖의 값은 그대로 */
+  type: Type.Optional(Type.String({ maxLength: 40 })),
+  /** 전체 목록에만. 참고값 (카카오톡이 세는 방법이 방 종류마다 다를 수 있다) */
+  memberCount: Type.Optional(Type.Integer({ minimum: 0 })),
 });
 
 export const MemberSummary = Type.Object({
   userId: Id,
   nickname: Type.String(),
+  /** roles 를 요청했고 오픈채팅일 때만 */
+  role: Type.Optional(Type.Enum(MEMBER_ROLES)),
 });
 
 export const MessageSummary = Type.Object({
@@ -80,12 +113,50 @@ export const irisMethods = {
     Type.Object({ profileId: Type.String() }, { additionalProperties: false }),
     Type.Object({ rooms: Type.Array(RoomSummary) })
   ),
+  /**
+   * 조용한 방까지 전체 방 목록의 한 페이지 (Iris-EX 0.3.0 이상의 GET /rooms?all=true). 방 ID 순.
+   * 연결한 Iris-EX 에 allRooms 기능이 없으면 'input' 오류 — 화면은 features 를 보고 미리 감춘다.
+   */
+  'iris.allRooms': method(
+    Type.Object(
+      {
+        profileId: Type.String(),
+        /** 앞 페이지의 nextCursor. 첫 페이지는 뺀다 */
+        cursor: Type.Optional(Id),
+        limit: Type.Optional(Type.Integer({ minimum: 1, maximum: 100 })),
+      },
+      { additionalProperties: false }
+    ),
+    Type.Object({
+      rooms: Type.Array(RoomSummary),
+      /** 마지막 페이지면 없다 */
+      nextCursor: Type.Optional(Id),
+      hasMore: Type.Boolean(),
+    })
+  ),
   'iris.members': method(
     Type.Object(
-      { profileId: Type.String(), roomId: Id },
+      {
+        profileId: Type.String(),
+        roomId: Id,
+        /** 오픈채팅 역할을 함께 (memberRoles 기능이 없으면 무시하고 역할 없이 돌려준다) */
+        roles: Type.Optional(Type.Boolean()),
+      },
       { additionalProperties: false }
     ),
     Type.Object({ members: Type.Array(MemberSummary) })
+  ),
+  /**
+   * 닉네임 변경 이벤트 켜기·끄기 (Iris-EX 의 POST /config/memberevents, 0.3.0 이상). 기본은 꺼짐.
+   * 그 Iris-EX 에 붙은 모든 봇·클라이언트에 적용된다. memberEvents 기능이 없으면 'input' 오류.
+   * saved 가 false 면 Iris-EX 가 값을 저장하지 못해 이번 실행에만 적용됐다(다시 시작하면 돌아간다).
+   */
+  'iris.setMemberEvents': method(
+    Type.Object(
+      { profileId: Type.String(), enable: Type.Boolean() },
+      { additionalProperties: false }
+    ),
+    Type.Object({ enabled: Type.Boolean(), saved: Type.Boolean() })
   ),
   'iris.recentMessages': method(
     Type.Object(

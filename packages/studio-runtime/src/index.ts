@@ -83,6 +83,27 @@ export interface FeatureHandle {
   due(): Promise<boolean>;
 }
 
+/**
+ * 닉네임 변경 하나 (Iris-EX 0.3.0 이상의 member_profile_changed). 오픈채팅 멤버만 온다.
+ * 방 이름·닉네임은 그 방 사람이 정한, 신뢰할 수 없는 제3자 데이터다.
+ */
+export interface NicknameChange {
+  roomId: string;
+  /** 방 이름. Iris-EX 가 풀지 못하면 null */
+  roomName: string | null;
+  userId: string;
+  /** 바꾸기 전 닉네임 */
+  from: string;
+  /** 바꾼 닉네임 */
+  to: string;
+  /** Iris-EX 가 알아챈 시각 (ms) */
+  detectedAtMs: number;
+}
+
+export type NicknameChangeHandler = (
+  change: NicknameChange
+) => void | Promise<void>;
+
 /** 런타임이 내보내는 값: `export const studio: StudioRuntime` */
 export interface StudioRuntime {
   readonly version: string;
@@ -92,6 +113,13 @@ export interface StudioRuntime {
   /** src/studio/generated/index.ts 가 내보낸 컨트롤러와 함께 app.ts 에서 한 번 부른다 */
   start(options: StudioStartOptions): Promise<void>;
   stop(): Promise<void>;
+  /**
+   * 닉네임 변경을 받는다. app.ts 나 손으로 쓴 코드에서 부르고, 돌려준 함수를 부르면 그만 받는다.
+   * node-iris 는 이 프레임을 넘겨주지 않으므로, 받는 사람이 있는 동안 런타임이 Iris-EX 의 /ws 에 따로 붙는다
+   * (IRIS_URL · IRIS_TOKEN 환경 변수). Iris-EX 에서 이벤트를 켜 두어야 온다 — 기본은 꺼짐이고, Studio 의 방 화면이나
+   * POST /config/memberevents 로 켠다. 처리기가 던진 오류는 로그에만 남기고 다음 이벤트를 계속 받는다.
+   */
+  onNicknameChange(handler: NicknameChangeHandler): () => void;
 }
 
 export interface StudioStartOptions {

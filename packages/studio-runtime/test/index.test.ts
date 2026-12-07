@@ -22,4 +22,10 @@ describe('@iris-box/studio-runtime', () => {
       isMessageHandler: true,
     });
   });
+
+  it('닉네임 변경(onNicknameChange)은 계약만 있다 — 부르면 아직 지원하지 않는다고 알린다', () => {
+    expect(() => studio.onNicknameChange(() => {})).toThrow(
+      /studio\.onNicknameChange/
+    );
+  });
 });

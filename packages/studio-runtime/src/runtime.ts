@@ -615,6 +615,10 @@ export function createStudioRuntime(
       started = false;
       await store.flush();
     },
+    // 닉네임 변경 이벤트: 계약만 먼저 둔다. /ws 에 붙는 구현은 다음 PR
+    onNicknameChange() {
+      throw new Error('아직 지원하지 않는 기능입니다: studio.onNicknameChange');
+    },
   };
   return runtime;
 }

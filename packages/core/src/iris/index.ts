@@ -2,6 +2,7 @@
 export * from './client.ts';
 export * from './errors.ts';
 export * from './ex-client.ts';
+export * from './features.ts';
 export * from './json.ts';
 export * from './pinned.ts';
 export * from './routes.ts';

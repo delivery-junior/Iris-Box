@@ -6,6 +6,8 @@ import {
   NODE_RUNNERS,
   EDITOR_IDS,
   EVENTS,
+  IRIS_EX_FEATURE_NAMES,
+  MEMBER_ROLES,
   METHODS,
   PROTOCOL_VERSION,
   event,
@@ -303,6 +305,116 @@ describe('계약', () => {
     ]) {
       expect(isClientFrame(frame), JSON.stringify(frame)).toBe(false);
     }
+  });
+
+  it('Iris-EX 0.2·0.3 기능: 전체 방 목록(페이지), 멤버 역할, 닉네임 변경 이벤트 켜기, 보낸 결과', () => {
+    const all = METHODS['iris.allRooms'];
+    expect(Value.Check(all.input, { profileId: 'p' })).toBe(true);
+    expect(
+      Value.Check(all.input, {
+        profileId: 'p',
+        cursor: '18400000000000001',
+        limit: 100,
+      })
+    ).toBe(true);
+    for (const bad of [
+      { profileId: 'p', cursor: 'abc' },
+      { profileId: 'p', limit: 0 },
+      { profileId: 'p', limit: 101 },
+      { profileId: 'p', all: true },
+    ]) {
+      expect(Value.Check(all.input, bad), JSON.stringify(bad)).toBe(false);
+    }
+    expect(
+      Value.Check(all.output, {
+        rooms: [
+          {
+            id: '18400000000000001',
+            name: '우리 팀',
+            type: 'OM',
+            memberCount: 12,
+          },
+          { id: '18400000000000002', name: '' },
+        ],
+        nextCursor: '18400000000000002',
+        hasMore: true,
+      })
+    ).toBe(true);
+    expect(
+      Value.Check(all.output, {
+        rooms: [{ id: '1', name: 'a', memberCount: -1 }],
+        hasMore: false,
+      })
+    ).toBe(false);
+
+    const members = METHODS['iris.members'];
+    expect(
+      Value.Check(members.input, { profileId: 'p', roomId: '1', roles: true })
+    ).toBe(true);
+    expect(
+      Value.Check(members.output, {
+        members: [
+          { userId: '1', nickname: '방장', role: 'HOST' },
+          { userId: '2', nickname: '일반' },
+        ],
+      })
+    ).toBe(true);
+    expect(
+      Value.Check(members.output, {
+        members: [{ userId: '1', nickname: 'a', role: 'OWNER' }],
+      })
+    ).toBe(false);
+
+    const toggle = METHODS['iris.setMemberEvents'];
+    expect(Value.Check(toggle.input, { profileId: 'p', enable: false })).toBe(
+      true
+    );
+    expect(Value.Check(toggle.input, { profileId: 'p', enable: 'on' })).toBe(
+      false
+    );
+    expect(Value.Check(toggle.output, { enabled: true, saved: false })).toBe(
+      true
+    );
+
+    const connections = METHODS['iris.connections'].output;
+    const summary = {
+      profileId: 'local',
+      name: '이 컴퓨터',
+      kind: 'local',
+      origin: '127.0.0.1:3000',
+      state: 'connected',
+    };
+    expect(
+      Value.Check(connections, {
+        connections: [
+          {
+            ...summary,
+            features: [...IRIS_EX_FEATURE_NAMES],
+            textReply: 'degraded',
+            memberEvents: false,
+          },
+        ],
+      })
+    ).toBe(true);
+    expect(
+      Value.Check(connections, {
+        connections: [{ ...summary, features: ['teleport'] }],
+      })
+    ).toBe(false);
+
+    const sent = METHODS['studio.testSend'].output;
+    expect(Value.Check(sent, { delivered: false })).toBe(true);
+    for (const result of ['delivered', 'timeout', 'failed', 'pending']) {
+      expect(Value.Check(sent, { delivered: false, result })).toBe(true);
+    }
+    expect(Value.Check(sent, { delivered: true, result: 'sent' })).toBe(false);
+    expect(MEMBER_ROLES).toEqual([
+      'HOST',
+      'MANAGER',
+      'NORMAL',
+      'BOT',
+      'UNKNOWN',
+    ]);
   });
 
   it('도우미는 준 스키마를 그대로 묶는다', () => {
