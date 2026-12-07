@@ -89,7 +89,8 @@ export interface AdbLease {
 
 export interface LogOptions {
   /**
-   * true: 최근 줄을 내보낸 뒤 새로 쌓이는 줄을 이어서 내보낸다 (signal 이 멈출 때까지 끝나지 않는다).
+   * true 를 요청하면: 최근 줄을 내보낸 뒤 새로 쌓이는 줄을 이어서 내보낸다 (signal 이 멈출 때까지 끝나지 않는다).
+   * 이 옵션을 아직 지원하지 않는 구현은 무시하고 한 번 읽고 끝난다 — 지금 어느 드라이버가 지원하는지는 driver/runtime.ts 를 본다.
    * 기본(false): 최근 줄을 한 번 읽어 돌려주고 끝난다.
    */
   follow?: boolean;
@@ -136,7 +137,7 @@ export interface RuntimeDriver {
     onProgress?: ProgressListener
   ): Promise<void>;
   /**
-   * 로그를 줄 단위로. 기본은 최근 줄을 한 번 읽고 끝나고, options.follow 면 새 줄을 이어서 내보낸다.
+   * 로그를 줄 단위로. 기본은 최근 줄을 한 번 읽고 끝난다 (options.follow 는 LogOptions 를 본다).
    * signal 이 멈추면 더 내보내지 않고 끝난다. 'vm' 은 vm 드라이버에만 있다 (게스트 콘솔).
    */
   logs(
@@ -145,19 +146,22 @@ export interface RuntimeDriver {
     options?: LogOptions
   ): AsyncIterable<string>;
   /**
-   * 안드로이드 데이터(로그인 포함)를 통째로 파일 하나에. 데이터가 바뀌지 않게 끈 뒤에 묶고, 켜져 있었으면 다시 켠다.
+   * 약속: 안드로이드 데이터(로그인 포함)를 통째로 파일 하나에. 데이터가 바뀌지 않게 끈 뒤에 묶고, 켜져 있었으면 다시 켠다.
    * 이미 있는 파일에는 쓰지 않는다. vm 은 데이터 디스크와 함께 메타데이터(안드로이드 이미지·기기 속성·CPU 구조)를 담는다.
+   * 아직 구현하지 않은 드라이버는 IrisBoxError('runtime') 로 거절한다 (지금 상태는 driver/runtime.ts).
    */
   backup(file: string, onProgress?: ProgressListener): Promise<void>;
   /**
-   * 지금 데이터를 지우고 백업으로 바꾼다. 되돌릴 수 없으므로 부르는 쪽이 먼저 사용자에게 확인한다.
+   * 약속: 지금 데이터를 지우고 백업으로 바꾼다. 되돌릴 수 없으므로 부르는 쪽이 먼저 사용자에게 확인한다.
    * vm 은 백업의 메타데이터가 지금 환경과 다르면 아무것도 바꾸지 않고 IrisBoxError('input').
+   * 아직 구현하지 않은 드라이버는 IrisBoxError('runtime') 로 거절한다 (지금 상태는 driver/runtime.ts).
    */
   restore(file: string, onProgress?: ProgressListener): Promise<void>;
   /**
-   * adb 를 127.0.0.1 에만, 돌려준 AdbLease 를 close 할 때까지 연다 (화면 보기 동안만). 꺼져 있으면 IrisBoxError('runtime').
-   * direct: 이 프로세스가 127.0.0.1 에 연 중계 → 컨테이너의 adbd (이 프로세스가 끝나면 함께 사라진다).
+   * 약속: adb 를 127.0.0.1 에만, 돌려준 AdbLease 를 close 할 때까지 연다 (화면 보기 동안만). 꺼져 있으면 IrisBoxError('runtime').
+   * 정한 방법 — direct: 이 프로세스가 127.0.0.1 에 연 중계 → 컨테이너의 adbd (이 프로세스가 끝나면 함께 사라진다).
    * vm: QEMU 에 127.0.0.1 포트 전달을 잠시 더했다가 close 때 뺀다 (VM 을 끄면 함께 사라진다).
+   * 아직 구현하지 않은 드라이버는 IrisBoxError('runtime') 로 거절한다 (지금 상태는 driver/runtime.ts).
    */
   openAdb(): Promise<AdbLease>;
 }
