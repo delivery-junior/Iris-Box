@@ -16,3 +16,12 @@ service iris-ex /system/bin/sh /system/etc/iris-ex/run-iris.sh
 on property:sys.boot_completed=1
     start iris-firstboot
     start iris-ex
+
+# adb: 인증 없는 root 셸이 되지 않게 이미지는 ro.adb.secure=1 로 뜨고(compose.yaml · vm 의 android-up),
+# adbd 자체도 iris-box 가 화면 보기를 여는 동안(iris.adb.session=1)에만 켠다. 그 밖에는 켜지자마자 끈다 —
+# 부팅 중 sys.usb.config=adb 가 adbd 를 켜도, 누가 다시 켜도. 화면 보기를 닫으면 iris-box 가 0 으로 돌린다.
+on early-init
+    setprop iris.adb.session 0
+
+on property:init.svc.adbd=running && property:iris.adb.session=0
+    stop adbd

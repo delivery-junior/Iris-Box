@@ -82,9 +82,14 @@ async function* linesOf(
   }
 }
 
-const lease = (f: { port: number; close(): Promise<void> }): AdbLease => ({
+const lease = (f: {
+  port: number;
+  keyFile: string;
+  close(): Promise<void>;
+}): AdbLease => ({
   host: LOOPBACK,
   port: f.port,
+  keyFile: f.keyFile,
   close: () => f.close(),
 });
 
