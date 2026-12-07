@@ -292,6 +292,37 @@ describe('처음 설정 — 흐름', () => {
     expect(current()).toContain('시스템 점검');
   });
 
+  it('fromStart: 끝난 단계가 있어도 1단계부터, 한 번 그리면 onOpened', async () => {
+    window.localStorage.setItem(
+      'iris-box.setup',
+      JSON.stringify({ path: 'local', done: ['notice', 'check'] })
+    );
+    const onOpened = vi.fn();
+    render(
+      <SetupWizard
+        client={fakeClient(
+          happyHandlers({ 'runtime.status': () => absentStatus() })
+        )}
+        fromStart
+        onOpened={onOpened}
+        onExit={() => {}}
+      />
+    );
+    await screen.findByRole('heading', { name: '시작 전 안내' });
+    expect(current()).toContain('시작 전 안내');
+    expect(onOpened).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId('setup-restarted')).toBeTruthy();
+    // "이전"은 없고, 동의가 남아 있어 "다음"으로 간다
+    expect(screen.queryByRole('button', { name: '이전' })).toBeNull();
+    fireEvent.click(button('다음'));
+    await screen.findByRole('heading', { name: '시스템 점검' });
+    expect(screen.queryByTestId('setup-restarted')).toBeNull();
+    // 1단계로 돌아가도 안내는 다시 보인다 (이 마법사를 여는 동안)
+    fireEvent.click(button('이전'));
+    await screen.findByRole('heading', { name: '시작 전 안내' });
+    expect(screen.getByTestId('setup-restarted')).toBeTruthy();
+  });
+
   it('시작 전 안내: 동의를 다시 끄면 다음으로 갈 수 없다', async () => {
     wizard({ 'runtime.status': () => absentStatus() });
     await screen.findByRole('heading', { name: '시작 전 안내' });

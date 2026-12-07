@@ -34,7 +34,7 @@
 | 초기 설정 | 초기 설정 단계 |
 |---|---|
 | <img src="docs/images/setup-progress.png" alt="홈의 초기 설정 카드: 7단계 목록과 초기 설정 시작 버튼"> | <img src="docs/images/setup-steps.png" alt="초기 설정 3단계 파일 다운로드: 단계 표시줄"> |
-| 처음 실행하면 홈에 7단계 진행 카드가 나옵니다. | 시스템 점검부터 연결 확인까지 단계별로 안내합니다. |
+| 초기 설정을 "나중에 하기"로 미루면 홈에 7단계 진행 카드가 나옵니다. | 시스템 점검부터 연결 확인까지 단계별로 안내합니다. |
 | **Studio — 기능** | **Studio — 샌드박스** |
 | <img src="docs/images/studio-features.png" alt="Studio 기능 목록: 이름, 언제, 켜진 방, 상태"> | <img src="docs/images/studio-sandbox.png" alt="Studio 샌드박스: 테스트 입력과 단계별 결과"> |
 | 화면에서 만든 기능과 코드로 작성한 기능을 함께 관리합니다. | 메시지를 보내지 않고 봇이 어떻게 동작하는지 확인합니다. |

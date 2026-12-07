@@ -32,8 +32,11 @@ import {
   isSetupComplete,
   LOCAL_STEPS,
   mergeDone,
+  newSetupRun,
+  openingStep,
   readSetup,
   SETUP_STORAGE_KEY,
+  showWizardFirst,
   writeSetup,
 } from '../../../src/renderer/runtime/setup-progress.ts';
 import {
@@ -318,6 +321,37 @@ describe('처음 설정 — 저장한 진행', () => {
     expect(
       firstOpenStep(new Set(['notice', 'check', 'remote']), 'remote')
     ).toBe('remote');
+  });
+});
+
+describe('처음 설정 — 앱을 다시 열 때', () => {
+  it('설정을 마치기 전이면 홈 대신 마법사, 이번 실행에서 "나중에 하기"를 눌렀으면 홈', () => {
+    const run = newSetupRun();
+    expect(run).toEqual({ deferred: false, opened: false });
+    expect(showWizardFirst({ path: 'local', done: [] }, run)).toBe(true);
+    expect(
+      showWizardFirst({ path: 'local', done: ['notice', 'check'] }, run)
+    ).toBe(true);
+    expect(showWizardFirst({ path: 'local', done: ['verify'] }, run)).toBe(
+      false
+    );
+    expect(showWizardFirst({ path: 'remote', done: ['remote'] }, run)).toBe(
+      false
+    );
+    expect(
+      showWizardFirst(
+        { path: 'local', done: ['notice'] },
+        { deferred: true, opened: true }
+      )
+    ).toBe(false);
+  });
+
+  it('처음 열면 끝낸 단계가 있어도 1단계, 그 뒤로는 다음에 할 단계', () => {
+    const done = new Set(['notice', 'check', 'download'] as const);
+    expect(openingStep(done, 'local', true)).toBe('notice');
+    expect(openingStep(done, 'local', false)).toBe('android');
+    expect(openingStep(new Set(['notice']), 'remote', true)).toBe('notice');
+    expect(openingStep(new Set(['notice']), 'remote', false)).toBe('check');
   });
 });
 

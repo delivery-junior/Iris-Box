@@ -54,6 +54,20 @@ try {
     console.log(`[renderer] ${message.text()}`);
   });
 
+  // 0. 처음 실행: 홈 대신 초기 설정 마법사의 1단계가 먼저 보인다. 동의만 하고 "나중에 하기"로 홈에 간다
+  //    (앱을 다시 열면 1단계부터 다시 보이는지는 맨 끝 8-2 에서 본다)
+  await page
+    .getByRole('heading', { name: '시작 전 안내' })
+    .waitFor({ timeout: 15_000 });
+  await page
+    .getByText('위 내용을 읽었으며, 잃어도 되는 계정으로 시작합니다.')
+    .click();
+  await page.getByRole('button', { name: '나중에 하기' }).click();
+  await page
+    .getByText('초기 설정이 아직 완료되지 않았습니다')
+    .waitFor({ timeout: 15_000 });
+  console.log('ok  처음 실행: 마법사 1단계가 먼저, "나중에 하기"로 홈');
+
   // 1. 화면이 뜨고(홈), 백엔드와 왕복한 결과가 보인다
   await page
     .getByText('개발 중인 시제품입니다. 실제 운영에는 사용하지 마세요.')
@@ -121,6 +135,8 @@ try {
   }
   await page.getByRole('button', { name: '홈', exact: true }).click();
   await version.waitFor({ timeout: 15_000 });
+  // 같은 실행 안에서는 "나중에 하기"를 기억한다: 홈에 돌아와도 마법사가 아니라 진행 카드
+  await page.getByText('초기 설정이 아직 완료되지 않았습니다').waitFor();
   console.log('ok  화면 틀: 사이드바로 화면을 옮긴다');
 
   // 2. 화면에는 Node 도 Electron 도 없다. 내놓은 것은 irisBox 의 네 함수뿐이다
@@ -371,6 +387,29 @@ try {
       '로그·파일·출력에 토큰이 있습니다'
     );
     console.log('ok  로그·파일·출력에 토큰이 없다');
+
+    // 8-2. 설정을 마치지 않고 닫았으니, 같은 설정 폴더로 다시 열면 마법사가 다시 1단계부터 — 동의한 1단계는 "완료"로
+    const again = await electron.launch({
+      args,
+      timeout: 30_000,
+      env: { ...process.env, IRIS_BOX_NO_ELEVATE: '1' },
+    });
+    try {
+      const reopened = await again.firstWindow();
+      await reopened
+        .getByRole('heading', { name: '시작 전 안내' })
+        .waitFor({ timeout: 15_000 });
+      await reopened.getByText('1단계부터 다시 표시합니다').waitFor();
+      const first = await reopened
+        .getByRole('list', { name: '설정 단계' })
+        .getByRole('listitem')
+        .first()
+        .textContent();
+      assert.equal(first, '01시작 전 안내완료');
+      console.log('ok  설정을 마치지 않고 닫았다가 다시 열면 1단계부터');
+    } finally {
+      await again.close();
+    }
   }
   rmSync(userData, { recursive: true, force: true });
 }

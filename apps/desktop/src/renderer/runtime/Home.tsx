@@ -1,5 +1,6 @@
 // 화면 2 — 홈(실행 상태). 안드로이드 · 카카오톡 · Iris-EX · 봇 네 칸, 연결 표, 점검, 활동 기록.
-// 처음 설정의 마지막 단계(연결 확인)를 마치기 전에는 실행 상태 대신 설정이 어디까지 됐는지와 이어 할 단추를 보인다.
+// 처음 설정의 마지막 단계(연결 확인)를 마치기 전에는 홈 대신 설정 마법사를 1단계부터 보인다. 이번 실행에서 "나중에 하기"를
+// 눌렀으면 실행 상태 대신 설정이 어디까지 됐는지와 이어 할 단추를 보인다 (앱을 다시 열면 다시 마법사부터).
 // docs/STUDIO.md 7장 "화면 2".
 import type { MethodOutput, RpcClient } from '@iris-box/contract';
 import { Button, Kicker, Tag } from '@iris-box/ui';
@@ -14,7 +15,7 @@ import {
   Table,
   SkelGroup,
 } from '@iris-box/ui/components';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import {
   ACTIVITY_LIMIT,
   useActivityEntries,
@@ -39,10 +40,13 @@ import {
   firstOpenStep,
   isSetupComplete,
   mergeDone,
+  newSetupRun,
   readSetup,
+  showWizardFirst,
   stepNumber,
   stepsFor,
   type SavedSetup,
+  type SetupRun,
 } from './setup-progress.ts';
 
 type Status = MethodOutput<'runtime.status'>;
@@ -62,20 +66,50 @@ export interface HomeScreenProps extends RuntimeScreenProps {
   activity: ActivityLog;
   /** "전체 로그 보기" — 로그 화면으로. 없으면 단추를 그리지 않는다 */
   onOpenLogs?: () => void;
+  /**
+   * 이번 실행의 처음 설정 ("나중에 하기"를 눌렀는지, 마법사를 이미 열었는지). 화면 틀이 쥐고 넘긴다 — 메뉴를 옮겨 홈을 다시 그려도 남게.
+   * 없으면 이 홈을 그리는 동안만 기억한다
+   */
+  setupRun?: SetupRun;
 }
 
-/** 홈. 처음 설정을 고르면 같은 자리에 설정 마법사를 그린다 */
+/**
+ * 홈. 처음 설정을 마치기 전에는 홈 대신 설정 마법사를 먼저 그린다 — 이번 실행에서 처음 열면 1단계부터.
+ * "나중에 하기"를 누르면 이번 실행 동안은 홈(진행 카드)을 보이고, 진행 카드에서 다시 열면 다음에 할 단계부터 이어 한다
+ */
 export function HomeScreen({
   client,
   unavailable,
   pick,
   activity,
   onOpenLogs,
+  setupRun,
 }: HomeScreenProps) {
-  const [mode, setMode] = useState<'home' | 'setup'>('home');
+  const [ownRun] = useState(newSetupRun);
+  const run = setupRun ?? ownRun;
+  const [mode, setMode] = useState<'home' | 'setup'>(() =>
+    showWizardFirst(readSetup(), run) ? 'setup' : 'home'
+  );
+  const onOpened = useCallback(() => {
+    run.opened = true;
+  }, [run]);
   if (mode === 'setup') {
     return (
-      <SetupWizard client={client} pick={pick} onExit={() => setMode('home')} />
+      <SetupWizard
+        client={client}
+        unavailable={unavailable}
+        pick={pick}
+        // 설정을 마친 사람이 "초기 설정 계속"으로 열면 1단계가 아니라 남은 단계부터
+        fromStart={!run.opened && !isSetupComplete(readSetup())}
+        onOpened={onOpened}
+        onExit={() => {
+          // 끝냈으면 홈은 실행 상태를 보이고, 끝내지 않았으면 이번 실행 동안은 진행 카드를 보인다.
+          // 진행 카드의 "0N … 부터 계속"은 그 단계를 연다 (상태를 읽기 전에 닫았어도)
+          run.deferred = true;
+          run.opened = true;
+          setMode('home');
+        }}
+      />
     );
   }
   return (
