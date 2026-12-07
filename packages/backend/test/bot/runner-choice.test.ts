@@ -7,8 +7,8 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { join } from 'node:path';
+import { afterAll, describe, expect, it } from 'vitest';
 import {
   BotAreaModule,
   RUNNER_FILE,
@@ -48,9 +48,21 @@ const OLD: SystemNodeInfo = {
   usable: false,
 };
 
+/**
+ * 진짜로 실행해 볼 가짜 node: 0755 임시 폴더의 sh 스크립트(-v 에 v22.12.0). 지금 도는 node 를 쓰지 않는 까닭 —
+ * CI 의 node(/opt/hostedtoolcache)는 폴더가 아무나 쓸 수 있게 되어 있어 찾기에서 일부러 건너뛴다.
+ */
+const fakeNodeDir = mkdtempSync(join(tmpdir(), 'iris-box-fake-node-'));
+chmodSync(fakeNodeDir, 0o755);
+const fakeNode = join(fakeNodeDir, 'node');
+writeFileSync(fakeNode, '#!/bin/sh\necho v22.12.0\n', { mode: 0o755 });
+afterAll(() => rmSync(fakeNodeDir, { recursive: true, force: true }));
+const posixOnly = process.platform === 'win32' ? it.skip : it;
+
 function choice(
   found: SystemNodeInfo | undefined,
-  files = memoryFiles()
+  files = memoryFiles(),
+  trusted: (path: string) => boolean = () => true
 ): { runner: RunnerChoice; written: Map<string, string>; logs: LogRecord[] } {
   const logs: LogRecord[] = [];
   const redactor = new Redactor();
@@ -59,6 +71,7 @@ function choice(
   const runner = new RunnerChoice({
     bundled,
     find: async () => found,
+    trusted,
     files: files.files,
     homeDir: HOME,
     redactor,
@@ -170,18 +183,19 @@ describe('찾기', () => {
     }
   );
 
-  it('진짜로: 지금 도는 node 는 보통 파일이고 -v 가 그 판이다. 없는 것·폴더는 아니다', async () => {
-    const real = nodeProbe();
-    expect(real.isFile(process.execPath)).toBe(true);
-    expect(real.isFile(dirname(process.execPath))).toBe(false);
-    expect(real.isFile(join(dirname(process.execPath), 'no-such-node'))).toBe(
-      false
-    );
-    expect(await real.version(process.execPath)).toBe(process.version);
-    expect(
-      await real.version(join(dirname(process.execPath), 'no-such-node'))
-    ).toBeUndefined();
-  });
+  posixOnly(
+    '진짜로: 보통 파일이고 -v 가 그 판이다(셸 없이 실행). 없는 것·폴더는 아니다',
+    async () => {
+      const real = nodeProbe();
+      expect(real.isFile(fakeNode)).toBe(true);
+      expect(real.isFile(fakeNodeDir)).toBe(false);
+      expect(real.isFile(join(fakeNodeDir, 'no-such-node'))).toBe(false);
+      expect(await real.version(fakeNode)).toBe('v22.12.0');
+      expect(
+        await real.version(join(fakeNodeDir, 'no-such-node'))
+      ).toBeUndefined();
+    }
+  );
 });
 
 describe('고르기', () => {
@@ -246,6 +260,37 @@ describe('고르기', () => {
     );
   });
 
+  it('적어 둔 Node.js 를 앱이 뜰 때 다시 본다: 믿을 수 없으면 경고하고 앱에 든 Node 로 (기록은 그대로)', () => {
+    const files = memoryFiles();
+    const saved = JSON.stringify({ runner: 'system', nodePath: NEW.path });
+    files.written.set(join(HOME, RUNNER_FILE), saved);
+    const seen: string[] = [];
+    const gone = choice(NEW, files, (path) => {
+      seen.push(path);
+      return false;
+    });
+    expect(seen).toEqual([NEW.path]);
+    expect(gone.runner.kind).toBe('bundled');
+    expect(gone.logs.map((l) => l.message)).toContain(
+      RUNNER_MESSAGES.storedNodeGone
+    );
+    expect(files.written.get(join(HOME, RUNNER_FILE))).toBe(saved);
+
+    // bundled 기록에 경로가 남아 있어도 보지 않는다
+    files.written.set(
+      join(HOME, RUNNER_FILE),
+      JSON.stringify({ runner: 'bundled', nodePath: NEW.path })
+    );
+    const unused: string[] = [];
+    expect(
+      choice(NEW, files, (path) => {
+        unused.push(path);
+        return true;
+      }).runner.kind
+    ).toBe('bundled');
+    expect(unused).toEqual([]);
+  });
+
   it('경로가 빠진 system 기록은 앱에 든 Node 로 읽는다', () => {
     const files = memoryFiles();
     files.written.set(
@@ -260,7 +305,7 @@ describe('bot 영역의 처리기', () => {
   const area = (
     options: { findNode?: () => Promise<SystemNodeInfo> },
     baseEnv: Record<string, string> | null = {
-      PATH: dirname(process.execPath),
+      PATH: fakeNodeDir,
     }
   ) =>
     startArea({
@@ -294,17 +339,24 @@ describe('bot 영역의 처리기', () => {
     }
   });
 
-  it('찾기를 주지 않으면 baseEnv 의 PATH 와 공식 설치 자리에서 찾는다', async () => {
-    const a = await area({});
-    try {
-      const info = await a.ok<RunnerInfo>('bot.runner', {});
-      expect(info.selected).toBe('bundled');
-      expect(info.system?.version).toBe(process.version);
-      expect(info.system?.usable).toBe(true);
-    } finally {
-      await a.backend.close();
+  posixOnly(
+    '찾기를 주지 않으면 baseEnv 의 PATH 와 공식 설치 자리에서 찾는다',
+    async () => {
+      const a = await area({});
+      try {
+        const info = await a.ok<RunnerInfo>('bot.runner', {});
+        expect(info.selected).toBe('bundled');
+        expect(info.system).toEqual({
+          path: fakeNode,
+          version: 'v22.12.0',
+          usable: true,
+        });
+        expect(info.system?.usable).toBe(true);
+      } finally {
+        await a.backend.close();
+      }
     }
-  });
+  );
 
   it('baseEnv 도 없으면 이 프로세스의 PATH 에서 찾는다', async () => {
     const a = await area({}, null);

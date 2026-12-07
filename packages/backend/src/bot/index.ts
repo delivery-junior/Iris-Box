@@ -129,8 +129,9 @@ export class BotAreaModule {
             environment: BackendEnvironment,
             redactor: Redactor,
             logger: Logger
-          ) =>
-            new RunnerChoice({
+          ) => {
+            const probe = nodeProbe(options.runner.platform);
+            return new RunnerChoice({
               bundled: options.runner,
               find:
                 options.findNode ??
@@ -140,13 +141,15 @@ export class BotAreaModule {
                       options.baseEnv ?? process.env,
                       options.runner.platform
                     ),
-                    nodeProbe(options.runner.platform)
+                    probe
                   )),
+              trusted: probe.isFile,
               files,
               homeDir: environment.homeDir,
               redactor,
               log: logger.for('bot'),
-            }),
+            });
+          },
         },
         {
           provide: BOT_MANAGER,

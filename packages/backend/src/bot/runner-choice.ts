@@ -32,6 +32,8 @@ type StoredRunner = Static<typeof RunnerSchema>;
 export const MIN_SYSTEM_NODE: readonly [number, number, number] = [22, 12, 0];
 
 export const RUNNER_MESSAGES = {
+  storedNodeGone:
+    '설정에서 고른 Node.js 를 찾을 수 없거나 믿을 수 없게 바뀌어(아무나 쓸 수 있음) 앱에 든 Node 로 실행합니다.',
   noSystemNode:
     '이 컴퓨터에서 쓸 수 있는 Node.js(22.12 이상)를 찾지 못했습니다. 앱에 든 Node 를 그대로 쓰세요.',
 } as const;
@@ -148,6 +150,8 @@ export interface RunnerChoiceOptions {
   bundled: NodeRunner;
   /** 이 컴퓨터의 Node.js 찾기. 부를 때마다 다시 찾는다 */
   find: () => Promise<SystemNodeInfo | undefined>;
+  /** 적어 둔 node 경로를 앱이 뜰 때 다시 볼 것 (보통 nodeProbe 의 isFile: 보통 파일이고 아무나 쓸 수 없는지) */
+  trusted: (path: string) => boolean;
   files: BackendFiles;
   homeDir: string;
   redactor: Redactor;
@@ -175,7 +179,18 @@ export class RunnerChoice implements NodeRunner {
       redactor: options.redactor,
       log: options.log,
     });
-    this.active = this.runnerOf(this.store.read());
+    const stored = this.store.read();
+    // 적어 둔 Node.js 가 지워졌거나 아무나 쓸 수 있게 바뀌었으면 앱에 든 Node 로 띄운다 (고른 기록은 그대로 — 설정에서 다시 고른다)
+    if (
+      stored.nodePath !== undefined &&
+      stored.runner === 'system' &&
+      !options.trusted(stored.nodePath)
+    ) {
+      options.log.warn(RUNNER_MESSAGES.storedNodeGone);
+      this.active = options.bundled;
+    } else {
+      this.active = this.runnerOf(stored);
+    }
   }
 
   private runnerOf(stored: StoredRunner): NodeRunner {
