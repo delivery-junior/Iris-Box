@@ -17,7 +17,7 @@ export const ISSUE_CODES = [
   'F009', // cron 식·시간대가 잘못됨
   'F010', // kakaolink 를 쓰는데 프로젝트에 kakaoLink 설정이 없음
   'F011', // 비밀값 이름이 프로젝트의 secrets 목록에 없음
-  'F012', // http 의 url 이 http(s) 가 아니거나 내부 주소를 가리킴
+  'F012', // http 의 url 이 http(s) 가 아니거나 내부 주소를 가리킴 (프로젝트의 network.allowedHosts 에 있는 사설 주소는 예외)
   'F013', // 같은 변수 이름(output)을 두 번 씀 / 정의 전에 씀
   'F014', // 조건(branch)의 연산자와 right 가 맞지 않음
   'F015', // 같은 종류의 조건(가드)이 두 번 있음
@@ -49,6 +49,12 @@ export interface ProjectSnapshot {
   features: Feature[];
   /** 실행 중인 봇이 보고한 손코드 명령 이름 (없으면 빈 배열) */
   codeCommandNames: string[];
+  /**
+   * 이 프로젝트의 접속 프로필이 가리키는 Iris(-EX) 의 호스트(이름 또는 IP, URL 의 hostname 모양).
+   * 허용 주소 목록에 있어도 http 단계가 여기로는 요청하지 못한다(F012). 접속 주소는 앱 설정에 있으므로
+   * 검증을 부르는 쪽(백엔드)이 채운다. 모르면 비워 둔다 — 실행 중인 봇이 `IRIS_URL` 로 한 번 더 막는다
+   */
+  irisHosts?: string[];
 }
 
 export interface Validator {

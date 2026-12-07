@@ -18,7 +18,7 @@ export const HELP = `Iris-Box — 카카오톡 봇 환경(안드로이드 + Iris
 
   iris-box doctor                이 컴퓨터에서 돌릴 수 있는지 확인
   iris-box init                  설정과 접속 토큰 만들기 (~/.iris-box)
-  iris-box build [Iris-EX.apk]   이미지 만들기 (APK 를 주지 않으면 고정한 판을 받음 — 아직 없으면 APK 를 직접 지정)
+  iris-box build [Iris-EX.apk]   이미지 만들기 (APK 를 주지 않으면 고정한 판을 받아 SHA-256 확인)
   iris-box up | down | restart   안드로이드 컨테이너 켜기 / 끄기 / 다시 켜기
   iris-box status                부팅·카카오톡·Iris-EX 상태
   iris-box install-kakao <apk…>  카카오톡 APK 설치 (여러 파일이면 분할 APK 로 설치)

@@ -9,6 +9,7 @@ import {
   KEYWORD_MATCHES,
   LIMIT_KEYS,
   PATTERNS,
+  PROJECT_SCHEMA_VERSION,
   Project,
   Rooms,
   SCHEMA_FILES,
@@ -64,6 +65,7 @@ describe('커밋된 JSON Schema', () => {
       ...STEP_TYPES,
     ]);
     expect(SCHEMA_VERSION).toBe(1);
+    expect(PROJECT_SCHEMA_VERSION).toBe(2);
     expect(KAKAO_ROLES).toEqual(['HOST', 'MANAGER', 'NORMAL']);
     expect(KEYWORD_MATCHES).toHaveLength(4);
     expect(LIMIT_KEYS).toEqual(['user', 'room', 'roomUser']);
@@ -146,6 +148,39 @@ describe('기능 모델 v1', () => {
     expect(new RegExp(PATTERNS.kakaoId).test('18400000000000001')).toBe(true);
     expect(
       Value.Check(Rooms, { schemaVersion: 1, rooms: { abc: { features: {} } } })
+    ).toBe(false);
+  });
+
+  it('허용 주소 목록(v2)의 모양', () => {
+    const withHosts = (allowedHosts: unknown[]) => ({
+      ...project,
+      network: { allowedHosts },
+    });
+    expect(
+      Value.Check(
+        Project,
+        withHosts([
+          { host: 'nas.home.arpa', ports: [5000], note: '집 NAS' },
+          { host: '192.168.0.0/24' },
+          { host: 'fd00::10' },
+        ])
+      )
+    ).toBe(true);
+    for (const bad of [
+      { host: '*.example.com' },
+      { host: 'NAS.local' },
+      { host: '[fd00::1]' },
+      { host: 'nas', ports: [] },
+      { host: 'nas', ports: [0] },
+      { host: 'nas', ports: [80, 80] },
+      { host: 'nas', url: 'http://nas' },
+    ])
+      expect(Value.Check(Project, withHosts([bad]))).toBe(false);
+    expect(
+      Value.Check(
+        Project,
+        withHosts(Array.from({ length: 21 }, () => ({ host: 'nas' })))
+      )
     ).toBe(false);
   });
 

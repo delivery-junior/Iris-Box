@@ -105,7 +105,7 @@ node bin/iris-box.mjs help            # 아직 npm 에 배포하지 않았습니
 
 iris-box doctor                       # 이 컴퓨터에서 direct 드라이버로 돌릴 수 있는지 확인
 iris-box init                         # 설정과 접속 토큰 만들기 (~/.iris-box)
-iris-box build Iris-EX.apk            # redroid + Iris-EX 이미지 만들기 (APK 는 직접 받은 것 — 고정 해시가 정해지기 전에는 자동으로 받지 않음)
+iris-box build                        # redroid + Iris-EX 이미지 만들기 (Iris-EX 0.1.0 APK 를 받아 고정한 SHA-256 으로 확인. 직접 받은 APK 를 줄 수도 있음: build Iris-EX.apk)
 iris-box up                           # 안드로이드 켜기 (Iris-EX 는 부팅 때 자동 실행)
 iris-box install-kakao KakaoTalk.apk  # 내가 받은 카카오톡 APK 설치
 iris-box open                         # 대시보드 주소
