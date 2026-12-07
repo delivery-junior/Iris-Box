@@ -171,7 +171,8 @@ it('detect: macOS 는 sysctl 로 HVF 를 확인하고, PATH 에 없으면 Homebr
     arch: 'arm64',
     capture: (cmd) => (cmd === 'sysctl' ? bad('boom') : null),
   }).driver.detect({});
-  assert.equal(levels(failed)['가상화 가속'], 'fail');
+  // 확인하지 못하면 막지 않고 주의만 (켜 보면 QEMU 가 알려 준다)
+  assert.equal(levels(failed)['가상화 가속'], 'warn');
 });
 
 const WIN = { IRIS_BOX_VM_TCP_CONTROL: '1' };

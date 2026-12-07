@@ -33,18 +33,13 @@ export const ARCHES: Readonly<Record<string, ArchSpec>> = {
 };
 
 /**
- * 가속 확인 방법. device: 장치 파일이 있고 읽고 쓸 수 있는가 · command: 명령 출력에 expect 낱말이 있는가 ·
- * whpx: Windows 하이퍼바이저 플랫폼 기능이 켜져 있고 하이퍼바이저가 돌고 있는가 (accel.ts — 관리자 권한 없이 묻는다).
+ * 가속 확인 방법 (판정은 accel.ts). device: 장치 파일이 있고 읽고 쓸 수 있는가 (Linux KVM) ·
+ * hvf: sysctl kern.hv_support (macOS) · whpx: Windows 하이퍼바이저 플랫폼 기능이 켜져 있고 하이퍼바이저가 돌고 있는가.
+ * 모두 관리자 권한 없이 묻는다.
  */
 export type AccelProbe =
   | { kind: 'device'; path: string; missing: string; denied: string }
-  | {
-      kind: 'command';
-      cmd: string;
-      args: string[];
-      expect: string;
-      missing: string;
-    }
+  | { kind: 'hvf' }
   | { kind: 'whpx' };
 
 /** 호스트 운영체제(`process.platform`)별 */
@@ -94,7 +89,7 @@ export const HOSTS: Readonly<Record<string, HostSpec>> = {
       missing:
         '/dev/kvm 이 없습니다. BIOS 에서 가상화(VT-x/AMD-V)를 켜야 하고, 클라우드 서버라면 중첩 가상화를 지원하는 종류여야 합니다.',
       denied:
-        '/dev/kvm 을 쓸 권한이 없습니다. `sudo usermod -aG kvm $USER` 뒤 다시 로그인하세요.',
+        '/dev/kvm 을 쓸 권한이 없습니다. 이 사용자를 kvm 그룹에 넣은 뒤 다시 로그인하세요.',
     },
   },
   darwin: {
@@ -107,14 +102,7 @@ export const HOSTS: Readonly<Record<string, HostSpec>> = {
     install:
       '이 판의 Iris-Box 에는 macOS 용 QEMU 내려받기가 아직 들어 있지 않습니다. QEMU 를 받아 오는 새 판을 기다려 주세요.',
     accelLabel: 'Hypervisor.framework(HVF)',
-    probe: {
-      kind: 'command',
-      cmd: 'sysctl',
-      args: ['-n', 'kern.hv_support'],
-      expect: '1',
-      missing:
-        '이 Mac 은 Hypervisor.framework 를 쓸 수 없습니다 (`sysctl kern.hv_support` 가 1 이 아님).',
-    },
+    probe: { kind: 'hvf' },
   },
   win32: {
     // ARM64 Windows 는 넣지 않았다: 아래 CPU 모델이 x86 전용이고, WHPX 의 ARM64 지원은 확인한 적이 없다.

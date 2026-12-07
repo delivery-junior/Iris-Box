@@ -113,6 +113,9 @@ iris-box bot my-bot                   # 이 환경에 연결된 봇 프로젝트
 ```
 
 그 밖에 `status`, `token`, `logs`, `shell`, `iris-restart`, `backup`, `restore`, `down`, `restart`, `mcp` 가 있습니다.
+`iris-box accel` 은 vm 드라이버의 가상화 가속(KVM · WHPX · HVF)을 쓸 수 있는지, 없으면 왜인지 알려 주고, Windows 에서는
+`iris-box accel enable` 이 관리자 권한 창(UAC)을 띄워 "Windows 하이퍼바이저 플랫폼"을 켭니다(켠 뒤 다시 시작).
+`accel` 은 Linux(WSL2, 중첩 가상화 없음)에서만 실행해 봤고, Windows·macOS 에서는 아직 아무도 실행해 보지 않았습니다.
 
 - **이미지 하나.** `redroid/redroid:14.0.0` (digest 로 고정) 위에 Iris-EX APK 와 안드로이드 init 서비스 정의를 얹습니다.
 - **포트는 `127.0.0.1:3000` 하나.** Iris-EX 의 토큰은 `init` 때 만들어 컨테이너에 넣습니다.
