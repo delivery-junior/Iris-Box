@@ -504,6 +504,24 @@ describe('홈 — 빈 · 불러오는 중 · 오류', () => {
       '이 화면은 Iris-Box 앱 안에서만 백엔드와 연결됩니다.'
     );
   });
+
+  it('설정 전에 백엔드와 끊겨 있으면 저장한 진행은 그대로 보이고 단추만 꺼진다', () => {
+    window.localStorage.setItem(
+      'iris-box.setup',
+      JSON.stringify({ path: 'local', done: ['notice', 'check'] })
+    );
+    render(<Home client={undefined} />);
+    const region = screen.getByRole('region', {
+      name: '처음 설정이 아직 끝나지 않았습니다',
+    });
+    expect(
+      (
+        within(region).getByRole('button', {
+          name: '03 받을 것부터 이어 하기',
+        }) as HTMLButtonElement
+      ).disabled
+    ).toBe(true);
+  });
 });
 
 describe('홈 — 활동 기록', () => {

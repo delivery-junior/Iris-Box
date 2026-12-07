@@ -38,7 +38,9 @@ import {
 } from '../../../src/renderer/runtime/setup-progress.ts';
 import {
   ACTIVITY_STORAGE_KEY,
+  ACTIVITY_TEXT_LIMIT,
   createActivityLog,
+  REPEAT_WINDOW_MS,
 } from '../../../src/renderer/runtime/activity.ts';
 import { artifactRows } from '../../../src/renderer/runtime/setup-steps.tsx';
 import { cleanUrl, DATA_FILE, REPO, render } from './licenses.ts';
@@ -351,8 +353,8 @@ describe('활동 기록 — 저장', () => {
     log.add({ text: '하나', atMs: 1, key: 'a' });
     log.add({ text: '하나', atMs: 1, key: 'a' });
     expect(log.entries()).not.toBe(before);
-    log.add({ text: '둘', atMs: 2 });
-    log.add({ text: '둘', atMs: 3 });
+    log.add({ text: '둘', atMs: 2, collapse: true });
+    log.add({ text: '둘', atMs: 3, collapse: true });
     log.add({ text: '셋', atMs: 4 });
     expect(heard).toEqual([1, 2, 2]);
     expect(log.entries().map((e) => e.text)).toEqual(['셋', '둘']);
@@ -369,5 +371,37 @@ describe('활동 기록 — 저장', () => {
         .entries()
         .map((e) => e.text)
     ).toEqual(['넷', '셋']);
+  });
+});
+
+describe('활동 기록 — 되풀이 · 긴 줄 · 저장 실패', () => {
+  it('되풀이되는 진행만, 잠깐 사이일 때만 한 줄로 — 상태 변화는 같은 글이어도 따로', () => {
+    const log = createActivityLog(memoryStore());
+    log.add({ text: '받는 중', atMs: 0, collapse: true });
+    log.add({ text: '받는 중', atMs: REPEAT_WINDOW_MS - 1, collapse: true });
+    log.add({ text: '받는 중', atMs: REPEAT_WINDOW_MS, collapse: true });
+    log.add({ text: '안드로이드 켜짐', atMs: REPEAT_WINDOW_MS + 1 });
+    log.add({ text: '안드로이드 켜짐', atMs: REPEAT_WINDOW_MS + 2 });
+    expect(log.entries().map((e) => [e.atMs, e.text])).toEqual([
+      [REPEAT_WINDOW_MS + 2, '안드로이드 켜짐'],
+      [REPEAT_WINDOW_MS + 1, '안드로이드 켜짐'],
+      [REPEAT_WINDOW_MS, '받는 중'],
+      [0, '받는 중'],
+    ]);
+  });
+
+  it('긴 줄은 줄여 남기고, 저장 공간에 쓰지 못해도 화면의 기록은 이어 간다', () => {
+    const store = {
+      getItem: () => null,
+      setItem: () => {
+        throw new Error('QuotaExceededError');
+      },
+    };
+    const log = createActivityLog(store);
+    const heard: string[] = [];
+    log.subscribe(() => heard.push('바뀜'));
+    log.add({ text: '가'.repeat(ACTIVITY_TEXT_LIMIT + 5), atMs: 1 });
+    expect(heard).toEqual(['바뀜']);
+    expect(log.entries()[0]?.text).toBe(`${'가'.repeat(ACTIVITY_TEXT_LIMIT)}…`);
   });
 });

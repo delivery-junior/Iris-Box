@@ -173,9 +173,9 @@ function HomeView({
     connections.load.state === 'ok' &&
     connections.load.data.connections.some((c) => c.state === 'connected');
   const empty = setupComplete && current?.phase === 'absent' && !hasRemote;
-  // 설정이 끝나기 전에는 실행 상태 대신 진행 카드. 상태를 읽는 동안은 자리 표시
-  const showProgress =
-    !setupComplete && client !== undefined && status.load.state !== 'loading';
+  // 설정이 끝나기 전에는 실행 상태 대신 진행 카드. 상태를 읽는 동안은 자리 표시,
+  // 백엔드와 이어지기 전(또는 다시 이어지는 동안)에는 저장한 진행만 보이고 단추는 끈다
+  const showProgress = !setupComplete && !loadingSlow;
   // 안드로이드는 준비됐지만 카카오톡 설치·로그인이 남았으면 처음 설정을 이어 할 수 있게
   const setupUnfinished =
     current !== undefined &&

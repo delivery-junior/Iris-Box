@@ -167,7 +167,9 @@ export function Shell({
               unavailable={unavailable}
               pick={pick}
               activity={activity}
-              onOpenLogs={() => setRoute('logs')}
+              onOpenLogs={() => {
+                setRoute('logs');
+              }}
             />
           ) : route === 'screen' ? (
             <ScreenViewerScreen client={client} unavailable={unavailable} />
