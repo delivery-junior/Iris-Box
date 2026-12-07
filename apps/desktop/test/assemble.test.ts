@@ -87,16 +87,18 @@ describe('botRunner', () => {
     });
     expect(seen).toEqual([packagedNpm]);
     expect(runner.kind).toBe('bundled');
+    expect(runner.platform).toBe('linux');
     expect(runner.node(['dist/index.js'])).toEqual({
       cmd: '/app/iris-box',
       args: ['dist/index.js'],
       env: { ELECTRON_RUN_AS_NODE: '1' },
     });
     expect(runner.npm(['run', 'build'])).toEqual(
-      bundledNode({ execPath: '/app/iris-box', npmCli: packagedNpm }).npm([
-        'run',
-        'build',
-      ])
+      bundledNode({
+        execPath: '/app/iris-box',
+        npmCli: packagedNpm,
+        platform: 'linux',
+      }).npm(['run', 'build'])
     );
   });
 

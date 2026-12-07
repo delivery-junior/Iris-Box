@@ -71,9 +71,9 @@ describe('시작', () => {
     await h.manager.start(PROJECT_ID);
     await idle(h, 'running');
     const [build, run] = h.host.children;
-    expect(build?.spec.env).toEqual({ PATH: '/usr/bin' });
+    expect(build?.spec.env).toEqual({ PATH: '/opt/node/bin:/usr/bin' });
     expect(run?.spec.env).toEqual({
-      PATH: '/usr/bin',
+      PATH: '/opt/node/bin:/usr/bin',
       SCORE_API_KEY: SCORE_KEY,
       IRIS_URL: 'http://127.0.0.1:9',
       IRIS_TOKEN: TOKEN,
@@ -93,7 +93,7 @@ describe('시작', () => {
     await h.manager.start(PROJECT_ID);
     await idle(h, 'running');
     expect(h.host.last.spec.env).toEqual({
-      PATH: '/usr/bin',
+      PATH: '/opt/node/bin:/usr/bin',
       IRIS_URL: 'http://127.0.0.1:9',
       TZ: 'Asia/Seoul',
       IRIS_BOX_STUDIO: '1',
@@ -104,7 +104,10 @@ describe('시작', () => {
     const h = setup({ deps: { baseEnv: undefined } });
     await h.manager.start(PROJECT_ID);
     await idle(h, 'running');
-    expect(h.host.children[0]?.spec.env?.PATH).toBe(process.env.PATH);
+    // 실행기의 node 가 있는 폴더를 PATH 맨 앞에 둔다
+    expect(h.host.children[0]?.spec.env?.PATH).toBe(
+      `/opt/node/bin:${process.env.PATH}`
+    );
   });
 
   it('node_modules 가 없으면 먼저 설치한다 (잠금 파일이 있으면 npm ci, 없으면 npm install)', async () => {
@@ -124,7 +127,9 @@ describe('시작', () => {
       '--no-fund',
     ]);
     // 설치 단계에도 비밀값을 넘기지 않는다
-    expect(h.host.children[0]?.spec.env).toEqual({ PATH: '/usr/bin' });
+    expect(h.host.children[0]?.spec.env).toEqual({
+      PATH: '/opt/node/bin:/usr/bin',
+    });
 
     const locked = setup({
       dir: tempProject({ installed: false, lock: true }),
@@ -767,7 +772,7 @@ describe('틈새', () => {
     // 저장소의 값은 넣지 않는다. 부모의 같은 이름 변수는 이 프로젝트의 비밀값이 아니므로 그대로 물려준다
     expect(h.host.last.spec.env?.SCORE_API_KEY).toBe('from-parent');
     expect(h.host.children[0]?.spec.env).toEqual({
-      PATH: '/usr/bin',
+      PATH: '/opt/node/bin:/usr/bin',
       SCORE_API_KEY: 'from-parent',
     });
   });
