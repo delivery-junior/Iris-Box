@@ -10,7 +10,10 @@ import {
 } from 'node:fs';
 import { dirname } from 'node:path';
 import { IrisBoxError } from '../api/errors.ts';
+import type { IrisReplyState } from '../api/iris-ex.ts';
 import type { IrisClient } from '../iris/client.ts';
+import { IrisError } from '../iris/errors.ts';
+import type { FeatureProbe } from './features.ts';
 
 /** 감사 로그 한 줄. result: attempt · enqueued · error · duplicate · rate_limited · rejected:<이유> */
 export interface AuditEntry {
@@ -20,6 +23,8 @@ export interface AuditEntry {
   request_id: string;
   result: string;
   delivered?: boolean | 'unknown';
+  /** Iris-EX 0.2.0 이상이 알려 준 결과 (GET /ex/reply/{id}) */
+  state?: IrisReplyState;
   error?: string;
   text?: string;
 }
@@ -60,6 +65,18 @@ export const DEFAULT_SEND_RATE = 10;
 /** --send-rate 로 이보다 높게 올릴 수 없다 (분당) */
 export const MAX_SEND_RATE = 20;
 export const DEFAULT_CONFIRM_MS = 5000;
+/** /ex/reply/{id} 를 다시 묻는 간격 */
+export const DEFAULT_POLL_MS = 500;
+/** Iris-EX 의 ex_request_id 모양 (경로에 넣기 전에 확인한다 — routes.ts 의 GET /ex/reply/… 와 같다) */
+const EX_REQUEST_ID = /^[A-Za-z0-9._-]{1,64}$/;
+const REPLY_STATES: readonly string[] = [
+  'pending',
+  'delivered',
+  'timeout',
+  'failed',
+];
+/** Iris-EX 가 준 오류 이유를 결과에 옮길 때의 최대 글자 수 */
+const MAX_REASON_CHARS = 200;
 const WINDOW_MS = 60_000;
 /** 멱등성 기록을 기억하는 최대 개수 (오래된 것부터 잊는다) */
 const MAX_REMEMBERED = 1000;
@@ -108,6 +125,11 @@ export function isOwnEcho(
 export interface SendResult {
   enqueued: boolean | 'unknown';
   delivered: boolean | 'unknown';
+  /** Iris-EX 0.2.0 이상이 알려 준 결과. /ws 메아리로 확인했거나 결과를 읽지 못했으면 없다 */
+  state?: IrisReplyState;
+  /** 어떻게 확인했나: ex_reply(GET /ex/reply/{id}) · ws_echo(/ws 메아리) */
+  confirmed_by?: 'ex_reply' | 'ws_echo';
+  ex_request_id?: string;
   note?: string;
   room_id: string;
   request_id: string;
@@ -130,6 +152,10 @@ export interface SenderOptions {
   now?: () => number;
   /** 메시지 하나의 최대 글자 수 (기본 MAX_SEND_CHARS) */
   maxChars?: number;
+  /** 연결한 Iris-EX 의 기능. replyStatus 가 있으면 /ex/reply/{id} 로 확인한다. 없으면 늘 /ws 메아리 */
+  features?: FeatureProbe;
+  /** /ex/reply/{id} 를 다시 묻는 간격 (기본 DEFAULT_POLL_MS) */
+  pollMs?: number;
 }
 
 export interface Sender {
@@ -140,7 +166,30 @@ export interface Sender {
   send(args: SendArgs, signal: AbortSignal): Promise<SendResult>;
 }
 
-type Delivery = Pick<SendResult, 'enqueued' | 'delivered' | 'note'>;
+type Delivery = Pick<
+  SendResult,
+  'enqueued' | 'delivered' | 'state' | 'confirmed_by' | 'ex_request_id' | 'note'
+>;
+
+type Dict = Record<string, unknown>;
+
+/** signal 이 멈추면 바로 끝나는 기다림 */
+function sleep(ms: number, signal: AbortSignal): Promise<void> {
+  return new Promise((resolve) => {
+    const done = (): void => {
+      clearTimeout(timer);
+      signal.removeEventListener('abort', done);
+      resolve();
+    };
+    const timer = setTimeout(done, ms);
+    signal.addEventListener('abort', done);
+  });
+}
+
+const reasonOf = (r: Dict): string =>
+  typeof r.error === 'string' && r.error !== ''
+    ? `: ${r.error.slice(0, MAX_REASON_CHARS)}`
+    : '';
 
 interface Remembered {
   room_id: string;
@@ -159,6 +208,8 @@ export function createSender({
   confirmMs,
   now = Date.now,
   maxChars = MAX_SEND_CHARS,
+  features,
+  pollMs = DEFAULT_POLL_MS,
 }: SenderOptions): Sender {
   const sent: number[] = [];
   /** request_id → { room_id, length, digest, promise } */
@@ -181,6 +232,7 @@ export function createSender({
         ? {
             enqueued: true,
             delivered: e.delivered ?? 'unknown',
+            ...(e.state === undefined ? {} : { state: e.state }),
             room_id: e.room_id,
             request_id: e.request_id,
           }
@@ -202,17 +254,97 @@ export function createSender({
   const audit = (entry: AuditEntry): void =>
     auditLog.append({ ts: new Date(now()).toISOString(), ...entry });
 
-  async function botId(signal: AbortSignal): Promise<string | null> {
+  const ECHO = { enqueued: true, confirmed_by: 'ws_echo' } as const;
+
+  /** GET /ex/info. 읽지 못하면 null (봇 ID 를 모르는 채로 메아리를 기다린다) */
+  async function info(signal: AbortSignal): Promise<Dict | null> {
     try {
-      const info = (await iris.get('/ex/info', undefined, signal)) as {
-        bot_id?: unknown;
-      };
-      return info.bot_id === null || info.bot_id === undefined
-        ? null
-        : String(info.bot_id);
+      return dict(await iris.get('/ex/info', undefined, signal));
     } catch {
       return null;
     }
+  }
+
+  const dict = (v: unknown): Dict =>
+    typeof v === 'object' && v !== null ? (v as Dict) : {};
+
+  /**
+   * Iris-EX 0.2.0 이상: /reply 의 ex_request_id 로 GET /ex/reply/{id} 를 confirmMs 동안 묻는다. /ws 에는 붙지 않는다.
+   * /reply 가 실패하면 던진다(큐에 넣지 못함). 그 뒤의 일(결과를 읽지 못함 등)은 던지지 않고 delivered: 'unknown' 으로 답한다.
+   */
+  async function deliverConfirmed(
+    room: string,
+    text: string,
+    signal: AbortSignal
+  ): Promise<Delivery> {
+    const r = dict(
+      await iris.post(
+        '/reply',
+        JSON.stringify({ type: 'text', room, data: text }),
+        signal
+      )
+    );
+    const base = { enqueued: true, confirmed_by: 'ex_reply' } as const;
+    const id = r.ex_request_id;
+    if (typeof id !== 'string' || !EX_REQUEST_ID.test(id))
+      return {
+        ...base,
+        delivered: 'unknown',
+        note: 'Iris-EX가 요청 ID(ex_request_id)를 돌려주지 않아 전송을 확인하지 않았습니다',
+      };
+    const withId = { ...base, ex_request_id: id };
+    const polls = Math.max(1, Math.ceil(confirmMs / pollMs));
+    let status: Dict = {};
+    for (let i = 0; ; i++) {
+      try {
+        status = dict(await iris.get(`/ex/reply/${id}`, undefined, signal));
+      } catch (e) {
+        if (!(e instanceof IrisError)) throw e;
+        return {
+          ...withId,
+          delivered: 'unknown',
+          note:
+            e.status === 404
+              ? 'Iris-EX가 이 요청 ID를 모릅니다(데몬이 다시 시작되었거나 결과가 난 지 10분이 지남). 전송을 확인하지 못했습니다'
+              : `전송 결과를 읽지 못했습니다: ${e.message}`,
+        };
+      }
+      if (status.state !== 'pending' || i >= polls || signal.aborted) break;
+      await sleep(pollMs, signal);
+    }
+    const state = status.state;
+    if (typeof state !== 'string' || !REPLY_STATES.includes(state))
+      return {
+        ...withId,
+        delivered: 'unknown',
+        note: 'Iris-EX가 알 수 없는 전송 결과를 돌려주었습니다',
+      };
+    const known = { ...withId, state: state as IrisReplyState };
+    if (state === 'delivered')
+      return {
+        ...known,
+        delivered: true,
+        ...(status.late === true
+          ? { note: '시간 초과로 처리된 뒤에 방에 나갔습니다' }
+          : {}),
+      };
+    if (state === 'timeout')
+      return {
+        ...known,
+        delivered: false,
+        note: `Iris-EX가 시간 안에 방에서 봇 메시지를 확인하지 못했습니다${reasonOf(status)}. 늦게 전송될 수도 있습니다.`,
+      };
+    if (state === 'failed')
+      return {
+        ...known,
+        delivered: false,
+        note: `Iris-EX가 전송에 실패했습니다${reasonOf(status)}`,
+      };
+    return {
+      ...known,
+      delivered: false,
+      note: `${confirmMs / 1000}초 안에 전송 결과가 나지 않았습니다. 늦게 전송될 수도 있습니다.`,
+    };
   }
 
   async function deliver(
@@ -220,7 +352,17 @@ export function createSender({
     text: string,
     signal: AbortSignal
   ): Promise<Delivery> {
-    const id = await botId(signal);
+    // /ex/info 는 메아리의 봇 ID 를 위해 예전부터 보내기마다 읽었다. 같은 응답으로 Iris-EX 의 기능도 본다
+    const raw = await info(signal);
+    if (
+      raw !== null &&
+      features?.seed(raw).features.includes('replyStatus') === true
+    )
+      return deliverConfirmed(room, text, signal);
+    const id =
+      raw === null || raw.bot_id === null || raw.bot_id === undefined
+        ? null
+        : String(raw.bot_id);
     let posting: Promise<unknown> | null = null;
     const post = (): Promise<unknown> => {
       posting = iris.post(
@@ -252,15 +394,15 @@ export function createSender({
       } catch (e) {
         if (!echo) throw e; // 메아리를 봤다면 실제로 나간 것이므로 /reply 의 응답 실패는 무시한다
       }
-      if (echo) return { enqueued: true, delivered: true };
+      if (echo) return { ...ECHO, delivered: true };
       if (wsError)
         return {
-          enqueued: true,
+          ...ECHO,
           delivered: 'unknown',
           note: '전송 확인 중 /ws 연결이 끊겼습니다',
         };
       return {
-        enqueued: true,
+        ...ECHO,
         delivered: false,
         note: `${confirmMs / 1000}초 안에 봇 자신의 메시지가 /ws 로 돌아오지 않았습니다. 늦게 전송될 수도 있습니다.`,
       };
@@ -269,7 +411,7 @@ export function createSender({
     if (signal.aborted) throw new SendRejected('취소되었습니다');
     await post();
     return {
-      enqueued: true,
+      ...ECHO,
       delivered: 'unknown',
       note: 'Iris-EX /ws 에 연결하지 못해 전송을 확인하지 않았습니다',
     };
@@ -348,6 +490,7 @@ export function createSender({
           ...base,
           result: 'enqueued',
           delivered: result.delivered,
+          ...(result.state === undefined ? {} : { state: result.state }),
           ...(auditText ? { text } : {}),
         });
         return result;

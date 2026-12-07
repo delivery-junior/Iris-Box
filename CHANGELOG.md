@@ -46,9 +46,14 @@ x86_64 Linux(direct·vm)와 ARM64 Linux(direct)에서 확인했고, Mac·Windows
   (고정한 SHA-256 으로 확인). 이 판에는 대화가 없던 방까지 모두 보는 방 목록(`GET /rooms?all=true`, 방 종류·인원 포함)과
   오픈채팅 멤버 역할(`GET /room/{id}/members?roles=true` — 방장·부방장 등), 닉네임 변경 이벤트(`member_profile_changed`, **기본 꺼짐** —
   `POST /config/memberevents` 로 켬)가 들어 있고, Iris-EX 대시보드가 답장 전송 상태·카카오톡 상태·데몬 로그를 보여 줍니다.
-  매개변수를 붙이거나 이벤트를 켜지 않으면 기존 응답은 0.2.0 과 같습니다. Iris-Box 는 아직 새 API 를 쓰지 않습니다(MCP 의 `list_rooms`·`get_room_members` 는 그대로).
+  매개변수를 붙이거나 이벤트를 켜지 않으면 기존 응답은 0.2.0 과 같습니다. 새 API 는 MCP 서버가 씁니다(아래). Studio 화면은 아직 쓰지 않습니다.
   이미 켜 둔 설치는 저절로 바뀌지 않습니다: direct 는 `iris-box build` 뒤 `down`·`up`(`restart` 는 옛 이미지의 컨테이너를 다시 켤 뿐), vm 은 `iris-box build`(받아 둔 APK 지우기) 뒤 `restart`.
   0.3.0 을 얹은 이미지는 아직 실기에서 켜 보지 않았습니다(새 기능은 Iris-EX 쪽에서도 실제 카카오톡으로 확인 전).
+- **MCP 서버가 Iris-EX 0.2·0.3 기능을 씁니다** — 연결한 Iris-EX 의 버전(`/ex/info`)을 보고 그 판에 있는 기능만 씁니다.
+  0.3.0 이상이면 대화가 없던 방까지 모두 보는 `list_all_rooms`(방 종류·인원 포함)가 생기고, `get_room_members` 가 오픈채팅 역할(`role`)을 함께 줍니다.
+  0.2.0 이상이면 보내는 길 상태를 보는 `get_send_health` 가 생기고, `send_message` 의 전송 확인이 `/ws` 메아리 대신 Iris-EX 가 알려 준 결과
+  (`GET /ex/reply/{id}`)로 바뀌어 `state`(`delivered`·`timeout`·`failed`·`pending`)와 `confirmed_by` 를 돌려줍니다. 그 전 판·upstream Iris 는 예전과 같습니다
+  ([docs/MCP.md](docs/MCP.md)). 가짜 Iris-EX 로 판마다 시험했고, 진짜 Iris-EX 0.3.0 으로는 아직 확인하지 않았습니다.
 
 ### 알려진 문제
 

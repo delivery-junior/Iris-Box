@@ -13,6 +13,7 @@ import {
   createIrisClientFor,
   type IrisExClientDeps,
 } from '../iris/ex-client.ts';
+import { createFeatureProbe } from './features.ts';
 import { createRpcServer, type RpcServer } from './jsonrpc.ts';
 import {
   DEFAULT_CONFIRM_MS,
@@ -72,11 +73,14 @@ export function createMcpServer(
   deps: McpServerDeps
 ): McpRpcServer {
   const iris = createIrisClientFor(options.connection, 'mcp', deps);
+  // 연결한 Iris-EX 의 기능(버전으로 판단). 도구와 전송 정책이 같은 기억을 쓴다
+  const features = createFeatureProbe(iris);
   const sender = options.send
-    ? createSender({ iris, ...options.send, now: deps.now })
+    ? createSender({ iris, ...options.send, now: deps.now, features })
     : null;
   const tools = createTools({
     iris,
+    features,
     readRooms: options.readRooms,
     redact: options.redact,
     sender,

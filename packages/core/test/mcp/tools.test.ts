@@ -76,11 +76,13 @@ test('도구 목록: 읽기 전용, 설명에 "신뢰할 수 없는 데이터" �
     [
       'get_status',
       'list_rooms',
+      'list_all_rooms',
       'get_room',
       'get_room_members',
       'read_messages',
       'get_message_context',
       'search_messages',
+      'get_send_health',
       'wait_for_message',
     ]
   );

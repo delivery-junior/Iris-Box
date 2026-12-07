@@ -356,7 +356,7 @@ it('실제 프로세스: bin/iris-box.mjs mcp의 modern·legacy 핸드셰이크�
   assert.ok(
     m['server-discover-probe-1'].result.supportedVersions.includes('2026-07-28')
   );
-  assert.equal(m[0].result.tools.length, 8);
+  assert.equal(m[0].result.tools.length, 10);
   assert.equal(m[1].result.structuredContent.iris_ex.version, '0.1.0');
   assert.equal(m[1].result.resultType, 'complete');
   assert.equal(m.null.error.code, -32700);

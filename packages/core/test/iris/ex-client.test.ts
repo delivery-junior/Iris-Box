@@ -253,7 +253,6 @@ test('정책: mcp 클라이언트는 studio 전용 경로를 보내기 전에 �
     /허용하지 않은 Iris-EX 경로입니다: GET \/config/
   );
   await assert.rejects(c.deleted('1'), /허용하지 않은/);
-  await assert.rejects(c.health(), /허용하지 않은/);
   assert.deepEqual(fake.requests, []);
 });
 
@@ -354,6 +353,7 @@ test('wrapIrisClient: 낮은 층을 바꿔 끼울 수 있다', async () => {
     post: async () => ({}),
     waitFor: async () => null,
     health: async () => false,
+    deepHealth: async () => 'unreachable',
     subscribe: () => ({
       opened: Promise.resolve(),
       closed: Promise.resolve(),

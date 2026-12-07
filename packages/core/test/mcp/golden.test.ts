@@ -1,5 +1,6 @@
 // 새 MCP 서버가 옛 서버(lib/mcp, 실제 Claude Code 클라이언트로 확인한 것)와 글자 하나까지 같게 답하는지.
-// 대본(golden/session.ts)을 새 구현에 흘려 보내고, 옛 구현으로 기록해 둔 golden/session.golden.json 과 비교한다:
+// 대본(golden/session.ts)을 새 구현에 흘려 보내고, 기록해 둔 golden/session.golden.json 과 비교한다
+// (처음 기록은 옛 구현, 2026-12-08 에 Iris-EX 0.2·0.3 도구를 더하며 새 구현으로 다시 기록 — golden/record.ts):
 // 표준 출력의 JSON-RPC 줄(바이트 그대로 — tools/list 의 이름·설명·스키마, 오류 코드·문구, 결과 모양), 진단 줄,
 // Iris-EX 로 나간 요청(경로·쿼리·본문, 금지 경로 없음), 감사 로그 줄.
 // lib/ 가 남아 있는 동안은 옛 구현도 같은 대본으로 다시 돌려 기록이 옛 구현과 맞는지 함께 확인한다.
@@ -7,31 +8,13 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'vitest';
 import { IRIS_FORBIDDEN_ROUTES } from '@iris-box/core';
-import { createMcpServer, type McpSendOptions } from '@iris-box/core/mcp';
 import { legacyAvailable, legacyServer } from './golden/legacy.ts';
-import {
-  runSession,
-  type MakeServer,
-  type SessionRecord,
-} from './golden/session.ts';
+import { newServer } from './golden/record.ts';
+import { runSession, type SessionRecord } from './golden/session.ts';
 
 const golden = JSON.parse(
   readFileSync(new URL('./golden/session.golden.json', import.meta.url), 'utf8')
 ) as SessionRecord & { recordedWith: string };
-
-/** 옛 서버의 serverInfo.version 은 저장소 package.json 의 판 번호였다 */
-const VERSION = '0.0.1';
-
-const newServer: MakeServer = (config, deps) =>
-  createMcpServer(
-    {
-      connection: { url: config.url, token: config.token },
-      readRooms: config.readRooms,
-      redact: config.redact,
-      send: config.send as McpSendOptions | null,
-    },
-    { version: VERSION, ...deps }
-  );
 
 function compare(actual: SessionRecord): void {
   assert.equal(actual.variants.length, golden.variants.length);
@@ -57,7 +40,7 @@ test('기록에는 세 설정의 tools/list 가 있고, 금지 경로로 나간 
     return list.result.tools.map((t: { name: string }) => t.name).join(',');
   });
   const read =
-    'get_status,list_rooms,get_room,get_room_members,read_messages,get_message_context,search_messages,wait_for_message';
+    'get_status,list_rooms,list_all_rooms,get_room,get_room_members,read_messages,get_message_context,search_messages,get_send_health,wait_for_message';
   assert.deepEqual(names, [read, read, `${read},send_message`]);
   const forbidden = IRIS_FORBIDDEN_ROUTES.map((r) => r.split(' ')[1]);
   for (const v of golden.variants) {

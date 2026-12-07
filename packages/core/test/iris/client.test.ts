@@ -84,7 +84,7 @@ test('isAllowedRoute: 허용 목록 밖의 경로는 모두 거절', () => {
   }
 });
 
-test('경로 정책: mcp는 옛 ALLOWED_ROUTES 그대로, studio는 그 위에 셋만. 금지 경로는 어느 정책에도 없다', () => {
+test('경로 정책: mcp는 옛 ALLOWED_ROUTES 에 Iris-EX 0.2.0 의 읽기 둘, studio는 그 위에 둘. 금지 경로는 어느 정책에도 없다', () => {
   assert.equal(ALLOWED_ROUTES, MCP_ROUTES);
   assert.deepEqual(
     MCP_ROUTES.map(([m, re]) => `${m} ${re.source}`),
@@ -99,13 +99,25 @@ test('경로 정책: mcp는 옛 ALLOWED_ROUTES 그대로, studio는 그 위에 �
       'POST ^\\/search$',
       'POST ^\\/reply$',
       'WS ^\\/ws$',
+      'GET ^\\/healthz$',
+      'GET ^\\/ex\\/reply\\/[A-Za-z0-9._-]{1,64}$',
     ]
   );
+  for (const policy of IRIS_ROUTE_POLICIES) {
+    assert.equal(isAllowedRoute('GET', '/healthz', policy), true);
+    assert.equal(isAllowedRoute('GET', '/ex/reply/5f0c-a.b_1', policy), true);
+    for (const p of [
+      '/ex/reply/',
+      '/ex/reply/../aot',
+      '/ex/reply/a/b',
+      `/ex/reply/${'a'.repeat(65)}`,
+    ])
+      assert.equal(isAllowedRoute('GET', p, policy), false, p);
+  }
   assert.deepEqual(STUDIO_ROUTES.slice(0, MCP_ROUTES.length), MCP_ROUTES);
   assert.equal(routesFor('mcp'), MCP_ROUTES);
   assert.equal(routesFor('studio'), STUDIO_ROUTES);
   for (const [m, p] of [
-    ['GET', '/healthz'],
     ['GET', '/config'],
     ['GET', `/chat/${ROOM}/deleted`],
   ] as const) {
@@ -329,7 +341,7 @@ test('정책 studio: 더한 경로를 부르고, mcp 정책은 같은 경로를 
   assert.equal(fake.requests.length, 1);
 });
 
-test('health: 토큰 없이 /healthz, 2xx만 true. mcp 정책에는 없는 경로', async () => {
+test('health: 토큰 없이 /healthz, 2xx만 true. mcp·studio 정책 모두에 있다', async () => {
   const fake = await fakeIris();
   assert.equal(await client(fake.url, { policy: 'studio' }).health(), true);
   assert.equal(fake.requests.at(-1)?.path, '/healthz');
@@ -338,7 +350,7 @@ test('health: 토큰 없이 /healthz, 2xx만 true. mcp 정책에는 없는 경�
     await client(fake.url, { policy: 'studio' }).health(never()),
     true
   );
-  await assert.rejects(client(fake.url).health(), /허용하지 않은/);
+  assert.equal(await client(fake.url).health(), true);
 
   const notOk = await fakeIris();
   notOk.close();
@@ -353,6 +365,32 @@ test('health: 토큰 없이 /healthz, 2xx만 true. mcp 정책에는 없는 경�
       Promise.resolve({ status: 503, ok: false, text: async () => 'down' }),
   });
   assert.equal(await failing.health(), false);
+});
+
+test('deepHealth: 토큰 없이 /healthz?deep=1 — 2xx ok, 503 degraded, 그 밖의 답·연결 실패는 unreachable', async () => {
+  const fake = await fakeIris();
+  assert.equal(await client(fake.url).deepHealth(), 'ok');
+  assert.equal(fake.requests.at(-1)?.path, '/healthz');
+  assert.deepEqual(fake.requests.at(-1)?.query, { deep: '1' });
+  assert.equal(fake.requests.at(-1)?.auth, undefined, '토큰을 보내지 않는다');
+  const answering = (status: number) =>
+    client(fake.url, {
+      fetch: () =>
+        Promise.resolve({
+          status,
+          ok: status >= 200 && status < 300,
+          text: async () => 'x',
+        }),
+    });
+  assert.equal(await answering(503).deepHealth(never()), 'degraded');
+  assert.equal(await answering(500).deepHealth(), 'unreachable');
+  assert.equal(await answering(204).deepHealth(), 'ok');
+  const closed = await fakeIris();
+  closed.close();
+  assert.equal(
+    await client(closed.url, { timeoutMs: 500 }).deepHealth(),
+    'unreachable'
+  );
 });
 
 test('subscribe: 프레임마다 부르고, 바이너리·깨진·객체 아닌 프레임은 건너뛴다. close()는 resolve', async () => {
