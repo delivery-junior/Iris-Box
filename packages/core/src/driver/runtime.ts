@@ -5,6 +5,8 @@ import { existsSync, readFileSync } from 'node:fs';
 import {
   ACCELERATORS,
   type Accelerator,
+  type AdbLease,
+  type LogOptions,
   type LogSource,
   type ProgressListener,
   type RuntimeDriver,
@@ -16,16 +18,17 @@ import { irisEndpoint } from '../host/paths.ts';
 import { fail, loadConfig, peekConfig } from './config.ts';
 import { createDirectDriver, type DirectDriverOptions } from './direct.ts';
 import { irisInfo } from './iris-info.ts';
+import { LOOPBACK } from './loopback.ts';
 import { createDriverSelector, toProbe } from './select.ts';
+import { createVmDriver, type VmDriverOptions } from './vm/driver.ts';
 import {
-  createVmDriver,
-  vmUnsupported,
-  type VmDriverOptions,
-} from './vm/driver.ts';
+  followHostFile,
+  followIrisLog,
+  followLogcat,
+  type AndroidShell,
+} from './logs.ts';
 import { sh } from './vm/flows.ts';
 
-const NO_ADB =
-  'adb 를 이 컴퓨터로 여는 기능은 아직 없습니다. 지금은 어느 드라이버도 adb 를 호스트로 넘기지 않습니다.';
 const IRIS_LOG_TAIL = 'tail -n 200 /data/iris-ex/iris.log';
 const ANDROID_LOG = 'logcat -d -t 300';
 const CONSOLE_TAIL_LINES = 200;
@@ -43,6 +46,38 @@ async function* linesOf(
     if (signal.aborted) return;
     yield line;
   }
+}
+
+const lease = (f: { port: number; close(): Promise<void> }): AdbLease => ({
+  host: LOOPBACK,
+  port: f.port,
+  close: () => f.close(),
+});
+
+/** iris-ex 는 iris.log, android 는 logcat 을 흘려 읽는다 (logs.ts) */
+const follow = (
+  source: 'iris-ex' | 'android',
+  shell: AndroidShell,
+  signal: AbortSignal,
+  sys: Pick<HostSystem, 'sleep'>
+) =>
+  (source === 'android' ? followLogcat : followIrisLog)(shell, {
+    signal,
+    sleep: (ms) => sys.sleep(ms),
+  });
+
+/** 흘려 읽는 동안 안드로이드에 묻지 못하면(꺼짐, 끊김) 빈 결과로 넘기지 않고 멈춘다 */
+export function checkedShell(
+  run: (script: string) => Promise<{ ok: boolean; out: string; err: string }>
+): AndroidShell {
+  return async (script) => {
+    const r = await run(script);
+    if (!r.ok)
+      fail(
+        `로그를 읽지 못했습니다${r.err ? `: ${r.err.split('\n')[0]}` : '.'}`
+      );
+    return r.out;
+  };
 }
 
 const stopped = (driver: RuntimeStatus['driver']): RuntimeStatus => ({
@@ -116,21 +151,38 @@ export function createDirectRuntime(
     endpoints: async () => endpoints(home),
     android: async (shellCommand) => d.android(loadConfig(home), shellCommand),
     installApk: (files) => d.installKakao(loadConfig(home), files),
-    async *logs(source: LogSource, signal: AbortSignal) {
+    async *logs(
+      source: LogSource,
+      signal: AbortSignal,
+      options: LogOptions = {}
+    ) {
       if (source === 'vm')
         fail('direct 드라이버에는 VM 로그가 없습니다.', 'input');
-      const r = d.logText(loadConfig(home), source === 'android');
+      const config = loadConfig(home);
+      if (options.follow) {
+        d.requireRunning(config);
+        yield* follow(
+          source,
+          checkedShell(async (script) => d.android(config, script)),
+          signal,
+          sys
+        );
+        return;
+      }
+      const r = d.logText(config, source === 'android');
       yield* linesOf(r.out, signal);
     },
-    async backup(file) {
+    async backup(file, onProgress) {
+      onProgress?.({ step: 'backup', message: '데이터를 백업하는 중' });
       d.backup(loadConfig(home), file);
     },
-    async restore(file) {
+    async restore(file, onProgress) {
       loadConfig(home);
+      onProgress?.({ step: 'restore', message: '백업을 되돌리는 중' });
       // 데스크톱은 화면에서 한 번 더 묻고 부른다 (CLI 의 --yes)
       d.restore(file, true);
     },
-    openAdb: async () => fail(NO_ADB),
+    openAdb: async () => lease(await d.openAdb(loadConfig(home))),
   };
 }
 
@@ -204,7 +256,18 @@ export function createVmRuntime(
       return { ok: r.ok, out: r.out, err: r.err, missing: false };
     },
     installApk: (files) => v.installKakao(loadConfig(home), files),
-    async *logs(source: LogSource, signal: AbortSignal) {
+    async *logs(
+      source: LogSource,
+      signal: AbortSignal,
+      options: LogOptions = {}
+    ) {
+      if (source === 'vm' && options.follow) {
+        yield* followHostFile(v.paths.console, CONSOLE_TAIL_LINES, {
+          signal,
+          sleep: (ms) => sys.sleep(ms),
+        });
+        return;
+      }
       if (source === 'vm') {
         const file = v.paths.console;
         const text = existsSync(file) ? readFileSync(file, 'utf8') : '';
@@ -214,15 +277,35 @@ export function createVmRuntime(
         );
         return;
       }
+      const config = loadConfig(home);
+      if (options.follow) {
+        yield* follow(
+          source,
+          checkedShell((script) => v.exec(config, sh(script))),
+          signal,
+          sys
+        );
+        return;
+      }
       const r = await v.exec(
-        loadConfig(home),
+        config,
         sh(source === 'android' ? ANDROID_LOG : IRIS_LOG_TAIL)
       );
       yield* linesOf(r.out, signal);
     },
-    backup: async () => vmUnsupported('backup'),
-    restore: async () => vmUnsupported('restore'),
-    openAdb: async () => fail(NO_ADB),
+    async backup(file, onProgress) {
+      onProgress?.({
+        step: 'backup',
+        message: 'VM 데이터 디스크를 백업하는 중',
+      });
+      await v.backup(loadConfig(home), file);
+    },
+    async restore(file, onProgress) {
+      onProgress?.({ step: 'restore', message: '백업을 되돌리는 중' });
+      // 데스크톱은 화면에서 한 번 더 묻고 부른다 (CLI 의 --yes)
+      await v.restore(loadConfig(home), file, true);
+    },
+    openAdb: async () => lease(await v.openAdb(loadConfig(home))),
   };
 }
 
