@@ -14,7 +14,16 @@ test('버전 읽기: 주.부.수만 보고, 앞의 v 와 뒤에 붙은 것은 �
   assert.deepEqual(parseIrisExVersion(' v1.12.3 '), [1, 12, 3]);
   assert.deepEqual(parseIrisExVersion('0.3.0-rc.1'), [0, 3, 0]);
   assert.deepEqual(parseIrisExVersion('0.3.0+abc.1'), [0, 3, 0]);
-  for (const bad of ['', '0.3', 'dev', '0.3.0.1', '1.2.x', '0.3.0 beta']) {
+  for (const bad of [
+    '',
+    '0.3',
+    'dev',
+    '0.3.0.1',
+    '1.2.x',
+    '0.3.0 beta',
+    '0.3.0-rc 1',
+    '0.3.0+빌드',
+  ]) {
     assert.equal(parseIrisExVersion(bad), null, bad);
   }
 });
