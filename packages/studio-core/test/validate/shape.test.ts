@@ -291,7 +291,10 @@ describe('S002 — 더 새로운 schemaVersion', () => {
         },
       ],
     });
-    expect(validator.project(newer).issues[0]?.message).toBe(
+    // 프로젝트는 v2 가 지금 버전이다 (v2 에서 network 를 더함)
+    expect(
+      validator.project({ ...newer, schemaVersion: 3 }).issues[0]?.message
+    ).toBe(
       '더 새로운 Studio 에서 만든 프로젝트입니다. 읽을 수만 있습니다. 앱을 최신으로 바꿔 주세요.'
     );
     expect(validator.rooms(newer, { featureIds: [] }).issues[0]?.message).toBe(
@@ -302,6 +305,47 @@ describe('S002 — 더 새로운 schemaVersion', () => {
     expect(
       issuesOf(helloWith((f) => (f.schemaVersion = 1))).map((i) => i.code)
     ).toEqual([]);
+  });
+});
+
+describe('프로젝트의 옛 버전(v1)', () => {
+  const v1 = { ...project, schemaVersion: 1 };
+  it('v1 은 v2 로 올려서 보고, 오류가 없으면 통과한다', () => {
+    expect(validator.project(v1)).toEqual({ ok: true, issues: [] });
+  });
+  it('v1 의 모양 오류는 같은 경로로 나온다', () => {
+    expect(
+      validator.project({ ...v1, bot: { ...project.bot, prefix: 7 } }).issues
+    ).toEqual([
+      {
+        code: 'S001',
+        severity: 'error',
+        path: '/bot/prefix',
+        message: '`bot.prefix` 의 값이 올바르지 않습니다. 글자여야 합니다.',
+      },
+    ]);
+  });
+  it('v1 파일에 v2 에만 있는 network 를 적으면 S001 (올려서 받아 주지 않는다)', () => {
+    expect(
+      validator.project({ ...v1, network: { allowedHosts: [] } }).issues
+    ).toEqual([
+      {
+        code: 'S001',
+        severity: 'error',
+        path: '/network',
+        message: '`network` 의 값이 올바르지 않습니다. 모르는 항목입니다.',
+      },
+    ]);
+  });
+  it('v2 의 버전으로 v2 에만 있는 항목을 쓰면 통과, 버전이 2 보다 낮은 0 은 S001', () => {
+    expect(
+      validator.project({ ...project, network: { allowedHosts: [] } }).ok
+    ).toBe(true);
+    expect(
+      validator
+        .project({ ...project, schemaVersion: 0 })
+        .issues.map((i) => i.code)
+    ).toEqual(['S001']);
   });
 });
 

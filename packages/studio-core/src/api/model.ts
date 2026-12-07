@@ -6,12 +6,20 @@
 // (더 새로운 Studio 가 쓴 파일은 schemaVersion 으로 먼저 걸러 읽기 전용으로 연다).
 import { Type, type Static } from 'typebox';
 
+/** 기능(feature)·방별 설정(rooms) 파일의 스키마 버전 */
 export const SCHEMA_VERSION = 1;
+/**
+ * 프로젝트(project) 파일의 스키마 버전. v2 에서 `network`(HTTP 단계의 허용 주소 목록)를 더했다.
+ * 낮은 버전은 읽을 때 `upgradeProject`(api/migrate.ts)로 올리고, 저장할 때 이 버전으로 쓴다.
+ */
+export const PROJECT_SCHEMA_VERSION = 2;
 
 const RAW =
   'https://raw.githubusercontent.com/delivery-junior/Iris-Box/main/packages/studio-core/schema';
 export const FEATURE_SCHEMA_ID = `${RAW}/feature-v1.schema.json`;
-export const PROJECT_SCHEMA_ID = `${RAW}/project-v1.schema.json`;
+export const PROJECT_SCHEMA_ID = `${RAW}/project-v2.schema.json`;
+/** 옛 프로젝트 스키마 (지우지 않는다 — docs/STUDIO.md 2.5) */
+export const PROJECT_V1_SCHEMA_ID = `${RAW}/project-v1.schema.json`;
 export const ROOMS_SCHEMA_ID = `${RAW}/rooms-v1.schema.json`;
 
 // ── 블록 목록 (화면의 고르기 목록과 스키마가 같은 값을 쓴다) ────────────────
@@ -74,6 +82,11 @@ export const PATTERNS = {
   codeRef: '^src/hooks/[A-Za-z0-9_/-]+\\.ts#[A-Za-z_][A-Za-z0-9_]*$',
   clock: '^([01][0-9]|2[0-3]):[0-5][0-9]$',
   kakaoLinkArg: '^[A-Za-z_][A-Za-z0-9_]{0,39}$',
+  /**
+   * HTTP 허용 주소 하나: 호스트 이름(소문자), IPv4, IPv6(대괄호 없이), 또는 IPv4/IPv6 범위(`/숫자`).
+   * 별표(`*.example.com`)는 받지 않는다. 뜻(사설 대역인지, 범위의 크기)은 검증기(P001)가 본다
+   */
+  allowedHost: '^[a-z0-9.:-]{1,253}(/[0-9]{1,3})?$',
 } as const;
 
 const closed = { additionalProperties: false } as const;
@@ -427,57 +440,111 @@ export const Feature = Type.Object(
 );
 
 // ── 프로젝트 ───────────────────────────────────────────────────────────
+/** v1 과 v2 가 같이 쓰는 항목 (schemaVersion 과 network 를 뺀 것) */
+const projectFields = {
+  id: FeatureId,
+  name: Type.String({ minLength: 1, maxLength: 40 }),
+  bot: Type.Object(
+    {
+      name: Type.String({ minLength: 1, maxLength: 40 }),
+      /** 명령 접두사 기본값 */
+      prefix: Type.String({ maxLength: 5 }),
+      timezone: Type.String({ minLength: 1, maxLength: 64 }),
+      /** 봇 관리자 (사용자 ID) */
+      admins: Type.Array(KakaoId, { maxItems: 50, uniqueItems: true }),
+      /** 시험 전송을 허용하는 방. 비어 있으면 시험 전송을 할 수 없다 */
+      testRoomIds: Type.Array(KakaoId, { maxItems: 5, uniqueItems: true }),
+    },
+    closed
+  ),
+  /** 접속 정보는 앱 설정에 있고 여기에는 이름만 둔다. 주소·토큰을 적지 않는다 */
+  connection: Type.Object(
+    { profile: Type.String({ minLength: 1, maxLength: 40 }) },
+    closed
+  ),
+  kakaoLink: Type.Optional(
+    Type.Object(
+      {
+        appKeySecret: SecretName,
+        origin: Type.String({ minLength: 1, maxLength: 200 }),
+      },
+      closed
+    )
+  ),
+  /** 비밀이 아닌 상수. 문구에서 {config.이름} 으로 쓴다 */
+  config: Type.Optional(
+    Type.Record(VarName, Type.String({ maxLength: 500 }), closed)
+  ),
+  /** 이 프로젝트가 쓰는 비밀값의 이름 목록 (값은 OS 키체인) */
+  secrets: Type.Optional(
+    Type.Array(SecretName, { maxItems: 50, uniqueItems: true })
+  ),
+};
+
+/** 마지막으로 코드를 만든 생성기 버전 */
+const projectGenerator = Type.Object(
+  { version: Type.String({ minLength: 1, maxLength: 20 }) },
+  closed
+);
+
+/**
+ * HTTP 단계가 사설망으로 요청해도 되는 곳 하나 (docs/STUDIO.md 2.6).
+ * 공개 주소는 적지 않아도 된다. 이 컴퓨터(127.0.0.1·localhost·::1)·링크 로컬·멀티캐스트·예약 대역과
+ * 연결한 Iris 는 여기에 적어도 열리지 않는다.
+ */
+export const AllowedHost = Type.Object(
+  {
+    /** `nas.home.arpa` · `192.168.0.10` · `192.168.0.0/24` · `fd00::10` · `fd00:1::/64` */
+    host: Type.String({ pattern: PATTERNS.allowedHost }),
+    /** 허용할 포트. 없으면 80 과 443 만 */
+    ports: Type.Optional(
+      Type.Array(Type.Integer({ minimum: 1, maximum: 65535 }), {
+        minItems: 1,
+        maxItems: 10,
+        uniqueItems: true,
+      })
+    ),
+    /** 사람이 읽는 메모 (예: "집 NAS") */
+    note: Type.Optional(Type.String({ maxLength: 100 })),
+  },
+  closed
+);
+
+/** HTTP 단계의 네트워크 설정 */
+export const ProjectNetwork = Type.Object(
+  { allowedHosts: Type.Array(AllowedHost, { maxItems: 20 }) },
+  closed
+);
+
+/** 옛 프로젝트 (v1). 읽을 때만 쓴다 — 저장은 항상 v2 */
+export const ProjectV1 = Type.Object(
+  {
+    $schema: Type.Optional(Type.String()),
+    schemaVersion: Type.Literal(1),
+    ...projectFields,
+    generator: projectGenerator,
+  },
+  {
+    ...closed,
+    $id: PROJECT_V1_SCHEMA_ID,
+    title: 'Iris-Box Studio 프로젝트 (v1)',
+    description: 'studio/project.json',
+  }
+);
+
 export const Project = Type.Object(
   {
     $schema: Type.Optional(Type.String()),
-    schemaVersion: Type.Literal(SCHEMA_VERSION),
-    id: FeatureId,
-    name: Type.String({ minLength: 1, maxLength: 40 }),
-    bot: Type.Object(
-      {
-        name: Type.String({ minLength: 1, maxLength: 40 }),
-        /** 명령 접두사 기본값 */
-        prefix: Type.String({ maxLength: 5 }),
-        timezone: Type.String({ minLength: 1, maxLength: 64 }),
-        /** 봇 관리자 (사용자 ID) */
-        admins: Type.Array(KakaoId, { maxItems: 50, uniqueItems: true }),
-        /** 시험 전송을 허용하는 방. 비어 있으면 시험 전송을 할 수 없다 */
-        testRoomIds: Type.Array(KakaoId, { maxItems: 5, uniqueItems: true }),
-      },
-      closed
-    ),
-    /** 접속 정보는 앱 설정에 있고 여기에는 이름만 둔다. 주소·토큰을 적지 않는다 */
-    connection: Type.Object(
-      { profile: Type.String({ minLength: 1, maxLength: 40 }) },
-      closed
-    ),
-    kakaoLink: Type.Optional(
-      Type.Object(
-        {
-          appKeySecret: SecretName,
-          origin: Type.String({ minLength: 1, maxLength: 200 }),
-        },
-        closed
-      )
-    ),
-    /** 비밀이 아닌 상수. 문구에서 {config.이름} 으로 쓴다 */
-    config: Type.Optional(
-      Type.Record(VarName, Type.String({ maxLength: 500 }), closed)
-    ),
-    /** 이 프로젝트가 쓰는 비밀값의 이름 목록 (값은 OS 키체인) */
-    secrets: Type.Optional(
-      Type.Array(SecretName, { maxItems: 50, uniqueItems: true })
-    ),
-    /** 마지막으로 코드를 만든 생성기 버전 */
-    generator: Type.Object(
-      { version: Type.String({ minLength: 1, maxLength: 20 }) },
-      closed
-    ),
+    schemaVersion: Type.Literal(PROJECT_SCHEMA_VERSION),
+    ...projectFields,
+    /** HTTP 단계의 허용 주소 목록. 없으면 사설망으로는 한 곳도 요청하지 않는다 */
+    network: Type.Optional(ProjectNetwork),
+    generator: projectGenerator,
   },
   {
     ...closed,
     $id: PROJECT_SCHEMA_ID,
-    title: 'Iris-Box Studio 프로젝트 (v1)',
+    title: 'Iris-Box Studio 프로젝트 (v2)',
     description: 'studio/project.json',
   }
 );
@@ -524,6 +591,9 @@ export const Rooms = Type.Object(
 // ── 형 ────────────────────────────────────────────────────────────────
 export type Feature = Static<typeof Feature>;
 export type Project = Static<typeof Project>;
+export type ProjectV1 = Static<typeof ProjectV1>;
+export type AllowedHost = Static<typeof AllowedHost>;
+export type ProjectNetwork = Static<typeof ProjectNetwork>;
 export type Rooms = Static<typeof Rooms>;
 export type RoomSettings = Static<typeof RoomSettings>;
 export type Trigger = Static<typeof Trigger>;
@@ -550,7 +620,8 @@ export type KakaoRole = (typeof KAKAO_ROLES)[number];
 /** 스키마 파일 이름 → 내용. scripts/write-schema.mjs 와 테스트가 함께 쓴다 */
 export const SCHEMA_FILES = {
   'feature-v1.schema.json': Feature,
-  'project-v1.schema.json': Project,
+  'project-v1.schema.json': ProjectV1,
+  'project-v2.schema.json': Project,
   'rooms-v1.schema.json': Rooms,
 } as const;
 
