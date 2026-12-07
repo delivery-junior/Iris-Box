@@ -23,6 +23,8 @@ Electron 의 Chromium 으로 찍은 그림입니다. 비교 스크립트는 [`..
    [`visual-update.yml`](../../../../.github/workflows/visual-update.yml) 이 CI 와 같은 Ubuntu 실행기에서 PR 의 화면을 찍어,
    달라진 그림·새 그림만 이 폴더에 `github-actions[bot]` 이름(`Signed-off-by` 포함)으로 PR 브랜치에 커밋합니다.
    - 같은 저장소 브랜치의 PR 에서만 돕니다(포크 PR 은 아래 2번으로).
+   - 라벨을 붙이기 전에 브랜치를 `main` 최신으로 맞춥니다. 충돌이 있으면 GitHub 이 PR 검사를 아예 돌리지 않고,
+     뒤처진 브랜치에서 찍은 그림은 `main` 을 합친 화면과 다를 수 있습니다.
    - 화면을 찍는 job 은 읽기 권한만 가집니다. 커밋하는 job 은 PR 코드를 실행하지 않고,
      이름(`소문자-숫자-…-light|dark.png`)·PNG 형식·크기를 검사한 그림만 이 폴더에 넣습니다.
    - 라벨을 붙인 순간의 커밋 위에만 올립니다. 그 사이 새 커밋이 오면 아무것도 바꾸지 않습니다.
