@@ -352,6 +352,106 @@ describe('iris.saveConnection — http', () => {
     ]);
   });
 
+  it('주소를 다른 곳(호스트·포트·방식)으로 바꾸면서 토큰을 주지 않으면 저장하지 않는다 — 저장된 토큰을 새 곳으로 보내지 않는다', async () => {
+    const server = await fake();
+    const moved = await fake();
+    const h = await start();
+    await h.call('iris.saveConnection', {
+      name: 'a',
+      url: server.url,
+      token: TOKEN,
+    });
+    expect(
+      errorOf(
+        await h.call('iris.saveConnection', {
+          profileId: 'p1',
+          name: 'a',
+          url: moved.url,
+        })
+      )
+    ).toEqual({ code: 'input', message: IRIS_MESSAGES.tokenForNewOrigin });
+    expect(moved.requests).toEqual([]);
+    // 같은 곳의 다른 경로는 괜찮고, 토큰을 다시 주면 옮길 수 있다
+    resultOf(
+      await h.call('iris.saveConnection', {
+        profileId: 'p1',
+        name: 'a',
+        url: `${server.url}/`,
+      })
+    );
+    expect(
+      resultOf(
+        await h.call('iris.saveConnection', {
+          profileId: 'p1',
+          name: 'a',
+          url: moved.url,
+          token: TOKEN,
+        })
+      )
+    ).toMatchObject({ saved: true, connection: { state: 'connected' } });
+  });
+
+  it('새 토큰이 이름·주소에 들어 있으면 아무것도 쓰지 않는다', async () => {
+    const server = await fake();
+    const h = await start();
+    for (const params of [
+      { name: `집 ${TOKEN}`, url: server.url, token: TOKEN },
+      { name: '집', url: `${server.url}/${TOKEN}`, token: TOKEN },
+    ]) {
+      expect(errorOf(await h.call('iris.saveConnection', params))).toEqual({
+        code: 'input',
+        message: IRIS_MESSAGES.tokenInField,
+      });
+    }
+    expect(h.written.has(PROFILES_PATH)).toBe(false);
+    expect(await h.secrets.list()).toEqual([]);
+    expectNowhere(h, TOKEN);
+  });
+
+  it('겹쳐 온 저장은 하나씩 한다 (주소와 토큰이 어긋나지 않는다)', async () => {
+    const server = await fake();
+    const other = await fake();
+    const h = await start();
+    await h.call('iris.saveConnection', {
+      name: 'a',
+      url: server.url,
+      token: TOKEN,
+    });
+    const sets: string[] = [];
+    const set = h.secrets.set.bind(h.secrets);
+    h.secrets.set = async (name, value) => {
+      sets.push(`start:${value}`);
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      await set(name, value);
+      sets.push(`end:${value}`);
+    };
+    const [first, second] = await Promise.all([
+      h.call('iris.saveConnection', {
+        profileId: 'p1',
+        name: 'a',
+        url: other.url,
+        token: 'token-two-2222',
+      }),
+      h.call('iris.saveConnection', {
+        profileId: 'p1',
+        name: 'a',
+        url: server.url,
+        token: TOKEN,
+      }),
+    ]);
+    resultOf(first);
+    resultOf(second);
+    expect(sets).toEqual([
+      'start:token-two-2222',
+      'end:token-two-2222',
+      `start:${TOKEN}`,
+      `end:${TOKEN}`,
+    ]);
+    const saved = JSON.parse(h.written.get(PROFILES_PATH) as string);
+    expect(saved.profiles[0].url).toBe(server.url);
+    expect(await h.secrets.get(tokenSecretOf('p1'))).toBe(TOKEN);
+  });
+
   it(`프로필은 ${MAX_PROFILES}개까지`, async () => {
     const files = memoryFiles();
     files.written.set(

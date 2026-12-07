@@ -31,6 +31,14 @@ afterEach(async () => {
   for (const s of servers.splice(0)) await s.close();
 });
 
+/** 처음 부를 때(보내기 전)는 before, 그 뒤로는 after 를 주는 최근 메시지 */
+function afterSend(after: unknown[], before: unknown[] = []): RouteHandler {
+  let calls = 0;
+  return () => ({
+    json: { payload: { items: ++calls === 1 ? before : after } },
+  });
+}
+
 const SENT_LOG = join(environment.homeDir, 'logs', 'sent.log');
 const TEXT = '시험 전송입니다';
 
@@ -76,7 +84,7 @@ async function setup(
     redactor: new Redactor(),
     log,
   });
-  return { server, service, written, records };
+  return { server, service, written, records, files };
 }
 
 const request = (over: Partial<TestSendRequest> = {}): TestSendRequest => ({
@@ -168,17 +176,101 @@ describe('시험 전송 — 보내기', () => {
     const s = await setup(
       {
         'POST /reply': () => ({ json: { success: true } }),
+        // 보내기 전에는 비어 있고, 보낸 뒤에 봇의 글이 보인다
+        [`GET /chat/${ROOM}/messages`]: afterSend([
+          frame({ id: '100', room: ROOM, user: BOT_ID, msg: TEXT }),
+        ]),
+      },
+      30
+    );
+    expect(await s.service.sendTest(request())).toEqual({ delivered: true });
+  });
+
+  it('최근 메시지에서는 보내기 전 마지막 메시지보다 새 것만 본다 (전에 보낸 같은 글은 아님)', async () => {
+    const old = frame({ id: '100', room: ROOM, user: BOT_ID, msg: TEXT });
+    const s = await setup(
+      {
+        'POST /reply': () => ({ json: { success: true } }),
         [`GET /chat/${ROOM}/messages`]: () => ({
           json: {
             payload: {
-              items: [frame({ room: ROOM, user: BOT_ID, msg: TEXT })],
+              items: [
+                old,
+                frame({ id: 'x', msg: TEXT }),
+                frame({ id: '50', msg: '다른 글' }),
+              ],
             },
           },
         }),
       },
       30
     );
+    expect(await s.service.sendTest(request())).toEqual({ delivered: false });
+    // 보낸 뒤 더 새 ID 로 보이면 찾는다
+    s.server.state.routes[`GET /chat/${ROOM}/messages`] = afterSend(
+      [old, frame({ id: '101', room: ROOM, user: BOT_ID, msg: TEXT })],
+      [frame({ id: '50', msg: '다른 글' }), old]
+    );
     expect(await s.service.sendTest(request())).toEqual({ delivered: true });
+  });
+
+  it('보내기 전 마지막 메시지를 읽지 못하면 최근 메시지로는 확인하지 않는다', async () => {
+    let calls = 0;
+    const s = await setup(
+      {
+        'POST /reply': () => ({ json: { success: true } }),
+        [`GET /chat/${ROOM}/messages`]: () =>
+          ++calls === 1
+            ? { status: 500 }
+            : {
+                json: {
+                  payload: {
+                    items: [
+                      frame({ id: '5', room: ROOM, user: BOT_ID, msg: TEXT }),
+                    ],
+                  },
+                },
+              },
+      },
+      30
+    );
+    expect(await s.service.sendTest(request())).toEqual({ delivered: false });
+    expect(calls).toBe(1);
+  });
+
+  it('보낸 뒤 최근 메시지 조회가 실패하면 delivered: false', async () => {
+    let calls = 0;
+    const s = await setup(
+      {
+        'POST /reply': () => ({ json: { success: true } }),
+        [`GET /chat/${ROOM}/messages`]: () =>
+          ++calls === 1
+            ? { json: { payload: { items: [] } } }
+            : { status: 500 },
+      },
+      30
+    );
+    expect(await s.service.sendTest(request())).toEqual({ delivered: false });
+    expect(calls).toBe(2);
+  });
+
+  it('기록(sent.log)을 남기지 못해도 보낸 결과는 그대로이고 경고만 남긴다', async () => {
+    const s = await setup(
+      {
+        'POST /reply': () => ({ json: { success: true } }),
+        [`GET /chat/${ROOM}/messages`]: afterSend([
+          frame({ id: '7', room: ROOM, user: BOT_ID, msg: TEXT }),
+        ]),
+      },
+      30
+    );
+    s.files.append = () => {
+      throw new Error('disk full');
+    };
+    expect(await s.service.sendTest(request())).toEqual({ delivered: true });
+    expect(s.records.map((r) => r.message)).toContain(
+      '시험 전송 기록(sent.log)을 남기지 못했습니다'
+    );
   });
 
   it('어디서도 못 보면 delivered: false (최근 메시지 조회가 실패해도)', async () => {
@@ -203,15 +295,9 @@ describe('시험 전송 — 보내기', () => {
       {
         'GET /ex/info': () => ({ status: 500 }),
         'POST /reply': () => ({ json: { success: true } }),
-        [`GET /chat/${ROOM}/messages`]: () => ({
-          json: {
-            payload: {
-              items: [
-                frame({ room: ROOM, user: '1', msg: TEXT, origin: 'WRITE' }),
-              ],
-            },
-          },
-        }),
+        [`GET /chat/${ROOM}/messages`]: afterSend([
+          frame({ id: '9', room: ROOM, user: '1', msg: TEXT, origin: 'WRITE' }),
+        ]),
       },
       30
     );

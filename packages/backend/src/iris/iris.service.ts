@@ -80,6 +80,10 @@ export const IRIS_MESSAGES = {
   notConfirmed: '확인하지 않은 전송은 보내지 않습니다.',
   notTestRoom: '시험 방으로 정한 방에만 보낼 수 있습니다.',
   tooManyTestRooms: `시험 방은 ${MAX_TEST_ROOMS}개까지입니다.`,
+  tokenInField:
+    '이름이나 주소에 토큰을 넣지 마세요. 토큰은 토큰 칸에만 넣습니다.',
+  tokenForNewOrigin:
+    '주소를 다른 곳으로 바꾸면 토큰을 다시 넣어야 합니다 (저장된 토큰을 새 주소로 보내지 않습니다).',
   badText: `보낼 글은 1자 이상 ${MAX_TEST_SEND_CHARS}자 이하여야 합니다.`,
 } as const;
 
@@ -101,6 +105,7 @@ export class IrisService {
   private readonly store: JsonStateStore<typeof ConnectionsSchema>;
   /** 프로필 id → 봇 ID (메시지의 mine 판단, 시험 전송의 메아리 확인) */
   private readonly botIds = new Map<string, string>();
+  private mutating: Promise<unknown> = Promise.resolve();
 
   constructor(options: {
     deps: IrisDeps;
@@ -196,13 +201,41 @@ export class IrisService {
     };
   }
 
-  async saveConnection(
+  /** 접속 정보 파일과 토큰을 바꾸는 일은 한 번에 하나씩 (겹친 저장이 주소와 토큰을 어긋나게 두지 않게) */
+  private mutate<T>(work: () => Promise<T>): Promise<T> {
+    const run = this.mutating.then(work);
+    this.mutating = run.catch(() => {});
+    return run;
+  }
+
+  saveConnection(
+    input: MethodInput<'iris.saveConnection'>
+  ): Promise<MethodOutput<'iris.saveConnection'>> {
+    return this.mutate(() => this.save(input));
+  }
+
+  private async save(
     input: MethodInput<'iris.saveConnection'>
   ): Promise<MethodOutput<'iris.saveConnection'>> {
     const url = normalizeUrl(input.url);
     const existing =
       input.profileId === undefined ? undefined : this.profile(input.profileId);
     const href = urlText(url);
+    // 새 토큰이 이름·주소에 들어 있으면 파일에 쓰지 않는다 (상태 파일의 가림 검사는 아직 모르는 토큰을 잡지 못한다)
+    if (
+      input.token !== undefined &&
+      (input.name.includes(input.token) || href.includes(input.token))
+    ) {
+      throw new IrisBoxError('input', IRIS_MESSAGES.tokenInField);
+    }
+    // 주소의 호스트·포트·방식이 바뀌면 저장된 토큰을 새 곳으로 보내지 않는다 — 토큰을 다시 받는다
+    if (
+      existing &&
+      input.token === undefined &&
+      new URL(existing.url).origin !== url.origin
+    ) {
+      throw new IrisBoxError('input', IRIS_MESSAGES.tokenForNewOrigin);
+    }
 
     let tlsFingerprint: string | undefined;
     if (input.tlsFingerprint !== undefined) {
@@ -359,6 +392,8 @@ export class IrisService {
     const client = await this.client(this.profile(request.profileId));
     const botId = (await this.botId(request.profileId, client)) ?? null;
     const echo = { room: request.roomId, text: request.text, botId };
+    // 보내기 전의 마지막 메시지. 최근 메시지에서 다시 찾을 때 이보다 새 것만 본다 (같은 글을 전에 보낸 것과 헷갈리지 않게)
+    const cursor = await this.latestId(client, request.roomId);
 
     const abort = new AbortController();
     let seen!: () => void;
@@ -380,7 +415,7 @@ export class IrisService {
           );
         }),
       ]);
-      if (!delivered) delivered = await this.foundLater(client, echo);
+      if (!delivered) delivered = await this.foundLater(client, echo, cursor);
       this.audit(request.roomId, length, delivered);
       return { delivered };
     } catch (error) {
@@ -393,14 +428,39 @@ export class IrisService {
     }
   }
 
-  /** /ws 로 못 본 메아리를 최근 메시지에서 찾는다 */
+  /**
+   * 방의 가장 새 메시지 ID. 메시지가 없으면 null, 읽지 못하면 undefined (그때는 최근 메시지로 확인하지 않는다).
+   */
+  private async latestId(
+    client: IrisExClient,
+    roomId: string
+  ): Promise<bigint | null | undefined> {
+    try {
+      const page = await client.messages(roomId, { limit: 1 });
+      const ids = page.items.flatMap((frame) => idOf(frame) ?? []);
+      return ids.length === 0 ? null : ids.reduce((a, b) => (b > a ? b : a));
+    } catch {
+      return undefined;
+    }
+  }
+
+  /** /ws 로 못 본 메아리를 최근 메시지에서 찾는다. 보내기 전 마지막 메시지보다 새 것만 */
   private async foundLater(
     client: IrisExClient,
-    echo: { room: string; text: string; botId: string | null }
+    echo: { room: string; text: string; botId: string | null },
+    cursor: bigint | null | undefined
   ): Promise<boolean> {
+    if (cursor === undefined) return false;
     try {
       const page = await client.messages(echo.room, { limit: 10 });
-      return page.items.some((frame: IrisFrame) => isOwnEcho(frame, echo));
+      return page.items.some((frame: IrisFrame) => {
+        const id = idOf(frame);
+        return (
+          id !== undefined &&
+          (cursor === null || id > cursor) &&
+          isOwnEcho(frame, echo)
+        );
+      });
     } catch {
       return false;
     }
@@ -420,9 +480,22 @@ export class IrisService {
       result,
       delivered,
     };
-    this.files.append(
-      join(this.homeDir, 'logs', 'sent.log'),
-      `${JSON.stringify(line)}\n`
-    );
+    try {
+      this.files.append(
+        join(this.homeDir, 'logs', 'sent.log'),
+        `${JSON.stringify(line)}\n`
+      );
+    } catch (error) {
+      // 보낸 결과를 기록하지 못한 것이 보내기 실패로 보이지 않게 — 로그에만 남긴다
+      this.log.warn('시험 전송 기록(sent.log)을 남기지 못했습니다', { error });
+    }
   }
+}
+
+/** 메시지 ID (숫자 글자일 때만) */
+function idOf(frame: IrisFrame): bigint | undefined {
+  const id = frame.json.id;
+  return typeof id === 'string' && /^[0-9]{1,20}$/.test(id)
+    ? BigInt(id)
+    : undefined;
 }

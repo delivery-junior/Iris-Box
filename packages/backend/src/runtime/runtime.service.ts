@@ -74,7 +74,10 @@ export class RuntimeService {
   private readonly lifecycle: Lifecycle;
   private chosen: RuntimeDriver | undefined;
   private last: RuntimeStatus | undefined;
-  private busy = false;
+  /** 진행 중인 켜기·끄기·설치. 끝낼 때 이것이 끝나기를 기다린 뒤 끈다 */
+  private running: Promise<void> | undefined;
+  /** 여는 중인 화면 (겹친 열기는 같은 것을 기다린다) */
+  private opening: Promise<ScreenSession> | undefined;
   private session: ScreenSession | undefined;
 
   constructor(
@@ -126,6 +129,8 @@ export class RuntimeService {
   }
 
   async status(): Promise<RuntimeStatus> {
+    // 켜기·끄기·설치 중에는 이 서비스가 정한 상태(starting·stopping)를 드라이버의 중간 상태로 덮지 않는다
+    if (this.running && this.last) return this.last;
     const driver = await this.driver();
     return this.remember(await driver.status());
   }
@@ -151,12 +156,16 @@ export class RuntimeService {
     if (this.lifecycle.closing) {
       throw new IrisBoxError('runtime', RUNTIME_MESSAGES.closing);
     }
-    if (this.busy) throw new IrisBoxError('runtime', RUNTIME_MESSAGES.busy);
-    this.busy = true;
+    if (this.running) throw new IrisBoxError('runtime', RUNTIME_MESSAGES.busy);
+    const run = work();
+    this.running = run.then(
+      () => {},
+      () => {}
+    );
     try {
-      return await work();
+      return await run;
     } finally {
-      this.busy = false;
+      this.running = undefined;
     }
   }
 
@@ -274,12 +283,26 @@ export class RuntimeService {
   async openScreen(): Promise<MethodOutput<'runtime.openScreen'>> {
     if (this.lifecycle.closing) return { opened: false };
     if (this.session) return { opened: true };
+    // 이미 여는 중이면 그것을 기다린다 (scrcpy 를 두 번 띄우지 않는다)
+    this.opening ??= this.startScreen().finally(() => {
+      this.opening = undefined;
+    });
+    await this.opening;
+    return { opened: true };
+  }
+
+  private async startScreen(): Promise<ScreenSession> {
     const driver = await this.driver();
     const status = this.remember(await driver.status());
     if (status.phase !== 'ready') {
       throw new IrisBoxError('runtime', RUNTIME_MESSAGES.notReady);
     }
     const session = await this.deps.screen.open(driver);
+    // 여는 사이에 끝내기가 시작됐으면 바로 닫는다
+    if (this.lifecycle.closing) {
+      await session.close();
+      return session;
+    }
     this.session = session;
     const forget = () => {
       if (this.session === session) this.session = undefined;
@@ -288,16 +311,20 @@ export class RuntimeService {
       this.log.warn('화면 보기가 끝났습니다', { error });
       forget();
     });
-    return { opened: true };
+    return session;
   }
 
   private async closeScreen(): Promise<void> {
+    // 여는 중이면 다 열린 뒤에 닫는다
+    if (this.opening) await Promise.allSettled([this.opening]);
     const session = this.session;
     this.session = undefined;
     await session?.close();
   }
 
   private async stopOnShutdown(): Promise<void> {
+    // 진행 중인 켜기·끄기·설치가 끝난 뒤에 판단한다 (드라이버를 동시에 두 갈래로 부르지 않게)
+    await this.running;
     const stop = (await this.deps.stopOnShutdown?.()) ?? false;
     if (!stop || !this.chosen) return;
     await this.chosen.down();

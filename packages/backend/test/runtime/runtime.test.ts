@@ -252,9 +252,32 @@ describe('runtime.up', () => {
       code: 'runtime',
       message: RUNTIME_MESSAGES.busy,
     });
+    // 켜는 중의 상태는 이 서비스가 정한 starting 그대로 (드라이버의 중간 상태로 덮지 않는다)
+    const reads = driver.calls.filter((c) => c === 'status').length;
+    expect(resultOf(await h.call('runtime.status'))).toMatchObject({
+      phase: 'starting',
+    });
+    expect(driver.calls.filter((c) => c === 'status').length).toBe(reads);
     release();
     expect(resultOf(await first)).toEqual(READY);
     await h.backend.close();
+  });
+
+  it('끝낼 때 진행 중인 켜기가 끝난 뒤에 끈다', async () => {
+    const driver = fakeDriver();
+    let release!: () => void;
+    driver.hold = new Promise<void>((resolve) => (release = resolve));
+    const h = await start(driver, { stopOnShutdown: () => true });
+    void h.call('runtime.up');
+    await h.until(() => driver.calls.includes('up'));
+    const closing = h.backend.close();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(driver.calls).not.toContain('down');
+    release();
+    await closing;
+    expect(driver.calls.indexOf('down')).toBeGreaterThan(
+      driver.calls.indexOf('up')
+    );
   });
 });
 
@@ -481,6 +504,30 @@ describe('runtime.openScreen', () => {
     expect(screen.opens).toBe(3);
     await h.backend.close();
     expect(screen.closes).toBe(1);
+  });
+
+  it('겹친 열기는 하나만 띄우고, 여는 중에 끝내기가 시작되면 열린 것을 바로 닫는다', async () => {
+    const driver = fakeDriver(READY);
+    const screen = fakeScreen();
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    const open = screen.open.bind(screen);
+    screen.open = async (d) => {
+      await held;
+      return open(d);
+    };
+    const h = await start(driver, { screen });
+    const both = Promise.all([
+      h.call('runtime.openScreen'),
+      h.call('runtime.openScreen'),
+    ]);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    const closing = h.backend.close();
+    release();
+    await closing;
+    expect(screen.opens).toBe(1);
+    expect(screen.closes).toBe(1);
+    void both;
   });
 
   it('scrcpy 가 없으면 host 오류', async () => {
