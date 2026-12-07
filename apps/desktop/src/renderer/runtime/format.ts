@@ -34,6 +34,14 @@ export function formatTime(ms: number): string {
   );
 }
 
+/** 활동 기록의 시각 → 오늘이면 "14:03:09", 다른 날이면 연도를 넣어 "2026-12-06 14:03:09" (이 컴퓨터의 시간대) */
+export function formatClock(ms: number, nowMs: number): string {
+  const full = formatTime(ms);
+  return full.slice(0, 10) === formatTime(nowMs).slice(0, 10)
+    ? full.slice(11)
+    : full;
+}
+
 /** 진행 비율(0~1) → 0~100 의 정수 */
 export function percent(fraction: number | undefined): number {
   if (fraction === undefined || !Number.isFinite(fraction)) return 0;

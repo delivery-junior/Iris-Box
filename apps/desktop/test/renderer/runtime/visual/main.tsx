@@ -1,5 +1,5 @@
 // 화면 비교용: 진짜 화면 틀(Shell)과 실행 화면을 고정된 가짜 백엔드 응답으로 그린다 (build.mjs 가 묶는다).
-// 주소 끝 #home · #home-empty · #setup · #screen · #settings 로 상황을 고른다. 처음 설정의 단계 넘기기는 e2e/visual.mjs 가 누른다.
+// 주소 끝 #home(설정을 마친 홈) · #home-empty(처음 실행 — 설정 진행 카드) · #setup · #screen · #settings 로 상황을 고른다. 처음 설정의 단계 넘기기는 e2e/visual.mjs 가 누른다.
 // 브라우저에서 돌므로 계약의 스키마(→ Node 모듈)를 불러오지 않는다 — 응답의 모양은 단위 테스트(fake-client.ts)가 계약으로 검사한다.
 import '@iris-box/ui/base.css';
 import type { MethodName, RpcClient } from '@iris-box/contract';
@@ -186,6 +186,40 @@ const scenario: Scenario = (
 ).includes(hash as Scenario)
   ? (hash as Scenario)
   : 'home';
+
+// 화면 쪽에 남기는 것(처음 설정 진행, 활동 기록)은 찍을 때마다 정해 둔다 — 한 창에서 여러 장을 찍으므로 앞 장의 값이 남지 않게.
+// 정상 홈은 처음 설정을 마친 것으로, 나머지는 처음 실행으로. 정상 홈의 활동 기록에는 줄 몇 개(하나는 어제)를 넣는다.
+window.localStorage.clear();
+if (scenario === 'home') {
+  window.localStorage.setItem(
+    'iris-box.setup',
+    JSON.stringify({
+      path: 'local',
+      done: [
+        'notice',
+        'check',
+        'download',
+        'android',
+        'kakao',
+        'login',
+        'verify',
+      ],
+    })
+  );
+  window.localStorage.setItem(
+    'iris-box.activity',
+    JSON.stringify([
+      { id: 4, atMs: FIXED_NOW - 4_000, text: '안드로이드 켜짐' },
+      { id: 3, atMs: FIXED_NOW - 61_000, text: '부팅 기다리는 중' },
+      { id: 2, atMs: FIXED_NOW - 62_000, text: '안드로이드 부팅 중' },
+      {
+        id: 1,
+        atMs: FIXED_NOW - 86_400_000,
+        text: 'Iris-EX 가 응답하지 않습니다',
+      },
+    ])
+  );
+}
 
 createRoot(document.getElementById('root') as HTMLElement).render(
   <Shell

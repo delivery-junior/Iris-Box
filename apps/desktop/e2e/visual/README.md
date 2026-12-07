@@ -4,7 +4,7 @@ Electron 의 Chromium 으로 찍은 그림입니다. 비교 스크립트는 [`..
 
 - `@iris-box/ui` 의 부품 모음(`packages/ui/test/gallery`): 모음 전체, 서랍을 연 것, 모달을 연 것
 - 실행 화면(WP-12, [`test/renderer/runtime/visual`](../../test/renderer/runtime/visual)): 진짜 화면 틀에 고정된 가짜 백엔드 응답을 넣은 것 —
-  홈(정상 `home`·빈 `home-empty`), 처음 설정 3단계(`setup-download`), 화면 보기(`screen`), 설정(`settings`)
+  홈(처음 설정을 마친 `home`·처음 실행이라 설정 진행 카드가 보이는 `home-empty`), 처음 설정 3단계(`setup-download`), 화면 보기(`screen`), 설정(`settings`)
 - Studio 화면 모음(WP-13, `apps/desktop/test/renderer/studio/gallery`, 가짜 RpcClient 로 그림, `studio-*`): 기능 목록, 기능 편집의 동작 구획,
   샌드박스, "직접 수정됨" 카드, 로그, 봇 프로젝트가 없을 때(`studio-projects-empty`), 새 봇 만들기 창(`studio-project-create`)
 

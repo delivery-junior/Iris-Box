@@ -9,7 +9,6 @@ import {
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   DRIVER_STORAGE_KEY,
-  HomeScreen,
   readDriverChoice,
   SettingsScreen,
 } from '../../../src/renderer/runtime/index.ts';
@@ -19,6 +18,7 @@ import {
   writeDriverChoice,
 } from '../../../src/renderer/runtime/driver-choice.ts';
 import { SetupWizard } from '../../../src/renderer/runtime/Setup.tsx';
+import { completeSetup, Home } from './home-harness.tsx';
 import {
   absentStatus,
   fakeClient,
@@ -103,7 +103,8 @@ describe('실행 방식 고르기 — 홈 · 설정', () => {
         'runtime.up': () => status(),
       })
     );
-    render(<HomeScreen client={client} />);
+    completeSetup();
+    render(<Home client={client} />);
     await waitFor(() => expect(button('안드로이드 켜기').disabled).toBe(false));
     fireEvent.click(button('안드로이드 켜기'));
     await waitFor(() =>
