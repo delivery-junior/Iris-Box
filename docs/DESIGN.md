@@ -240,6 +240,10 @@ SDK 를 쓰지 않은 이유, 확인한 것과 못 한 것은 [MCP.md](MCP.md) �
    데몬이 파일을 연 채 쓰므로 실행 중에는 돌리지 않는다 — 오래 켜 두면 다음 (재)시작까지 5 MB 를 넘을 수 있다.
    `iris-box logs` 는 지금 파일(`iris.log`)만 읽는다. `-f` 는 1초마다 새로 생긴 줄만 물어본다(줄 수와 inode 로 회전을 알아챔 —
    계속 떠 있는 `tail -f` 를 안드로이드에 남기지 않는다).
+   Iris-EX 0.2.0 부터는 데몬도 스스로 작업 폴더에 로그를 남긴다(`/data/iris-ex/work/logs/iris.log`, 1 MiB 마다 돌리고 이전 3개, 0600).
+   두 파일은 같은 줄을 담고(작업 폴더 쪽은 줄마다 시각이 붙음), 둘 다 비밀 값(referer)을 가리고 메시지 본문을 뺀 줄이다(`/data/iris-ex/env` 에 `IRIS_EX_LOG_BODIES=on` 이면 본문도).
+   데몬은 한 번 실행에 표준 출력으로 8 MiB(`IRIS_EX_STDOUT_MAX_BYTES`)까지만 넘기므로, 그보다 오래 쌓이면 `iris.log` 에는 안내 한 줄만 남고
+   그 뒤의 줄은 작업 폴더의 로그에만 있다. `iris-box logs` 는 아직 작업 폴더의 로그를 읽지 않는다.
 4. 사용자가 `install-kakao` 로 설치하고 화면에서 로그인한다.
 5. Iris-EX 가 뜨면 `iris-box status` 에 버전과 감지 방식이 나온다.
 

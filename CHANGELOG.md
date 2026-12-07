@@ -14,6 +14,16 @@
   한 일은 `<설정 폴더>/logs/user-data.log` 에 남습니다. macOS 키체인 항목 이름("@iris-box/desktop Safe Storage")은 그대로입니다 —
   바꾸면 rc.2 에 저장한 비밀값을 풀 수 없습니다. 새 위치는 코드에서 정한 것이고 Linux 개발 환경에서만 옮겨 보았습니다(macOS·Windows 실기 미확인).
 
+### 바뀐 것
+
+- **Iris-EX 0.2.0** — 받아서 얹는 Iris-EX APK 를 [ex-v0.2.0](https://github.com/delivery-junior/Iris-EX/releases/tag/ex-v0.2.0) 으로 올렸습니다
+  (고정한 SHA-256 으로 확인). 이 판에는 보낸 결과 확인(`/reply` 의 `ex_request_id`, `GET /ex/reply/{id}`), `/healthz?deep=1`, 데몬 자신의
+  로그 파일(`/data/iris-ex/work/logs/iris.log`)이 들어 있습니다. Iris-Box 는 아직 새 경로를 쓰지 않습니다(MCP 의 전송 확인은 그대로 `/ws` 메아리).
+  `iris-box logs` 가 보여 주는 `/data/iris-ex/iris.log` 에서도 메시지 본문이 빠집니다. 한 번 실행에 8 MiB 를 넘게 쌓이면 그 뒤 줄은
+  작업 폴더의 로그에만 남습니다([DESIGN.md](docs/DESIGN.md#부팅-흐름-direct-드라이버-시제품)).
+  이미 켜 둔 설치는 저절로 바뀌지 않습니다: direct 는 `iris-box build` 뒤 `down`·`up`(`restart` 는 옛 이미지의 컨테이너를 다시 켤 뿐), vm 은 `iris-box build`(받아 둔 APK 지우기) 뒤 `restart`.
+  0.2.0 을 얹은 이미지는 아직 실기에서 켜 보지 않았습니다.
+
 ### 고친 것
 
 - **화면 문구를 표준 UI 용어로 다듬었습니다** — "쓸 수 있음 / 쓸 수 없음" → "사용 가능 / 사용 불가", "켜짐 / 꺼짐"(안드로이드·봇) → "실행 중 / 중지됨",
