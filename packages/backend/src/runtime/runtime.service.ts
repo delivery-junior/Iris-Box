@@ -28,6 +28,20 @@ import type { SourceLogger } from '../logging/logger.ts';
 import type { Redactor } from '../logging/redact.ts';
 import { noApkGrants, type ApkGrants } from './grants.ts';
 
+/**
+ * 이 앱이 띄우는 인스턴스의 설정과 접속 토큰. 데스크톱은 설정을 <설정 폴더>/.env(토큰 없음)에, 토큰을 SecretStore 에 둔다
+ * (apps/desktop 의 backend-host). 드라이버는 그 토큰을 받아 안드로이드에 넣는다.
+ */
+export interface LocalInstance {
+  /** 설정이 없으면 만들고, 토큰이 없으면 만들어 둔다. 접속 토큰을 돌려준다 */
+  ensure(): Promise<string>;
+}
+
+/** 켠 인스턴스의 Iris-EX 를 'local' 접속 정보로 등록한다 (iris 영역의 IrisService) */
+export interface LocalRegistrar {
+  registerLocal(url: string, token: string): Promise<void>;
+}
+
 export interface RuntimeDeps {
   selector: DriverSelector;
   artifacts: ArtifactStore;
@@ -39,6 +53,8 @@ export interface RuntimeDeps {
    * main·화면의 일이고, 그 답을 여기로 넘긴다.
    */
   stopOnShutdown?: () => boolean | Promise<boolean>;
+  /** 없으면 설정 파일을 만들지 않고 'local' 접속 정보도 등록하지 않는다 (설정은 CLI 의 init 이 만든 것을 쓴다) */
+  instance?: LocalInstance;
 }
 
 /** 로그 한 줄의 최대 글자 수 (화면으로 가는 값) */
@@ -79,15 +95,19 @@ export class RuntimeService {
   /** 여는 중인 화면 (겹친 열기는 같은 것을 기다린다) */
   private opening: Promise<ScreenSession> | undefined;
   private session: ScreenSession | undefined;
+  private readonly registrar: LocalRegistrar | undefined;
+  private configured = false;
 
   constructor(
     deps: RuntimeDeps,
     events: EventBus,
     log: SourceLogger,
     redactor: Redactor,
-    lifecycle: Lifecycle
+    lifecycle: Lifecycle,
+    registrar?: LocalRegistrar
   ) {
     this.deps = deps;
+    this.registrar = registrar;
     this.events = events;
     this.log = log;
     this.redactor = redactor;
@@ -112,11 +132,37 @@ export class RuntimeService {
   }
 
   private async driver(): Promise<RuntimeDriver> {
-    if (this.chosen) return this.chosen;
-    const { driver } = await this.deps.selector.select();
-    if (!driver) throw new IrisBoxError('host', RUNTIME_MESSAGES.noDriver);
-    this.chosen = driver;
-    return driver;
+    if (!this.chosen) {
+      const { driver } = await this.deps.selector.select();
+      if (!driver) throw new IrisBoxError('host', RUNTIME_MESSAGES.noDriver);
+      this.chosen = driver;
+    }
+    // 드라이버의 상태·켜기는 설정 파일을 읽는다. 처음 쓰기 전에 한 번 마련한다
+    if (!this.configured) {
+      const token = await this.deps.instance?.ensure();
+      // 드라이버의 출력·오류에 섞여도 로그에서 가려지게
+      if (token) this.redactor.remember(token);
+      this.configured = true;
+    }
+    return this.chosen;
+  }
+
+  /**
+   * 켜진 인스턴스의 Iris-EX 를 'local' 접속 정보로 등록한다. 실패해도 켜기는 성공이다
+   * (예: 이 컴퓨터에서 비밀값을 암호화해 둘 수 없음) — 원인은 로그에, 접속 정보는 사용자가 따로 넣을 수 있다.
+   */
+  private async registerLocal(driver: RuntimeDriver): Promise<void> {
+    const { instance } = this.deps;
+    if (!instance || !this.registrar) return;
+    try {
+      const token = await instance.ensure();
+      const { irisUrl } = await driver.endpoints();
+      await this.registrar.registerLocal(irisUrl, token);
+    } catch (error) {
+      this.log.warn('이 컴퓨터의 Iris-EX 를 접속 정보로 등록하지 못했습니다', {
+        error,
+      });
+    }
   }
 
   /** 상태를 기억하고, 바뀌었으면 runtime.statusChanged 로 알린다 */
@@ -173,7 +219,10 @@ export class RuntimeService {
     return this.exclusive(async () => {
       const driver = await this.driver();
       const before = this.remember(await driver.status());
-      if (before.phase === 'ready') return before;
+      if (before.phase === 'ready') {
+        await this.registerLocal(driver);
+        return before;
+      }
       let step = 'download';
       const onProgress = (progress: Progress) => {
         step = progress.step;
@@ -186,7 +235,6 @@ export class RuntimeService {
         await driver.prepare(onProgress);
         step = 'up';
         await driver.up(onProgress);
-        return this.remember(await driver.status());
       } catch (error) {
         this.log.error('안드로이드를 켜지 못했습니다', { step, error });
         return this.withPhase(
@@ -195,6 +243,8 @@ export class RuntimeService {
           oneLine(error, RUNTIME_MESSAGES.upFailed(step))
         );
       }
+      await this.registerLocal(driver);
+      return this.remember(await driver.status());
     });
   }
 
