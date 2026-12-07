@@ -175,41 +175,45 @@ it('detect: macOS 는 sysctl 로 HVF 를 확인하고, PATH 에 없으면 Homebr
 
 const WIN = { IRIS_BOX_VM_TCP_CONTROL: '1' };
 
-it('detect: Windows 는 QEMU 에게 whpx 지원을 묻고, QEMU 가 없으면 가속은 따지지 않는다', () => {
-  const withWhpx = (_cmd: string, args: readonly string[]) =>
-    args[0] === '-accel'
-      ? ok('Accelerators supported in QEMU binary:\ntcg\nwhpx')
-      : null;
-  const { sys, driver } = make({ platform: 'win32', capture: withWhpx });
+it('detect: Windows 는 관리자 권한 없이 하이퍼바이저 플랫폼 상태를 묻고, 꺼져 있으면 켜는 방법을 알려 준다', () => {
+  const whpx = (out: string | null) => (cmd: string) =>
+    cmd === 'powershell.exe' ? (out === null ? bad('blocked') : ok(out)) : null;
+  const accel = (out: string | null) =>
+    make({ platform: 'win32', capture: whpx(out) })
+      .driver.detect(WIN)
+      .find((c) => c.title === '가상화 가속')!;
+
+  const { sys, driver } = make({
+    platform: 'win32',
+    capture: whpx('1 True False'),
+  });
   assert.equal(levels(driver.detect(WIN))['가상화 가속'], 'ok');
-  assert.equal(
-    sys.calls.find((c) => c.args![0] === '-accel')!.cmd,
-    'qemu-system-x86_64.exe'
-  );
+  const call = sys.calls.find((c) => c.cmd === 'powershell.exe')!;
+  assert.deepEqual(call.args!.slice(0, 3), [
+    '-NoProfile',
+    '-NonInteractive',
+    '-Command',
+  ]);
+  assert.match(call.args![3]!, /Win32_OptionalFeature.*HypervisorPlatform/);
 
-  const without = make({
-    platform: 'win32',
-    capture: (cmd, args) => (args[0] === '-accel' ? ok('tcg') : null),
-  }).driver.detect(WIN);
+  assert.equal(accel('2 False True').level, 'fail');
   assert.match(
-    without.find((c) => c.title === '가상화 가속')!.detail,
-    /WHPX 가속을 지원하지 않습니다/
+    accel('2 False True').detail,
+    /꺼져 있습니다.*UAC.*다시 시작.*Enable-WindowsOptionalFeature -Online -FeatureName HypervisorPlatform/
   );
-
-  const noQemu = make({
-    platform: 'win32',
-    capture: (cmd) => (cmd.includes('qemu-system') ? missing() : null),
-  }).driver.detect(WIN);
-  assert.equal(levels(noQemu).QEMU, 'fail');
-  assert.equal('가상화 가속' in levels(noQemu), false);
+  assert.match(
+    accel('1 False True').detail,
+    /아직 동작하지 않습니다\. 컴퓨터를 다시 시작하세요/
+  );
+  assert.match(accel('1 False False').detail, /BIOS/);
+  assert.equal(accel(null).level, 'warn');
+  assert.match(accel(null).detail, /확인하지 못했습니다/);
 });
 
 it('인증 없는 TCP 제어 채널(Windows)은 설정으로 직접 허용해야만 쓴다', async () => {
-  const withWhpx = (_cmd: string, args: readonly string[]) =>
-    args[0] === '-accel' ? ok('whpx') : null;
   const { sys, driver } = make({
     platform: 'win32',
-    capture: withWhpx,
+    capture: (cmd) => (cmd === 'powershell.exe' ? ok('1 True False') : null),
     agent: pingOnly,
   });
   const refused = driver.detect({}).find((c) => c.title === '제어 채널');
@@ -362,13 +366,13 @@ it('prepare: 실패하는 경우들', async () => {
     make({
       capture: (cmd) => (cmd === 'qemu-img' ? missing() : null),
     }).driver.prepare(CONFIG),
-    isCli(/QEMU 가 없습니다.*apt install/)
+    isCli(/qemu-img 명령이 없습니다.*apt install/)
   );
   await assert.rejects(
     make({
       capture: (cmd) => (cmd.startsWith('qemu-system') ? missing() : null),
     }).driver.prepare(CONFIG),
-    isCli(/QEMU 가 없습니다/)
+    isCli(/qemu-system-x86_64 명령이 없습니다/)
   );
   await assert.rejects(make().driver.prepare({}), isCli(/IRIS_TOKEN/));
   for (const image of [
@@ -384,7 +388,7 @@ it('prepare: 실패하는 경우들', async () => {
   }
   await assert.rejects(
     make({ guest: false }).driver.prepare(CONFIG),
-    isCli(/게스트 이미지 파일이 없습니다: .*vmlinuz/)
+    isCli(/guest 에 vmlinuz, initramfs, rootfs\.qcow2 이\(가\) 없습니다/)
   );
   const imgFails =
     (text: CaptureResult) => (cmd: string, args: readonly string[]) =>
