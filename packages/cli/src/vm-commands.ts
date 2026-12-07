@@ -2,13 +2,13 @@
 // lib/vm/commands.mjs 를 옮겼다. 여러 단계짜리 흐름(켜기 순서, 카카오톡 설치, 상태 묻기)은 core 의 vm/flows.ts 에 있다.
 import { copyFileSync, existsSync, mkdirSync, rmSync } from 'node:fs';
 import { IrisBoxError, type HostSystem } from '@iris-box/core';
+import { logFlags, printFollow } from './commands.ts';
 import {
   androidStatus,
   bringUp,
   installKakao,
   irisInfo,
   sh,
-  vmUnsupported,
   type EnvValues,
   type VmDriver,
 } from '@iris-box/core/driver';
@@ -51,6 +51,8 @@ export type VmCommandDriver = Pick<
   | 'exec'
   | 'guestExec'
   | 'upload'
+  | 'backup'
+  | 'restore'
 > & { paths: { apk: string } };
 
 export interface VmContext {
@@ -58,6 +60,8 @@ export interface VmContext {
   home: string;
   driver: VmCommandDriver;
   loadEnv(): EnvValues;
+  /** --yes: 되돌릴 수 없는 일의 확인을 건너뛴다 */
+  yes: boolean;
 }
 
 export type VmCommand = (ctx: VmContext, ...args: string[]) => Promise<number>;
@@ -108,14 +112,18 @@ export const vmCommands: Readonly<Record<string, VmCommand>> = {
     return 0;
   },
 
-  async logs({ sys, driver, loadEnv }, flag) {
+  async logs({ sys, driver, loadEnv }, ...flags) {
+    const { android, follow } = logFlags(flags);
+    const env = loadEnv();
+    if (follow)
+      return printFollow(
+        sys,
+        android,
+        async (script) => (await driver.exec(env, sh(script))).out
+      );
     const r = await driver.exec(
-      loadEnv(),
-      sh(
-        flag === '--android'
-          ? 'logcat -d -t 300'
-          : 'tail -n 200 /data/iris-ex/iris.log'
-      )
+      env,
+      sh(android ? 'logcat -d -t 300' : 'tail -n 200 /data/iris-ex/iris.log')
     );
     if (r.out) sys.out(r.out);
     if (r.err) sys.err(r.err);
@@ -181,6 +189,18 @@ export const vmCommands: Readonly<Record<string, VmCommand>> = {
     if (r.err) sys.err(r.err);
     return r.code;
   },
-  backup: () => vmUnsupported('backup'),
-  restore: () => vmUnsupported('restore'),
+  async backup({ sys, driver, loadEnv }, file) {
+    const out = await driver.backup(loadEnv(), file);
+    sys.out(`백업: ${out}`);
+    sys.out(
+      '이 파일에는 카카오톡 로그인 정보가 그대로 들어 있습니다. 안전한 곳에 두세요.'
+    );
+    return 0;
+  },
+
+  async restore({ sys, driver, loadEnv, yes }, file) {
+    await driver.restore(loadEnv(), file, yes);
+    sys.out('되돌렸습니다. `iris-box status` 로 확인하세요.');
+    return 0;
+  },
 };
