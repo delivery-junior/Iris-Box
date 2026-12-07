@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// 확인 도구 (CI 의 Release 워크플로와 개발자용 — 앱에는 들어가지 않는다). 포장한 앱을 한 번 띄워 본다: 창이 app:// 로 화면을 읽고, 화면이 백엔드(utilityProcess)와 왕복해 "백엔드 연결됨"이 된다.
+// 확인 도구 (CI 의 Release 워크플로와 개발자용 — 앱에는 들어가지 않는다). 포장한 앱을 한 번 띄워 본다: 창이 app:// 로 화면을 읽고, 화면이 백엔드(utilityProcess)와 왕복해 백엔드 판이 보인다.
 //
 //   node apps/desktop/build/packaged-smoke.mjs <실행 파일> [기대하는 판]
 //   예) xvfb-run -a node apps/desktop/build/packaged-smoke.mjs apps/desktop/out/release/linux-unpacked/iris-box 0.1.0
@@ -67,12 +67,10 @@ try {
   assert.ok(page, '30초 안에 app://iris-box/ 화면이 열려야 합니다');
   console.log(`ok  화면을 app:// 로 읽음 (${page.url()})`);
 
-  await page
-    .getByTestId('backend-state')
-    .filter({ hasText: '백엔드 연결됨' })
-    .waitFor({ timeout: 30_000 });
-  const version =
-    (await page.getByTestId('backend-version').textContent())?.trim() ?? '';
+  // 백엔드 판(backend-version)은 app.ping 왕복이 끝나야 화면에 나온다 (e2e/smoke.mjs 와 같은 기준)
+  const versionText = page.getByTestId('backend-version');
+  await versionText.waitFor({ timeout: 30_000 });
+  const version = (await versionText.textContent())?.trim() ?? '';
   assert.match(version, /^\d+\.\d+\.\d+/, '백엔드 판이 보여야 합니다');
   if (expectedVersion)
     assert.equal(
