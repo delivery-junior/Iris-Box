@@ -57,9 +57,9 @@ export function backupMeta(
   };
 }
 
-/** 백업이 지금 환경과 맞지 않는 점 (맞으면 빈 배열). 한 줄씩 사용자에게 보여 준다 */
+/** 백업이 지금 환경과 맞지 않는 점 (맞으면 빈 배열). 한 줄씩 사용자에게 보여 준다. direct 드라이버의 백업도 같은 세 가지를 본다 */
 export function backupMismatches(
-  meta: VmBackupMeta,
+  meta: Pick<VmBackupMeta, 'arch' | 'androidImage' | 'device'>,
   arch: string,
   androidImage: string
 ): string[] {
@@ -113,7 +113,7 @@ function header(name: string, size: number, type = '0'): Buffer {
   return h;
 }
 
-const padding = (size: number) =>
+export const padding = (size: number): Buffer =>
   Buffer.alloc((BLOCK - (size % BLOCK)) % BLOCK);
 
 /** pax 레코드 한 줄: "<길이> key=value\n" (길이는 자기 자신을 포함한 바이트 수) */

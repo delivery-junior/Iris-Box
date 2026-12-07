@@ -3,6 +3,7 @@
 //   - createDirectRuntime · createVmRuntime · createRuntimeDrivers: 같은 드라이버를 RuntimeDriver 로 (데스크톱)
 export * from './config.ts';
 export * from './direct.ts';
+export * from './direct-backup.ts';
 export * from './iris-apk.ts';
 export * from './iris-info.ts';
 export * from './logs.ts';

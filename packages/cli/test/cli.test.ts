@@ -2,7 +2,7 @@ import { it } from 'vitest';
 // test/cli.test.mjs 를 옮겼다 (단언 그대로).
 // lib/cli.mjs: 모든 명령을 가짜 sys 로 실행한다 (docker·네트워크·진짜 홈 폴더 없음).
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
 import type { ArtifactSpec } from '@iris-box/core';
@@ -30,6 +30,8 @@ const SPEC: ArtifactSpec = {
 
 type Cap = (cmd: string, args: readonly string[]) => CaptureResult | null;
 const lastErr = (sys: FakeSystem) => sys.lines.err.at(-1) as string;
+/** 메타데이터가 없는 옛 형식의 백업 (첫 머리가 빈 tar 끝 블록) */
+const LEGACY_TAR = Buffer.alloc(1024);
 const shellOf = (args: readonly string[]) => args.at(-1) as string;
 /** 컨테이너가 꺼진 것처럼 답하는 capture */
 const stopped: Cap = (_cmd, args) =>
@@ -834,7 +836,7 @@ it('backup: 끄고 → 볼륨을 tar 로 → 다시 켠다', async () => {
   assert.equal(await main(['backup', out], sys), 0);
   const [stop, tar, start] = dockerArgs(sys, 'run');
   assert.deepEqual(stop!.slice(-3), ['stop', '-t', '30']);
-  // 만든 사람만 읽는 파일(umask 077)로, 실행한 사용자의 것으로(chown) 남긴다. 이름과 소유자는 인자로 넘긴다.
+  // 메타데이터를 쓴 이 사용자의 파일(600)에 볼륨 내용을 덧붙이기만 한다. 이름은 인자로 넘긴다.
   assert.deepEqual(tar, [
     'run',
     '--rm',
@@ -845,11 +847,11 @@ it('backup: 끄고 → 볼륨을 tar 로 → 다시 켠다', async () => {
     HELPER_IMAGE,
     'sh',
     '-c',
-    'umask 077 && tar -cpf "/backup/$1" --numeric-owner -C /data . && chown "$2" "/backup/$1"',
+    'tar -cpf - --numeric-owner -C /data . >> "/backup/$1"',
     'sh',
     'new backup.tar',
-    '1000:1000',
   ]);
+  assert.equal(statSync(out).mode & 0o777, 0o600);
   assert.equal(start!.at(-1), 'start');
   assert.match(sys.lines.out[0]!, /잠시 끕니다/);
   assert.match(sys.lines.out.at(-1)!, /로그인 정보가 그대로/);
@@ -917,7 +919,7 @@ it('restore: 파일 이름을 셸 문자열에 끼워 넣지 않는다', async (
   writeConfig(sys);
   const name = 'a"; rm -rf $(x) #.tar';
   const file = join(sys.base, name);
-  writeFileSync(file, '');
+  writeFileSync(file, LEGACY_TAR);
   for (const argv of [
     ['restore', file, '--yes'],
     ['--yes', 'restore', file],
@@ -938,7 +940,7 @@ it('restore: 파일 이름을 셸 문자열에 끼워 넣지 않는다', async (
       HELPER_IMAGE,
       'sh',
       '-c',
-      'find /data -mindepth 1 -delete && tar -xpf "/backup/$1" --numeric-owner -C /data',
+      'find /data -mindepth 1 -delete && tar -xpf "/backup/$1" --numeric-owner -C /data && rm -f /data/iris-box-backup.json',
       'sh',
       name,
     ]);
@@ -953,7 +955,7 @@ it('restore: 컨테이너·볼륨을 만들지 못하면 데이터를 지우기 
   });
   writeConfig(sys);
   const file = join(sys.base, 'b.tar');
-  writeFileSync(file, '');
+  writeFileSync(file, LEGACY_TAR);
   assert.equal(await main(['restore', file, '--yes'], sys), 1);
   assert.match(lastErr(sys), /iris-box build.*데이터는 그대로/);
   assert.ok(!dockerArgs(sys, 'run').some((a) => a![0] === 'run'));
@@ -963,7 +965,7 @@ it('restore: 데이터는 되돌렸는데 컨테이너를 켜지 못하면 알�
   const sys = fakeSys({ run: (cmd, args) => (args.at(-1) === '-d' ? 1 : 0) });
   writeConfig(sys);
   const file = join(sys.base, 'b.tar');
-  writeFileSync(file, '');
+  writeFileSync(file, LEGACY_TAR);
   assert.equal(await main(['restore', file, '--yes'], sys), 1);
   assert.match(lastErr(sys), /데이터는 되돌렸지만 컨테이너를 켜지 못했습니다/);
   assert.deepEqual(sys.lines.out, []);
@@ -973,7 +975,7 @@ it('restore: 실패하면 컨테이너를 켜지 않는다', async () => {
   const sys = fakeSys({ run: (cmd, args) => (args[0] === 'run' ? 2 : 0) });
   writeConfig(sys);
   const file = join(sys.base, 'b.tar');
-  writeFileSync(file, '');
+  writeFileSync(file, LEGACY_TAR);
   assert.equal(await main(['restore', file, '--yes'], sys), 1);
   assert.match(lastErr(sys), /되돌리지 못했습니다/);
   assert.ok(!dockerArgs(sys, 'run').some((a) => a!.at(-1) === '-d'));

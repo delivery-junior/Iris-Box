@@ -1,13 +1,26 @@
 // direct 드라이버: 호스트 Linux 커널에 binder 가 있을 때 호스트의 docker 로 안드로이드 컨테이너를 바로 띄운다.
 // lib/cli.mjs 의 명령 몸통을 옮겼다 (명령줄 해석과 마지막 안내 줄은 packages/cli 에 남는다).
 // 바깥은 주입받은 HostSystem 으로만 건드린다. 실패는 사용자에게 보여 줄 한 줄(IrisBoxError)로 던진다.
-import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import type { ArtifactSpec } from '../api/artifacts.ts';
 import type { CaptureResult, HostSystem } from '../api/system.ts';
 import { checkHost, formatChecks, type Check } from '../host/doctor.ts';
 import { bindWarning, envFileOf, fail, type EnvValues } from './config.ts';
+import {
+  directBackupMeta,
+  readDirectBackup,
+  sealDirectBackup,
+  startDirectBackup,
+} from './direct-backup.ts';
 import { fetchIrisApk, irisApkSpec } from './iris-apk.ts';
+import { backupMismatches, META_NAME } from './vm/backup.ts';
 import { forwardLoopback, type LoopbackForward } from './loopback.ts';
 
 const VOLUME = 'iris-box_android-data';
@@ -123,6 +136,30 @@ export function createDirectDriver(
     }
     sys.out(`안드로이드를 정상 종료합니다 (최대 ${SHUTDOWN_TIMEOUT_S}초).`);
     return compose(['stop', '-t', SHUTDOWN_TIMEOUT_S]);
+  }
+
+  /** 안드로이드 이미지의 CPU 구조 (amd64 · arm64). 이미지가 없으면 백업·되돌리기를 시작하지 않는다 */
+  function imageArch(config: Readonly<EnvValues>): string {
+    const image = config.IRIS_BOX_IMAGE || 'iris-box:local';
+    const r = sys.capture('docker', [
+      'image',
+      'inspect',
+      '-f',
+      '{{.Architecture}}',
+      image,
+    ]);
+    if (!r.ok || !r.out)
+      fail(
+        `안드로이드 이미지(${image})가 없습니다. \`iris-box build\` 를 먼저 실행하세요. 데이터는 그대로입니다.`
+      );
+    return r.out;
+  }
+
+  /** 이 데이터를 쓰는 안드로이드 바탕 이미지: image/Dockerfile 의 고정 값 (vm 드라이버와 같은 규칙). 읽지 못하면 빈 문자열 */
+  function androidImage(): string {
+    const dockerfile = join(imageDir, 'Dockerfile');
+    const text = existsSync(dockerfile) ? readFileSync(dockerfile, 'utf8') : '';
+    return /^ARG REDROID_IMAGE=(\S+)/m.exec(text)?.[1] ?? '';
   }
 
   return {
@@ -339,8 +376,14 @@ export function createDirectDriver(
       return (options.forward ?? forwardLoopback)({ host: ip, port: ADB_PORT });
     },
 
-    /** 로그인 상태 포함 전체 백업. 만든 파일의 절대 경로 */
-    backup(config: Readonly<EnvValues>, file: string | undefined): string {
+    /**
+     * 로그인 상태 포함 전체 백업. 만든 파일의 절대 경로. 맨 앞에 메타데이터(CPU 구조 · 바탕 이미지 · 기기 속성 · SHA-256)를 담는다
+     * (direct-backup.ts).
+     */
+    async backup(
+      config: Readonly<EnvValues>,
+      file: string | undefined
+    ): Promise<string> {
       if (!file)
         fail(
           '백업 파일 이름을 지정하세요. 예: iris-box backup iris-box-backup.tar',
@@ -354,6 +397,7 @@ export function createDirectDriver(
           `백업할 데이터 볼륨(${VOLUME})이 없습니다. \`iris-box up\` 으로 한 번 켠 뒤에 백업하세요.`
         );
       }
+      const meta = directBackupMeta(imageArch(config), androidImage());
       const wasRunning = isRunning(config);
       if (wasRunning) {
         sys.out('데이터가 바뀌지 않게 컨테이너를 잠시 끕니다.');
@@ -365,8 +409,9 @@ export function createDirectDriver(
           );
         }
       }
-      // 백업에는 로그인 정보가 들어 있다. 만든 사람만 읽게(600) 하고, root 가 아니라 실행한 사용자의 파일로 둔다.
-      // 파일 이름·소유자는 셸 문자열에 끼워 넣지 않고 인자($1, $2)로 넘긴다.
+      // 백업에는 로그인 정보가 들어 있다. 이 프로세스가 만든 사람만 읽는(600) 파일로 메타데이터를 먼저 쓰고,
+      // 도우미 컨테이너는 그 뒤에 볼륨 내용을 덧붙이기만 한다 (파일의 주인·권한은 그대로). 파일 이름은 인자($1)로 넘긴다.
+      const layout = startDirectBackup(out, meta);
       const code = sys.run('docker', [
         'run',
         '--rm',
@@ -377,18 +422,28 @@ export function createDirectDriver(
         HELPER_IMAGE,
         'sh',
         '-c',
-        'umask 077 && tar -cpf "/backup/$1" --numeric-owner -C /data . && chown "$2" "/backup/$1"',
+        'tar -cpf - --numeric-owner -C /data . >> "/backup/$1"',
         'sh',
         basename(out),
-        sys.owner,
       ]);
       if (wasRunning) compose(['start']);
-      if (code !== 0) fail('백업에 실패했습니다.');
+      if (code !== 0) {
+        rmSync(out, { force: true });
+        fail('백업에 실패했습니다.');
+      }
+      await sealDirectBackup(out, layout);
       return out;
     },
 
-    /** 지금 데이터를 지우고 백업으로 바꾼다. yes 가 아니면 아무것도 하지 않고 멈춘다 */
-    restore(file: string | undefined, yes: boolean): void {
+    /**
+     * 지금 데이터를 지우고 백업으로 바꾼다. yes 가 아니면 아무것도 하지 않고 멈춘다.
+     * 지우기 전에 백업의 SHA-256 과 환경(CPU 구조 · 바탕 이미지 · 기기 속성)을 확인하고, 다르면 아무것도 바꾸지 않는다.
+     */
+    async restore(
+      config: Readonly<EnvValues>,
+      file: string | undefined,
+      yes: boolean
+    ): Promise<void> {
       if (!file || !existsSync(file))
         fail('되돌릴 백업 파일을 지정하세요.', 'input');
       if (!yes) {
@@ -398,6 +453,23 @@ export function createDirectDriver(
         );
       }
       const src = resolve(file);
+      const meta = await readDirectBackup(src);
+      if (meta) {
+        const problems = backupMismatches(
+          meta,
+          imageArch(config),
+          androidImage()
+        );
+        if (problems.length > 0)
+          fail(
+            `이 백업은 지금 환경과 맞지 않아 되돌리지 않습니다 — ${problems.join('; ')}. 데이터는 그대로입니다.`,
+            'input'
+          );
+      } else {
+        sys.err(
+          '주의: 메타데이터가 없는 옛 형식의 백업이라 CPU 구조·안드로이드 이미지가 같은지 확인하지 못했습니다.'
+        );
+      }
       compose(['stop']);
       // 볼륨이 없으면(지운 뒤, 새 컴퓨터) 아래 docker run -v 가 라벨 없는 볼륨을 만들고, 그 뒤로 Compose 가 켤 때마다
       // "volume … already exists but was not created by Docker Compose" 경고를 낸다. Compose 로 먼저 만들어 둔다
@@ -408,6 +480,7 @@ export function createDirectDriver(
         );
       }
       // 파일 이름은 셸 문자열에 끼워 넣지 않고 인자($1)로 넘긴다 (이름에 따옴표·$ 가 있어도 명령으로 해석되지 않게).
+      // 메타데이터 항목도 함께 풀리므로 바로 지운다.
       const code = sys.run('docker', [
         'run',
         '--rm',
@@ -418,7 +491,7 @@ export function createDirectDriver(
         HELPER_IMAGE,
         'sh',
         '-c',
-        'find /data -mindepth 1 -delete && tar -xpf "/backup/$1" --numeric-owner -C /data',
+        `find /data -mindepth 1 -delete && tar -xpf "/backup/$1" --numeric-owner -C /data && rm -f /data/${META_NAME}`,
         'sh',
         basename(src),
       ]);

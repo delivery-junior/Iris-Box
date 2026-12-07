@@ -174,13 +174,13 @@ export function createDirectRuntime(
     },
     async backup(file, onProgress) {
       onProgress?.({ step: 'backup', message: '데이터를 백업하는 중' });
-      d.backup(loadConfig(home), file);
+      await d.backup(loadConfig(home), file);
     },
     async restore(file, onProgress) {
-      loadConfig(home);
+      const config = loadConfig(home);
       onProgress?.({ step: 'restore', message: '백업을 되돌리는 중' });
       // 데스크톱은 화면에서 한 번 더 묻고 부른다 (CLI 의 --yes)
-      d.restore(file, true);
+      await d.restore(config, file, true);
     },
     openAdb: async () => lease(await d.openAdb(loadConfig(home))),
   };

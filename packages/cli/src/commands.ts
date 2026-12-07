@@ -195,7 +195,7 @@ export function createCommands(deps: CommandDeps = {}): CliCommands {
     },
 
     async backup(ctx, file) {
-      const out = direct(ctx).backup(load(ctx), file);
+      const out = await direct(ctx).backup(load(ctx), file);
       ctx.sys.out(`백업: ${out}`);
       ctx.sys.out(
         '이 파일에는 카카오톡 로그인 정보가 그대로 들어 있습니다. 안전한 곳에 두세요.'
@@ -204,8 +204,7 @@ export function createCommands(deps: CommandDeps = {}): CliCommands {
     },
 
     async restore(ctx, file) {
-      load(ctx);
-      direct(ctx).restore(file, ctx.yes);
+      await direct(ctx).restore(load(ctx), file, ctx.yes);
       ctx.sys.out('되돌렸습니다. `iris-box status` 로 확인하세요.');
       return 0;
     },
