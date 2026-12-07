@@ -49,7 +49,8 @@ redroid 는 가상 머신이 아니라 호스트 커널을 그대로 쓰는 컨�
   `backup` 은 VM 을 게스트 안에서 정상 종료한 뒤 `qemu-img convert` 로 디스크를 복사해 메타데이터(CPU 구조, 안드로이드 바탕 이미지, 기기 속성,
   SHA-256)와 함께 tar 하나로 묶고, `restore` 는 메타데이터가 지금 환경과 다르면 거절한다
   ([`backup.ts`](../packages/core/src/driver/vm/backup.ts)). 되돌릴 디스크가 다른 파일(backing file·data-file)을 가리키면 쓰지 않는다.
-  Windows 는 제어 채널을 인증 없는 TCP 로 열어야 해서 `IRIS_BOX_VM_TCP_CONTROL=1` 로 직접 허용해야 한다.
+  Windows 는 제어 채널을 인증 없는 TCP 로 열어야 해서 사용자가 직접 허용해야 한다 — 앱은 "제어 채널" 칸의 체크 하나
+  (`runtime.setControlChannel`), CLI 는 `iris-box init --tcp-control`. 둘 다 설정 파일의 `IRIS_BOX_VM_TCP_CONTROL=1` 로 남는다 ([SECURITY.md](SECURITY.md)).
 
 ### vm 드라이버에서 정하지 못한 것
 

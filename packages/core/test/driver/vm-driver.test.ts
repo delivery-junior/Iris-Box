@@ -16,7 +16,11 @@ import { join } from 'node:path';
 import { createHash } from 'node:crypto';
 import { type IrisBoxError, type ArtifactSpec } from '../../src/index.ts';
 import type { Check } from '../../src/host/index.ts';
-import { createVmDriver, type EnvValues } from '../../src/driver/index.ts';
+import {
+  createVmDriver,
+  withDriverLock,
+  type EnvValues,
+} from '../../src/driver/index.ts';
 import type { VmSysOptions } from '@iris-box/testkit';
 import type { CaptureResult } from '../../src/index.ts';
 import {
@@ -227,13 +231,19 @@ it('인증 없는 TCP 제어 채널(Windows)은 설정으로 직접 허용해야
     (c) => c.title === '제어 채널'
   );
   assert.equal(refused!.level, 'fail');
+  // CLI: 할 일(iris-box init --tcp-control)과 이 설정 폴더의 진짜 설정 파일을 가리킨다 (~/.iris-box 로 못 박지 않는다)
   assert.match(
     refused!.detail,
-    /127\.0\.0\.1 TCP.*인증이 없어.*IRIS_BOX_VM_TCP_CONTROL=1 을 넣으세요/
+    /127\.0\.0\.1 TCP.*인증이 없어.*`iris-box init --tcp-control`/
+  );
+  assert.ok(
+    refused!.detail.includes(
+      `설정 파일 ${join(sys.home, '.env')} 에 IRIS_BOX_VM_TCP_CONTROL=1`
+    )
   );
   await assert.rejects(
     driver.start(CONFIG),
-    isCli(/IRIS_BOX_VM_TCP_CONTROL=1/)
+    isCli(/iris-box init --tcp-control/)
   );
   assert.equal(
     sys.calls.some((c) => c.kind === 'spawn'),
@@ -250,6 +260,128 @@ it('인증 없는 TCP 제어 채널(Windows)은 설정으로 직접 허용해야
     undefined,
     '유닉스 소켓을 쓰는 곳에는 이 항목이 없다'
   );
+});
+
+it('제어 채널 안내: 데스크톱 앱(surface: app)은 설정 파일 대신 앱의 "제어 채널" 칸을 가리킨다', async () => {
+  const sys = vmSys({
+    platform: 'win32',
+    capture: (cmd) => (cmd === 'powershell.exe' ? ok('1 True False') : null),
+  });
+  const driver = createVmDriver(sys, sys.home, {
+    pingTimeoutMs: 5,
+    artifacts: systemQemuOnly(sys),
+    surface: 'app',
+  });
+  const refused = (await driver.detect({})).find(
+    (c) => c.title === '제어 채널'
+  )!;
+  assert.equal(refused.level, 'fail');
+  assert.match(
+    refused.detail,
+    /앱의 "제어 채널" 칸.*"이 PC 는 나 혼자 씁니다 — 제어 채널 켜기"/
+  );
+  assert.doesNotMatch(refused.detail, /\.env|IRIS_BOX_VM_TCP_CONTROL|iris-box/);
+  await assert.rejects(
+    driver.start(CONFIG),
+    isCli(/설정 → 실행 방식의 "제어 채널" 칸/)
+  );
+  const allowed = (await driver.detect(WIN)).find(
+    (c) => c.title === '제어 채널'
+  )!;
+  assert.equal(allowed.level, 'warn');
+  assert.match(allowed.detail, /앱의 설정에서 허용함/);
+});
+
+it('controlChannel · setControlChannel: Windows 에서만 필요하고, 설정 파일의 한 줄만 바꾼다', async () => {
+  const linux = make();
+  assert.deepEqual(linux.driver.controlChannel({}), {
+    required: false,
+    allowed: false,
+  });
+  await assert.rejects(
+    linux.driver.setControlChannel(true),
+    (e: IrisBoxError) => e.code === 'input' && /유닉스 소켓/.test(e.message)
+  );
+  assert.equal(existsSync(join(linux.sys.home, '.env')), false);
+
+  const { sys, driver } = make({
+    platform: 'win32',
+    capture: (cmd) => (cmd === 'powershell.exe' ? ok('1 True False') : null),
+  });
+  const env = join(sys.home, '.env');
+  assert.deepEqual(driver.controlChannel({}), {
+    required: true,
+    allowed: false,
+  });
+  // 설정 파일이 없으면 init 의 기본값으로 만들되 토큰은 넣지 않는다
+  assert.deepEqual(await driver.setControlChannel(true), {
+    required: true,
+    allowed: true,
+  });
+  const created = readFileSync(env, 'utf8');
+  assert.match(created, /^IRIS_BOX_VM_TCP_CONTROL=1$/m);
+  assert.match(created, /^IRIS_BOX_PORT=3000$/m);
+  assert.doesNotMatch(created, /IRIS_TOKEN/);
+  assert.equal(statSync(env).mode & 0o777, 0o600);
+
+  // 이미 그 값이면 파일을 건드리지 않는다
+  writeFileSync(env, 'IRIS_TOKEN=keep\nIRIS_BOX_VM_TCP_CONTROL=1\n');
+  assert.deepEqual(await driver.setControlChannel(true), {
+    required: true,
+    allowed: true,
+  });
+  assert.equal(
+    readFileSync(env, 'utf8'),
+    'IRIS_TOKEN=keep\nIRIS_BOX_VM_TCP_CONTROL=1\n'
+  );
+  // 끄면 그 줄만 지운다 (다른 값·토큰은 그대로)
+  assert.deepEqual(await driver.setControlChannel(false), {
+    required: true,
+    allowed: false,
+  });
+  assert.equal(readFileSync(env, 'utf8'), 'IRIS_TOKEN=keep\n');
+});
+
+it('setControlChannel: 우리 VM 이 켜져 있으면 끄기를 거절한다 (끈 채널로는 그 VM 을 다루지 못한다). 켜기는 된다', async () => {
+  const { sys, driver } = make({
+    platform: 'win32',
+    capture: (cmd) => (cmd === 'powershell.exe' ? ok('1 True False') : null),
+  });
+  mkdirSync(sys.vmDir, { recursive: true });
+  writeFileSync(driver.paths.pid, '777\n');
+  const env = join(sys.home, '.env');
+  writeFileSync(env, 'IRIS_BOX_VM_TCP_CONTROL=1\n');
+  assert.equal(await driver.isRunning(WIN), true);
+  await assert.rejects(
+    driver.setControlChannel(false),
+    (e: IrisBoxError) =>
+      e.code === 'runtime' && /안드로이드를 끈 뒤/.test(e.message)
+  );
+  assert.equal(readFileSync(env, 'utf8'), 'IRIS_BOX_VM_TCP_CONTROL=1\n');
+});
+
+it('setControlChannel: 다른 작업(켜기 등)이 작업 잠금을 쥐고 있으면 기다리지 않고 거절하고 설정을 건드리지 않는다', async () => {
+  const { sys, driver } = make({
+    platform: 'win32',
+    capture: (cmd) => (cmd === 'powershell.exe' ? ok('1 True False') : null),
+  });
+  const env = join(sys.home, '.env');
+  mkdirSync(sys.home, { recursive: true });
+  writeFileSync(env, 'IRIS_BOX_VM_TCP_CONTROL=1\n');
+  let release!: () => void;
+  const starting = withDriverLock(
+    sys.home,
+    'up',
+    () => new Promise<void>((resolve) => (release = resolve))
+  );
+  await assert.rejects(driver.setControlChannel(false), (e: IrisBoxError) =>
+    /작업|잠금|up/.test(e.message)
+  );
+  assert.equal(readFileSync(env, 'utf8'), 'IRIS_BOX_VM_TCP_CONTROL=1\n');
+  release();
+  await starting;
+  // 잠금이 풀리면 된다
+  assert.equal((await driver.setControlChannel(false)).allowed, false);
 });
 
 it('detect·start: IRIS_BOX_VM_ACCEL·IRIS_BOX_VM_CPU 로 가속과 CPU 모델을 바꿀 수 있다 (시험용)', async () => {
