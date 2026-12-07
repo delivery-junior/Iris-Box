@@ -5,6 +5,8 @@ import {
   readFileSync,
   rmSync,
   statSync,
+  symlinkSync,
+  lstatSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -61,13 +63,22 @@ describe('createFileSecretStore', () => {
     expect(await store.get('constructor')).toBeUndefined();
   });
 
-  it('남아 있던 임시 파일의 권한도 0600 으로 고친다', async () => {
+  it('남아 있던 임시 파일·링크를 따라가지 않고 새 0600 파일로 쓴다', async () => {
     const dir = scratch();
     const file = join(dir, 'secrets.json');
     writeFileSync(`${file}.tmp`, 'old', { mode: 0o644 });
     await createFileSecretStore(file).set('a', 'b');
     if (process.platform !== 'win32')
       expect(statSync(file).mode & 0o777).toBe(0o600);
+    if (process.platform !== 'win32') {
+      // 임시 파일 자리의 링크가 가리키는 파일은 건드리지 않는다
+      const victim = join(dir, 'victim.txt');
+      writeFileSync(victim, 'keep');
+      symlinkSync(victim, `${file}.tmp`);
+      await createFileSecretStore(file).set('c', 'd');
+      expect(readFileSync(victim, 'utf8')).toBe('keep');
+      expect(lstatSync(file).isSymbolicLink()).toBe(false);
+    }
   });
 
   it('올바르지 않은 이름·너무 긴 값은 거절하고 값을 오류에 넣지 않는다', async () => {
