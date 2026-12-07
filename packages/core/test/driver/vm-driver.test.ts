@@ -42,6 +42,7 @@ const SPEC: ArtifactSpec = {
   bytes: DOWNLOADED.length,
   license: 'MIT',
   sourceUrl: 'https://example.invalid/src',
+  notice: '시험용 고지',
 };
 const make = (opts?: VmSysOptions, irisApk: ArtifactSpec = SPEC) => {
   const sys = vmSys(opts);

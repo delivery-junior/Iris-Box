@@ -168,6 +168,7 @@ export const ARTIFACTS: MethodOutput<'runtime.artifacts'> = {
       bytes: 0,
       license: 'GPL-2.0-only',
       sourceUrl: '미정',
+      notice: 'QEMU(GPL-2.0) 고지',
       installed: false,
     },
     {
@@ -176,6 +177,7 @@ export const ARTIFACTS: MethodOutput<'runtime.artifacts'> = {
       bytes: 17_883_742,
       license: 'Apache-2.0',
       sourceUrl: 'https://github.com/Genymobile/scrcpy/tree/v5.0.1',
+      notice: 'scrcpy(Apache-2.0) 고지',
       installed: false,
     },
     {
@@ -184,6 +186,7 @@ export const ARTIFACTS: MethodOutput<'runtime.artifacts'> = {
       bytes: 20_000_000,
       license: 'MIT',
       sourceUrl: 'https://github.com/delivery-junior/Iris-EX',
+      notice: 'Iris-EX(MIT) 고지',
       installed: true,
     },
   ],

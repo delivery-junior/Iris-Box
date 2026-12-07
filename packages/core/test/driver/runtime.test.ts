@@ -42,6 +42,7 @@ const SPEC: ArtifactSpec = {
   bytes: 3,
   license: 'MIT',
   sourceUrl: 'https://example.invalid/src',
+  notice: '시험용 고지',
 };
 
 async function collect(

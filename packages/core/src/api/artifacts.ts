@@ -24,6 +24,8 @@ export interface ArtifactSpec {
   license: string;
   /** 소스·고지문을 볼 수 있는 주소 (GPL 등) */
   sourceUrl: string;
+  /** 사용자에게 보일 라이선스·소스 고지 (짧게). 화면과 CLI 가 받기 전에 보여 준다 */
+  notice: string;
 }
 
 export interface ArtifactState {

@@ -202,6 +202,23 @@ describe('계약', () => {
     ).toBe(false);
   });
 
+  it('받을 것 목록의 항목마다 라이선스·소스 고지(notice)가 있다', () => {
+    const schema = METHODS['runtime.artifacts'].output;
+    const item = {
+      id: 'qemu',
+      version: '11.1.4-irisbox.1',
+      bytes: 1,
+      license: 'GPL-2.0-only',
+      sourceUrl: 'https://example.invalid/src',
+      notice: 'QEMU(GPL-2.0). 소스: https://example.invalid/src',
+      installed: false,
+    };
+    expect(Value.Check(schema, { artifacts: [item] })).toBe(true);
+    const withoutNotice: Record<string, unknown> = { ...item };
+    delete withoutNotice.notice;
+    expect(Value.Check(schema, { artifacts: [withoutNotice] })).toBe(false);
+  });
+
   it('봉투의 모양만 통과시킨다 (화면에서 온 값을 그대로 믿지 않는다)', () => {
     for (const frame of [
       { t: 'req', id: 1, method: 'app.ping', params: {} },
