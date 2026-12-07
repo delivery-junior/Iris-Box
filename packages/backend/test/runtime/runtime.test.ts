@@ -60,6 +60,26 @@ describe('runtime 영역 — 조립', () => {
   });
 });
 
+describe('runtime.controlChannel · runtime.setControlChannel (자리 표시)', () => {
+  it('처리기가 채워지기 전에는 not-implemented — 설정을 건드리지 않는다', async () => {
+    const { backend, call } = await start(fakeDriver());
+    expect(errorOf(await call('runtime.controlChannel')).code).toBe(
+      'not-implemented'
+    );
+    expect(
+      errorOf(await call('runtime.setControlChannel', { allowed: true })).code
+    ).toBe('not-implemented');
+    // allowed 가 없거나 참·거짓이 아니면 처리기까지 가지 않는다
+    expect(errorOf(await call('runtime.setControlChannel')).code).toBe(
+      'invalid'
+    );
+    expect(
+      errorOf(await call('runtime.setControlChannel', { allowed: 'yes' })).code
+    ).toBe('invalid');
+    await backend.close();
+  });
+});
+
 describe('runtime.accelerator · runtime.enableAccelerator', () => {
   it('가속을 다루는 것(accelerator)이 꽂히지 않았으면 not-implemented — UAC 창을 띄우지 않는다', async () => {
     const { backend, call } = await start(fakeDriver());

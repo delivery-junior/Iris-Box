@@ -75,6 +75,18 @@ export interface EnableAcceleratorResult {
 }
 
 /**
+ * vm 드라이버의 제어 채널(QMP·게스트 에이전트) 상태. Windows 는 Node 가 유닉스 소켓에 붙지 못해 이 채널을 인증 없는
+ * 127.0.0.1 TCP 포트로 열어야 한다 — 같은 컴퓨터의 다른 사용자·프로그램도 그 포트로 VM 에 명령을 보낼 수 있으므로,
+ * 사용자가 "이 컴퓨터는 나 혼자 쓴다"고 직접 허용했을 때만 연다 (설정의 IRIS_BOX_VM_TCP_CONTROL=1).
+ */
+export interface ControlChannelStatus {
+  /** 이 운영체제에서는 TCP 채널을 써야 하고, 그러려면 허용이 필요하다 (Windows). false 면 유닉스 소켓을 쓰므로 할 일이 없다 */
+  required: boolean;
+  /** 사용자가 허용했다 */
+  allowed: boolean;
+}
+
+/**
  * 안드로이드 인스턴스가 보여야 하는 기기 속성. upstream Iris 의 iris_control 과 같은 값이며 그 이상 위장하지 않는다.
  * 실제로 반영되는지는 docs/VERIFICATION.md 의 확인 항목 3 으로 본다.
  */
