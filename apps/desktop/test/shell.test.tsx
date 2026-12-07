@@ -156,6 +156,81 @@ describe('Root', () => {
     expect(screen.queryByTestId('backend-version')).toBeNull();
   });
 
+  it('main 이 백엔드를 다시 띄운다고 알리면 포트의 close 를 기다리지 않고 끊고, 새 포트로 다시 잇는다', async () => {
+    const fake = fakeWindow();
+    render(<Root target={fake.target} />);
+    const first = fake.arrive();
+    await first.receive({ t: 'hello', protocol: 1, backendVersion: '0.0.1' });
+    await answerPing(first, '0.0.1');
+    await screen.findByTestId('backend-version');
+
+    // 죽은 백엔드의 포트에서는 close 가 오지 않는다
+    fake.status({ state: 'restarting', secretProtection: 'os' });
+    expect(first.port.close).toHaveBeenCalledTimes(1);
+    expect(screen.getByText(WAITING)).toBeTruthy();
+    expect(screen.queryByTestId('backend-version')).toBeNull();
+
+    const second = fake.arrive();
+    // 이미 닫은 클라이언트를 다시 닫지 않는다
+    expect(first.port.close).toHaveBeenCalledTimes(1);
+    await second.receive({ t: 'hello', protocol: 1, backendVersion: '0.0.2' });
+    await answerPing(second, '0.0.2');
+    await waitFor(() =>
+      expect(screen.getByTestId('backend-version').textContent).toBe('0.0.2')
+    );
+  });
+
+  it('main 이 백엔드를 포기하면(failed) 끊고 기다리는 상태로 둔다', async () => {
+    const fake = fakeWindow();
+    render(<Root target={fake.target} />);
+    const port = fake.arrive();
+    await port.receive({ t: 'hello', protocol: 1, backendVersion: '0.0.1' });
+    await answerPing(port, '0.0.1');
+    await screen.findByTestId('backend-version');
+
+    fake.status({ state: 'failed', secretProtection: 'os' });
+    expect(port.port.close).toHaveBeenCalledTimes(1);
+    expect(screen.getByText(WAITING)).toBeTruthy();
+  });
+
+  it('포트가 오기 전에 상태가 와도 문제없다', () => {
+    const fake = fakeWindow();
+    render(<Root target={fake.target} />);
+    fake.status({ state: 'restarting', secretProtection: 'os' });
+    expect(screen.getByText(WAITING)).toBeTruthy();
+  });
+
+  it('끊은 뒤에 늦게 처리된 옛 인사로 다시 연결된 것처럼 되지 않는다', async () => {
+    const fake = fakeWindow();
+    render(<Root target={fake.target} />);
+    const port = fake.arrive();
+    // 인사를 받은 직후, 그 처리(then)가 돌기 전에 main 이 다시 띄운다고 알린다
+    act(() => {
+      port.port.onmessage?.({
+        data: { t: 'hello', protocol: 1, backendVersion: '0.0.1' },
+      });
+      fake.statusListeners.forEach((listener) =>
+        listener({ state: 'restarting', secretProtection: 'os' })
+      );
+    });
+    await act(async () => {});
+    expect(screen.getByText(WAITING)).toBeTruthy();
+    expect(port.sent).toHaveLength(0);
+  });
+
+  it('인사 전에 새 포트가 와도 옛 연결을 닫고 새 포트로 잇는다', async () => {
+    const fake = fakeWindow();
+    render(<Root target={fake.target} />);
+    const first = fake.arrive();
+    const second = fake.arrive();
+    expect(first.port.close).toHaveBeenCalledTimes(1);
+    await second.receive({ t: 'hello', protocol: 1, backendVersion: '0.0.2' });
+    await answerPing(second, '0.0.2');
+    await waitFor(() =>
+      expect(screen.getByTestId('backend-version').textContent).toBe('0.0.2')
+    );
+  });
+
   it('인사의 프로토콜이 다르면 연결하지 않고 기다리는 상태로 둔다', async () => {
     const fake = fakeWindow();
     render(<Root target={fake.target} />);
