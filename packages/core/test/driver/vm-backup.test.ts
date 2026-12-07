@@ -492,6 +492,28 @@ it('restore: 켜져 있으면 끄고 바꾼다, 끄지 못하면 바꾸지 않�
   );
   assert.equal(on.sys.lines.out[0], '데이터가 바뀌지 않게 VM 을 잠시 끕니다.');
 
+  // 꺼낸 디스크가 깨졌으면 바꾸지 않고 켜져 있던 VM 을 다시 켠다
+  const broken = setup({
+    running: true,
+    alive: (_p, n) => n !== 2 && n !== 3,
+  });
+  await assert.rejects(
+    broken.v.restore(
+      { IRIS_TOKEN: 't' },
+      await makeBackup(broken.sys, 'b.tar', 'X', (m) => ({
+        ...m,
+        data: { ...m.data, sha256: sha('Y') },
+      })),
+      true
+    ),
+    isCli(/SHA-256/)
+  );
+  assert.equal(broken.sys.calls.filter((c) => c.kind === 'spawn').length, 1);
+  assert.equal(
+    readFileSync(join(broken.sys.vmDir, 'data.qcow2'), 'utf8'),
+    'DATA-DISK'
+  );
+
   const stuck = setup({ running: true });
   await assert.rejects(
     stuck.v.restore({}, await makeBackup(stuck.sys, 'b.tar'), true),

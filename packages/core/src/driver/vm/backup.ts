@@ -81,14 +81,14 @@ export function backupMismatches(
 /** 파일의 SHA-256 과 크기 */
 export async function hashFile(
   file: string
-): Promise<{ sha256: string; bytes: number }> {
+): Promise<{ bytes: number; sha256: string }> {
   const hash = createHash('sha256');
   let bytes = 0;
   for await (const chunk of createReadStream(file) as AsyncIterable<Buffer>) {
     hash.update(chunk);
     bytes += chunk.length;
   }
-  return { sha256: hash.digest('hex'), bytes };
+  return { bytes, sha256: hash.digest('hex') };
 }
 
 const octal = (value: number, length: number) =>

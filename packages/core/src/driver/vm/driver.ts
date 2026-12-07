@@ -782,7 +782,7 @@ export function createVmDriver(
           `이 백업은 지금 환경과 맞지 않아 되돌리지 않습니다 — ${problems.join('; ')}. 데이터는 그대로입니다.`,
           'input'
         );
-      await stopFor(config, '되돌리기를 ');
+      const wasRunning = await stopFor(config, '되돌리기를 ');
       mkdirSync(dir, { recursive: true, mode: 0o700 });
       const incoming = `${paths.data}.restore`;
       rmSync(incoming, { force: true });
@@ -794,6 +794,8 @@ export function createVmDriver(
         renameSync(incoming, paths.data);
       } catch (e) {
         rmSync(incoming, { force: true });
+        // 바꾸지 않았으므로 켜져 있던 VM 은 그대로 다시 켠다
+        if (wasRunning) await driver.up(config);
         failedWith('되돌리지 못했습니다 (데이터는 그대로입니다)', e);
       }
       await driver.up(config);
