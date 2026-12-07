@@ -651,8 +651,42 @@ describe('다시 읽기 (reload)', () => {
     await h.manager.start(PROJECT_ID);
     await idle(h, 'running');
     const waiting = h.manager.reload(PROJECT_ID, 'features');
+    // 프로젝트를 읽고 보낸 뒤, 답을 기다리는 중에 끝난다
+    await until(() =>
+      h.host.last.sent.some(
+        (message) => (message as { type?: string }).type === 'reload'
+      )
+    );
     h.host.last.exit(1);
     expect(await waiting).toBe(false);
+  });
+
+  it('프로젝트를 읽는 동안 봇이 끝나면 보내지 않고 false', async () => {
+    const h = setup();
+    await h.manager.start(PROJECT_ID);
+    await idle(h, 'running');
+    const sent = h.host.last.sent.length;
+    const waiting = h.manager.reload(PROJECT_ID, 'features');
+    h.host.last.exit(1);
+    expect(await waiting).toBe(false);
+    expect(h.host.last.sent).toHaveLength(sent);
+  });
+
+  it('프로젝트를 읽는 동안 정지가 들어오면 보내지 않고 false', async () => {
+    const h = setup();
+    await h.manager.start(PROJECT_ID);
+    await idle(h, 'running');
+    h.host.last.exitOnShutdown = false;
+    const sent = h.host.last.sent.length;
+    const waiting = h.manager.reload(PROJECT_ID, 'features');
+    const stopping = h.manager.stop(PROJECT_ID);
+    expect(await waiting).toBe(false);
+    h.host.last.exit(0);
+    await stopping;
+    expect(h.host.last.sent.slice(sent)).not.toContainEqual({
+      type: 'reload',
+      reason: 'features',
+    });
   });
 
   it('시간이 지난 답은 다음 요청에 섞이지 않는다', async () => {

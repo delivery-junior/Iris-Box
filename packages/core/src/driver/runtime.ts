@@ -263,7 +263,7 @@ export function createVmRuntime(
         step: 'prepare-vm',
         message: 'VM 디스크와 넘길 파일을 준비하는 중',
       });
-      await v.prepare(await load());
+      await v.prepare(await load(), onProgress);
     },
     async up(onProgress?: ProgressListener) {
       onProgress?.({ step: 'boot-vm', message: 'VM 을 켜는 중' });
