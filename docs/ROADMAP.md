@@ -22,7 +22,7 @@
 - **vm 드라이버 시제품** — Alpine 게스트 + QEMU. Linux x86_64 + KVM 에서 확인 항목 1~5 통과. QEMU 를 이 저장소의 CI 로 빌드해
   릴리스 `qemu-v11.1.4-irisbox.1` 에 게스트 이미지·소스와 함께 올렸고, vm 드라이버가 처음 켤 때 SHA-256 으로 확인하며 스스로 받음.
   가속 상태 판정과 Windows 에서 켜기(`iris-box accel [enable]`), Windows 의 제어 채널 허용(`iris-box init --tcp-control`). macOS·Windows 는 미검증.
-- **화면 보기** `iris-box screen` — adb 는 화면 보기 동안만, `127.0.0.1` 에, 이 설치의 키로만. Linux 의 두 드라이버에서 화면 없이 확인.
+- **화면 보기** `iris-box screen` — adbd 는 화면 보기 동안만, 호스트에는 `127.0.0.1` 로만, 이 설치의 키로만([SECURITY.md](SECURITY.md#adb)). Linux 의 두 드라이버에서 화면 없이 확인.
 - 상태를 바꾸는 작업의 잠금(CLI·앱 공통), direct 백업의 메타데이터와 되돌리기 전 불일치 거절.
 - **데스크톱 앱 시제품** — 실행 화면(처음 설정·홈·화면 보기·설정, 가속·제어 채널 칸), Studio(봇 프로젝트 만들기·열기, 기능, 샌드박스, 로그),
   앱에 든 Node·npm 으로 봇 실행, 갱신 알림. 설치 파일 포장과 릴리스 워크플로(빌드 출처 증명, 초안 릴리스) — 시험판은 아직 공개 전.

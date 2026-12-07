@@ -64,7 +64,7 @@
 | CLI 시제품 ([`bin/`](bin), [`packages/cli`](packages/cli), [`packages/core`](packages/core)) — *direct 드라이버*: 호스트 Linux 커널에 binder 가 있을 때 docker 로 직접 실행 | 단위 테스트(커버리지 100%) + 같은 곳에서 모든 명령을 실제로 실행(옮기기 전의 `lib/` 로). 옮긴 CLI 로는 `doctor`·`up`·`status`·`down` 만 다시 돌림([기록](docs/VERIFICATION.md)). **카카오톡 설치·로그인은 미확인** |
 | *vm 드라이버* — binder 가 있는 작은 Linux VM 을 CLI 가 직접 띄워 그 안에서 같은 컨테이너 실행 (Windows·macOS·binder 없는 Linux 용) | **시제품** (`--driver vm` 으로 직접 골라야 켜짐). Linux x86_64 + KVM 한 곳에서 확인 항목 1~5 통과 ([검증 현황](docs/VERIFICATION.md)). QEMU·게스트 이미지는 처음 켤 때 [릴리스](https://github.com/delivery-junior/Iris-Box/releases/tag/qemu-v11.1.4-irisbox.1)에서 받음(SHA-256 확인, [`vm/guest/build.sh`](vm/guest/build.sh) 로 직접 만들 수도 있음). macOS·Windows 미검증 — 앱으로 확인하는 절차: [macOS](docs/MACOS-TEST.md), [Windows](docs/WINDOWS-TEST.md) |
 | `iris-box mcp` — AI 도구용 MCP 서버 (stdio, 기본 읽기 전용) | 있음. 단위 테스트(가짜 Iris-EX)와 Claude Code 실제 연결로 확인. **실제 Iris-EX·카카오톡으로는 미확인** |
-| `iris-box screen` — scrcpy 창으로 안드로이드 화면 보기 (adb 는 보는 동안만 `127.0.0.1` 에, 이 설치의 키로만) | 있음. Linux x86_64 의 두 드라이버에서 화면 없이(offscreen) 띄워 확인 ([기록](docs/VERIFICATION.md)). scrcpy 는 CLI 에서는 PATH 의 것, 앱은 고정한 판을 받음. 사람이 화면을 보며 로그인하는 것은 **미확인** |
+| `iris-box screen` — scrcpy 창으로 안드로이드 화면 보기 (adbd 는 보는 동안만 켜고, 호스트에는 `127.0.0.1` 로만 넘기며, 붙으려면 이 설치의 키가 있어야 함. direct 에서는 그동안 같은 Docker 네트워크의 컨테이너와 이 호스트의 프로세스도 컨테이너 주소로 닿지만 키 없이는 `unauthorized` — [docs/SECURITY.md](docs/SECURITY.md#adb)) | 있음. Linux x86_64 의 두 드라이버에서 화면 없이(offscreen) 띄워 확인 ([기록](docs/VERIFICATION.md)). scrcpy 는 CLI 에서는 PATH 의 것, 앱은 고정한 판을 받고 받아 둔 것이 없으면 PATH 의 것(그때는 해시를 확인하지 않음). 사람이 화면을 보며 로그인하는 것은 **미확인** |
 | `iris-box accel [enable]` — vm 드라이버의 가상화 가속 상태 / Windows 에서 켜기 | 있음. Linux(WSL2, 중첩 가상화 없음)와 Linux + KVM 에서만 실행. **Windows·macOS 미검증** |
 | 데스크톱 앱 ([`apps/desktop`](apps/desktop)) — 처음 설정·홈·화면 보기·설정, Studio(봇 프로젝트 만들기·열기, 기능, 샌드박스, 로그), 앱에 든 Node·npm 으로 봇 실행 | **시제품.** 단위 테스트·e2e(포장 전 앱)·포장한 앱의 기동·봇 실행 확인은 CI 에서. **앱에서 실제 docker·VM 을 켜 본 적은 없습니다** — 확인 절차: [macOS](docs/MACOS-TEST.md), [Windows](docs/WINDOWS-TEST.md) |
 | 설치 파일 (dmg · setup.exe · deb · AppImage) | 시험판(`app-v0.0.1-rc.N`)을 릴리스 워크플로가 **초안**으로 만듦. 아직 공개 전, 서명 없음 ([설치 안내](docs/INSTALL.md)) |
@@ -184,7 +184,8 @@ CLI 와 같은 core 위에 **데스크톱 앱 하나**를 만들고 있습니다
   설정에는 실행 방식, **가상화 가속** 칸(Windows 에서 "가속 켜기" — 관리자 권한 창), **제어 채널** 칸(Windows 에서만, 체크 하나로 허용 —
   CLI 의 `init --tcp-control` 과 같은 값), 연결·지문, 허용 주소, 비밀값 보호, 편집기, **봇 실행**(앱에 든 Node / 이 컴퓨터의 Node.js), 화면 테마가 있습니다.
 - **vm 이 받을 것을 스스로 받음** — QEMU·게스트 이미지는 [`qemu-v11.1.4-irisbox.1`](https://github.com/delivery-junior/Iris-Box/releases/tag/qemu-v11.1.4-irisbox.1) 릴리스에서,
-  scrcpy·Iris-EX 는 각 공식 릴리스에서, 모두 고정한 SHA-256 으로 확인한 뒤 씁니다. 받기 전 화면에 항목마다 라이선스·소스 고지를 보여 줍니다.
+  scrcpy·Iris-EX 는 각 공식 릴리스에서, 모두 고정한 SHA-256 으로 확인한 뒤 씁니다. 다만 받아 둔 scrcpy 가 없으면 화면 보기는 PATH 의 scrcpy 를 쓰고,
+  그 파일은 Iris-Box 가 확인하지 않습니다. 받기 전 화면에 항목마다 라이선스·소스 고지를 보여 줍니다.
 - **Studio** — 빈 화면의 "새 봇 만들기"·"프로젝트 열기", 기능 편집, 보내지 않고 시험하는 샌드박스, 로그. 새 프로젝트에는 앱에 든 Studio 런타임 묶음(`.tgz`)을
   프로젝트의 `vendor/` 에 넣어, npm 에 아직 내지 않은 런타임을 프로젝트 폴더만으로 설치할 수 있게 합니다. 틀의 node-iris 는 `^1.9.0` 입니다.
 - **봇 실행** — 기본은 앱에 든 Node 와 npm(따로 Node.js 를 설치하지 않아도 됨). 앱에 든 npm 의 tar 에 대한 Dependabot 경고는
