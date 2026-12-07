@@ -33,6 +33,25 @@ const TOKEN = 'e2e-token-7f3a9c1d5b2e8f4a6c0d';
 const streams = { stdout: '', stderr: '' };
 const output = [];
 
+/** 마법사의 1단계를 기다린다. 못 그리면(상태를 읽지 못함 등) 그때 화면의 글을 함께 남긴다 */
+async function firstStep(page) {
+  try {
+    await page
+      .getByRole('heading', { name: '시작 전 안내' })
+      .waitFor({ timeout: 90_000 });
+  } catch (error) {
+    console.log(
+      `[smoke] 1단계를 기다리던 화면: ${
+        (await page
+          .locator('main')
+          .textContent()
+          .catch(() => '')) ?? ''
+      }`
+    );
+    throw error;
+  }
+}
+
 let passed = false;
 // 띄운 뒤 백엔드가 처음 답할 때까지의 시간 (느려지면 로그에서 바로 보이게)
 const launchedAt = performance.now();
@@ -56,9 +75,11 @@ try {
 
   // 0. 처음 실행: 홈 대신 초기 설정 마법사의 1단계가 먼저 보인다. 동의만 하고 "나중에 하기"로 홈에 간다
   //    (앱을 다시 열면 1단계부터 다시 보이는지는 맨 끝 8-2 에서 본다)
+  //    마법사는 runtime.status 를 읽은 뒤 단계를 그린다 — 처음 상태 묻기는 실행 방식 점검을 함께 해서 실행기에서 느릴 수 있다
   await page
-    .getByRole('heading', { name: '시작 전 안내' })
+    .getByRole('heading', { name: '초기 설정', exact: true })
     .waitFor({ timeout: 15_000 });
+  await firstStep(page);
   await page
     .getByText('위 내용을 읽었으며, 잃어도 되는 계정으로 시작합니다.')
     .click();
@@ -396,9 +417,7 @@ try {
     });
     try {
       const reopened = await again.firstWindow();
-      await reopened
-        .getByRole('heading', { name: '시작 전 안내' })
-        .waitFor({ timeout: 15_000 });
+      await firstStep(reopened);
       await reopened.getByText('1단계부터 다시 표시합니다').waitFor();
       const first = await reopened
         .getByRole('list', { name: '설정 단계' })
