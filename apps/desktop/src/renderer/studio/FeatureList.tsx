@@ -21,6 +21,7 @@ import { useStudio } from './context.ts';
 import { isFeatureId, newFeature, type Starter } from './editor/draft.ts';
 import { FeatureEditor } from './editor/FeatureEditor.tsx';
 import type { PreviewInput } from './editor/TemplatesEditor.tsx';
+import { useAllowedHostsGate } from './hostsGate.ts';
 import { errorText, useLoad } from './load.ts';
 import { ErrorBlock } from './states.tsx';
 import { needsRegenerate, stateTags } from './status.ts';
@@ -79,6 +80,7 @@ export function FeatureList({ preview }: { preview: PreviewInput }) {
     COMMON.loadFailed
   );
   const { bot, setBot } = useBotStatus();
+  const hostsChecked = useAllowedHostsGate();
   const [query, setQuery] = useState('');
   const [editing, setEditing] = useState<Editing>(null);
   const [creating, setCreating] = useState<Starter | null>(null);
@@ -133,6 +135,11 @@ export function FeatureList({ preview }: { preview: PreviewInput }) {
           restartPending ||
           bot?.restartPending === true;
         if (needed && running) {
+          if (!hostsChecked()) {
+            // 다시 시작은 허용 주소를 확인한 뒤에 — 기다리는 다시 시작은 그대로 남긴다
+            setRestartPending(true);
+            return;
+          }
           setBot(await client.call('bot.restart', { projectId }));
           notify({ tone: 'good', title: APPLY.restarted });
         } else if (needed) {

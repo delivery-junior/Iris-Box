@@ -1,0 +1,160 @@
+// WP-12 와 잇는 것: 허용 주소를 확인하기 전에는 봇을 켜지 않는다(docs/STUDIO.md 2.6),
+// "편집기로 열기" 는 설정에서 고른 편집기를 넘긴다.
+import {
+  cleanup,
+  fireEvent,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import {
+  ackKey,
+  EDITOR_STORAGE_KEY,
+} from '../../../src/renderer/runtime/index.ts';
+import { signature } from '../../../src/renderer/runtime/AllowedHosts.tsx';
+import { HOSTS_GATE } from '../../../src/renderer/studio/copy.ts';
+import { HandEdited } from '../../../src/renderer/studio/HandEdited.tsx';
+import { fakeStudio, project, rooms } from './fixtures.ts';
+import { renderInStudio, renderStudio, toast } from './render.tsx';
+
+afterEach(() => {
+  cleanup();
+  document.body.replaceChildren();
+  window.localStorage.clear();
+});
+
+const NAS = { host: 'nas.home.arpa', ports: [5000] };
+
+/** 허용 주소가 있는 프로젝트. acknowledged 를 주면 백엔드가 그 값을 알려 준다 */
+function withHosts(acknowledged?: boolean) {
+  return () => ({
+    project: { ...project, network: { allowedHosts: [NAS] } },
+    rooms,
+    issues: [],
+    ...(acknowledged === undefined
+      ? {}
+      : { allowedHostsAcknowledged: acknowledged }),
+  });
+}
+
+const stopped = () => ({ state: 'stopped' as const, restartPending: false });
+const started = () => ({ state: 'starting' as const, restartPending: false });
+
+describe('허용 주소를 확인하기 전에는 봇을 켜지 않는다', () => {
+  it('샌드박스의 봇 시작: 확인 전이면 알리고 설정 → 허용 주소로, bot.start 는 부르지 않는다', async () => {
+    const rpc = fakeStudio({
+      'studio.project': withHosts(),
+      'bot.status': stopped,
+      'bot.start': started,
+    });
+    const { openHosts } = renderStudio('sandbox', rpc);
+    fireEvent.click(await screen.findByRole('button', { name: '봇 시작' }));
+    await toast(HOSTS_GATE.title);
+    expect(openHosts).toHaveBeenCalledTimes(1);
+    expect(rpc.paramsOf('bot.start')).toEqual([]);
+  });
+
+  it('로그의 봇 시작: 이 앱의 확인 기록이 지금 목록과 같으면 켠다', async () => {
+    window.localStorage.setItem(ackKey('p1'), signature([NAS]));
+    const rpc = fakeStudio({
+      'studio.project': withHosts(),
+      'bot.status': stopped,
+      'bot.start': started,
+    });
+    const { openHosts } = renderStudio('logs', rpc);
+    fireEvent.click(await screen.findByRole('button', { name: '봇 시작' }));
+    await waitFor(() =>
+      expect(rpc.paramsOf('bot.start')).toEqual([{ projectId: 'p1' }])
+    );
+    expect(openHosts).not.toHaveBeenCalled();
+  });
+
+  it('백엔드가 아는 확인 여부가 이 앱의 기록보다 앞선다', async () => {
+    window.localStorage.setItem(ackKey('p1'), signature([NAS]));
+    const rpc = fakeStudio({
+      'studio.project': withHosts(false),
+      'bot.status': stopped,
+      'bot.start': started,
+    });
+    const { openHosts } = renderStudio('logs', rpc);
+    fireEvent.click(await screen.findByRole('button', { name: '봇 시작' }));
+    await toast(HOSTS_GATE.title);
+    expect(openHosts).toHaveBeenCalledTimes(1);
+    expect(rpc.paramsOf('bot.start')).toEqual([]);
+    cleanup();
+    window.localStorage.clear();
+
+    const acked = fakeStudio({
+      'studio.project': withHosts(true),
+      'bot.status': stopped,
+      'bot.start': started,
+    });
+    renderStudio('logs', acked);
+    fireEvent.click(await screen.findByRole('button', { name: '봇 시작' }));
+    await waitFor(() => expect(acked.paramsOf('bot.start')).toHaveLength(1));
+  });
+
+  it('적용 띠: 확인 전이면 코드만 만들고 다시 시작은 남겨 둔다', async () => {
+    const rpc = fakeStudio({ 'studio.project': withHosts() });
+    const { openHosts } = renderStudio('features', rpc);
+    await screen.findByRole('table', { name: '기능 목록' });
+    fireEvent.click(
+      within(await screen.findByTestId('apply-band')).getByRole('button', {
+        name: '적용',
+      })
+    );
+    await toast(HOSTS_GATE.title);
+    expect(openHosts).toHaveBeenCalledTimes(1);
+    expect(rpc.paramsOf('studio.generate')).toHaveLength(1);
+    expect(rpc.paramsOf('bot.restart')).toEqual([]);
+    await waitFor(() =>
+      expect(
+        (
+          within(screen.getByTestId('apply-band')).getByRole('button', {
+            name: '적용',
+          }) as HTMLButtonElement
+        ).disabled
+      ).toBe(false)
+    );
+    expect(screen.getByTestId('apply-band')).toBeTruthy();
+  });
+});
+
+describe('편집기로 열기는 설정에서 고른 편집기를 넘긴다', () => {
+  function open() {
+    const rpc = fakeStudio({
+      'app.openInEditor': () => ({ opened: 'editor' }),
+    });
+    renderInStudio(
+      <HandEdited featureId="morning-notice" onChanged={vi.fn()} />,
+      rpc
+    );
+    fireEvent.click(screen.getByRole('button', { name: '편집기로 열기' }));
+    return rpc;
+  }
+
+  it('고른 편집기가 있으면 editor 로', async () => {
+    window.localStorage.setItem(EDITOR_STORAGE_KEY, 'cursor');
+    const rpc = open();
+    await waitFor(() =>
+      expect(rpc.paramsOf('app.openInEditor')).toEqual([
+        {
+          projectId: 'p1',
+          file: 'src/studio/generated/morning-notice.ts',
+          editor: 'cursor',
+        },
+      ])
+    );
+  });
+
+  it('자동이거나 모르는 값이면 넘기지 않는다 (백엔드가 고른다)', async () => {
+    window.localStorage.setItem(EDITOR_STORAGE_KEY, 'auto');
+    const rpc = open();
+    await waitFor(() =>
+      expect(rpc.paramsOf('app.openInEditor')).toEqual([
+        { projectId: 'p1', file: 'src/studio/generated/morning-notice.ts' },
+      ])
+    );
+  });
+});

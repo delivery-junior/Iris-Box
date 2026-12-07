@@ -30,6 +30,7 @@ import {
 import { useStudio } from './context.ts';
 import type { PreviewInput } from './editor/TemplatesEditor.tsx';
 import { useBotStatus } from './FeatureList.tsx';
+import { useAllowedHostsGate } from './hostsGate.ts';
 import { useIrisRooms } from './iris.ts';
 import { errorText, useLoad } from './load.ts';
 import { ErrorBlock } from './states.tsx';
@@ -50,6 +51,7 @@ const KINDS = ['message', 'join', 'leave', 'kicked'] as const;
 export function Sandbox({ onRan }: { onRan: (input: PreviewInput) => void }) {
   const { client, projectId, project, navigate } = useStudio();
   const { bot, setBot } = useBotStatus();
+  const hostsChecked = useAllowedHostsGate();
   const iris = useIrisRooms(client, project);
   const features = useLoad(
     () => client.call('studio.features', { projectId }),
@@ -136,6 +138,7 @@ export function Sandbox({ onRan }: { onRan: (input: PreviewInput) => void }) {
 
   if (bot.state !== 'running') {
     const startBot = () => {
+      if (!hostsChecked()) return;
       setStarting(true);
       client.call('bot.start', { projectId }).then(
         (status) => {
