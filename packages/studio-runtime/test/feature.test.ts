@@ -119,6 +119,18 @@ describe('키워드 트리거', () => {
     expect(warned[0]?.message).not.toContain(slow);
   });
 
+  it('정규식: 메시지 하나의 시간은 기능·식이 나눠 쓴다 (느린 식 뒤의 식은 그 메시지에서는 돌리지 않는다)', async () => {
+    const sent: Sent[] = [];
+    const h = await one(keyword('regex', ['^(a|a)*b$', 'a']));
+    const slow = message(sent, `${'a'.repeat(40)}!`);
+    expect(h.F.matches(slow)).toBe(false);
+    expect(h.env.logs.filter((l) => l.message.includes('50ms'))).toHaveLength(
+      2
+    );
+    // 다음 메시지는 새 예산으로 시작한다
+    expect(h.F.matches(message(sent, 'xa'))).toBe(true);
+  });
+
   it('스케줄 기능은 메시지에 맞지 않는다', async () => {
     const h = await one(
       base({
