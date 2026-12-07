@@ -2,7 +2,7 @@
 // lib/vm/commands.mjs 를 옮겼다. 여러 단계짜리 흐름(켜기 순서, 카카오톡 설치, 상태 묻기)은 core 의 vm/flows.ts 에 있다.
 import { copyFileSync, existsSync, mkdirSync, rmSync } from 'node:fs';
 import { IrisBoxError, type HostSystem } from '@iris-box/core';
-import { logFlags, printFollow } from './commands.ts';
+import { irisAddressLine, logFlags, printFollow } from './commands.ts';
 import {
   androidStatus,
   bringUp,
@@ -97,9 +97,11 @@ export const vmCommands: Readonly<Record<string, VmCommand>> = {
     const status = await driver.status(env);
     if (!status.running) {
       sys.out('VM: 꺼짐');
+      sys.out(irisAddressLine(env));
       return 0;
     }
     sys.out('VM: 켜짐');
+    sys.out(irisAddressLine(env));
     sys.out(`상태: ${describeState(status.state)}`);
     if (status.state !== 'running') return 0;
 

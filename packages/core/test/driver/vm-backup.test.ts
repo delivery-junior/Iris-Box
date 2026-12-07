@@ -1,4 +1,5 @@
 // vm 드라이버의 백업·복원. 디스크는 작은 가짜 파일이고 qemu-img 는 가짜(convert 는 파일 복사)다. 실제 QEMU 를 띄우지 않는다.
+import { fakePorts } from '@iris-box/testkit';
 import assert from 'node:assert/strict';
 import {
   copyFileSync,
@@ -83,6 +84,7 @@ function setup(
     writeFileSync(join(sys.vmDir, 'data.qcow2'), opts.data ?? 'DATA-DISK');
   if (opts.running) writeFileSync(join(sys.vmDir, 'qemu.pid'), '4242\n');
   const v = createVmDriver(sys, sys.home, {
+    ports: fakePorts(),
     pingTimeoutMs: 5,
     artifacts: systemQemuOnly(sys),
   });
@@ -532,6 +534,7 @@ it('restore: --yes 가 있어야 하고, 맞는 백업이면 데이터 디스크
   assert.equal(sys.calls.filter((c) => c.kind === 'spawn').length, 1);
   assert.deepEqual(sys.lines.out, [
     '백업에서 데이터 디스크를 꺼내는 중입니다.',
+    'Iris-EX 포트로 127.0.0.1:41000 를 골랐습니다.',
   ]);
 });
 
@@ -707,6 +710,7 @@ it('restore: 꺼낸 디스크가 올바르지 않으면 바꾸지 않는다 (SHA
 it('RuntimeDriver(vm): backup · restore 는 진행을 알리고 같은 일을 한다 (restore 는 화면이 확인한 뒤라 --yes)', async () => {
   const { sys } = setup();
   const r = createVmRuntime(sys, sys.home, {
+    ports: fakePorts(),
     pingTimeoutMs: 5,
     artifacts: systemQemuOnly(sys),
   });
@@ -735,6 +739,7 @@ it('backup · restore: QEMU 가 아직 없으면 받지 않고 멈춘다', async
   mkdirSync(sys.vmDir, { recursive: true });
   writeFileSync(join(sys.vmDir, 'data.qcow2'), 'DATA-DISK');
   const v = createVmDriver(sys, sys.home, {
+    ports: fakePorts(),
     pingTimeoutMs: 5,
     artifacts: systemQemuOnly(sys),
   });
