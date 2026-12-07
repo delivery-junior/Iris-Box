@@ -153,7 +153,6 @@ export const irisMethods = {
         /**
          * 오픈채팅 역할을 함께 (memberRoles 기능, Iris-EX 0.3.0 이상). 기능이 없는데 true 면 'input' 오류 —
          * 역할 없는 답을 역할을 물은 답으로 착각하지 않게. 오픈채팅이 아니거나 역할을 읽지 못한 멤버는 role 이 없다.
-         * 처리기가 들어오기 전까지는 true 면 'not-implemented'.
          */
         roles: Type.Optional(Type.Boolean()),
       },

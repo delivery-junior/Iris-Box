@@ -26,11 +26,18 @@ import {
   loadEngineFactory,
   loadValidator,
 } from './core-bridge.ts';
-import type { CardSender, Environment, LogLevel } from './environment.ts';
+import type {
+  CardSender,
+  Environment,
+  IrisListener,
+  LogLevel,
+} from './environment.ts';
 import { Handle } from './feature.ts';
 import type {
   ChatContextLike,
   FeatureHandle,
+  NicknameChange,
+  NicknameChangeHandler,
   StudioRuntime,
   StudioStartOptions,
 } from './index.ts';
@@ -59,6 +66,54 @@ export const ACTIVITY_SAVE_DELAY_MS = 5_000;
 export const GENERATED_ENTRY = 'dist/studio/generated/index.js';
 export const SANDBOX_REFUSED =
   '샌드박스 전용 프로세스는 메시지를 보내지 않습니다';
+/** 닉네임 변경을 듣는 /ws 가 끊겼을 때 다시 붙기까지 (두 배씩, 최대) */
+export const MEMBER_EVENTS_RETRY_MS = 1_000;
+export const MEMBER_EVENTS_RETRY_MAX_MS = 30_000;
+export const MEMBER_EVENTS_MESSAGES = {
+  noUrl: 'IRIS_URL이 설정되어 있지 않아 닉네임 변경 이벤트를 받을 수 없습니다',
+  closed: (reason: string, seconds: number) =>
+    `닉네임 변경 이벤트 연결이 끊겼습니다 (${reason}). ${seconds}초 뒤에 다시 연결합니다`,
+  handlerFailed: (message: string) =>
+    `닉네임 변경 처리기에서 오류가 발생했습니다: ${message}`,
+} as const;
+
+/**
+ * /ws 의 글자 프레임이 Iris-EX 0.3.0 의 member_profile_changed 면 NicknameChange 로. 아니면 null.
+ * ID 는 문자열(64비트)일 때만 받는다 — 숫자로 오면 자릿수를 잃을 수 있다.
+ */
+export function nicknameChangeOf(text: string): NicknameChange | null {
+  let frame: unknown;
+  try {
+    frame = JSON.parse(text);
+  } catch {
+    return null;
+  }
+  if (typeof frame !== 'object' || frame === null) return null;
+  const f = frame as Record<string, unknown>;
+  if (f.event !== 'member_profile_changed') return null;
+  const changes = f.changes as Record<string, unknown> | null | undefined;
+  const nickname = (
+    typeof changes === 'object' && changes !== null ? changes.nickname : null
+  ) as Record<string, unknown> | null | undefined;
+  if (
+    typeof f.chat_id !== 'string' ||
+    !KAKAO_ID.test(f.chat_id) ||
+    typeof f.user_id !== 'string' ||
+    !KAKAO_ID.test(f.user_id) ||
+    typeof nickname?.from !== 'string' ||
+    typeof nickname.to !== 'string'
+  )
+    return null;
+  return {
+    roomId: f.chat_id,
+    roomName: typeof f.room === 'string' ? f.room : null,
+    userId: f.user_id,
+    from: nickname.from,
+    to: nickname.to,
+    detectedAtMs: typeof f.detected_at_ms === 'number' ? f.detected_at_ms : 0,
+  };
+}
+
 export const PREFIX_CHANGED = (from: string, to: string) =>
   `명령 접두사가 ${from}에서 ${to}로 바뀌었습니다. 코드를 다시 만들고 봇을 다시 시작해야 반영됩니다`;
 
@@ -555,6 +610,82 @@ export function createStudioRuntime(
   Object.defineProperty(proto, 'count', OnMessage(proto, 'count', descriptor));
   MessageController(StudioActivityCounter);
 
+  // ── 닉네임 변경 이벤트: 처리기가 하나라도 있는 동안만 Iris 의 /ws 에 따로 붙는다 ──
+  const nicknameHandlers = new Set<NicknameChangeHandler>();
+  let memberListener: IrisListener | null = null;
+  let memberRetry: unknown = null;
+  let memberRetryMs = MEMBER_EVENTS_RETRY_MS;
+  let memberWarned = false;
+
+  const dispatchNickname = (text: string) => {
+    const change = nicknameChangeOf(text);
+    if (!change) return;
+    for (const handler of nicknameHandlers) {
+      void Promise.resolve()
+        .then(() => handler(change))
+        .catch((error: unknown) =>
+          log(
+            'warn',
+            MEMBER_EVENTS_MESSAGES.handlerFailed(
+              error instanceof Error ? error.message : String(error)
+            )
+          )
+        );
+    }
+  };
+
+  const closeMembers = () => {
+    if (memberRetry !== null) env.clearTimeout(memberRetry);
+    memberRetry = null;
+    const listener = memberListener;
+    memberListener = null;
+    listener?.close();
+  };
+
+  const connectMembers = () => {
+    if (memberListener || memberRetry !== null || nicknameHandlers.size === 0)
+      return;
+    const url = env.env.IRIS_URL;
+    if (!url) {
+      if (!memberWarned) log('warn', MEMBER_EVENTS_MESSAGES.noUrl);
+      memberWarned = true;
+      return;
+    }
+    const tlsFingerprint = env.env.IRIS_TLS_FINGERPRINT;
+    const token = secret('IRIS_TOKEN');
+    const listener: IrisListener = env.listenIris(
+      {
+        url,
+        ...(token ? { token } : {}),
+        ...(tlsFingerprint ? { tlsFingerprint } : {}),
+      },
+      {
+        onOpen: () => {
+          memberRetryMs = MEMBER_EVENTS_RETRY_MS;
+        },
+        onText: dispatchNickname,
+        onClose: (reason) => {
+          // 처리기를 모두 떼어 닫았으면 closeMembers 가 이미 memberListener 를 비웠다
+          if (memberListener !== listener) return;
+          memberListener = null;
+          log(
+            'warn',
+            MEMBER_EVENTS_MESSAGES.closed(reason, memberRetryMs / 1000)
+          );
+          memberRetry = env.setTimeout(() => {
+            memberRetry = null;
+            connectMembers();
+          }, memberRetryMs);
+          memberRetryMs = Math.min(
+            memberRetryMs * 2,
+            MEMBER_EVENTS_RETRY_MAX_MS
+          );
+        },
+      }
+    );
+    memberListener = listener;
+  };
+
   const runtime: Runtime = {
     version: RUNTIME_VERSION,
     controllers: [StudioActivityCounter],
@@ -613,11 +744,17 @@ export function createStudioRuntime(
       if (reloadTimer !== null) env.clearTimeout(reloadTimer);
       reloadTimer = null;
       started = false;
+      nicknameHandlers.clear();
+      closeMembers();
       await store.flush();
     },
-    // 닉네임 변경 이벤트: 계약만 먼저 둔다. /ws 에 붙는 구현은 다음 PR
-    onNicknameChange() {
-      throw new Error('아직 지원하지 않는 기능입니다: studio.onNicknameChange');
+    onNicknameChange(handler) {
+      nicknameHandlers.add(handler);
+      connectMembers();
+      return () => {
+        nicknameHandlers.delete(handler);
+        if (nicknameHandlers.size === 0) closeMembers();
+      };
     },
   };
   return runtime;

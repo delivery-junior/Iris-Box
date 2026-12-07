@@ -86,7 +86,10 @@ export interface TestSendRequest {
 }
 
 export interface TestSender {
-  sendTest(request: TestSendRequest): Promise<{ delivered: boolean }>;
+  sendTest(request: TestSendRequest): Promise<{
+    delivered: boolean;
+    result?: 'delivered' | 'timeout' | 'failed' | 'pending';
+  }>;
 }
 
 /** studio 영역이 bot 영역에 바라는 것 + 접속 정보의 호스트 (검증의 irisHosts) */
@@ -1113,6 +1116,7 @@ export class StudioService {
       confirm: params.confirm,
       testRoomIds,
     });
-    return { delivered: result.delivered };
+    // { delivered, result? } 그대로 (IrisService.sendTest 가 계약의 모양으로 만든다)
+    return result;
   }
 }

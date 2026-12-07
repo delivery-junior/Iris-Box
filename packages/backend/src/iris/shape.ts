@@ -12,6 +12,8 @@ import { classify } from '@iris-box/core/mcp';
 
 export const MAX_TEXT_CHARS = 2000;
 export const MAX_NAME_CHARS = 100;
+/** 방 종류(chat_rooms.type) — 계약의 maxLength */
+export const MAX_TYPE_CHARS = 40;
 
 const ID = /^-?[0-9]{1,20}$/;
 const isId = (value: unknown): value is string =>
@@ -31,6 +33,10 @@ export function roomSummary(
     id: room.id,
     name: clip(room.name, MAX_NAME_CHARS),
     ...(room.updated_at ? { updatedAt: room.updated_at } : {}),
+    ...(room.type ? { type: clip(room.type, MAX_TYPE_CHARS) } : {}),
+    ...(room.member_count === undefined
+      ? {}
+      : { memberCount: room.member_count }),
   };
 }
 
@@ -41,6 +47,7 @@ export function memberSummary(
   return {
     userId: member.user_id,
     nickname: clip(member.nickname, MAX_NAME_CHARS),
+    ...(member.role === undefined ? {} : { role: member.role }),
   };
 }
 

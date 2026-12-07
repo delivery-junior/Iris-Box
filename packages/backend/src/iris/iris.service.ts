@@ -15,15 +15,18 @@ import type {
   MethodOutput,
 } from '@iris-box/contract';
 import {
+  IRIS_EX_FEATURE_SINCE,
   IrisBoxError,
   isIrisBoxError,
   type ConnectionProfile,
   type IrisExClient,
   type IrisExClientFactory,
+  type IrisExFeature,
   type IrisFrame,
+  type IrisReplyState,
   type SecretStore,
 } from '@iris-box/core';
-import { normalizeFingerprint } from '@iris-box/core/iris';
+import { irisExFeatures, normalizeFingerprint } from '@iris-box/core/iris';
 import { isOwnEcho } from '@iris-box/core/mcp';
 import { Observable } from 'rxjs';
 import type { Static } from 'typebox';
@@ -41,7 +44,13 @@ import {
   tokenSecretOf,
   urlText,
 } from './profiles.ts';
-import { memberSummary, messageSummary, roomSummary } from './shape.ts';
+import {
+  clip,
+  MAX_TEXT_CHARS,
+  memberSummary,
+  messageSummary,
+  roomSummary,
+} from './shape.ts';
 
 type Summary = Static<typeof ConnectionSummary>;
 
@@ -54,6 +63,17 @@ export interface IrisDeps {
   confirmMs?: number;
   /** 새 프로필 id. 기본 randomUUID 앞 12자 */
   newId?: () => string;
+  /** 시험 전송을 Iris-EX 0.2.0 이상의 보낸 결과(GET /ex/reply/{id})로 확인할 때 결과를 기다리는 시간. 기본 15초 */
+  replyWaitMs?: number;
+  /** 그 결과를 다시 묻는 간격. 기본 0.5초 */
+  replyPollMs?: number;
+}
+
+/** 시험 전송의 결과 (studio.testSend 의 delivered·result) */
+export interface TestSendResult {
+  delivered: boolean;
+  /** Iris-EX 0.2.0 이상이 알려 준 결과. 그 전 판이거나 결과를 읽지 못했으면 없다 */
+  result?: IrisReplyState;
 }
 
 export interface TestSendRequest {
@@ -67,6 +87,10 @@ export interface TestSendRequest {
 }
 
 export const DEFAULT_CONFIRM_MS = 5000;
+/** Iris-EX 는 전송을 시작하고 10초 안에 판정한다(큐에서 기다리면 더 늦다) — 그보다 조금 더 기다린다 */
+export const DEFAULT_REPLY_WAIT_MS = 15_000;
+export const DEFAULT_REPLY_POLL_MS = 500;
+export const DAEMON_LOGS_LIMIT = 200;
 /** 이 앱이 띄운 인스턴스의 접속 정보 (runtime.up 이 켠 뒤 등록한다) */
 export const LOCAL_PROFILE_ID = 'local';
 export const LOCAL_PROFILE_NAME = '이 컴퓨터';
@@ -88,6 +112,8 @@ export const IRIS_MESSAGES = {
   tokenForNewOrigin:
     '주소를 다른 곳으로 바꾸면 토큰을 다시 입력해야 합니다 (저장된 토큰을 새 주소로 보내지 않습니다).',
   badText: `보낼 메시지는 1자 이상 ${MAX_TEST_SEND_CHARS}자 이하여야 합니다.`,
+  needsVersion: (since: string) =>
+    `연결한 Iris-EX에서는 사용할 수 없는 기능입니다. Iris-EX ${since} 이상이 필요합니다.`,
 } as const;
 
 /** Iris-EX 오류를 연결 상태로. core 의 IrisError 는 종류를 따로 담지 않아 문구로 나눈다 */
@@ -108,6 +134,8 @@ export class IrisService {
   private readonly store: JsonStateStore<typeof ConnectionsSchema>;
   /** 프로필 id → 봇 ID (메시지의 mine 판단, 시험 전송의 메아리 확인) */
   private readonly botIds = new Map<string, string>();
+  /** 프로필 id → 연결한 Iris-EX 의 버전으로 쓸 수 있는 기능 (/ex/info 를 읽을 때마다 새로) */
+  private readonly servers = new Map<string, IrisExFeature[]>();
   private mutating: Promise<unknown> = Promise.resolve();
 
   constructor(options: {
@@ -173,13 +201,19 @@ export class IrisService {
       const client = await this.client(profile);
       const info = await client.info();
       this.botIds.set(profile.id, info.bot_id);
+      const features = this.remember(profile.id, info);
       const summary: Summary = {
         ...base,
         state: 'connected',
         serverName: info.name,
         serverVersion: info.version,
         realtimeMode: info.realtime.mode,
+        features,
       };
+      const textReply = info.send?.text.status;
+      if (textReply === 'ok' || textReply === 'degraded')
+        summary.textReply = textReply;
+      if (info.member_events) summary.memberEvents = info.member_events.enabled;
       if (/^-?[0-9]{1,20}$/.test(info.bot_id)) summary.botId = info.bot_id;
       try {
         summary.systemEvents = (await client.config()).includeSystemEvents;
@@ -282,6 +316,7 @@ export class IrisService {
       await this.secrets.set(profile.tokenSecret, input.token);
     }
     this.botIds.delete(id);
+    this.servers.delete(id);
     this.log.info('연결 정보를 저장했습니다', {
       profileId: id,
       origin: url.host,
@@ -364,15 +399,121 @@ export class IrisService {
     };
   }
 
+  /**
+   * 전체 방 목록의 한 페이지 (Iris-EX 0.3.0 이상). 화면은 hasMore 가 false 가 될 때까지 nextCursor 로 다시 부른다.
+   */
+  async allRooms(
+    input: MethodInput<'iris.allRooms'>
+  ): Promise<MethodOutput<'iris.allRooms'>> {
+    const client = await this.client(this.profile(input.profileId));
+    await this.require(input.profileId, client, 'allRooms');
+    const page = await client.allRooms!({
+      limit: input.limit ?? ROOMS_LIMIT,
+      ...(input.cursor === undefined ? {} : { cursor: input.cursor }),
+    });
+    return {
+      rooms: page.rooms.flatMap((room) => roomSummary(room) ?? []),
+      ...(page.nextCursor === undefined ? {} : { nextCursor: page.nextCursor }),
+      hasMore: page.hasMore,
+    };
+  }
+
   async members(
     profileId: string,
-    roomId: string
+    roomId: string,
+    roles = false
   ): Promise<MethodOutput<'iris.members'>> {
     const client = await this.client(this.profile(profileId));
-    const members = await client.members(roomId);
+    // 역할을 물었는데 그 기능이 없으면 역할 없는 답을 주지 않고 거절한다 (역할이 없는 방과 구별되지 않게)
+    if (roles) await this.require(profileId, client, 'memberRoles');
+    const members = await client.members(
+      roomId,
+      undefined,
+      roles ? { roles: true } : undefined
+    );
     return {
       members: members.flatMap((member) => memberSummary(member) ?? []),
     };
+  }
+
+  /**
+   * 닉네임 변경 이벤트 켜기·끄기 (Iris-EX 0.3.0 이상). 그 Iris-EX 에 붙은 모든 봇·클라이언트에 적용된다.
+   * 대화 내용이 아닌 설정만 바꾸므로 확인 창은 화면이 띄운다.
+   */
+  async setMemberEvents(
+    profileId: string,
+    enable: boolean
+  ): Promise<MethodOutput<'iris.setMemberEvents'>> {
+    const client = await this.client(this.profile(profileId));
+    await this.require(profileId, client, 'memberEvents');
+    const { saved } = await client.setMemberEvents!(enable);
+    this.log.info('Iris-EX 닉네임 변경 이벤트 설정을 바꿨습니다', {
+      profileId,
+      enable,
+      saved,
+    });
+    return { enabled: enable, saved };
+  }
+
+  /** Iris-EX 데몬 로그 (0.2.0 이상). 한 줄은 2,000자로 자른다 */
+  async daemonLogs(
+    input: MethodInput<'iris.daemonLogs'>
+  ): Promise<MethodOutput<'iris.daemonLogs'>> {
+    const client = await this.client(this.profile(input.profileId));
+    await this.require(input.profileId, client, 'daemonLogs');
+    const page = await client.exLogs!({
+      limit: input.limit ?? DAEMON_LOGS_LIMIT,
+      ...(input.since === undefined ? {} : { since: input.since }),
+    });
+    const whole = (n: number) => (Number.isSafeInteger(n) && n >= 0 ? n : 0);
+    return {
+      entries: page.entries.map((entry) => ({
+        seq: whole(entry.seq),
+        atMs: whole(entry.timeMs),
+        level: clip(entry.level, 20),
+        message: clip(entry.message, MAX_TEXT_CHARS),
+      })),
+      next: whole(page.next),
+      more: page.more,
+      gap: page.gap,
+    };
+  }
+
+  /** /ex/info 의 버전으로 판단한 기능을 기억하고 돌려준다 */
+  private remember(
+    profileId: string,
+    info: { name: string; version: string }
+  ): IrisExFeature[] {
+    const features = irisExFeatures(info);
+    this.servers.set(profileId, features);
+    return features;
+  }
+
+  /** 이 프로필의 Iris-EX 가 쓸 수 있는 기능. 모르면 /ex/info 로 한 번 묻는다 */
+  private async features(
+    profileId: string,
+    client: IrisExClient
+  ): Promise<IrisExFeature[]> {
+    const known = this.servers.get(profileId);
+    if (known) return known;
+    const info = await client.info();
+    this.botIds.set(profileId, info.bot_id);
+    return this.remember(profileId, info);
+  }
+
+  /** 그 기능이 없으면 몇 판이 필요한지 알리는 'input' 오류 */
+  private async require(
+    profileId: string,
+    client: IrisExClient,
+    feature: IrisExFeature
+  ): Promise<void> {
+    const features = await this.features(profileId, client);
+    if (!features.includes(feature)) {
+      throw new IrisBoxError(
+        'input',
+        IRIS_MESSAGES.needsVersion(IRIS_EX_FEATURE_SINCE[feature])
+      );
+    }
   }
 
   /** 봇 ID. 모르면 /ex/info 로 한 번 묻는다. 실패하면 undefined (mine 은 extension.is_mine 으로만) */
@@ -383,9 +524,10 @@ export class IrisService {
     const known = this.botIds.get(profileId);
     if (known !== undefined) return known;
     try {
-      const { bot_id } = await client.info();
-      this.botIds.set(profileId, bot_id);
-      return bot_id;
+      const info = await client.info();
+      this.botIds.set(profileId, info.bot_id);
+      this.remember(profileId, info);
+      return info.bot_id;
     } catch {
       return undefined;
     }
@@ -440,7 +582,7 @@ export class IrisService {
    * "Enqueued" 는 전송 완료가 아니다: /ws 로 봇 자신의 메시지가 돌아오는 것을 confirmMs 동안 기다리고,
    * 못 봤으면 최근 메시지에서 한 번 더 찾는다. delivered 는 그 결과다.
    */
-  async sendTest(request: TestSendRequest): Promise<{ delivered: boolean }> {
+  async sendTest(request: TestSendRequest): Promise<TestSendResult> {
     if (request.confirm !== true) {
       throw new IrisBoxError('denied', IRIS_MESSAGES.notConfirmed);
     }
@@ -457,11 +599,16 @@ export class IrisService {
     const client = await this.client(this.profile(request.profileId));
     const botId = (await this.botId(request.profileId, client)) ?? null;
     const echo = { room: request.roomId, text: request.text, botId };
+    // Iris-EX 0.2.0 이상: /ws 메아리 대신 Iris-EX 가 DB 에서 확인한 결과(GET /ex/reply/{id})를 묻는다
+    const known = this.servers.get(request.profileId);
+    if (known?.includes('replyStatus')) {
+      return this.sendWithReceipt(client, echo, length);
+    }
 
     const abort = new AbortController();
     let seen!: () => void;
     const echoed = new Promise<void>((resolve) => (seen = resolve));
-    const confirmMs = this.deps.confirmMs ?? DEFAULT_CONFIRM_MS;
+    const confirmMs = this.confirmMs;
     // 먼저 /ws 가 열린 뒤에 보낸다 — 열리기 전에 보내면 메아리를 놓친다(시험이 흔들린 원인).
     // 열리지 못하거나 confirmMs 안에 열리지 않으면 그냥 보내고, 아래에서 최근 메시지로 확인한다
     const subscription = client.subscribe((frame) => {
@@ -497,6 +644,67 @@ export class IrisService {
       clearTimeout(timer);
       abort.abort();
       subscription.close();
+    }
+  }
+
+  private get confirmMs(): number {
+    return this.deps.confirmMs ?? DEFAULT_CONFIRM_MS;
+  }
+
+  /**
+   * Iris-EX 0.2.0 이상의 시험 전송: 보내고, 받은 ex_request_id 로 결과가 날 때까지(replyWaitMs) 묻는다.
+   * ID 를 받지 못했거나 Iris-EX 가 그 ID 를 모르면(다시 시작함) 예전처럼 최근 메시지에서 봇 자신의 메시지를 찾는다.
+   */
+  private async sendWithReceipt(
+    client: IrisExClient,
+    echo: { room: string; text: string; botId: string | null },
+    length: number
+  ): Promise<TestSendResult> {
+    try {
+      const cursor = await this.latestId(client, echo.room);
+      const receipt = await client.replyText(echo.room, echo.text);
+      const result =
+        receipt.exRequestId === undefined
+          ? undefined
+          : await this.waitReply(client, receipt.exRequestId);
+      if (result === undefined) {
+        await sleep(this.confirmMs);
+        const delivered = await this.foundLater(client, echo, cursor);
+        this.audit(echo.room, length, delivered);
+        return { delivered };
+      }
+      const delivered = result === 'delivered';
+      this.audit(echo.room, length, delivered, 'sent', result);
+      return { delivered, result };
+    } catch (error) {
+      this.audit(echo.room, length, false, 'error');
+      throw error;
+    }
+  }
+
+  /** 결과가 pending 이 아니게 될 때까지 묻는다. 끝내 pending 이면 pending, 모르는 ID·읽지 못함은 undefined */
+  private async waitReply(
+    client: IrisExClient,
+    exRequestId: string
+  ): Promise<IrisReplyState | undefined> {
+    const pollMs = this.deps.replyPollMs ?? DEFAULT_REPLY_POLL_MS;
+    // 시계(this.clock)는 기록용이라 멈춰 있을 수 있다 — 묻는 횟수로 기다리는 시간을 센다
+    const tries = Math.max(
+      1,
+      Math.ceil((this.deps.replyWaitMs ?? DEFAULT_REPLY_WAIT_MS) / pollMs)
+    );
+    for (let attempt = 1; ; attempt++) {
+      let status;
+      try {
+        status = await client.replyStatus!(exRequestId);
+      } catch (error) {
+        this.log.warn('Iris-EX의 보낸 결과를 읽지 못했습니다', { error });
+        return undefined;
+      }
+      if (status === null) return undefined;
+      if (status.state !== 'pending') return status.state;
+      if (attempt >= tries) return 'pending';
+      await sleep(pollMs);
     }
   }
 
@@ -543,7 +751,8 @@ export class IrisService {
     roomId: string,
     chars: number,
     delivered: boolean,
-    result: 'sent' | 'error' = 'sent'
+    result: 'sent' | 'error' = 'sent',
+    state?: IrisReplyState
   ): void {
     const line = {
       ts: new Date(this.clock()).toISOString(),
@@ -551,6 +760,7 @@ export class IrisService {
       chars,
       result,
       delivered,
+      ...(state === undefined ? {} : { state }),
     };
     try {
       this.files.append(
@@ -573,3 +783,6 @@ function idOf(frame: IrisFrame): bigint | undefined {
     ? BigInt(id)
     : undefined;
 }
+
+const sleep = (ms: number) =>
+  new Promise<void>((resolve) => setTimeout(resolve, ms));

@@ -34,6 +34,27 @@ export interface CardOptions {
   tlsFingerprint?: string;
 }
 
+/** Iris 의 /ws 에 붙는 데 쓰는 것 (IRIS_URL · IRIS_TOKEN · IRIS_TLS_FINGERPRINT) */
+export interface IrisListenOptions {
+  /** `host:port`, `http://…`, `https://…` */
+  url: string;
+  token?: string;
+  /** https 일 때 고정할 인증서 SHA-256 지문 */
+  tlsFingerprint?: string;
+}
+
+export interface IrisListenHandlers {
+  onOpen(): void;
+  /** 텍스트 프레임 하나 */
+  onText(text: string): void;
+  /** 연결하지 못했거나 끊겼다. close() 로 닫은 뒤에는 부르지 않는다 */
+  onClose(reason: string): void;
+}
+
+export interface IrisListener {
+  close(): void;
+}
+
 export interface Ipc {
   send(message: FromBot): void;
   onMessage(listener: (message: unknown) => void): void;
@@ -65,6 +86,11 @@ export interface Environment {
   /** 이름 하나를 풀어 나온 주소 전부 (연결한 Iris 의 이름이 어디로 풀리는지 보려고 쓴다). 못 풀면 던진다 */
   resolveAll(hostname: string): Promise<string[]>;
   cards(options: CardOptions): CardSender;
+  /** Iris 의 /ws 를 듣는다 (닉네임 변경 이벤트처럼 node-iris 가 넘겨주지 않는 프레임용). 토큰은 헤더로만 보낸다 */
+  listenIris(
+    options: IrisListenOptions,
+    handlers: IrisListenHandlers
+  ): IrisListener;
   /** 샌드박스 전용 프로세스가 빌드된 생성 코드(dist/studio/generated/index.js)를 불러 컨트롤러를 등록한다 */
   importModule(path: string): Promise<unknown>;
   /** 부모(Studio 백엔드)와의 IPC. 없으면 null */

@@ -156,8 +156,8 @@ function fillNodeModules(project: string): void {
       );
     }
   }
-  // studio-core 가 기대는 것, 그리고 tsc 가 볼 Node 형
-  for (const name of ['typebox', 'js-tokens', '@types/node']) {
+  // studio-core·studio-runtime 이 기대는 것, 그리고 tsc 가 볼 Node 형
+  for (const name of ['typebox', 'js-tokens', 'ws', '@types/node']) {
     const target = join(modules, ...name.split('/'));
     mkdirSync(join(target, '..'), { recursive: true });
     symlinkSync(
