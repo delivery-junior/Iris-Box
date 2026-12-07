@@ -5,10 +5,10 @@ import {
   chmodSync,
   existsSync,
   mkdirSync,
+  readdirSync,
   readFileSync,
   rmSync,
   statSync,
-  utimesSync,
   writeFileSync,
 } from 'node:fs';
 import { join } from 'node:path';
@@ -33,7 +33,7 @@ const holder = (pid: number, op = 'backup') =>
   `${JSON.stringify({ pid, op, startedAt: '2026-12-07T00:00:00.000Z', nonce: 'x' })}\n`;
 
 /** 끝난 프로세스의 pid (살아 있지 않음) */
-const deadPid = () => spawnSync('true').pid as number;
+const deadPid = () => spawnSync(process.execPath, ['-e', '']).pid as number;
 
 it('잠금: 파일(600)에 pid·작업을 적고, 풀면 지운다. 두 번 풀어도 된다', () => {
   const dir = home();
@@ -93,34 +93,25 @@ it('잠금: 죽은 pid 의 잠금은 치우고 가져간다', () => {
   assert.deepEqual(seen, [77]);
 });
 
-it('잠금: 내용을 읽을 수 없는 잠금 — 막 만들어졌으면 두고, 오래됐으면 치운다', () => {
+it('잠금: 읽을 수 없는 잠금은 깨진 것으로 보고 치운다 (다 쓴 뒤에만 내놓으므로 쓰는 중인 잠금은 보이지 않는다)', () => {
   const dir = home();
   const file = join(dir, LOCK_FILE);
   for (const junk of ['', '{"pid":"1"}', 'not json', '{"pid":0,"op":"x"}']) {
     writeFileSync(file, junk);
-    assert.throws(
-      () => acquireDriverLock(dir, 'up'),
-      isCli(/다른 작업이 막 시작되었습니다/)
-    );
-    const old = new Date(Date.now() - 60_000);
-    utimesSync(file, old, old);
     acquireDriverLock(dir, 'up').release();
     assert.equal(existsSync(file), false);
   }
+  // 잡은 동안 폴더에는 잠금 파일 하나만 (임시 파일 · reclaim 은 남지 않는다)
+  writeFileSync(file, holder(deadPid()));
+  const lock = acquireDriverLock(dir, 'up');
+  assert.deepEqual(readdirSync(dir).sort(), [LOCK_FILE]);
+  lock.release();
+  assert.deepEqual(readdirSync(dir), []);
 });
 
-it('잠금: 보는 사이 풀리거나 바뀌면 다시 본다', () => {
+it('잠금: 보는 사이 바뀌면 다시 보고, 잠금 자리가 폴더면 몇 번 해 보고 멈춘다', () => {
   const dir = home();
   const file = join(dir, LOCK_FILE);
-  // 내용 없는 잠금의 나이를 재는 사이 지워짐 → 다음 시도에 가져간다
-  writeFileSync(file, '');
-  let calls = 0;
-  acquireDriverLock(dir, 'up', {
-    now: () => {
-      if (++calls === 2) rmSync(file);
-      return new Date();
-    },
-  }).release();
   // 죽은 pid 라 치우려는 사이 다른 프로세스가 새로 잡음 → 치우지 않고, 다음 시도에 그 잠금으로 거절
   writeFileSync(file, holder(11));
   assert.throws(
@@ -136,13 +127,92 @@ it('잠금: 보는 사이 풀리거나 바뀌면 다시 본다', () => {
       }),
     isCli(/다른 작업\(끄기, pid 12/)
   );
-  // 잠금 자리에 읽을 수 없는 것(폴더)이 있으면 몇 번 해 보고 멈춘다
   rmSync(file);
   mkdirSync(file);
   assert.throws(
     () => acquireDriverLock(dir, 'up'),
     isCli(/작업 잠금\(.*driver\.lock\)을 얻지 못했습니다/)
   );
+});
+
+it('잠금 경쟁: 둘이 같은 남은 잠금을 보고 치워도, 먼저 잡은 쪽의 새 잠금은 지우지 않는다', () => {
+  const dir = home();
+  const file = join(dir, LOCK_FILE);
+  const dead = deadPid();
+  writeFileSync(file, holder(dead));
+  let winner: ReturnType<typeof acquireDriverLock> | undefined;
+  // A 가 남은 잠금을 보고 죽었는지 묻는 사이, B 가 그 잠금을 치우고 새로 잡는다
+  assert.throws(
+    () =>
+      acquireDriverLock(dir, 'up', {
+        pid: 1001,
+        isAlive: (pid) => {
+          if (pid === dead && !winner) {
+            winner = acquireDriverLock(dir, 'backup', {
+              isAlive: (p) => p !== dead,
+            });
+            return false;
+          }
+          return pid === process.pid;
+        },
+      }),
+    isCli(new RegExp(`다른 작업\\(백업, pid ${process.pid}`))
+  );
+  assert.equal(JSON.parse(readFileSync(file, 'utf8')).op, 'backup');
+  winner?.release();
+  assert.equal(existsSync(file), false);
+
+  // B 가 치우는 중(reclaim 을 쥠)이면 A 는 기다리지 않고 거절한다
+  writeFileSync(file, holder(dead));
+  assert.throws(
+    () =>
+      acquireDriverLock(dir, 'up', {
+        isAlive: (pid) => {
+          if (pid === dead)
+            writeFileSync(
+              join(dir, `${LOCK_FILE}.reclaim`),
+              holder(process.pid, 'reclaim')
+            );
+          return pid !== dead;
+        },
+      }),
+    isCli(/다른 작업이 막 시작되었습니다/)
+  );
+  assert.equal(readFileSync(file, 'utf8'), holder(dead));
+});
+
+it('reclaim: 쥔 프로세스가 죽었거나 읽을 수 없으면 치우고, 보는 사이 바뀌면 두고, 폴더면 멈춘다', () => {
+  const dir = home();
+  const file = join(dir, LOCK_FILE);
+  const guard = join(dir, `${LOCK_FILE}.reclaim`);
+  for (const junk of [holder(deadPid(), 'reclaim'), 'not json']) {
+    writeFileSync(file, holder(deadPid()));
+    writeFileSync(guard, junk);
+    acquireDriverLock(dir, 'up').release();
+    assert.deepEqual(readdirSync(dir), []);
+  }
+  // 죽은 reclaim 을 치우려는 사이 다른 프로세스가 새로 쥠 → 두고, 다음 시도에 그것으로 거절
+  writeFileSync(file, holder(21));
+  writeFileSync(guard, holder(22, 'reclaim'));
+  assert.throws(
+    () =>
+      acquireDriverLock(dir, 'up', {
+        isAlive: (pid) => {
+          if (pid === 22) writeFileSync(guard, holder(23, 'reclaim'));
+          return pid === 23;
+        },
+      }),
+    isCli(/다른 작업이 막 시작되었습니다/)
+  );
+  assert.equal(readFileSync(guard, 'utf8'), holder(23, 'reclaim'));
+  rmSync(guard);
+  // reclaim 자리를 읽을 수 없으면(폴더) 치우지 못하고 몇 번 해 보고 멈춘다
+  mkdirSync(guard);
+  assert.throws(
+    () => acquireDriverLock(dir, 'up', { isAlive: () => false }),
+    isCli(/작업 잠금\(.*driver\.lock\)을 얻지 못했습니다/)
+  );
+  assert.equal(readFileSync(file, 'utf8'), holder(21));
 });
 
 it('잠금: 쓸 수 없는 폴더의 오류는 그대로', () => {

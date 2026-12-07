@@ -232,7 +232,9 @@ SDK 를 쓰지 않은 이유, 확인한 것과 못 한 것은 [MCP.md](MCP.md) �
 `prepare` · `up` · `down` · `installApk` · `backup` · `restore`)은 설정 폴더의 `driver.lock` 하나로 **한 번에 하나만** 돈다
 ([`lock.ts`](../packages/core/src/driver/lock.ts)). 다른 작업이 하고 있으면 기다리지 않고 무엇을 하는지 알려 주며 거절한다.
 잠금에는 pid 를 적고, 그 프로세스가 없으면(강제 종료·전원 끊김) 남은 잠금으로 보고 치운다. pid 가 다른 프로세스에 다시 쓰인 드문 경우에는
-안내에 적힌 파일을 지우면 된다.
+안내에 적힌 파일을 지우면 된다. 잠금은 임시 파일에 다 쓴 뒤 하드 링크로 내놓아 반쯤 쓴 잠금이 보이지 않고, 남은 잠금 치우기는
+`driver.lock.reclaim` 안에서 "본 그 내용일 때만" 지워 둘이 동시에 치우다 새 잠금을 지우는 일이 없다. 남는 틈: 치우던 프로세스가
+그 몇 밀리초 사이에 죽고, 그 순간 두 프로세스가 함께 그 reclaim 을 치우는 경우.
 
 명령 로직은 바깥을 주입받은 `sys`([`HostSystem`](../packages/core/src/api/system.ts))로만 건드린다.
 테스트는 `sys` 를 가짜([`@iris-box/testkit`](../packages/testkit/src/system))로 바꿔 실행하므로 실제 docker 를 부르지 않고, 아무것도 내려받지 않고, 진짜 홈 폴더를 건드리지 않는다.
