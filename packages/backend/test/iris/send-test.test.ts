@@ -491,6 +491,33 @@ describe('테스트 전송 — Iris-EX 0.2.0 이상의 보낸 결과', () => {
     });
   });
 
+  it('판은 맞아도 클라이언트에 replyStatus 가 없으면 예전처럼 /ws 메아리로 확인한다', async () => {
+    const ref: { server?: FakeIrisServer } = {};
+    const s = await setup({
+      'GET /ex/info': INFO_02,
+      'POST /reply': echoing(() => ref.server as FakeIrisServer),
+    });
+    ref.server = s.server;
+    const real = createIrisExClientFactory();
+    const service = new IrisService({
+      ...s.options,
+      deps: {
+        ...s.options.deps,
+        clients: {
+          create: (connection, policy) => ({
+            ...real.create(connection, policy),
+            replyStatus: undefined,
+          }),
+        },
+      },
+    });
+    await service.connections();
+    expect(await service.sendTest(request())).toEqual({ delivered: true });
+    const paths = s.server.requests.map((r) => `${r.method} ${r.path}`);
+    expect(paths).toContain('WS /ws');
+    expect(paths.some((p) => p.startsWith('GET /ex/reply'))).toBe(false);
+  });
+
   it('연결 상태를 읽기 전에 부른 기능도 /ex/info 로 판단한다', async () => {
     const s = await setupEx({
       'GET /ex/info': () => ({

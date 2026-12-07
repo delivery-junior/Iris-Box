@@ -26,6 +26,14 @@ const frame = (over: Record<string, unknown> = {}) =>
   });
 
 describe('nicknameChangeOf', () => {
+  it('숫자로 온 64비트 ID 도 원래 글자 그대로 읽는다', () => {
+    const raw = `{"event":"member_profile_changed","room":"방","chat_id":18400000000000001,"user_id":9007199254740993,"changes":{"nickname":{"from":"a","to":"b"}},"detected_at_ms":1}`;
+    expect(nicknameChangeOf(raw)).toMatchObject({
+      roomId: '18400000000000001',
+      userId: '9007199254740993',
+    });
+  });
+
   it('member_profile_changed 만 골라 바꾸고, 채팅 프레임·잘못된 모양은 null', () => {
     expect(nicknameChangeOf(frame())).toEqual({
       roomId: ROOM,
@@ -44,7 +52,8 @@ describe('nicknameChangeOf', () => {
       'null',
       JSON.stringify({ msg: '안녕', json: { chat_id: ROOM } }),
       frame({ event: 'other' }),
-      frame({ chat_id: 18400000000000001 }),
+      frame({ chat_id: 1.5 }),
+      frame().replace('"400000001"', '4e8'),
       frame({ user_id: 'x' }),
       frame({ changes: { nickname: { from: 'a' } } }),
       frame({ changes: null }),

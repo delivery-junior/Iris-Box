@@ -734,6 +734,38 @@ describe('Iris-EX 0.2·0.3 기능 — 버전으로 판단', () => {
     ).toEqual([]);
   });
 
+  it('판은 맞아도 클라이언트에 그 메서드가 없으면(선택 메서드) 같은 input 오류로 거절한다', async () => {
+    const server = await fake({ 'GET /ex/info': infoOf('0.3.0') });
+    const real = createIrisExClientFactory();
+    const h = await start({
+      clients: {
+        create: (connection, policy) => ({
+          ...real.create(connection, policy),
+          allRooms: undefined,
+          setMemberEvents: undefined,
+          exLogs: undefined,
+        }),
+      },
+    });
+    await h.call('iris.saveConnection', {
+      name: 'a',
+      url: server.url,
+      token: TOKEN,
+    });
+    const calls: [string, Record<string, unknown>, string][] = [
+      ['iris.allRooms', { profileId: 'p1' }, '0.3.0'],
+      ['iris.setMemberEvents', { profileId: 'p1', enable: true }, '0.3.0'],
+      ['iris.daemonLogs', { profileId: 'p1' }, '0.2.0'],
+    ];
+    for (const [name, params, since] of calls) {
+      const error = errorOf(
+        await h.call(name as 'iris.allRooms', params as never)
+      );
+      expect(error.code).toBe('input');
+      expect(error.message).toBe(IRIS_MESSAGES.needsVersion(since));
+    }
+  });
+
   it('전체 방 목록: ?all=true 한 페이지, type·memberCount·nextCursor', async () => {
     const { h, server } = await connected({
       'GET /ex/info': infoOf('0.3.0'),

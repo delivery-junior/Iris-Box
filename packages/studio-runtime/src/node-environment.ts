@@ -282,11 +282,19 @@ export function listenIris(
     });
   } catch (error) {
     // 부르는 쪽이 listener 를 받은 뒤에 알리도록 다음 차례로 미룬다
-    queueMicrotask(() => fail((error as Error).message));
-    return { close: () => void (closed = true) };
+    queueMicrotask(() => {
+      fail((error as Error).message);
+    });
+    return {
+      close() {
+        closed = true;
+      },
+    };
   }
   // close() 는 terminate 로 끊으므로 그 뒤에 open·message 가 오지 않는다
-  socket.on('open', () => handlers.onOpen());
+  socket.on('open', () => {
+    handlers.onOpen();
+  });
   socket.on('message', (data, isBinary) => {
     if (!isBinary) handlers.onText(data.toString('utf8'));
   });
@@ -294,8 +302,12 @@ export function listenIris(
     fail(`HTTP ${response.statusCode}`);
     socket.terminate();
   });
-  socket.on('error', (error) => fail(error.message));
-  socket.on('close', (code) => fail(`닫힘 ${code}`));
+  socket.on('error', (error) => {
+    fail(error.message);
+  });
+  socket.on('close', (code) => {
+    fail(`닫힘 ${code}`);
+  });
   return {
     close() {
       closed = true;

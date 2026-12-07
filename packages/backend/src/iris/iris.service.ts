@@ -315,8 +315,7 @@ export class IrisService {
     if (input.token !== undefined) {
       await this.secrets.set(profile.tokenSecret, input.token);
     }
-    this.botIds.delete(id);
-    this.servers.delete(id);
+    this.forget(id);
     this.log.info('연결 정보를 저장했습니다', {
       profileId: id,
       origin: url.host,
@@ -374,11 +373,11 @@ export class IrisService {
           ? all.map((p) => (p.id === LOCAL_PROFILE_ID ? profile : p))
           : [...all, profile],
       });
-      this.botIds.delete(LOCAL_PROFILE_ID);
+      this.forget(LOCAL_PROFILE_ID);
     }
     if ((await this.secrets.get(profile.tokenSecret)) !== token) {
       await this.secrets.set(profile.tokenSecret, token);
-      this.botIds.delete(LOCAL_PROFILE_ID);
+      this.forget(LOCAL_PROFILE_ID);
     }
     this.log.info('이 컴퓨터의 Iris-EX를 연결 정보로 두었습니다', {
       profileId: LOCAL_PROFILE_ID,
@@ -406,8 +405,13 @@ export class IrisService {
     input: MethodInput<'iris.allRooms'>
   ): Promise<MethodOutput<'iris.allRooms'>> {
     const client = await this.client(this.profile(input.profileId));
-    await this.require(input.profileId, client, 'allRooms');
-    const page = await client.allRooms!({
+    const allRooms = await this.method(
+      input.profileId,
+      client,
+      'allRooms',
+      client.allRooms
+    );
+    const page = await allRooms({
       limit: input.limit ?? ROOMS_LIMIT,
       ...(input.cursor === undefined ? {} : { cursor: input.cursor }),
     });
@@ -445,8 +449,13 @@ export class IrisService {
     enable: boolean
   ): Promise<MethodOutput<'iris.setMemberEvents'>> {
     const client = await this.client(this.profile(profileId));
-    await this.require(profileId, client, 'memberEvents');
-    const { saved } = await client.setMemberEvents!(enable);
+    const setMemberEvents = await this.method(
+      profileId,
+      client,
+      'memberEvents',
+      client.setMemberEvents
+    );
+    const { saved } = await setMemberEvents(enable);
     this.log.info('Iris-EX 닉네임 변경 이벤트 설정을 바꿨습니다', {
       profileId,
       enable,
@@ -460,8 +469,13 @@ export class IrisService {
     input: MethodInput<'iris.daemonLogs'>
   ): Promise<MethodOutput<'iris.daemonLogs'>> {
     const client = await this.client(this.profile(input.profileId));
-    await this.require(input.profileId, client, 'daemonLogs');
-    const page = await client.exLogs!({
+    const exLogs = await this.method(
+      input.profileId,
+      client,
+      'daemonLogs',
+      client.exLogs
+    );
+    const page = await exLogs({
       limit: input.limit ?? DAEMON_LOGS_LIMIT,
       ...(input.since === undefined ? {} : { since: input.since }),
     });
@@ -477,6 +491,12 @@ export class IrisService {
       more: page.more,
       gap: page.gap,
     };
+  }
+
+  /** 주소·토큰이 바뀌었거나 지운 프로필: 봇 ID 와 기능을 다시 읽게 한다 (다른 서버의 기능을 쓰지 않게) */
+  private forget(profileId: string): void {
+    this.botIds.delete(profileId);
+    this.servers.delete(profileId);
   }
 
   /** /ex/info 의 버전으로 판단한 기능을 기억하고 돌려준다 */
@@ -508,12 +528,29 @@ export class IrisService {
     feature: IrisExFeature
   ): Promise<void> {
     const features = await this.features(profileId, client);
-    if (!features.includes(feature)) {
-      throw new IrisBoxError(
-        'input',
-        IRIS_MESSAGES.needsVersion(IRIS_EX_FEATURE_SINCE[feature])
-      );
-    }
+    if (!features.includes(feature)) throw this.needsVersion(feature);
+  }
+
+  /**
+   * 그 기능을 쓰는 클라이언트 메서드. 판이 모자라거나 클라이언트에 메서드가 없으면(선택 메서드) 같은 'input' 오류.
+   * 메서드는 클라이언트에 묶어 돌려준다.
+   */
+  private async method<F extends (...args: never[]) => unknown>(
+    profileId: string,
+    client: IrisExClient,
+    feature: IrisExFeature,
+    fn: F | undefined
+  ): Promise<F> {
+    await this.require(profileId, client, feature);
+    if (fn === undefined) throw this.needsVersion(feature);
+    return fn.bind(client) as F;
+  }
+
+  private needsVersion(feature: IrisExFeature): IrisBoxError {
+    return new IrisBoxError(
+      'input',
+      IRIS_MESSAGES.needsVersion(IRIS_EX_FEATURE_SINCE[feature])
+    );
   }
 
   /** 봇 ID. 모르면 /ex/info 로 한 번 묻는다. 실패하면 undefined (mine 은 extension.is_mine 으로만) */
@@ -601,8 +638,14 @@ export class IrisService {
     const echo = { room: request.roomId, text: request.text, botId };
     // Iris-EX 0.2.0 이상: /ws 메아리 대신 Iris-EX 가 DB 에서 확인한 결과(GET /ex/reply/{id})를 묻는다
     const known = this.servers.get(request.profileId);
-    if (known?.includes('replyStatus')) {
-      return this.sendWithReceipt(client, echo, length);
+    const replyStatus = client.replyStatus;
+    if (known?.includes('replyStatus') && replyStatus !== undefined) {
+      return this.sendWithReceipt(
+        client,
+        replyStatus.bind(client),
+        echo,
+        length
+      );
     }
 
     const abort = new AbortController();
@@ -657,6 +700,7 @@ export class IrisService {
    */
   private async sendWithReceipt(
     client: IrisExClient,
+    replyStatus: NonNullable<IrisExClient['replyStatus']>,
     echo: { room: string; text: string; botId: string | null },
     length: number
   ): Promise<TestSendResult> {
@@ -666,7 +710,7 @@ export class IrisService {
       const result =
         receipt.exRequestId === undefined
           ? undefined
-          : await this.waitReply(client, receipt.exRequestId);
+          : await this.waitReply(replyStatus, receipt.exRequestId);
       if (result === undefined) {
         await sleep(this.confirmMs);
         const delivered = await this.foundLater(client, echo, cursor);
@@ -682,28 +726,34 @@ export class IrisService {
     }
   }
 
-  /** 결과가 pending 이 아니게 될 때까지 묻는다. 끝내 pending 이면 pending, 모르는 ID·읽지 못함은 undefined */
+  /**
+   * 결과가 pending 이 아니게 될 때까지 묻는다. 끝내 pending 이면 pending, 모르는 ID·읽지 못함은 undefined.
+   * 기다리는 시간(replyWaitMs)은 요청에 걸린 시간까지 넣어 실제로 흐른 시간으로 센다
+   * (this.clock 은 기록용이라 멈춰 있을 수 있어 performance.now 로).
+   */
   private async waitReply(
-    client: IrisExClient,
+    replyStatus: NonNullable<IrisExClient['replyStatus']>,
     exRequestId: string
   ): Promise<IrisReplyState | undefined> {
     const pollMs = this.deps.replyPollMs ?? DEFAULT_REPLY_POLL_MS;
-    // 시계(this.clock)는 기록용이라 멈춰 있을 수 있다 — 묻는 횟수로 기다리는 시간을 센다
-    const tries = Math.max(
-      1,
-      Math.ceil((this.deps.replyWaitMs ?? DEFAULT_REPLY_WAIT_MS) / pollMs)
-    );
-    for (let attempt = 1; ; attempt++) {
+    const deadline =
+      performance.now() + (this.deps.replyWaitMs ?? DEFAULT_REPLY_WAIT_MS);
+    for (;;) {
       let status;
       try {
-        status = await client.replyStatus!(exRequestId);
+        status = await replyStatus(
+          exRequestId,
+          AbortSignal.timeout(
+            Math.max(1, Math.ceil(deadline - performance.now()))
+          )
+        );
       } catch (error) {
         this.log.warn('Iris-EX의 보낸 결과를 읽지 못했습니다', { error });
         return undefined;
       }
       if (status === null) return undefined;
       if (status.state !== 'pending') return status.state;
-      if (attempt >= tries) return 'pending';
+      if (performance.now() + pollMs >= deadline) return 'pending';
       await sleep(pollMs);
     }
   }

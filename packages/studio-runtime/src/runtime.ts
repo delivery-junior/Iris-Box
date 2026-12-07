@@ -79,14 +79,28 @@ export const MEMBER_EVENTS_MESSAGES = {
     `닉네임 변경 처리기에서 오류가 발생했습니다: ${message}`,
 } as const;
 
+/** 숫자로 온 ID 는 JSON 의 원래 글자로 읽는다 (64비트 ID 가 number 로 바뀌며 자릿수를 잃지 않게) */
+function idsAsText(
+  key: string,
+  value: unknown,
+  context: { source: string }
+): unknown {
+  return (key === 'chat_id' || key === 'user_id') && typeof value === 'number'
+    ? context.source
+    : value;
+}
+
 /**
  * /ws 의 글자 프레임이 Iris-EX 0.3.0 의 member_profile_changed 면 NicknameChange 로. 아니면 null.
- * ID 는 문자열(64비트)일 때만 받는다 — 숫자로 오면 자릿수를 잃을 수 있다.
+ * Iris-EX 는 ID 를 문자열로 보낸다. 숫자로 와도 원래 글자(JSON.parse 의 source)로 읽어 자릿수를 잃지 않는다.
  */
 export function nicknameChangeOf(text: string): NicknameChange | null {
   let frame: unknown;
   try {
-    frame = JSON.parse(text);
+    frame = JSON.parse(
+      text,
+      idsAsText as (this: unknown, key: string, value: unknown) => unknown
+    );
   } catch {
     return null;
   }
