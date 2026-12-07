@@ -238,11 +238,25 @@ try {
     assert.equal(saved.frame.result.saved, true);
     const { entries } = JSON.parse(readFileSync(secretsFile, 'utf8'));
     const name = `iris.${saved.frame.result.connection.profileId}.token`;
-    assert.deepEqual(Object.keys(entries), [name]);
-    // safeStorage 로 암호화한 값만 있다
-    assert.ok(
-      !Buffer.from(entries[name], 'base64').toString('latin1').includes(TOKEN)
+    // 홈 화면이 runtime.status 를 물으면 드라이버가 설정을 읽으며 이 앱이 띄울 인스턴스의 토큰(iris.local.token)을
+    // 처음 한 번 만들어 둔다 (드라이버를 쓸 수 있는 컴퓨터에서만) — 그 밖의 이름은 없어야 한다
+    const names = Object.keys(entries).sort();
+    assert.ok(names.includes(name), `비밀값: ${names}`);
+    assert.deepEqual(
+      names.filter((key) => key !== name && key !== 'iris.local.token'),
+      [],
+      `비밀값: ${names}`
     );
+    // safeStorage 로 암호화한 값만 있다. 넣은 토큰이 글자 그대로 없고, iris.local.token 처럼 평문을 모르는 값도
+    // 읽을 수 있는 글자로만 되어 있지 않다(암호문에는 인쇄할 수 없는 바이트가 섞인다 — 평문 토큰은 모두 인쇄 가능)
+    for (const key of names) {
+      const bytes = Buffer.from(entries[key], 'base64');
+      assert.ok(!bytes.toString('latin1').includes(TOKEN), key);
+      assert.ok(
+        bytes.some((byte) => byte < 0x20 || byte > 0x7e),
+        `${key} 가 평문처럼 보입니다`
+      );
+    }
   }
   assert.ok(
     !JSON.stringify(saved.frames).includes(TOKEN),
