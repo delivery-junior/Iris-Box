@@ -203,6 +203,10 @@ export function Gallery({
           <ThemeToggle theme={theme} onChange={setTheme} />
         </header>
         <main className="dj-main dj-stack">
+          <p>
+            update-visual 라벨 시험용 문단입니다. 이 줄 때문에 아래 내용이 모두
+            밀려 화면 비교가 실패해야 합니다. 병합하지 않습니다.
+          </p>
           <TabHeader
             title="기능"
             badges={<Tag>기능 5개</Tag>}
