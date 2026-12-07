@@ -133,7 +133,7 @@ Windows 가 아닌 곳에서는 필요 없어 거절합니다. Windows 에서 �
 `init` 은 `--driver`, `--tcp-control`, `--no-tcp-control` 말고 다른 인자를 받으면 아무것도 쓰지 않고 오류로 끝납니다(예전에는 조용히 무시했습니다).
 
 - **이미지 하나.** `redroid/redroid:14.0.0` (digest 로 고정) 위에 Iris-EX APK 와 안드로이드 init 서비스 정의를 얹습니다.
-- **포트는 `127.0.0.1:3000` 하나.** Iris-EX 의 토큰은 `init` 때 만들어 컨테이너에 넣습니다.
+- **포트는 `127.0.0.1` 의 하나** — 처음 켤 때 빈 포트를 골라 설정에 적고 `iris-box status` 가 보여 줍니다 (직접 정하기: `iris-box init --port <번호>`). Iris-EX 의 토큰은 `init` 때 만들어 컨테이너에 넣습니다.
 - **데이터는 docker 볼륨 하나**(`/data`). `backup`/`restore` 가 통째로 다룹니다.
 - Node.js 22.18 이상이면 설치 없이 돕니다: [`bin/iris-box.mjs`](bin/iris-box.mjs) 가 [`packages/cli`](packages/cli) 의 TypeScript 원본을 빌드 없이 실행합니다.
   바깥 npm 의존성은 없습니다. TypeScript 지원을 빼고 빌드한 Node(예: Ubuntu 의 `nodejs` 패키지)라면 `npm ci && npm run build` 를 한 번 하세요.

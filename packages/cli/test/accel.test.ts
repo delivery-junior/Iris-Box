@@ -2,7 +2,7 @@ import { it } from 'vitest';
 // iris-box accel [enable] — 가상화 가속 상태와 Windows 에서 켜기. 진짜 PowerShell·UAC 는 부르지 않는다 (가짜 System 의 capture).
 import assert from 'node:assert/strict';
 import { WHPX_ENABLE_COMMAND, WHPX_PROBE_SCRIPT } from '@iris-box/core/driver';
-import { main } from '../src/main.ts';
+import { main } from './helpers.ts';
 import { ACCEL_WHERE } from '../src/commands.ts';
 import { bad, ok, vmSys, writeConfig } from './helpers.ts';
 

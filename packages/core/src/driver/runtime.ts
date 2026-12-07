@@ -517,6 +517,8 @@ export function createRuntimeDrivers(
   const { token, processes } = options;
   const capture = processes ? processCapture(processes) : undefined;
   const direct = createDirectRuntime(sys, home, {
+    // 데스크톱의 안내 글은 앱의 화면을 가리킨다
+    surface: 'app',
     ...(processes ? { runLong: processRunner(processes), capture } : {}),
     ...options.direct,
     token,

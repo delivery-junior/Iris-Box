@@ -1,5 +1,6 @@
 // 데스크톱 쪽 드라이버 선택지: 토큰을 설정 파일 밖에서 받기(token), 오래 걸리는 docker 명령을 이벤트 루프를 막지 않고
 // 돌리기(processes / processRunner), 토큰 없는 설정 만들기와 설정 파일의 토큰 지우기. CLI 의 기본 동작은 그대로다.
+import { fakePorts } from '@iris-box/testkit';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFileSync, statSync } from 'node:fs';
@@ -104,7 +105,7 @@ it('token: 설정 파일에 토큰이 없어도 주어진 토큰을 안드로이
     asked++;
     return 'secret-from-store';
   };
-  const d = createDirectRuntime(off, off.home, { token });
+  const d = createDirectRuntime(off, off.home, { token, ports: fakePorts() });
   await d.up();
   const put = off.calls.find(
     (c) => c.kind === 'capture' && c.args?.includes('exec')
@@ -144,7 +145,7 @@ it('createRuntimeDrivers({ processes, token }): 이미지 만들기·켜기·끄
     processes,
     token: async () => 'tok',
     // 켜기 전 점검의 짧은 명령은 가짜 sys 로 답한다 (processes 로 가는 것은 아래 시험이 본다)
-    direct: { irisApk: SPEC, capture: syncCapture(sys) },
+    direct: { irisApk: SPEC, capture: syncCapture(sys), ports: fakePorts() },
   });
   const steps: string[] = [];
   await direct.prepare((p) => steps.push(p.step));
