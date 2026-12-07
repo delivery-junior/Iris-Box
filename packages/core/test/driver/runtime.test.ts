@@ -165,6 +165,31 @@ it('direct: prepare는 이미지를 만든다 (고정 해시로 받은 APK), 실
   ]);
   await createDirectRuntime(sys, sys.home, { irisApk: SPEC }).prepare();
 
+  // ARM64 호스트(가짜 System 의 기본)는 64비트 전용 바탕 이미지로 만든다. x86_64 는 Dockerfile 의 기본값 그대로
+  const DOCKERFILE =
+    'ARG REDROID_IMAGE=redroid/redroid:14.0.0-latest@sha256:aaa\nARG REDROID_IMAGE_ARM64=redroid/redroid:14.0.0_64only-latest@sha256:bbb\n';
+  for (const [arch, extra] of [
+    [
+      'arm64',
+      [
+        '--build-arg',
+        'REDROID_IMAGE=redroid/redroid:14.0.0_64only-latest@sha256:bbb',
+      ],
+    ],
+    ['x64', []],
+  ] as const) {
+    const host = fakeSys({
+      arch,
+      fetch: async () => new Response('APK', { status: 200 }),
+    });
+    writeConfig(host);
+    writeFileSync(join(host.root, 'image', 'Dockerfile'), DOCKERFILE);
+    await createDirectRuntime(host, host.home, { irisApk: SPEC }).prepare();
+    assert.deepEqual(dockerArgs(host), [
+      ['build', ...extra, '-t', 'iris-box:local', join(host.root, 'image')],
+    ]);
+  }
+
   const failing = fakeSys({
     fetch: async () => new Response('APK', { status: 200 }),
     run: () => 2,
@@ -510,6 +535,70 @@ it('vm: up은 게스트가 오류를 적거나, VM이 꺼지거나, 너무 오�
   );
 });
 
+it('vm: 게스트가 부팅을 마치지 못하고 다시 시작하면(restarting) 40분을 기다리지 않고 실패를 알리고, 상태도 오류로 남긴다', async () => {
+  const BOOT_FAILED =
+    /^안드로이드가 부팅을 완료하지 못하고 다시 시작되었습니다\. 로그 보기에서 VM 로그의 마지막 부분을 확인하세요\.$/;
+  /** 게스트 상태를 차례로 돌려준다 (마지막 것은 계속) */
+  const make = (states: string[]) => {
+    const sys = vmSys({
+      agent: execAgent(() => ({
+        out: states.length > 1 ? states.shift()! : states[0]!,
+      })),
+      qmp: ourQmp({ quit: () => ({}) }),
+    });
+    writeConfig(sys);
+    return {
+      sys,
+      states,
+      v: createVmRuntime(sys, sys.home, {
+        pingTimeoutMs: 5,
+        artifacts: systemQemuOnly(sys),
+        androidWait: { tries: 10, intervalMs: 2000 },
+        ports: fakePorts(),
+      }),
+    };
+  };
+  // 게스트(android-up): starting → (5분 뒤 error 를 같은 초에 덮어씀) restarting
+  const failed = make(['starting', 'starting', 'restarting']);
+  await assert.rejects(failed.v.up(), isCli(BOOT_FAILED));
+  // 기다리기를 다 쓰지 않고 restarting 을 본 즉시 끝난다
+  assert.ok(failed.sys.vm.sleeps.filter((ms) => ms === 2000).length < 3);
+  // 그 뒤 게스트가 계속 다시 띄우는 동안(restarting) 상태 묻기는 "시작 중"이 아니라 오류
+  const after = await failed.v.status();
+  assert.equal(after.phase, 'error');
+  assert.match(after.message!, BOOT_FAILED);
+  // VM 이 다시 부팅하는 동안(게스트 에이전트 응답 없음 → booting, 그 뒤 preparing)에도 오류로 남는다
+  failed.states.splice(0, failed.states.length, 'booting');
+  assert.equal((await failed.v.status()).phase, 'error');
+  // 안드로이드가 끝내 뜨면 그대로 보인다
+  failed.states.splice(0, failed.states.length, 'running');
+  assert.notEqual((await failed.v.status()).phase, 'error');
+  // 끄면 잊는다
+  await failed.v.down();
+  assert.deepEqual(failed.sys.vm.killed, [4242]);
+
+  // 이미 restarting 인 채로 기다리기를 시작했으면(지난 켜기에서 안드로이드가 스스로 재부팅) 실패로 보지 않는다
+  // 안드로이드 init 이 sysrq 로 게스트 커널을 멈춰 VM 이 통째로 다시 부팅함: starting → booting → preparing (restarting 없음)
+  const panicked = make(['starting', 'starting', 'booting', 'preparing']);
+  await assert.rejects(panicked.v.up(), isCli(BOOT_FAILED));
+  // starting 을 보기 전의 preparing 은 처음 켜는 흐름 그대로
+  const fresh = make([
+    'preparing',
+    'pulling x',
+    'building',
+    'starting',
+    'running',
+  ]);
+  await fresh.v.up();
+
+  const states = ['restarting', 'restarting', 'running'];
+  const rebooting = make(states);
+  await rebooting.v.up();
+  // 부팅을 마치지 못했다고 판단한 적이 없으면 restarting 은 그대로 "시작 중"
+  states.splice(0, states.length, 'restarting');
+  assert.equal((await rebooting.v.status()).phase, 'starting');
+});
+
 it('vm: status — 꺼짐, 게스트 진행 상태, 오류, 안드로이드 준비됨', async () => {
   const off = vmSys();
   writeConfig(off);
@@ -562,8 +651,12 @@ it('vm: android · installApk · logs · backup · restore', async () => {
     seen.push([path, ...args]);
     if (args.at(-1) === irisLogTail()) return { out: 'i1\ni2' };
     if (args.at(-1) === 'logcat -d -t 300') return { out: 'L' };
+    // vm 로그 뒤에 붙는 게스트 안의 기록 (android-up 진행 기록 + 커널 메시지)
+    if (path === '/bin/sh' && /dmesg/.test(args.at(-1)!))
+      return { out: guestLog };
     return { out: 'SM-T970', code: 0 };
   });
+  let guestLog = '';
   assert.deepEqual(await v.android('getprop ro.product.model'), ok('SM-T970'));
   assert.deepEqual(seen[0], [
     '/usr/local/bin/iris-android',
@@ -575,7 +668,7 @@ it('vm: android · installApk · logs · backup · restore', async () => {
   assert.deepEqual(await collect(v, 'iris-ex'), ['i1', 'i2']);
   assert.deepEqual(await collect(v, 'android'), ['L']);
 
-  // vm: 호스트의 게스트 콘솔 로그 (없으면 빈 줄 하나, 길면 마지막 200줄)
+  // vm: 호스트의 게스트 콘솔 로그 (없으면 빈 줄 하나, 길면 마지막 200줄). 게스트가 아무것도 돌려주지 않으면 콘솔만
   assert.deepEqual(await collect(v, 'vm'), ['']);
   writeFileSync(
     join(sys.vmDir, 'console.log'),
@@ -585,6 +678,28 @@ it('vm: android · installApk · logs · backup · restore', async () => {
   assert.equal(lines.length, 200);
   assert.equal(lines[0], 'c50');
   assert.equal(lines.at(-1), 'c249');
+  // VM 이 켜져 있으면 그 뒤에 게스트 안의 기록 — 부팅에 실패한 까닭(binder 를 열지 못함 등)은 여기에 남는다
+  guestLog =
+    "=== 게스트: 커널 메시지 (dmesg) ===\n[ 75.2] ProcessState: Binder driver '/dev/binder' could not be opened.";
+  const withGuest = await collect(v, 'vm');
+  assert.equal(withGuest.length, 202);
+  assert.equal(withGuest[199], 'c249');
+  assert.match(withGuest.at(-1)!, /could not be opened/);
+  const guestCall = seen.find((c) => c[0] === '/bin/sh')!;
+  assert.match(guestCall.at(-1)!, /tail -n 20 \/var\/log\/iris-box\.log/);
+  // VM 이 꺼져 있으면(게스트 에이전트에 붙지 못함) 콘솔만
+  const off = vmSys();
+  writeConfig(off);
+  assert.deepEqual(
+    await collect(
+      createVmRuntime(off, off.home, {
+        pingTimeoutMs: 5,
+        artifacts: systemQemuOnly(off),
+      }),
+      'vm'
+    ),
+    ['']
+  );
 
   // backup · restore 는 드라이버의 것을 부른다 (자세한 경우는 vm-backup.test.ts)
   await assert.rejects(v.backup('/x.tar'), isCli(/data\.qcow2/));

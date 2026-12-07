@@ -13,8 +13,8 @@
 |---|---|---|---|---|
 | Linux (x86_64) | direct — 호스트 커널의 binder 로 안드로이드 컨테이너를 바로 실행 | **일부** (1~5 통과, 6~8 남음) | 2026-12-07 · Ubuntu 26.04, 커널 7.0.0-44-generic, Docker 29.1.3, redroid 14 `sha256:a3e654caad74faed03cd5ead057a989e06f507778cda678e5d3b9772e0092f1c` | 32 vCPU Hyper-V 게스트(KVM 없음). 같은 날 #10 의 정상 종료·볼륨 라벨·로그 회전·busybox digest 도 확인. 자세한 결과는 [아래](#linux-x86_64--direct-2026-12-07) |
 | Linux (x86_64) | vm — CLI 가 띄운 작은 Linux VM(QEMU + KVM) 안에서 실행 | **일부** (1~5 통과, 6~8 남음) | 2026-12-07 · Ubuntu 24.04.5, 커널 7.0.0-1021-gcp (GCP, 중첩 KVM), QEMU 8.2.2, 게스트 Alpine 3.23.8 / linux-lts 6.18.66 / podman 5.7.0, redroid 14 `sha256:a3e654ca…0092f1c` | 5 의 `backup`→`restore` 는 같은 날 새 CLI 로 확인([아래](#새-cli-로-처음-돌려-본-명령-2026-12-07-core-남은-것)). 자세한 결과는 [아래](#linux-x86_64--vm-2026-12-07) |
-| Linux (ARM64) | direct | 미검증 | — | 카카오톡이 번역기 없이 도는 환경 |
-| macOS (Apple Silicon) | vm — QEMU + Hypervisor.framework | 미검증 | 2026-12-07 · 기종·macOS 버전 모름, rc.2 | 첫 실기에서 두 가지로 멈춤: 포트 3000 을 다른 프로그램이 쓰고 있었음([아래](#macos-apple-silicon--vm-첫-실기-2026-12-07-rc2)), 그 뒤 HVF 로 게스트 부팅까지 됐지만 "게스트가 응답하지 않았습니다"(aarch64 게스트에 RTC 가 없어 시계 맞추기가 실패, [아래](#apple-silicon-mac--게스트-에이전트-응답-없음-2026-12-07-rc2)). 둘 다 고친 판으로는 아직 다시 돌려 보지 않음. 확인 절차: [MACOS-TEST.md](MACOS-TEST.md). 같은 aarch64 게스트 이미지를 x86_64 호스트에서 **가속 없이(TCG)** 띄워 안드로이드 부팅·태블릿 속성까지 본 적은 있음(약 16분) ([아래](#linux-x86_64--vm-2026-12-07)) — 고친 판을 HVF 로는 아무도 돌려 보지 않음 |
+| Linux (ARM64) | direct | **일부** (안드로이드 부팅까지) | 2026-12-07 · GCP C4A(Neoverse V2, AArch32 없음) Ubuntu 24.04, 커널 7.0, Docker 29.1.3, redroid 14 64비트 전용 `sha256:0a611199…2be69aa` | 카카오톡이 번역기 없이 도는 환경. 32비트를 실행하지 못하는 CPU 라 64비트 전용 이미지가 필요함([아래](#apple-silicon-mac--안드로이드가-부팅을-마치지-못함-2026-12-07-rc3)). 카카오톡이 필요한 항목은 미확인 |
+| macOS (Apple Silicon) | vm — QEMU + Hypervisor.framework | 미검증 | 2026-12-07 · 기종·macOS 버전 모름, rc.2 | 첫 실기에서 두 가지로 멈춤: 포트 3000 을 다른 프로그램이 쓰고 있었음([아래](#macos-apple-silicon--vm-첫-실기-2026-12-07-rc2)), 그 뒤 HVF 로 게스트 부팅까지 됐지만 "게스트가 응답하지 않았습니다"(aarch64 게스트에 RTC 가 없어 시계 맞추기가 실패, [아래](#apple-silicon-mac--게스트-에이전트-응답-없음-2026-12-07-rc2)). 둘 다 고친 판(rc.3)에서는 게스트까지 부팅했지만 안드로이드가 부팅을 마치지 못함: 기본 redroid 이미지의 32비트 ARM 프로그램을 Apple Silicon 이 실행하지 못함([아래](#apple-silicon-mac--안드로이드가-부팅을-마치지-못함-2026-12-07-rc3), rc.4 에서 64비트 전용 이미지로 바꿈, Mac 실기 미확인). 확인 절차: [MACOS-TEST.md](MACOS-TEST.md). 같은 aarch64 게스트 이미지를 x86_64 호스트에서 **가속 없이(TCG)** 띄워 안드로이드 부팅·태블릿 속성까지 본 적은 있음(약 16분) ([아래](#linux-x86_64--vm-2026-12-07)) — 고친 판을 HVF 로는 아무도 돌려 보지 않음 |
 | macOS (Intel) | vm — QEMU + Hypervisor.framework | 미검증 | — | 확인 절차: [MACOS-TEST.md 의 "Intel Mac 에서 할 때"](MACOS-TEST.md#intel-mac-에서-할-때) |
 | macOS | Docker Desktop · OrbStack 에서 direct | **불가** | — | VM 커널에 binder 가 없음 ([HOSTS.md](HOSTS.md#macos)) |
 | Windows 10/11 | vm — QEMU + Windows 하이퍼바이저 플랫폼(WHPX) | 미검증 | — | 소유자가 확인 예정. 확인 절차: [WINDOWS-TEST.md](WINDOWS-TEST.md) |
@@ -321,6 +321,62 @@ GitHub Actions 의 `ubuntu-24.04-arm`·`macos-15`(둘 다 KVM·HVF 를 쓸 수 �
 에이전트 채널을 열 때 0xFF + `guest-sync-delimited` 로 파서를 되돌리고 늦은 답을 버림. 끝내 답이 없으면 마지막 오류를 함께 보여 줌.
 게스트 이미지에 RTC 드라이버를 넣는 것은 새 게스트 이미지가 필요해 [ROADMAP](ROADMAP.md) 의 후속으로 남깁니다.
 "다시 시도하면 안드로이드가 켜지지 않았습니다"가 같은 원인인지(첫 실패로 흐름이 끊긴 뒤의 일인지)는 아직 모릅니다 — rc.3 로 Mac 에서 다시 확인해야 합니다.
+
+### Apple Silicon Mac · 안드로이드가 부팅을 마치지 못함 (2026-12-07, rc.3)
+
+같은 Mac 에서 rc.3(`3daadd7`)의 vm 방식, HVF. 게스트 Linux(Alpine `6.18.66-0-lts` aarch64, 페이지 4096)는 정상 부팅했고
+`/proc/filesystems` 에 `nodev binder` 가 있었습니다. 안드로이드 이미지는 arm64 판(`redroid_arm64:14/UD2A.240505.001.W1`).
+
+- **안 된 것**: 컨테이너 안의 서비스들이 `ProcessState: Binder driver '/dev/binder' could not be opened … No such file or directory`,
+  `hw-ProcessState: Opening '/dev/hwbinder' failed` 로 끝나고 컨테이너는 `Exited (129)`. `sys.boot_completed` 가 1 이 되지 않아
+  android-up 이 5분 뒤 `error: android did not finish booting` 을 적었지만 같은 초에 `restarting` 으로 덮어써, 앱은 40분 동안 "안드로이드 시작 중"만 보였습니다.
+
+**원인 (재현함, Mac 은 아님)**: binderfs 는 게스트가 아니라 컨테이너 안의 안드로이드 init 이 직접 붙입니다 — x86_64 에서도 게스트에는
+`/dev/binder*` 가 없고, 컨테이너 안에서 `init.rc` 의 `on init` 이 `mount binder binder /dev/binderfs` 와 `/vendor/bin/binder_alloc` 으로 만듭니다.
+arm64 이미지에도 같은 줄과 64비트 `binder_alloc` 이 있습니다. 문제는 그보다 앞:
+- 기본 이미지(`14.0.0-latest`)의 arm64 판은 32비트 ARM 을 함께 싣습니다(`ro.product.cpu.abilist=arm64-v8a,armeabi-v7a,armeabi`, `ro.zygote=zygote64_32`).
+  `/vendor/etc/init/boringssl_self_test.rc` 가 **early-init** 에서 32비트 `/vendor/bin/boringssl_self_test32` 를 실행하고, 실패하면 재부팅합니다(`reboot_on_failure`).
+- Apple Silicon(M1 이후)은 32비트(AArch32) 프로그램을 실행하지 못합니다. 그래서 이 시험이 실패해 init 이 `on init` 에 닿기 전에(binderfs 를 붙이기 전에) 재부팅하고,
+  그사이 떠 있던 servicemanager·hwservicemanager·vold 가 `/dev/binder` 를 열지 못해 끝납니다. 컨테이너 안의 재부팅은 129(SIGHUP)로 끝납니다.
+- **실제 ARM 에서 확인**: GCP C4A(Neoverse V2, AArch32 없음 — `--platform linux/arm/v7` 컨테이너가 `exec format error`) Ubuntu 24.04,
+  커널 7.0, 호스트 binder(`binder_linux`) + Docker 29.1.3 에서 direct 로 돌렸습니다(이 CPU 에는 중첩 가상화가 없어 vm 은 못 돌림).
+  기본 이미지를 그대로 띄우면 init 이 `cannot execv('/vendor/bin/boringssl_self_test32') … Exec format error` →
+  `Service boringssl_self_test32_vendor has 'reboot_on_failure' option and failed` → `Reboot start, reason: reboot,boringssl-self-check-failed`
+  를 남기고 컨테이너가 `Exited (129)`. 64비트 전용 이미지는 9초 만에 `sys.boot_completed=1`(`abilist=arm64-v8a`, `zygote64`).
+- 재현: x86_64 KVM 호스트에서 같은 aarch64 게스트를 TCG 로 띄웠습니다. `-cpu max`(32비트 실행 가능)에서는 같은 이미지가 부팅을 완료했고,
+  32비트를 실행하지 못하는 `-cpu a64fx` 에서는 Mac 과 같은 줄(`ProcessState: … could not be opened`, `hw-ProcessState: Opening '/dev/hwbinder' failed`,
+  `Abort message: 'Binder driver could not be opened. Terminating.'`)이 게스트의 `dmesg` 에 남고, 컨테이너 안에 `/dev/binderfs` 가 아예 없었습니다.
+
+**고친 것 (rc.4 용, 호스트 쪽만, Mac 에서 아직 확인하지 않음)**: ARM64 에서는 64비트 전용 이미지
+`redroid/redroid:14.0.0_64only-latest@sha256:0a611199ba2e0b5d60af39b3327a517f6407231f4352114ed3bd3cbfe2be69aa`(같은 날 빌드, amd64·arm64)를 씁니다.
+`image/Dockerfile` 의 `REDROID_IMAGE_ARM64` 에 고정하고, vm 은 payload 의 `config`(`IMAGE=…`)로, direct 는 `--build-arg REDROID_IMAGE=…` 로 넘깁니다.
+게스트 스크립트는 이미 `IMAGE=` 를 받으므로 게스트 이미지는 그대로입니다. 바탕 이미지 쪽에서 binderfs 를 먼저 붙이는 방법(진입 래퍼)이나 게스트가 binderfs 를
+붙여 넘기는 방법은 이 문제를 고치지 못합니다 — 재부팅은 binder 와 상관없이 32비트 시험에서 일어납니다.
+- 확인: 이 고침으로 실제 CLI 를 arm64 호스트처럼(`process.arch=arm64`) 돌려, 같은 x86_64 호스트에서 TCG `-cpu a64fx` 로 켰습니다.
+  payload 의 `config` 가 `IMAGE=redroid/redroid:14.0.0_64only-latest@sha256:0a61…` 이고, 컨테이너 안에 `/dev/binder`·`/dev/hwbinder`·`/dev/vndbinder` 가 생겼으며,
+  `ProcessState` 오류 없이 `ro.product.cpu.abilist=arm64-v8a`, `ro.zygote=zygote64` 로 부팅을 완료했습니다(컨테이너 시작 약 4분 30초 뒤 `running`, 가속 없는 TCG).
+  fingerprint `redroid_arm64_only:14/UD2A.240505.001.W1`, `iris-box status` 의 "안드로이드 부팅: 완료", `shell` 로 `SM-T970` · `wm size` 1200x1920.
+- 같은 C4A 에서 이 브랜치의 CLI 로 direct `init`·`build`·`up`·`status`: `build` 가 `FROM …14.0.0_64only-latest@sha256:0a61…` 로 만들고(arm64),
+  `status` 가 "안드로이드 부팅: 완료". Iris-EX 0.2.0 은 `app_process` 로 떠서 작업 폴더 로그(`/data/iris-ex/work/logs/iris.log`)를 쓰고,
+  카카오톡이 없어 DB 를 열지 못해 끝남(예상대로 — 카카오톡 없이 확인할 수 있는 데까지).
+  Ubuntu 의 `docker.io` 만으로는 `docker compose`(`docker-compose-v2`)와 BuildKit(`docker-buildx`, `COPY --chmod` 에 필요)이 없어 따로 설치했습니다.
+- x86_64 + KVM 의 vm 은 그대로 부팅함(이 고침으로 다시 켜서 `up` 뒤 약 20초에 `running`, Dockerfile 이 바뀌어 이미지를 한 번 다시 만듦).
+
+**덧붙여 찾은 것 — 게스트 커널 패닉**: 같은 재현에서 컨테이너 시작 약 6분 뒤, 재부팅이 늦어진 안드로이드 init 이 `/proc/sysrq-trigger` 에
+`l`·`w`·`c` 를 써서 **게스트 커널이 패닉**했습니다(`Kernel panic - not syncing: sysrq triggered crash`, `Comm: init`). 컨테이너가 `--privileged` 라
+`/proc/sysrq-trigger` 가 가려지지 않기 때문입니다. 그러면 VM 이 통째로 다시 부팅해 android-up 이 `preparing` 부터 다시 적습니다.
+64비트 전용 이미지에서는 이 재부팅이 일어나지 않지만, 컨테이너가 게스트 커널을 멈출 수 있는 것 자체는 게스트 스크립트에서 막아야 합니다
+(예: `podman run --security-opt mask=/proc/sysrq-trigger`) — 게스트 이미지를 새로 만들어야 하므로 이 판에서는 고치지 않았습니다.
+direct 도 같습니다: 위 C4A 에서 기본 이미지를 direct(`restart: unless-stopped`)로 띄우자 몇 분 뒤 **호스트가 다시 부팅**했고(커널 로그가 갑자기 끊김),
+다시 뜬 Docker 가 컨테이너를 또 띄워 같은 일이 되풀이될 참이었습니다. 64비트 전용 이미지에서는 일어나지 않지만, direct 의 compose 와 vm 의 android-up 에서
+`/proc/sysrq-trigger` 를 가리는 일은 따로 해야 합니다.
+
+**부팅 실패를 바로 알림 (rc.4 용, 호스트 쪽만)**: 앱의 기다리기가 게스트 상태에서 다른 상태 뒤의 `restarting`, 또는 `starting` 뒤의 `preparing`(VM 이 다시 부팅함)을 보면 부팅 실패로 판단해
+"안드로이드가 부팅을 완료하지 못하고 다시 시작되었습니다. 로그 보기에서 VM 로그의 마지막 부분을 확인하세요." 로 멈추고, 그 뒤 상태도 오류로 둡니다.
+앱의 VM 로그는 콘솔 끝부분 뒤에 게스트의 `/var/log/iris-box.log` 와 `dmesg` 끝부분을 붙입니다(위 `ProcessState` 줄이 여기에 나옵니다).
+`qemu.log` 는 실행마다 `=== <시각> QEMU 시작: …` 줄로 시작합니다.
+단위 시험으로 확인했습니다. 실제 VM 으로는 TCG(`a64fx`)에서 기본 이미지를 이 판의 앱 코드로 기다리게 했는데, 컨테이너 시작 약 5분 뒤 게스트 커널 패닉으로
+상태가 "게스트 부팅 중"으로 바뀐 데서 시험을 멈췄습니다(`preparing` 을 보고 멈추는 데까지는 보지 못함). Mac(HVF)과 Windows 에서는 아직 아무도 돌려 보지 않았습니다.
 
 ## 내 환경에서 확인해 주기
 

@@ -43,6 +43,17 @@ import { sh } from './vm/flows.ts';
 
 const ANDROID_LOG = 'logcat -d -t 300';
 const CONSOLE_TAIL_LINES = 200;
+/**
+ * vm 의 "VM 로그"에 콘솔 뒤로 붙이는 게스트 안의 기록. 안드로이드 컨테이너를 띄우는 스크립트(android-up)의 진행 기록과
+ * 커널 메시지 — 안드로이드 init 과 끝난 서비스의 까닭(예: binder 를 열지 못함)은 logcat 이 아니라 여기에 남는다.
+ * 부팅에 실패해 컨테이너가 꺼져 있으면 logcat 을 읽을 수 없으므로 이것이 유일한 단서다
+ */
+const GUEST_LOG = [
+  "echo '=== 게스트: 안드로이드 컨테이너 진행 기록 (/var/log/iris-box.log) ==='",
+  'tail -n 20 /var/log/iris-box.log',
+  "echo '=== 게스트: 커널 메시지 (dmesg) ==='",
+  'dmesg | tail -n 80',
+].join('; ');
 
 /** 접속 토큰을 어디서 읽는지. 주면 설정 파일의 IRIS_TOKEN 대신 이것을 쓴다 (데스크톱: SecretStore) */
 export type TokenSource = () => Promise<string>;
@@ -266,6 +277,10 @@ export function vmPhase(state: string): RuntimePhase {
  */
 export const ANDROID_WAIT = { tries: 1200, intervalMs: 2000 };
 
+/** 게스트가 안드로이드 부팅을 마치지 못하고 컨테이너를 다시 띄웠을 때 (untilAndroid) */
+const BOOT_FAILED =
+  '안드로이드가 부팅을 완료하지 못하고 다시 시작되었습니다. 로그 보기에서 VM 로그의 마지막 부분을 확인하세요.';
+
 /** 안드로이드 이미지의 크기 (표에 보이는 것과 같은 어림값. VM 안의 podman 이 받는 양을 호스트는 알 수 없다) */
 const ANDROID_IMAGE_SIZE = '약 0.87GB';
 
@@ -304,16 +319,29 @@ export function createVmRuntime(
   const v = createVmDriver(sys, home, options);
   const load = configReader(home, options.token);
   const wait = options.androidWait ?? ANDROID_WAIT;
+  /**
+   * 이번 켜기에서 안드로이드가 부팅을 마치지 못했다고 판단했을 때 보인 글. 게스트는 그 뒤에도 컨테이너(또는 VM)를 다시 띄우며
+   * 진행 상태를 다시 적으므로, 상태 묻기가 그것을 "시작 중"으로 보이지 않게 기억해 둔다. 안드로이드가 끝내 뜨면(running) 그대로 보이고,
+   * 다시 켜거나 끄면 지운다
+   */
+  let bootFailure: string | undefined;
 
   /**
    * 켠 VM 안에서 안드로이드가 뜰 때까지(게스트 상태 running) 상태를 읽어 진행을 알린다. 같은 글은 다시 알리지 않는다.
-   * 게스트가 오류를 적거나 VM 이 꺼지거나 너무 오래 걸리면 IrisBoxError
+   * 게스트가 오류를 적거나 VM 이 꺼지거나 너무 오래 걸리면 IrisBoxError.
+   * 게스트(android-up)는 부팅이 5분 안에 끝나지 않으면 error 를 적고 같은 초에 restarting 으로 덮어쓴 뒤 컨테이너를 다시 띄운다
+   * (게스트 이미지 iris-box-guest-1). 그래서 다른 상태를 본 뒤에 restarting 이 보이면 부팅 실패로 본다 — 부팅을 마친 뒤의
+   * 다시 시작(안드로이드가 스스로 재부팅)은 running 을 먼저 보고 여기서 돌아가므로 걸리지 않는다.
+   * 안드로이드 init 은 재부팅이 늦으면 /proc/sysrq-trigger 로 커널을 멈추게 하는데, 컨테이너가 privileged 라 게스트 커널이 패닉하고
+   * VM 이 통째로 다시 부팅한다. 그러면 restarting 없이 preparing 부터 다시 적히므로, starting 을 본 뒤의 preparing 도 부팅 실패로 본다
    */
   async function untilAndroid(
     config: Awaited<ReturnType<typeof load>>,
     onProgress?: ProgressListener
   ): Promise<void> {
     let last = '';
+    let before = '';
+    let started = false;
     for (let i = 0; i < wait.tries; i++) {
       const s = await v.status(config);
       if (!s.running)
@@ -326,6 +354,15 @@ export function createVmRuntime(
         fail(
           `안드로이드를 시작하지 못했습니다: ${state.slice('error: '.length)}`
         );
+      if (
+        (state === 'restarting' && before !== '' && before !== 'restarting') ||
+        (state === 'preparing' && started)
+      ) {
+        bootFailure = BOOT_FAILED;
+        fail(BOOT_FAILED);
+      }
+      before = state;
+      started ||= state === 'starting';
       const progress = vmBootProgress(state, i * wait.intervalMs);
       if (progress.message !== last) onProgress?.(progress);
       last = progress.message;
@@ -359,6 +396,7 @@ export function createVmRuntime(
       }),
     async up(onProgress?: ProgressListener) {
       // 단계: 게스트 부팅(게스트 에이전트가 답할 때까지) → 안드로이드 이미지 받기(처음 한 번) → 안드로이드 켜기
+      bootFailure = undefined;
       const config = await withDriverLock(home, 'up', async () => {
         onProgress?.({ step: 'boot-guest', message: '게스트 부팅 중' });
         const loaded = await load();
@@ -371,6 +409,7 @@ export function createVmRuntime(
     },
     down: () =>
       withDriverLock(home, 'down', async () => {
+        bootFailure = undefined;
         // 끄기에는 토큰이 필요 없다 (위와 같은 이유)
         await v.stop(loadConfig(home));
       }),
@@ -379,6 +418,8 @@ export function createVmRuntime(
       const s = await v.status(peekConfig(home));
       if (!s.running) return stopped('vm');
       const state = s.state as string;
+      if (bootFailure !== undefined && state !== 'running')
+        return { ...stopped('vm'), phase: 'error', message: bootFailure };
       if (state !== 'running') {
         const phase = vmPhase(state);
         const out: RuntimeStatus = {
@@ -426,6 +467,13 @@ export function createVmRuntime(
           text.trimEnd().split('\n').slice(-CONSOLE_TAIL_LINES).join('\n'),
           signal
         );
+        // VM 이 켜져 있으면 게스트 안의 기록을 뒤에 붙인다. 꺼져 있거나 답이 없으면 콘솔만
+        const guest = await v
+          .guestExec(peekConfig(home), '/bin/sh', ['-c', GUEST_LOG], {
+            timeoutMs: 15_000,
+          })
+          .catch(() => undefined);
+        if (guest?.out) yield* linesOf(guest.out, signal);
         return;
       }
       const config = await load();

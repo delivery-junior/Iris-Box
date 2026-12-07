@@ -513,6 +513,30 @@ it('prepare: 데이터 디스크 크기와 안드로이드 이미지를 설정�
   );
 });
 
+it('prepare: 바탕 이미지를 게스트 CPU 구조에 맞춰 config(IMAGE=)로 넘긴다. ARM64는 64비트 전용 이미지', async () => {
+  const DOCKERFILE = [
+    'ARG REDROID_IMAGE=redroid/redroid:14.0.0-latest@sha256:aaa',
+    'ARG REDROID_IMAGE_ARM64=redroid/redroid:14.0.0_64only-latest@sha256:bbb',
+    'FROM ${REDROID_IMAGE}',
+    '',
+  ].join('\n');
+  for (const [arch, image] of [
+    ['x64', 'redroid/redroid:14.0.0-latest@sha256:aaa'],
+    // Apple Silicon 은 32비트 ARM 을 실행하지 못한다 (redroid.ts)
+    ['arm64', 'redroid/redroid:14.0.0_64only-latest@sha256:bbb'],
+  ] as const) {
+    const { sys, driver } = make({ arch });
+    writeFileSync(join(sys.root, 'image', 'Dockerfile'), DOCKERFILE);
+    await driver.prepare(CONFIG);
+    assert.ok(
+      readFileSync(driver.paths.payload, 'latin1').includes(`IMAGE=${image}\n`),
+      arch
+    );
+    // 백업에 적는 "이 데이터를 쓰는 이미지"도 같은 값
+    assert.equal(readFileSync(driver.paths.image, 'utf8'), image);
+  }
+});
+
 it('prepare: 실패하는 경우들', async () => {
   await assert.rejects(
     make({ platform: 'freebsd' }).driver.prepare(CONFIG),
@@ -675,6 +699,11 @@ it('start: QEMU를 떼어 띄우고, 게스트 에이전트가 답할 때까지 
   const spawn = sys.calls.find((c) => c.kind === 'spawn');
   assert.equal(spawn!.cmd, 'qemu-system-x86_64');
   assert.equal(spawn!.logFile, driver.paths.log);
+  // qemu.log 는 이어 붙이므로 실행마다 시각을 적은 구분 줄을 먼저 쓴다
+  assert.match(
+    readFileSync(driver.paths.log, 'utf8'),
+    /^=== \d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z QEMU 시작: qemu-system-x86_64\n$/
+  );
   assert.equal(after(spawn!.args!, '-accel'), 'kvm');
   assert.equal(after(spawn!.args!, '-m'), '2G');
   assert.equal(after(spawn!.args!, '-smp'), '2');

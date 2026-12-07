@@ -129,6 +129,11 @@ adb(5555)는 안드로이드의 root 셸로 가는 길이다(redroid 는 `ro.deb
 - 11~16 태그 모두 amd64+arm64 멀티아치. 다만 14 이미지는 2024-05 빌드 이후 갱신이 없다.
 - 태그가 아니라 digest 로 고정한다 ([`image/Dockerfile`](../image/Dockerfile) — 2026-12-07 에 부팅을 확인한
   `sha256:a3e654ca…0092f1c`, amd64·arm64 를 함께 담은 목록의 digest).
+- **ARM64 는 64비트 전용 이미지**(`14.0.0_64only-latest`, `sha256:0a611199…2be69aa`, 같은 날 빌드)를 쓴다 (`REDROID_IMAGE_ARM64`).
+  기본 이미지의 arm64 판에는 32비트 ARM 프로그램이 들어 있는데, Apple Silicon 처럼 32비트(AArch32)를 실행하지 못하는 CPU 에서는
+  부팅 초반(early-init)의 `boringssl_self_test32` 가 실행되지 못해 init 이 재부팅한다 — binderfs 를 준비하는 `on init` 에 닿기 전이라
+  서비스들이 `/dev/binder` 를 열지 못해 끝나고 컨테이너는 129 로 끝난다. 두 드라이버 모두 CPU 구조를 보고 `--build-arg REDROID_IMAGE=…` 로 넘긴다
+  ([`redroid.ts`](../packages/core/src/driver/redroid.ts), 기록: [VERIFICATION.md](VERIFICATION.md#apple-silicon-mac--안드로이드가-부팅을-마치지-못함-2026-12-07-rc3)).
 
 ### 4. 기기 속성: 실제 태블릿처럼, upstream 관행까지만
 
