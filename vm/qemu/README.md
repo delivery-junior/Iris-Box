@@ -87,7 +87,7 @@ QEMU 는 GPL-2.0 이다(일부 LGPL·BSD 등). 우리가 바이너리를 배포�
 1. `provision.sh` 가 루트 파일시스템의 apk 설치 기록(`lib/apk/db/installed`)을 남긴다(묶음에는 넣지 않음).
 2. `guest-srclist.py` 가 그 기록에서 파일이 있는 패키지마다 origin(APKBUILD 이름)·판·빌드한 aports 커밋을 뽑는다.
    파일이 없는 메타 패키지(alpine-base, linux-firmware-none 등)는 배포하는 바이너리가 없어 뺀다.
-3. `guest-sources.sh` 가 게스트를 만든 것과 같은 alpine 컨테이너에서 (origin, 판)마다 그 커밋의 aports 폴더를 받고(APKBUILD 판이
+3. `guest-sources.sh` 가 게스트를 만든 것과 같은 alpine 컨테이너에서 (origin, 판)마다 그 커밋의 aports 폴더를 git 으로 받고(GitHub 미러 — gitlab.alpinelinux.org 는 자동 요청을 HTTP 418 로 막는다. 커밋 해시가 내용을 고정한다)(APKBUILD 판이
    설치된 판과 같은지 확인), 구조(x86_64·aarch64)마다 `abuild fetch verify` 로 `source=` 파일을 받아 sha512sums 로 확인한다
    (Alpine distfiles 미러를 먼저). 폴더는 `<repo>/<origin>-<판>/` 이다.
 4. 두 구조의 목록을 합쳐 `iris-box-guest-<판>-sources.tar` 하나로 묶는다.
