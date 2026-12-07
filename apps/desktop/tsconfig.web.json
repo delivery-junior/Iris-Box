@@ -11,6 +11,7 @@
   "include": ["src/renderer"],
   "references": [
     { "path": "../../packages/contract" },
+    { "path": "../../packages/studio-core" },
     { "path": "../../packages/ui" }
   ]
 }
