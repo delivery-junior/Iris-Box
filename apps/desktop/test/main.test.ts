@@ -5,8 +5,11 @@ import {
   CHANNEL_PORT,
   REFUSED,
   createAppProtocolHandler,
+  isReleasePage,
   startMain,
   trayBitmap,
+  trayIconFile,
+  type UpdatesLike,
   type ElectronLike,
   type MainConfig,
   type WindowOptions,
@@ -192,7 +195,19 @@ function fakeElectron(options: { locked?: boolean } = {}) {
     ),
   };
   const nativeTheme = { themeSource: 'system' as string };
-  let menu: { label?: string; click?: () => void }[] = [];
+  let menu: {
+    label?: string;
+    type?: string;
+    checked?: boolean;
+    click?: () => void;
+  }[] = [];
+  const notices: {
+    options: { title: string; body: string };
+    click?: () => void;
+  }[] = [];
+  let notificationsSupported = true;
+  const shell = { openExternal: vi.fn(async () => {}) };
+  const images: Record<string, boolean> = {};
   const tray = {
     setToolTip: vi.fn(),
     setContextMenu: vi.fn(),
@@ -265,7 +280,28 @@ function fakeElectron(options: { locked?: boolean } = {}) {
         buffer: Buffer,
         size: { width: number; height: number }
       ) => `image:${buffer.length}:${size.width}x${size.height}`,
+      createFromPath: (path: string) => ({
+        isEmpty: () => !images[path],
+        toString: () => `file:${path}`,
+      }),
     },
+    Notification: Object.assign(
+      class {
+        private readonly notice: (typeof notices)[number];
+        constructor(options: { title: string; body: string }) {
+          this.notice = { options };
+          notices.push(this.notice);
+        }
+        on(_event: 'click', listener: () => void) {
+          this.notice.click = listener;
+        }
+        show() {
+          log.push(`notice:${this.notice.options.title}`);
+        }
+      },
+      { isSupported: () => notificationsSupported }
+    ),
+    shell,
   };
   const trusted: InvokeEventLike = { sender: contents, senderFrame: mainFrame };
   return {
@@ -287,6 +323,10 @@ function fakeElectron(options: { locked?: boolean } = {}) {
     dialog,
     nativeTheme,
     tray,
+    images,
+    notices,
+    shell,
+    unsupportNotifications: () => void (notificationsSupported = false),
     menu: () => menu,
     trusted,
     invoke: (channel: string, event: InvokeEventLike, ...args: unknown[]) =>
@@ -319,6 +359,39 @@ const environment = {
   arch: 'x64',
 };
 
+/** 새 버전 확인의 가짜. found(release) 로 새 판을 찾은 것처럼 알린다 */
+function fakeUpdates() {
+  let notify: (release: { version: string; url: string }) => void = () => {};
+  let latest: { version: string; url: string } | undefined;
+  const state = {
+    enabled: true,
+    started: 0,
+    stopped: 0,
+    failSetEnabled: false,
+  };
+  const updates: UpdatesLike = {
+    start: async () => void state.started++,
+    isEnabled: () => state.enabled,
+    setEnabled: async (enabled) => {
+      if (state.failSetEnabled) throw new Error('디스크가 꽉 참');
+      state.enabled = enabled;
+    },
+    latest: () => latest,
+    stop: () => void state.stopped++,
+  };
+  return {
+    state,
+    create: (onAvailable: typeof notify) => {
+      notify = onAvailable;
+      return updates;
+    },
+    found(release: { version: string; url: string }) {
+      latest = release;
+      notify(release);
+    },
+  };
+}
+
 function configWith(extra: Partial<MainConfig> = {}): MainConfig {
   return {
     rendererDir: root,
@@ -326,6 +399,7 @@ function configWith(extra: Partial<MainConfig> = {}): MainConfig {
     backendEntry: '/opt/app/backend-host/main.js',
     environment,
     files: memoryFiles().files,
+    updates: fakeUpdates().create,
     ...extra,
   };
 }
@@ -695,18 +769,170 @@ describe('startMain', () => {
     expect(fake.nativeTheme.themeSource).toBe('dark');
   });
 
-  it('트레이: 창 열기 · 끝내기', async () => {
-    const fake = await started();
+  it('트레이: 창 열기 · 새 버전 확인 · 끝내기', async () => {
+    const updates = fakeUpdates();
+    const fake = await started({ updates: updates.create });
     expect(fake.log).toContain('tray:image:1024:16x16');
     expect(fake.tray.setToolTip).toHaveBeenCalledWith('Iris-Box');
     expect(fake.tray.setContextMenu).toHaveBeenCalledWith('menu');
-    const [open, separator, quit] = fake.menu();
-    expect([open?.label, quit?.label]).toEqual(['창 열기', '끝내기']);
+    expect(updates.state.started).toBe(1);
+    const [open, separator, check, separator2, quit] = fake.menu();
+    expect([open?.label, check?.label, quit?.label]).toEqual([
+      '창 열기',
+      '새 버전 확인',
+      '끝내기',
+    ]);
     expect(separator).toEqual({ type: 'separator' });
+    expect(separator2).toEqual({ type: 'separator' });
+    expect(check).toMatchObject({ type: 'checkbox', checked: true });
     open!.click!();
     expect(fake.win.show).toHaveBeenCalledTimes(1);
-    quit!.click!();
+
+    // 새 버전 확인을 끄면 메뉴가 다시 만들어지고 체크가 풀린다
+    check!.click!();
+    await settle();
+    expect(updates.state.enabled).toBe(false);
+    expect(fake.menu()[2]).toMatchObject({
+      label: '새 버전 확인',
+      checked: false,
+    });
+    // 설정을 쓰지 못해도 앱은 그대로
+    updates.state.failSetEnabled = true;
+    fake.menu()[2]!.click!();
+    await settle();
+    expect(fake.menu()[2]).toMatchObject({ checked: false });
+
+    fake.menu().at(-1)!.click!();
     expect(fake.log.at(-1)).toBe('quit');
+  });
+
+  it('새 버전을 찾으면 트레이와 운영체제 알림으로 알리고, 누르면 릴리스 페이지만 연다', async () => {
+    const updates = fakeUpdates();
+    const fake = await started({ updates: updates.create });
+    const url =
+      'https://github.com/delivery-junior/Iris-Box/releases/tag/app-v1.3.0';
+    updates.found({ version: '1.3.0', url });
+    expect(fake.tray.setToolTip).toHaveBeenLastCalledWith(
+      'Iris-Box — 새 버전 1.3.0'
+    );
+    expect(fake.log).toContain('notice:Iris-Box 새 버전 1.3.0');
+    const download = fake.menu()[2]!;
+    expect(download.label).toBe('새 버전 1.3.0 내려받기…');
+    download.click!();
+    fake.notices[0]!.click!();
+    expect(fake.shell.openExternal).toHaveBeenCalledTimes(2);
+    expect(fake.shell.openExternal).toHaveBeenCalledWith(url);
+
+    // 우리 릴리스 페이지가 아닌 주소는 열지 않는다
+    updates.found({ version: '9.9.9', url: 'https://example.com/x' });
+    fake.menu()[2]!.click!();
+    expect(fake.shell.openExternal).toHaveBeenCalledTimes(2);
+
+    // 알림을 지원하지 않는 곳에서는 트레이만
+    fake.unsupportNotifications();
+    updates.found({ version: '1.4.0', url });
+    expect(fake.notices).toHaveLength(2);
+    expect(fake.menu()[2]!.label).toBe('새 버전 1.4.0 내려받기…');
+  });
+
+  it('트레이를 만들기 전에 새 버전을 찾아도 알림만 한다', async () => {
+    const updates = fakeUpdates();
+    const fake = fakeElectron();
+    startMain(fake.electron, configWith({ updates: updates.create }));
+    updates.found({
+      version: '1.3.0',
+      url: 'https://github.com/delivery-junior/Iris-Box/releases/tag/app-v1.3.0',
+    });
+    expect(fake.tray.setContextMenu).not.toHaveBeenCalled();
+    expect(fake.notices).toHaveLength(1);
+  });
+
+  it('포장 전 실행에서는 새 버전을 묻지 않고 메뉴에도 없다', async () => {
+    const updates = fakeUpdates();
+    const fake = await started({
+      updates: updates.create,
+      checkForUpdates: false,
+    });
+    expect(updates.state.started).toBe(0);
+    expect(fake.menu().map((item) => item.label)).toEqual([
+      '창 열기',
+      undefined,
+      undefined,
+      '끝내기',
+    ]);
+  });
+
+  it('끝낼 때 새 버전 확인을 멈춘다', async () => {
+    const updates = fakeUpdates();
+    const fake = await started({ updates: updates.create });
+    fake.appListeners['before-quit']!({ preventDefault: vi.fn() } as never);
+    expect(updates.state.stopped).toBe(1);
+  });
+
+  it('기본 새 버전 확인은 GitHub 릴리스 목록을 net.fetch 로 묻는다', async () => {
+    const fake = await started({ updates: undefined });
+    await vi.waitFor(() => expect(fake.fetch).toHaveBeenCalled());
+    expect(fake.fetch).toHaveBeenCalledWith(
+      'https://api.github.com/repos/delivery-junior/Iris-Box/releases?per_page=30',
+      expect.objectContaining({
+        headers: expect.objectContaining({ 'user-agent': 'Iris-Box/1.2.3' }),
+      })
+    );
+    fake.appListeners['before-quit']!({ preventDefault: vi.fn() } as never);
+  });
+
+  it('새 버전 확인이 실패해도 앱은 뜬다', async () => {
+    const fake = await started({
+      updates: () => ({
+        start: () => Promise.reject(new Error('x')),
+        isEnabled: () => true,
+        setEnabled: async () => {},
+        latest: () => undefined,
+        stop: () => {},
+      }),
+    });
+    await settle();
+    expect(fake.win.loadURL).toHaveBeenCalled();
+  });
+
+  it('트레이 그림: 운영체제에 맞는 파일, 못 읽으면 대체 그림', async () => {
+    expect(trayIconFile('darwin')).toBe('trayTemplate.png');
+    expect(trayIconFile('linux')).toBe('tray.png');
+    expect(trayIconFile('win32')).toBe('tray.png');
+
+    const fake = fakeElectron();
+    fake.images[join('/opt/app/resources/tray', 'tray.png')] = true;
+    startMain(
+      fake.electron,
+      configWith({ trayDir: '/opt/app/resources/tray' })
+    );
+    await fake.ready();
+    expect(fake.log).toContain(
+      `tray:file:${join('/opt/app/resources/tray', 'tray.png')}`
+    );
+
+    const missing = fakeElectron();
+    startMain(missing.electron, configWith({ trayDir: '/nonexistent/tray' }));
+    await missing.ready();
+    expect(missing.log).toContain('tray:image:1024:16x16');
+  });
+
+  it('열어도 되는 주소는 우리 릴리스 페이지뿐', () => {
+    expect(
+      isReleasePage(
+        'https://github.com/delivery-junior/Iris-Box/releases/tag/app-v1.0.0'
+      )
+    ).toBe(true);
+    for (const url of [
+      'https://github.com/delivery-junior/Iris-Box/issues',
+      'https://github.com/delivery-junior/Iris-Box/releases/tag/app-v1.0.0?x=1',
+      'https://github.com/delivery-junior/Iris-Box/releases/tag/app-v1.0.0#x',
+      'https://github.com/delivery-junior/Iris-Box/releases/tag/app v1',
+      'https://github.com.evil/delivery-junior/Iris-Box/releases/tag/app-v1.0.0',
+      'file:///etc/passwd',
+    ]) {
+      expect(isReleasePage(url), url).toBe(false);
+    }
   });
 
   it('끝낼 때: 백엔드가 정리하고 끝날 때까지 main 은 끝나지 않는다. 그 뒤 트레이를 치우고 끝난다', async () => {
@@ -802,6 +1028,7 @@ describe('진입 파일 (main/main.ts)', () => {
       app: {
         ...fake.raw.app,
         getVersion: () => '4.5.6',
+        isPackaged: false,
         getPath: (name: string) => `/nonexistent/.config/${name}`,
       },
     }));
