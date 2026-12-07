@@ -13,3 +13,5 @@ export {
 export type { AllowedHost } from './AllowedHosts.tsx';
 /** "설정 → 허용 주소" 자리의 id (Studio 의 HTTP 블록이 이 자리로 보낸다) */
 export const ALLOWED_HOSTS_ANCHOR = 'allowed-hosts';
+export { DRIVER_STORAGE_KEY, readDriverChoice } from './driver-choice.ts';
+export type { DriverChoice } from './driver-choice.ts';

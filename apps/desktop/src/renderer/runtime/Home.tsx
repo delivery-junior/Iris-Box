@@ -22,6 +22,7 @@ import {
   PHASE,
   type TagText,
 } from './copy.ts';
+import { readDriverChoice, upParams } from './driver-choice.ts';
 import { formatAgo, formatTime } from './format.ts';
 import { ErrorLine, LoadError, StateTag, WaitingNote } from './parts.tsx';
 import { useAction, useCall, useEvent, type Load } from './rpc.ts';
@@ -146,7 +147,13 @@ function HomeView({
   };
   const runtimeCall = (method: 'runtime.up' | 'runtime.down') => {
     void action.run(async () => {
-      const next = await (client as RpcClient).call(method, {});
+      const next =
+        method === 'runtime.up'
+          ? await (client as RpcClient).call(
+              'runtime.up',
+              upParams(readDriverChoice())
+            )
+          : await (client as RpcClient).call('runtime.down', {});
       status.set(next);
     });
   };

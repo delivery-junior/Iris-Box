@@ -14,7 +14,7 @@ import {
   Table,
   TextField,
 } from '@iris-box/ui/components';
-import { useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { ALLOWED, COMMON, SETUP } from './copy.ts';
 import { ErrorLine, LoadError, StateTag } from './parts.tsx';
 import { isNotImplemented, useAction, useCall } from './rpc.ts';
@@ -86,10 +86,21 @@ export function parsePorts(text: string): number[] | undefined | null {
 export function AllowedHostsSection({
   client,
   store = window.localStorage,
+  focus = false,
 }: {
   client: RpcClient | undefined;
   store?: AckStore;
+  /** 다른 화면의 "설정 → 허용 주소" 로 왔으면 이 자리로 옮기고 포커스를 둔다 */
+  focus?: boolean;
 }) {
+  const anchor = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!focus) return;
+    const target = anchor.current as HTMLDivElement;
+    // jsdom 에는 scrollIntoView 가 없다 (브라우저에는 늘 있다)
+    target.scrollIntoView?.({ block: 'start' });
+    target.focus();
+  }, [focus]);
   const projects = useCall(client, 'studio.projects', {});
   const list = projects.load.state === 'ok' ? projects.load.data.projects : [];
   const [chosen, setChosen] = useState<string | null>(null);
@@ -97,7 +108,7 @@ export function AllowedHostsSection({
 
   return (
     <SettingSection title={ALLOWED.section} description={ALLOWED.title}>
-      <div id={ALLOWED.anchor} className="dj-pad">
+      <div id={ALLOWED.anchor} ref={anchor} tabIndex={-1} className="dj-pad">
         <Card muted className="dj-pad">
           {ALLOWED.explain.map((line) => (
             <p key={line} className="dj-note">

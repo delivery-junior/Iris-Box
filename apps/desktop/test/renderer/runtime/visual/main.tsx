@@ -1,0 +1,192 @@
+// 화면 비교용: 진짜 화면 틀(Shell)과 실행 화면을 고정된 가짜 백엔드 응답으로 그린다 (build.mjs 가 묶는다).
+// 주소 끝 #home · #home-empty · #setup · #screen · #settings 로 상황을 고른다. 처음 설정의 단계 넘기기는 e2e/visual.mjs 가 누른다.
+// 브라우저에서 돌므로 계약의 스키마(→ Node 모듈)를 불러오지 않는다 — 응답의 모양은 단위 테스트(fake-client.ts)가 계약으로 검사한다.
+import '@iris-box/ui/base.css';
+import type { MethodName, RpcClient } from '@iris-box/contract';
+import { createRoot } from 'react-dom/client';
+import { Shell } from '../../../../src/renderer/shell/Shell.tsx';
+
+type Scenario = 'home' | 'home-empty' | 'setup' | 'screen' | 'settings';
+
+const READY = {
+  driver: 'vm',
+  phase: 'ready',
+  android: { booted: true },
+  kakaoTalk: { installed: true, version: '26.10.0', loggedIn: true },
+  irisEx: { reachable: true, version: '0.1.0', realtimeMode: 'inotify' },
+};
+const ABSENT = {
+  driver: 'vm',
+  phase: 'absent',
+  android: { booted: false },
+  kakaoTalk: { installed: false, loggedIn: false },
+  irisEx: { reachable: false },
+};
+
+const COMMON: Partial<Record<MethodName, unknown>> = {
+  'app.ping': { nonce: 'home', backendVersion: '0.0.1', uptimeMs: 5 },
+  'runtime.probe': {
+    selected: 'vm',
+    probes: [
+      {
+        driver: 'direct',
+        usable: false,
+        checks: [
+          {
+            level: 'fail',
+            title: 'binder',
+            detail: 'binder_linux 모듈이 없습니다',
+          },
+        ],
+      },
+      {
+        driver: 'vm',
+        usable: true,
+        accelerator: 'kvm',
+        checks: [
+          { level: 'ok', title: '가상화 가속 (KVM)' },
+          { level: 'ok', title: 'QEMU 8.2.2' },
+          {
+            level: 'warn',
+            title: '화면 인코더',
+            detail: '/dev/dma_heap/system 없음 — 화면 보기가 안 될 수 있습니다',
+          },
+        ],
+      },
+    ],
+  },
+  'runtime.artifacts': {
+    artifacts: [
+      {
+        id: 'qemu',
+        version: '미정',
+        bytes: 0,
+        license: 'GPL-2.0-only',
+        sourceUrl: '미정',
+        installed: false,
+      },
+      {
+        id: 'guest-image',
+        version: '미정',
+        bytes: 0,
+        license: 'GPL-2.0-only',
+        sourceUrl: '미정',
+        installed: false,
+      },
+      {
+        id: 'scrcpy',
+        version: '5.0.1',
+        bytes: 17_883_742,
+        license: 'Apache-2.0',
+        sourceUrl: 'https://github.com/Genymobile/scrcpy/tree/v5.0.1',
+        installed: false,
+      },
+      {
+        id: 'iris-ex-apk',
+        version: '미정',
+        bytes: 0,
+        license: 'MIT',
+        sourceUrl: '미정',
+        installed: false,
+      },
+    ],
+  },
+  'studio.projects': {
+    projects: [{ id: 'p1', name: '막내봇', dir: '/home/me/bot' }],
+  },
+  'bot.status': { state: 'stopped', restartPending: false },
+  'studio.project': {
+    project: {
+      schemaVersion: 2,
+      id: 'my-bot',
+      name: '막내봇',
+      bot: {
+        name: '막내봇',
+        prefix: '/',
+        timezone: 'Asia/Seoul',
+        admins: [],
+        testRoomIds: [],
+      },
+      connection: { profile: 'local' },
+      secrets: [],
+      network: {
+        allowedHosts: [
+          { host: 'nas.home.arpa', ports: [5000], note: '집 NAS' },
+        ],
+      },
+      generator: { version: '1.0.0' },
+    },
+    rooms: { schemaVersion: 1, rooms: {} },
+    issues: [],
+  },
+  'app.editors': {
+    editors: [
+      { id: 'vscode', name: 'Visual Studio Code' },
+      { id: 'zed', name: 'Zed' },
+    ],
+  },
+};
+
+const CONNECTED = {
+  connections: [
+    {
+      profileId: 'local',
+      name: '이 컴퓨터',
+      kind: 'local',
+      origin: '127.0.0.1:3000',
+      state: 'connected',
+      botId: '400000001',
+      serverVersion: '0.1.0',
+    },
+  ],
+};
+
+function client(scenario: Scenario): RpcClient {
+  const empty = scenario === 'home-empty' || scenario === 'setup';
+  const answers: Partial<Record<MethodName, unknown>> = {
+    ...COMMON,
+    'runtime.status': empty ? ABSENT : READY,
+    'iris.connections': empty ? { connections: [] } : CONNECTED,
+  };
+  return {
+    call: ((method: MethodName) =>
+      method in answers
+        ? Promise.resolve(answers[method])
+        : Promise.reject(
+            Object.assign(new Error(method), { code: 'not-implemented' })
+          )) as RpcClient['call'],
+    subscribe: () => () => {},
+  };
+}
+
+// "N초 전 갱신" 이 찍는 순간에 따라 바뀌지 않게 시계를 멈춘다
+const FIXED_NOW = Date.UTC(2026, 11, 7, 5, 0, 0);
+Date.now = () => FIXED_NOW;
+
+// 허용 주소 목록은 이미 확인한 것으로 (처음 연 프로젝트의 확인 카드는 단위 테스트가 본다)
+window.localStorage.setItem(
+  'iris-box.allowedHosts.ack.p1',
+  'nas.home.arpa|5000'
+);
+
+const hash = window.location.hash.slice(1);
+const scenario: Scenario = (
+  ['home', 'home-empty', 'setup', 'screen', 'settings'] as const
+).includes(hash as Scenario)
+  ? (hash as Scenario)
+  : 'home';
+
+createRoot(document.getElementById('root') as HTMLElement).render(
+  <Shell
+    connection={{ state: 'connected', client: client(scenario) }}
+    status={{ state: 'ready', secretProtection: 'os' }}
+    initialRoute={
+      scenario === 'screen'
+        ? 'screen'
+        : scenario === 'settings'
+          ? 'settings'
+          : 'home'
+    }
+    pick={async () => ({ canceled: true })}
+  />
+);

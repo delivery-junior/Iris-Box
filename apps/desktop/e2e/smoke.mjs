@@ -47,22 +47,25 @@ try {
     console.log(`[renderer] ${message.text()}`);
   });
 
-  // 1. 화면이 뜨고, 백엔드와 왕복한 결과가 보인다
+  // 1. 화면이 뜨고(홈), 백엔드와 왕복한 결과가 보인다
   await page
-    .getByRole('heading', { name: '설계 단계' })
+    .getByText('설계 단계의 앱입니다. 운영에 쓰지 마세요.')
     .waitFor({ timeout: 15_000 });
-  const state = page.getByTestId('backend-state');
-  await state.filter({ hasText: '백엔드 연결됨' }).waitFor({ timeout: 15_000 });
-  const version = await page.getByTestId('backend-version').textContent();
-  assert.match(version ?? '', /^\d+\.\d+\.\d+/, '백엔드 버전이 보여야 합니다');
-  console.log(`ok  app.ping 왕복 (backend ${version})`);
+  const version = page.getByTestId('backend-version');
+  await version.waitFor({ timeout: 15_000 });
+  assert.match(
+    (await version.textContent()) ?? '',
+    /^\d+\.\d+\.\d+/,
+    '백엔드 버전이 보여야 합니다'
+  );
+  console.log(`ok  app.ping 왕복 (backend ${await version.textContent()})`);
 
   // 1-1. 화면 틀: 사이드바로 화면을 옮기고(주소는 그대로) 홈으로 돌아온다
-  await page.getByRole('button', { name: '설정' }).click();
-  await page.getByText('아직 만들지 않은 화면입니다').waitFor();
+  await page.getByRole('button', { name: '설정', exact: true }).click();
+  await page.getByRole('heading', { name: '설정', exact: true }).waitFor();
   assert.ok(page.url().startsWith('app://iris-box/index.html'));
-  await page.getByRole('button', { name: '홈' }).click();
-  await state.filter({ hasText: '백엔드 연결됨' }).waitFor({ timeout: 15_000 });
+  await page.getByRole('button', { name: '홈', exact: true }).click();
+  await version.waitFor({ timeout: 15_000 });
   console.log('ok  화면 틀: 사이드바로 화면을 옮긴다');
 
   // 2. 화면에는 Node 도 Electron 도 없다. 내놓은 것은 irisBox 의 네 함수뿐이다
@@ -186,11 +189,11 @@ try {
     return true;
   });
   assert.equal(killed, true, '백엔드 프로세스를 찾아야 합니다');
-  await state
-    .filter({ hasText: '백엔드 연결 중' })
+  await page
+    .getByText('백엔드와 연결하는 중입니다.')
     .waitFor({ timeout: 15_000 });
   console.log('ok  백엔드가 사라지면 화면이 연결 끊김을 보여 준다');
-  await state.filter({ hasText: '백엔드 연결됨' }).waitFor({ timeout: 20_000 });
+  await version.waitFor({ timeout: 20_000 });
   const seen = await states.evaluate((list) => [...list]);
   assert.deepEqual(seen.slice(-2), ['restarting', 'ready'], `상태: ${seen}`);
   console.log('ok  main 이 백엔드를 다시 띄우고 화면이 다시 이어진다');
