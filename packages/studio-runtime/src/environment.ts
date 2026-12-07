@@ -34,13 +34,11 @@ export interface CardOptions {
   tlsFingerprint?: string;
 }
 
-/** Iris 의 /ws 에 붙는 데 쓰는 것 (IRIS_URL · IRIS_TOKEN · IRIS_TLS_FINGERPRINT) */
+/** Iris 의 /ws 에 붙는 데 쓰는 것 (IRIS_URL · IRIS_TOKEN). 지문을 고정한 https 는 아직 받지 않는다 */
 export interface IrisListenOptions {
   /** `host:port`, `http://…`, `https://…` */
   url: string;
   token?: string;
-  /** https 일 때 고정할 인증서 SHA-256 지문 */
-  tlsFingerprint?: string;
 }
 
 export interface IrisListenHandlers {

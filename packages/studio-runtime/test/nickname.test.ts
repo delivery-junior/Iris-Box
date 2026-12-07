@@ -57,10 +57,9 @@ describe('studio.onNicknameChange — 런타임', () => {
   const vars = {
     IRIS_URL: 'https://127.0.0.1:3000',
     IRIS_TOKEN: 'secret-token',
-    IRIS_TLS_FINGERPRINT: 'AB'.repeat(32),
   };
 
-  it('처리기가 생기면 한 번 붙고, 모두 떼면 닫는다. 토큰·지문을 넘긴다', () => {
+  it('처리기가 생기면 한 번 붙고, 모두 떼면 닫는다. 토큰을 넘긴다', () => {
     const env = fakeEnv({ vars });
     const runtime = createStudioRuntime(env);
     const offA = runtime.onNicknameChange(() => {});
@@ -69,7 +68,6 @@ describe('studio.onNicknameChange — 런타임', () => {
     expect(env.listens[0]?.options).toEqual({
       url: vars.IRIS_URL,
       token: vars.IRIS_TOKEN,
-      tlsFingerprint: vars.IRIS_TLS_FINGERPRINT,
     });
     offA();
     expect(env.listens[0]?.closed).toBe(false);
@@ -159,7 +157,7 @@ describe('studio.onNicknameChange — 런타임', () => {
     expect(env.listens).toHaveLength(2);
   });
 
-  it('토큰·지문이 없으면 주소만 넘긴다', () => {
+  it('토큰이 없으면 주소만 넘긴다', () => {
     const env = fakeEnv({ vars: { IRIS_URL: '127.0.0.1:3000' } });
     createStudioRuntime(env).onNicknameChange(() => {});
     expect(env.listens[0]?.options).toEqual({ url: '127.0.0.1:3000' });
@@ -175,6 +173,19 @@ describe('studio.onNicknameChange — 런타임', () => {
       { level: 'warn', message: MEMBER_EVENTS_MESSAGES.noUrl },
     ]);
   });
+
+  it('인증서 지문을 고정한 https 연결이면 붙지 않고 경고를 한 번만 남긴다', () => {
+    const env = fakeEnv({
+      vars: { ...vars, IRIS_TLS_FINGERPRINT: 'AB'.repeat(32) },
+    });
+    const runtime = createStudioRuntime(env);
+    runtime.onNicknameChange(() => {});
+    runtime.onNicknameChange(() => {});
+    expect(env.listens).toEqual([]);
+    expect(env.logs).toEqual([
+      { level: 'warn', message: MEMBER_EVENTS_MESSAGES.pinned },
+    ]);
+  });
 });
 
 describe('listenIris — node-environment', () => {
@@ -186,10 +197,7 @@ describe('listenIris — node-environment', () => {
     expect(() => irisWsUrl('ftp://x')).toThrow();
   });
 
-  async function listen(
-    url: string,
-    options: { token?: string; tlsFingerprint?: string } = {}
-  ) {
+  async function listen(url: string, options: { token?: string } = {}) {
     const texts: string[] = [];
     const events: string[] = [];
     let opened!: () => void;
@@ -241,25 +249,6 @@ describe('listenIris — node-environment', () => {
     expect(await l.closed).toBe('HTTP 401');
   });
 
-  it('https + 지문: 같은 지문이면 붙고, 다르면 토큰을 보내기 전에 끊는다', async () => {
-    const cert = createSelfSignedCert();
-    const fake = await startFakeIris({ tls: cert });
-    onTestFinished(() => fake.close());
-    const ok = await listen(fake.url, {
-      token: TOKEN,
-      tlsFingerprint: cert.fingerprint256,
-    });
-    await ok.open;
-    ok.listener.close();
-    const before = fake.requests.length;
-    const bad = await listen(fake.url, {
-      token: TOKEN,
-      tlsFingerprint: createSelfSignedCert().fingerprint256,
-    });
-    expect(await bad.closed).toContain('인증서 지문');
-    expect(fake.requests.length).toBe(before);
-  });
-
   it('토큰 없이 붙으면 Authorization 을 보내지 않는다 (Iris-EX 는 401)', async () => {
     const fake = await startFakeIris();
     onTestFinished(() => fake.close());
@@ -268,17 +257,22 @@ describe('listenIris — node-environment', () => {
     expect(fake.requests.at(-1)?.auth).toBeUndefined();
   });
 
-  it('지문을 http 주소에 주거나 지문 모양이 틀리면 붙지 않고 이유를 알린다', async () => {
-    const l = await listen('127.0.0.1:1', { tlsFingerprint: 'AB'.repeat(32) });
-    expect(await l.closed).toContain('IRIS_TLS_FINGERPRINT');
-    const bad = await listen('https://127.0.0.1:1', { tlsFingerprint: 'xyz' });
-    expect(await bad.closed).toContain('IRIS_TLS_FINGERPRINT');
+  it('https 는 인증 기관 검사를 그대로 한다: 자체 서명 인증서면 토큰을 보내기 전에 끊는다', async () => {
+    const fake = await startFakeIris({ tls: createSelfSignedCert() });
+    onTestFinished(() => fake.close());
+    const l = await listen(fake.url, { token: TOKEN });
+    expect(await l.closed).toMatch(/certificate/i);
+    expect(fake.requests).toEqual([]);
   });
 
-  it('https + 지문: 연결하지 못하면 그 이유로 onClose', async () => {
-    const l = await listen('https://127.0.0.1:1', {
-      tlsFingerprint: 'AB'.repeat(32),
-    });
+  it('IRIS_URL 이 http(s) 가 아니면 붙지 않고 이유를 알린다 (listener 를 받은 뒤에)', async () => {
+    const l = await listen('ftp://127.0.0.1:1');
+    expect(await l.closed).toContain('IRIS_URL');
+    l.listener.close();
+  });
+
+  it('연결하지 못하면 그 이유로 onClose', async () => {
+    const l = await listen('127.0.0.1:1');
     expect(await l.closed).toMatch(/ECONNREFUSED|connect/);
   });
 });

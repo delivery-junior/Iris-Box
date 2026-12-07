@@ -119,7 +119,8 @@ export interface StudioRuntime {
    * (IRIS_URL · IRIS_TOKEN 환경 변수). Iris-EX 에서 이벤트를 켜 두어야 온다 — 기본은 꺼짐이고, Studio 의 방 화면이나
    * POST /config/memberevents 로 켠다. 처리기가 던진 오류는 로그에만 남기고 다음 이벤트를 계속 받는다.
    * 연결이 끊기면 1초부터 30초까지 늘려 가며 다시 붙는다. 끊긴 동안의 변경은 받지 못한다. IRIS_URL 이 없으면
-   * 붙지 않고 경고만 남긴다. stop() 은 연결을 닫고 등록한 처리기를 모두 지운다.
+   * 붙지 않고 경고만 남긴다. 인증서 지문을 고정한 https 연결(IRIS_TLS_FINGERPRINT)도 아직 붙지 않고 경고만 남긴다.
+   * stop() 은 연결을 닫고 등록한 처리기를 모두 지운다.
    */
   onNicknameChange(handler: NicknameChangeHandler): () => void;
 }

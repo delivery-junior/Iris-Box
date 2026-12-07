@@ -71,6 +71,8 @@ export const MEMBER_EVENTS_RETRY_MS = 1_000;
 export const MEMBER_EVENTS_RETRY_MAX_MS = 30_000;
 export const MEMBER_EVENTS_MESSAGES = {
   noUrl: 'IRIS_URL이 설정되어 있지 않아 닉네임 변경 이벤트를 받을 수 없습니다',
+  pinned:
+    '인증서 지문을 고정한 https 연결(IRIS_TLS_FINGERPRINT)에서는 아직 닉네임 변경 이벤트를 받을 수 없습니다',
   closed: (reason: string, seconds: number) =>
     `닉네임 변경 이벤트 연결이 끊겼습니다 (${reason}). ${seconds}초 뒤에 다시 연결합니다`,
   handlerFailed: (message: string) =>
@@ -646,19 +648,19 @@ export function createStudioRuntime(
     if (memberListener || memberRetry !== null || nicknameHandlers.size === 0)
       return;
     const url = env.env.IRIS_URL;
-    if (!url) {
-      if (!memberWarned) log('warn', MEMBER_EVENTS_MESSAGES.noUrl);
+    // 지문 고정은 인증 기관 검사를 끄고 지문만 비교해야 해서, 봇 프로세스 안에서는 아직 하지 않는다
+    if (!url || env.env.IRIS_TLS_FINGERPRINT) {
+      if (!memberWarned)
+        log(
+          'warn',
+          url ? MEMBER_EVENTS_MESSAGES.pinned : MEMBER_EVENTS_MESSAGES.noUrl
+        );
       memberWarned = true;
       return;
     }
-    const tlsFingerprint = env.env.IRIS_TLS_FINGERPRINT;
     const token = secret('IRIS_TOKEN');
     const listener: IrisListener = env.listenIris(
-      {
-        url,
-        ...(token ? { token } : {}),
-        ...(tlsFingerprint ? { tlsFingerprint } : {}),
-      },
+      { url, ...(token ? { token } : {}) },
       {
         onOpen: () => {
           memberRetryMs = MEMBER_EVENTS_RETRY_MS;

@@ -4,14 +4,8 @@ import { lookup as dnsLookup, type LookupAddress } from 'node:dns';
 import { watch as fsWatch } from 'node:fs';
 import { mkdir, open, readFile, readdir, rename, rm } from 'node:fs/promises';
 import { request as httpRequest, type IncomingMessage } from 'node:http';
-import {
-  Agent as HttpsAgent,
-  request as httpsRequest,
-  type RequestOptions,
-} from 'node:https';
+import { request as httpsRequest } from 'node:https';
 import { isIP, type LookupFunction } from 'node:net';
-import type { Duplex } from 'node:stream';
-import { connect as tlsConnect, type ConnectionOptions } from 'node:tls';
 import { basename, dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { KakaoLink } from '@delivery-junior/node-iris';
@@ -252,56 +246,6 @@ export function kakaoLinkCards(
   };
 }
 
-/** "AB:CD:…" (대문자·쌍점) 꼴로. SHA-256 이 아니면 null */
-function pinOf(fingerprint: string): string | null {
-  const hex = fingerprint.replace(/[\s:]/g, '').toUpperCase();
-  return /^[0-9A-F]{64}$/.test(hex) ? hex.replace(/(..)(?!$)/g, '$1:') : null;
-}
-
-/**
- * 인증서 지문이 같은 연결만 내주는 https 에이전트. 자체 서명 인증서는 인증 기관 검사를 통과하지 못하므로 검사를 지문 비교로
- * 바꾼다. TLS 를 맺고 지문을 비교한 뒤에야 소켓을 요청에 넘기므로, 지문이 다르면 헤더(토큰)는 한 바이트도 나가지 않는다.
- */
-export class PinnedAgent extends HttpsAgent {
-  private readonly pin: string;
-
-  constructor(pin: string) {
-    super({ keepAlive: false });
-    this.pin = pin;
-  }
-
-  override createConnection(
-    options: RequestOptions,
-    callback: (error: Error | null, socket: Duplex) => void
-  ): undefined {
-    const socket = tlsConnect({
-      ...(options as ConnectionOptions),
-      rejectUnauthorized: false,
-      ALPNProtocols: ['http/1.1'],
-    });
-    // 둘 중 먼저 온 것 하나만 본다. 실패면 소켓을 넘기지 않는다 (Node 는 오류가 있으면 두 번째 인자를 보지 않는다)
-    const onError = (error: Error) => {
-      socket.off('secureConnect', onSecure);
-      callback(error, socket);
-    };
-    const onSecure = () => {
-      socket.off('error', onError);
-      if (socket.getPeerCertificate().fingerprint256 === this.pin) {
-        callback(null, socket);
-        return;
-      }
-      socket.destroy();
-      callback(
-        new Error('Iris 서버의 인증서 지문이 설정한 값과 다릅니다'),
-        socket
-      );
-    };
-    socket.once('secureConnect', onSecure);
-    socket.once('error', onError);
-    return undefined;
-  }
-}
-
 /** IRIS_URL (`host:port` 또는 http(s)://host:port) → /ws 주소 */
 export function irisWsUrl(raw: string): URL {
   const url = new URL(raw.includes('://') ? raw : `http://${raw}`);
@@ -312,7 +256,10 @@ export function irisWsUrl(raw: string): URL {
   return ws;
 }
 
-/** Iris 의 /ws 를 ws 로 듣는다. 토큰은 Authorization 헤더로만, https+지문이면 PinnedAgent 로 */
+/**
+ * Iris 의 /ws 를 ws 로 듣는다. 토큰은 Authorization 헤더로만. https 는 인증 기관 검사를 그대로 한다
+ * (지문 고정 연결은 런타임이 부르기 전에 거른다).
+ */
 export function listenIris(
   options: IrisListenOptions,
   handlers: IrisListenHandlers
@@ -326,20 +273,10 @@ export function listenIris(
   let socket: WebSocket;
   try {
     const url = irisWsUrl(options.url);
-    let agent: PinnedAgent | undefined;
-    if (options.tlsFingerprint) {
-      const pin = pinOf(options.tlsFingerprint);
-      if (url.protocol !== 'wss:' || pin === null)
-        throw new Error(
-          'IRIS_TLS_FINGERPRINT는 https 주소의 SHA-256 지문이어야 합니다'
-        );
-      agent = new PinnedAgent(pin);
-    }
     socket = new WebSocket(url, {
       headers: options.token
         ? { Authorization: `Bearer ${options.token}` }
         : {},
-      ...(agent ? { agent } : {}),
       handshakeTimeout: 10_000,
       followRedirects: false,
     });
