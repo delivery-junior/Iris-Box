@@ -1029,6 +1029,48 @@ it('오류 글에 접속 토큰이 섞여 있으면 가린다 (설정 파일·�
   assert.doesNotMatch(lastErr(fromEnv), /env-token-1234/);
 });
 
+it('상태를 바꾸는 명령은 한 번에 하나 — 다른 작업이 잠금을 가지면 아무것도 하지 않고 거절, 끝나면 잠금을 푼다', async () => {
+  const { acquireDriverLock, LOCK_FILE } =
+    await import('@iris-box/core/driver');
+  const { LOCKED_COMMANDS } = await import('../src/main.ts');
+  assert.deepEqual([...LOCKED_COMMANDS].sort(), [
+    'backup',
+    'build',
+    'down',
+    'install-kakao',
+    'iris-restart',
+    'restart',
+    'restore',
+    'up',
+  ]);
+  for (const driver of ['direct', 'vm']) {
+    for (const name of LOCKED_COMMANDS) {
+      const sys = fakeSys();
+      writeConfig(sys);
+      const home = resolveHome(sys.env);
+      const lock = acquireDriverLock(home, 'backup');
+      assert.equal(await main([name, '--driver', driver], sys), 1, name);
+      assert.match(lastErr(sys), /^오류: 다른 작업\(백업, pid \d+, /);
+      assert.deepEqual(
+        sys.calls.filter((c) => c.kind === 'run'),
+        [],
+        name
+      );
+      lock.release();
+    }
+  }
+  // 잠금이 필요 없는 명령은 그대로 돈다
+  const sys = fakeSys({ capture: stopped });
+  writeConfig(sys);
+  const lock = acquireDriverLock(resolveHome(sys.env), 'backup');
+  assert.equal(await main(['status'], sys), 0);
+  lock.release();
+  // 끝난 명령은 잠금을 남기지 않는다 (실패해도)
+  assert.equal(await main(['down'], sys), 0);
+  assert.equal(await main(['restore'], sys), 1);
+  assert.equal(existsSync(join(resolveHome(sys.env), LOCK_FILE)), false);
+});
+
 describe('screen', () => {
   /** 가짜 화면 보기: 받은 옵션과 드라이버를 적고, 세션을 손으로 끝낸다 */
   function fakeViewer(available = true) {
