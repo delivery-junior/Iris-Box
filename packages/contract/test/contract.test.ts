@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { Value } from 'typebox/value';
 import {
   BOT_STATES,
+  NODE_RUNNERS,
   EDITOR_IDS,
   EVENTS,
   METHODS,
@@ -116,6 +117,29 @@ describe('계약', () => {
     ).toBe(true);
   });
 
+  it('봇 실행기: 정해진 둘만 고를 수 있고, 찾은 Node.js 는 없어도 된다', () => {
+    const set = METHODS['bot.setRunner'];
+    expect(Value.Check(set.input, { runner: 'system' })).toBe(true);
+    expect(Value.Check(set.input, { runner: 'node' })).toBe(false);
+    expect(Value.Check(set.input, {})).toBe(false);
+    const runner = METHODS['bot.runner'];
+    expect(Value.Check(runner.input, {})).toBe(true);
+    expect(Value.Check(runner.output, { selected: 'bundled' })).toBe(true);
+    expect(
+      Value.Check(runner.output, {
+        selected: 'system',
+        system: {
+          path: '/usr/local/bin/node',
+          version: 'v24.1.0',
+          usable: true,
+        },
+      })
+    ).toBe(true);
+    expect(
+      Value.Check(runner.output, { selected: 'system', system: { path: '/n' } })
+    ).toBe(false);
+  });
+
   it('허용 주소 확인: 올바른 요청에 모르는 항목을 더하면 거절', () => {
     const valid = {
       projectId: 'p',
@@ -167,5 +191,6 @@ describe('계약', () => {
     expect(event(input, output)).toEqual({ params: input, payload: output });
     expect(EDITOR_IDS).toContain('vscode');
     expect(BOT_STATES).toContain('crashed');
+    expect(NODE_RUNNERS).toEqual(['bundled', 'system']);
   });
 });
