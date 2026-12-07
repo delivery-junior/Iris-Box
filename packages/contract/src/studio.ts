@@ -20,6 +20,13 @@ const FeatureRef = Type.Object(
   { additionalProperties: false }
 );
 
+const FOLDER_CHAR = '/\\\\:*?"<>|\\u0000-\\u001f';
+const DEVICE_NAMES = ['con', 'prn', 'aux', 'nul', 'com[1-9]', 'lpt[1-9]']
+  .map((name) => name.replace(/[a-z]/g, (c) => `[${c.toUpperCase()}${c}]`))
+  .join('|');
+/** createProject 의 folder: 폴더 이름 하나 (규칙은 그 자리의 주석) */
+export const FOLDER_NAME = `^(?!(?:${DEVICE_NAMES})(?:\\.|$))[^. ${FOLDER_CHAR}](?:[^${FOLDER_CHAR}]*[^. ${FOLDER_CHAR}])?$`;
+
 export const Issue = Type.Object({
   code: Type.String(),
   severity: Type.Enum(['error', 'warning']),
@@ -91,9 +98,9 @@ export const studioMethods = {
           Type.String({
             minLength: 1,
             maxLength: 60,
-            // 폴더 이름 하나: 경로 구분자·Windows 가 막는 글자·제어 글자 없이, 점으로 시작하지 않게 (.. 도 막힌다)
-            pattern:
-              '^[^./\\\\:*?"<>|\\u0000-\\u001f][^/\\\\:*?"<>|\\u0000-\\u001f]*$',
+            // 폴더 이름 하나: 경로 구분자·Windows 가 막는 글자·제어 글자 없이, 점·빈칸으로 시작하거나 끝나지 않게(.. 도 막힌다),
+            // Windows 의 장치 이름(CON, NUL, COM1 …, 확장자가 붙어도)이 아니게. 정규식 깃발을 못 쓰므로 대소문자를 글자마다 적는다
+            pattern: FOLDER_NAME,
           })
         ),
       },

@@ -118,11 +118,18 @@ describe('계약', () => {
     ).toBe(true);
   });
 
-  it('프로젝트 만들기의 folder 는 폴더 이름 하나만, 열기는 표(dir)만 받는다', () => {
+  it('프로젝트 만들기의 folder 는 폴더 이름 하나만(끝의 점·빈칸, Windows 장치 이름 거절), 열기는 표(dir)만 받는다', () => {
     const create = METHODS['studio.createProject'].input;
     const base = { dir: 'g', name: '내 봇', connectionProfile: 'local' };
     expect(Value.Check(create, base)).toBe(true);
-    for (const folder of ['내 봇', 'my-bot', 'bot.v2']) {
+    for (const folder of [
+      '내 봇',
+      'my-bot',
+      'bot.v2',
+      'a',
+      'CONSOLE',
+      'nul2',
+    ]) {
       expect(Value.Check(create, { ...base, folder }), folder).toBe(true);
     }
     for (const folder of [
@@ -135,6 +142,14 @@ describe('계약', () => {
       'C:',
       'a*b',
       'a\u0001b',
+      'a\n',
+      'bot.',
+      'bot ',
+      ' bot',
+      'CON',
+      'nul',
+      'Com1',
+      'lpt9.txt',
       'x'.repeat(61),
     ]) {
       expect(Value.Check(create, { ...base, folder }), folder).toBe(false);
