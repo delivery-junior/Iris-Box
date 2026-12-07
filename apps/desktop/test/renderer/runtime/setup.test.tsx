@@ -342,7 +342,7 @@ describe('처음 설정 — 흐름', () => {
 });
 
 describe('처음 설정 — 오류와 진행 중', () => {
-  it('상태를 읽지 못해도 단계는 보인다 (오류 + 다시 시도), 다시 읽으면 상태로 다시 그린다, 읽는 동안은 자리 표시', async () => {
+  it('상태를 읽지 못해도 단계는 보인다 (오류 + 다시 시도), 다시 읽으면 끝난 단계를 더하고 지금 단계는 그대로', async () => {
     // 예: 이 컴퓨터에서 쓸 수 있는 실행 방식이 없으면 runtime.status 가 거절된다 — 2단계 점검에서 해결 방법을 봐야 한다
     window.localStorage.setItem(
       'iris-box.setup',
@@ -370,15 +370,61 @@ describe('처음 설정 — 오류와 진행 중', () => {
     fail = false;
     fireEvent.click(within(alert).getByRole('button', { name: '다시 시도' }));
     await waitFor(() => expect(client.count('runtime.status')).toBe(2));
-    expect(document.querySelector('[aria-busy="true"]')).toBeTruthy();
-    expect(screen.queryByRole('heading', { level: 2 })).toBeNull();
+    // 다시 읽는 동안에도 마법사는 그대로 (자리 표시로 바꾸지 않는다)
+    expect(heading().textContent).toBe('시스템 점검');
     await act(async () => {
       slow.resolve(status({ kakaoTalk: { installed: true, loggedIn: false } }));
       await slow.promise;
     });
-    // 상태로 다시 그려 3~5단계도 끝난 것으로
-    expect(await screen.findByRole('heading', { name: '로그인' })).toBeTruthy();
-    expect(screen.queryByRole('alert')).toBeNull();
+    await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
+    const steps = screen.getByRole('list', { name: '설정 단계' });
+    await waitFor(() =>
+      expect(within(steps).getAllByRole('img', { name: '완료' })).toHaveLength(
+        5
+      )
+    );
+    expect(heading().textContent).toBe('시스템 점검');
+  });
+
+  it('다운로드 중에 상태를 다시 읽어도 진행 중인 시작을 잃지 않는다', async () => {
+    window.localStorage.setItem(
+      'iris-box.setup',
+      JSON.stringify({ path: 'local', done: ['notice', 'check'] })
+    );
+    let fail = true;
+    const up = deferred<Status>();
+    const { client } = wizard({
+      'runtime.status': () => {
+        if (fail) throw new FakeRpcError('runtime', '상태를 읽지 못했습니다.');
+        return absentStatus();
+      },
+      'runtime.up': () => up.promise,
+    });
+    await screen.findByRole('heading', { name: '파일 다운로드' });
+    fireEvent.click(
+      await screen.findByRole('checkbox', {
+        name: /다운로드하는 데 동의합니다/,
+      })
+    );
+    fireEvent.click(button('다운로드 시작'));
+    await waitFor(() => expect(client.count('runtime.up')).toBe(1));
+    fail = false;
+    const alert = screen
+      .getAllByRole('alert')
+      .find((el) =>
+        el.textContent?.includes('상태를 읽지 못했습니다.')
+      ) as HTMLElement;
+    fireEvent.click(within(alert).getByRole('button', { name: '다시 시도' }));
+    await waitFor(() => expect(client.count('runtime.status')).toBe(2));
+    await act(async () => {
+      up.resolve(status({ kakaoTalk: { installed: false, loggedIn: false } }));
+      await up.promise;
+    });
+    // 같은 마법사가 결과를 받아 4단계 완료로
+    expect(
+      await screen.findByText('안드로이드가 시작되었습니다.')
+    ).toBeTruthy();
+    expect(client.count('runtime.up')).toBe(1);
   });
 
   it('상태를 읽지 못한 채 안드로이드 시작이 실패하면 로그 보기는 안드로이드 로그', async () => {
