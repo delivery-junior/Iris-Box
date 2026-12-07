@@ -1,7 +1,8 @@
 // 처음 설정이 어디까지 됐는지. 3~6단계(받기·켜기·설치·로그인)는 백엔드 상태(runtime.status)로 알 수 있지만,
 // 1·2단계(알아 둘 것·점검)와 마지막 7단계(연결 확인)는 상태로 알 수 없다. 그래서 그 셋은 이 화면 쪽(localStorage)에 남긴다 —
-// 앱을 다시 열어도 같은 단계에서 이어 하고, 7단계를 마치기 전에는 홈이 "설정이 끝났다"고 보지 않는다.
-// "나중에 하기"는 아무것도 끝냈다고 적지 않는다.
+// 7단계를 마치기 전에는 홈이 "설정이 끝났다"고 보지 않는다. "나중에 하기"는 아무것도 끝냈다고 적지 않는다.
+// 설정을 마치기 전에 앱을 닫았다가 다시 열면 마법사를 늘 1단계부터 보인다 (끝낸 단계의 "완료"는 그대로, 다시 하지는 않는다).
+// 같은 실행 안에서는 "나중에 하기"로 홈에 갈 수 있고, 마법사를 다시 열면 다음에 할 단계부터다 — 이 실행 동안만의 기억(SetupRun).
 import type { MethodOutput } from '@iris-box/contract';
 import type { ChoiceStore } from './driver-choice.ts';
 
@@ -112,4 +113,33 @@ export function firstOpenStep(
 /** "01" · "02" … 이미 있는 Iris 에 연결은 7단계(연결 확인) 자리 */
 export function stepNumber(id: StepId, index: number): string {
   return String(id === 'remote' ? 7 : index + 1).padStart(2, '0');
+}
+
+/**
+ * 이번 실행(앱을 연 뒤 닫을 때까지)의 처음 설정. 저장하지 않는다 — 앱을 다시 열면 새로 만들어져
+ * 설정이 끝나지 않은 한 마법사를 다시 1단계부터 보인다. 화면 틀(Shell)이 하나를 쥐고 홈에 넘긴다 (메뉴를 옮겨도 남게)
+ */
+export interface SetupRun {
+  /** 이번 실행에서 "나중에 하기"로 마법사를 닫았다 — 홈은 마법사 대신 진행 카드를 보인다 */
+  deferred: boolean;
+  /** 이번 실행에서 마법사를 이미 열었다 — 다시 열면 1단계가 아니라 다음에 할 단계부터 */
+  opened: boolean;
+}
+
+export function newSetupRun(): SetupRun {
+  return { deferred: false, opened: false };
+}
+
+/** 홈 대신 마법사를 먼저 보일지: 설정이 끝나지 않았고 이번 실행에서 "나중에 하기"를 누르지 않았을 때 */
+export function showWizardFirst(saved: SavedSetup, run: SetupRun): boolean {
+  return !isSetupComplete(saved) && !run.deferred;
+}
+
+/** 마법사를 열 때 보일 단계: 이번 실행에서 처음 열면 늘 1단계, 그 뒤로는 다음에 할 단계 */
+export function openingStep(
+  done: ReadonlySet<StepId>,
+  path: SetupPath,
+  fromStart: boolean
+): StepId {
+  return fromStart ? (stepsFor(path)[0] as StepId) : firstOpenStep(done, path);
 }

@@ -5,8 +5,9 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { RpcClient } from '@iris-box/contract';
 import type {
   BackendStatus,
@@ -15,12 +16,22 @@ import type {
 import { BackendBand, Shell } from '../src/renderer/shell/Shell.tsx';
 import { THEME_STORAGE_KEY } from '@iris-box/ui/components';
 import { Root } from '../src/renderer/shell/Root.tsx';
-import { fakeClient, happyHandlers } from './renderer/runtime/fake-client.ts';
+import {
+  absentStatus,
+  fakeClient,
+  happyHandlers,
+  status,
+} from './renderer/runtime/fake-client.ts';
+import { a11yText } from './renderer/a11y-text.ts';
+import { completeSetup } from './renderer/runtime/home-harness.tsx';
 
+// 아래 묶음 대부분은 처음 설정을 마친 홈을 본다. 설정 전의 첫 화면은 "Shell — 초기 설정을 마치기 전" 묶음이 본다
+beforeEach(completeSetup);
 afterEach(() => {
   cleanup();
   vi.resetModules();
   document.body.replaceChildren();
+  window.localStorage.clear();
 });
 
 /** 부를 때마다 not-implemented 로 거절하는 클라이언트 (지금 main 의 백엔드처럼) */
@@ -444,6 +455,144 @@ describe('Shell (화면 틀)', () => {
     );
     expect(dot().className).toBe('dj-live dj-live-bad dj-live-pulse');
     expect(container.querySelector('[class*="accent"]')).toBeNull();
+  });
+});
+
+describe('Shell — 초기 설정을 마치기 전', () => {
+  beforeEach(() => window.localStorage.clear());
+
+  const heading = () => screen.getByRole('heading', { level: 2 });
+  const stepRows = () =>
+    within(screen.getByRole('list', { name: '설정 단계' }))
+      .getAllByRole('listitem')
+      .map((li) => a11yText(li));
+  /** 앱을 (다시) 연다: 화면 틀을 새로 그린다 — 이번 실행의 기억(나중에 하기)은 새로, 저장한 진행(localStorage)은 그대로 */
+  function open(statusValue = absentStatus()) {
+    const client = fakeClient(
+      happyHandlers({
+        'runtime.status': () => statusValue,
+        'iris.connections': () => ({ connections: [] }),
+      })
+    );
+    return render(
+      <Shell
+        connection={{ state: 'connected', client }}
+        status={{ state: 'ready', secretProtection: 'os' }}
+      />
+    );
+  }
+
+  it('처음 실행이면 홈 대신 마법사 1단계', async () => {
+    open();
+    expect(
+      await screen.findByRole('heading', { name: '시작 전 안내' })
+    ).toBeTruthy();
+    expect(screen.queryByRole('heading', { name: '홈' })).toBeNull();
+    expect(screen.getByRole('main', { name: '홈' })).toBeTruthy();
+  });
+
+  it('첫 부팅 도중에 닫았다가 다시 열어도 1단계부터 — 끝난 단계는 "완료", 다시 하지 않고 4단계에서 이어 간다', async () => {
+    // 동의·점검을 마치고 파일 다운로드가 끝난 뒤 안드로이드를 시작하는 중에 앱을 닫았다
+    window.localStorage.setItem(
+      'iris-box.setup',
+      JSON.stringify({ path: 'local', done: ['notice', 'check'] })
+    );
+    const first = open(
+      status({
+        phase: 'stopped',
+        android: { booted: false },
+        kakaoTalk: { installed: false, loggedIn: false },
+        irisEx: { reachable: false },
+      })
+    );
+    await screen.findByRole('heading', { name: '시작 전 안내' });
+    expect(stepRows()).toEqual([
+      '완료01시작 전 안내',
+      '완료02시스템 점검',
+      '완료03파일 다운로드',
+      '04안드로이드 시작',
+      '05카카오톡 설치',
+      '06로그인',
+      '07연결 확인',
+    ]);
+    expect(screen.getByTestId('setup-restarted').textContent).toBe(
+      '초기 설정이 완료되기 전에 앱이 종료되어 1단계부터 다시 표시합니다. 완료 체크 표시가 있는 단계는 "다음" 버튼을 눌러 넘어가세요. 다운로드한 파일과 안드로이드 데이터는 그대로 남아 있습니다.'
+    );
+    // 동의는 그대로라 "다음"으로 넘어간다
+    fireEvent.click(screen.getByRole('button', { name: '다음' }));
+    await waitFor(() => expect(heading().textContent).toBe('시스템 점검'));
+    expect(screen.queryByTestId('setup-restarted')).toBeNull();
+    const next = screen.getByRole('button', {
+      name: '다음',
+    }) as HTMLButtonElement;
+    await waitFor(() => expect(next.disabled).toBe(false));
+    fireEvent.click(next);
+    // 받은 파일은 다시 받지 않는다
+    expect(
+      await screen.findByText('필요한 파일을 모두 다운로드했습니다.')
+    ).toBeTruthy();
+    expect(screen.queryByRole('button', { name: '다운로드 시작' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: '다음' }));
+    await waitFor(() => expect(heading().textContent).toBe('안드로이드 시작'));
+    expect(
+      screen.getByRole('button', { name: '안드로이드 시작' })
+    ).toBeTruthy();
+    first.unmount();
+  });
+
+  it('"나중에 하기"를 누르면 이번 실행 동안은 홈(진행 카드), 메뉴를 옮겨도 그대로, 다시 열면 1단계부터', async () => {
+    const first = open();
+    await screen.findByRole('heading', { name: '시작 전 안내' });
+    fireEvent.click(
+      screen.getByRole('checkbox', { name: /잃어도 되는 계정으로 시작합니다/ })
+    );
+    fireEvent.click(screen.getByRole('button', { name: '나중에 하기' }));
+    const card = await screen.findByRole('region', {
+      name: '초기 설정이 아직 완료되지 않았습니다',
+    });
+    expect(screen.getByRole('heading', { name: '홈' })).toBeTruthy();
+    // 다른 메뉴에 갔다 와도 같은 실행 안에서는 홈
+    act(() => screen.getByRole('button', { name: '설정' }).click());
+    act(() => screen.getByRole('button', { name: '홈' }).click());
+    expect(
+      await screen.findByRole('region', {
+        name: '초기 설정이 아직 완료되지 않았습니다',
+      })
+    ).toBeTruthy();
+    expect(card).toBeTruthy();
+    // 진행 카드에서 다시 열면 다음에 할 단계부터
+    fireEvent.click(
+      screen.getByRole('button', { name: '02 시스템 점검부터 계속' })
+    );
+    await waitFor(() => expect(heading().textContent).toBe('시스템 점검'));
+    first.unmount();
+
+    // 앱을 다시 연다: 설정이 끝나지 않았으므로 다시 1단계부터
+    open();
+    await screen.findByRole('heading', { name: '시작 전 안내' });
+    expect(stepRows()[0]).toBe('완료01시작 전 안내');
+    expect(screen.getByTestId('setup-restarted')).toBeTruthy();
+  });
+
+  it('"나중에 하기" 없이 다른 메뉴에 갔다 오면 마법사가 다음에 할 단계에서 다시 보인다 (같은 실행)', async () => {
+    open();
+    await screen.findByRole('heading', { name: '시작 전 안내' });
+    fireEvent.click(
+      screen.getByRole('checkbox', { name: /잃어도 되는 계정으로 시작합니다/ })
+    );
+    act(() => screen.getByRole('button', { name: '설정' }).click());
+    act(() => screen.getByRole('button', { name: '홈' }).click());
+    await waitFor(() => expect(heading().textContent).toBe('시스템 점검'));
+    expect(screen.queryByTestId('setup-restarted')).toBeNull();
+  });
+
+  it('초기 설정을 마쳤으면 다시 열어도 바로 홈', async () => {
+    completeSetup();
+    open(status());
+    await waitFor(() =>
+      expect(screen.getByTestId('kpi-android').textContent).toBe('실행 중')
+    );
+    expect(screen.queryByRole('heading', { name: '초기 설정' })).toBeNull();
   });
 });
 
