@@ -5,17 +5,17 @@ Homebrew·설치 프로그램·PATH 를 손으로 다루게 하면 처음 쓰는
 운영체제·CPU 구조마다 QEMU 묶음을 만들어 이 저장소의 GitHub 릴리스에 올리고, 앱(`@iris-box/core` 의 vm 드라이버)이 처음 켤 때
 고정한 SHA-256 으로 확인하며 받는다 ([`packages/core/src/artifacts/vm.ts`](../../packages/core/src/artifacts/vm.ts)).
 
-| 파일                                                                   | 하는 일                                                                                                                 |
-| ---------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| [`qemu.env`](qemu.env)                                                 | QEMU 판·공식 소스 묶음의 주소와 SHA-256(서명 확인함), 우리 개정 번호, 게스트 이미지 판                                  |
-| [`build.sh`](build.sh)                                                 | 이 컴퓨터용 묶음 하나: 공식 소스(해시 확인) → 최소 구성으로 빌드 → 라이브러리 함께 넣기 → (macOS) 임시 서명 → `pack.py` |
-| [`linux-container.sh`](linux-container.sh)                             | Linux 는 Ubuntu 22.04 컨테이너 안에서 `build.sh` (glibc 2.35 이상에서 돌게) + 라이브러리 소스                           |
-| [`third-party-sources.sh`](third-party-sources.sh)                     | 함께 넣은 라이브러리의 소스를 그 패키지 관리자(apt·Homebrew·MSYS2)에서 받아 tar 하나로                                  |
-| [`smoke.sh`](smoke.sh)                                                 | 묶음을 새 폴더에 풀어: 판, `-accel help`, 묶음 밖 라이브러리를 부르지 않는지, (macOS) 하이퍼바이저 권한, 게스트 부팅    |
-| [`guest-pack.sh`](guest-pack.sh)                                       | `vm/guest/build.sh` 의 출력을 앱이 받는 게스트 이미지 묶음으로                                                          |
-| [`pack.py`](pack.py)                                                   | 재현 가능한 tar.gz (이름순, 주인 0, 시각 고정, 링크 없음 — 앱의 압축 풀기가 받는 모양)                                  |
-| [`hvf.entitlements`](hvf.entitlements)                                 | macOS 의 `com.apple.security.hypervisor` 권한                                                                           |
-| [`../../.github/workflows/qemu.yml`](../../.github/workflows/qemu.yml) | 위를 세 운영체제에서 돌리는 CI. 태그 `qemu-v<판>-irisbox.<개정>` 이면 초안 릴리스까지                                   |
+| 파일                                                                   | 하는 일                                                                                                                                |
+| ---------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| [`qemu.env`](qemu.env)                                                 | QEMU 판·공식 소스 묶음의 주소와 SHA-256(고정할 때 손으로 `gpg --verify` 함 — CI 는 이 해시로만 확인), 우리 개정 번호, 게스트 이미지 판 |
+| [`build.sh`](build.sh)                                                 | 이 컴퓨터용 묶음 하나: 공식 소스(해시 확인) → 최소 구성으로 빌드 → 라이브러리 함께 넣기 → (macOS) 임시 서명 → `pack.py`                |
+| [`linux-container.sh`](linux-container.sh)                             | Linux 는 Ubuntu 22.04 컨테이너 안에서 `build.sh` (glibc 2.35 이상에서 돌게) + 라이브러리 소스                                          |
+| [`third-party-sources.sh`](third-party-sources.sh)                     | 함께 넣은 라이브러리의 소스를 그 패키지 관리자(apt·Homebrew·MSYS2)에서 받아 tar 하나로                                                 |
+| [`smoke.sh`](smoke.sh)                                                 | 묶음을 새 폴더에 풀어: 판, `-accel help`, 묶음 밖 라이브러리를 부르지 않는지, (macOS) 하이퍼바이저 권한, 게스트 부팅                   |
+| [`guest-pack.sh`](guest-pack.sh)                                       | `vm/guest/build.sh` 의 출력을 앱이 받는 게스트 이미지 묶음으로                                                                         |
+| [`pack.py`](pack.py)                                                   | 재현 가능한 tar.gz (이름순, 주인 0, 시각 고정, 링크 없음 — 앱의 압축 풀기가 받는 모양)                                                 |
+| [`hvf.entitlements`](hvf.entitlements)                                 | macOS 의 `com.apple.security.hypervisor` 권한                                                                                          |
+| [`../../.github/workflows/qemu.yml`](../../.github/workflows/qemu.yml) | 위를 세 운영체제에서 돌리는 CI. 태그 `qemu-v<판>-irisbox.<개정>` 이면 초안 릴리스까지                                                  |
 
 ## 묶음의 모양
 

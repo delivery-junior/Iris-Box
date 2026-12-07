@@ -1,5 +1,6 @@
 // 백엔드 프로세스(utilityProcess)의 몸통. Electron 의 process.parentPort 와 MessagePortMain 을 좁은 모양으로만 본다
 // — 테스트에서 가짜로 바꿀 수 있게, 그리고 이 파일이 Electron 을 import 하지 않게.
+import { IrisBoxError } from '@iris-box/core';
 import type {
   Backend,
   BackendEnvironment,
@@ -41,6 +42,8 @@ export interface HostServices {
   requestSecret(request: SecretRequest): Promise<unknown>;
   /** 화면이 받은 표(grant)를 main 이 알려 준 경로로 바꾼다. 모르는 표이거나 종류가 다르면 undefined */
   resolveGrant(grant: string, kind: PickKind): string | undefined;
+  /** 쓴 표를 잊는다 (같은 표로 두 번 설치하지 않게). 모르는 표면 아무 일도 하지 않는다 */
+  consumeGrant(grant: string): void;
 }
 
 export function toBackendPort(port: PortLike): BackendPort {
@@ -89,6 +92,7 @@ export function startBackendHost(
       const entry = grants.get(grant);
       return entry?.kind === kind ? entry.path : undefined;
     },
+    consumeGrant: (grant) => void grants.delete(grant),
   };
 
   parent.on('message', (event) => {
@@ -120,7 +124,9 @@ export function startBackendHost(
     } else if (message?.type === 'secret-answer') {
       const pending = secrets.get(message.id);
       secrets.delete(message.id);
-      if ('error' in message) pending?.reject(new Error(message.error));
+      // main 의 오류는 값이 들어 있지 않은 정해진 한 문장이다 — 화면에 그대로 보여 줄 수 있게 config 오류로
+      if ('error' in message)
+        pending?.reject(new IrisBoxError('config', message.error));
       else pending?.resolve(message.answer);
     } else if (message?.type === 'shutdown') {
       void (backend?.close() ?? Promise.resolve()).then(() => exit(0));

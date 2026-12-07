@@ -399,7 +399,7 @@ MCP 를 백엔드에 얹지 않는 이유: MCP 클라이언트는 명령을 직�
 | 카카오톡 로그인 정보 | 사람이 scrcpy 화면에 직접 넣는다 | 앱은 보지 않는다. 자동화하지 않는다 |
 
 - `safeStorage` 가 진짜 키체인을 쓰지 못하는 Linux 환경(`basic_text`)에서는 화면에 경고를 띄우고 파일 권한(0600)에 기댄다.
-- CLI 는 지금처럼 `~/.iris-box/.env`(0600)를 쓴다. 데스크톱 앱이 같은 인스턴스를 다룰 때는 그 파일의 `IRIS_TOKEN` 을 읽어
+- CLI 는 지금처럼 `~/.iris-box/.env`(0600)를 쓴다. 데스크톱 앱이 띄우는 인스턴스는 자기 설정 폴더의 `.env` 에 토큰을 두지 않는다(SecretStore 만). 데스크톱 앱이 CLI 의 인스턴스를 다룰 때는 그 파일의 `IRIS_TOKEN` 을 읽어
   `safeStorage` 로 옮기지 않고 **그대로 둔다**(CLI 가 계속 써야 하므로). 이 경우를 화면에 "토큰이 설정 파일에 있습니다"로 표시한다.
 - `/query`, `/decrypt`, `DELETE /chat/logs`, `/process-command` 도 어떤 경로 정책에도 없다
   ([`IRIS_FORBIDDEN_ROUTES`](../packages/core/src/api/iris-ex.ts)).
@@ -706,8 +706,9 @@ Node 는 22 · 24 · 26 (지금과 같음). 데스크톱 빌드는 Electron 이 
 | 드라이버·CLI 의 TypeScript 구현 | 있음 (`packages/core/src/{host,driver}`, `packages/cli`, [WP-02](WORK-BREAKDOWN.md#wp-02)). `bin/iris-box.mjs` 가 이것을 빌드 없이 부르고, 옛 `lib/` `test/` 는 지웠다. direct·vm 드라이버를 `RuntimeDriver` 로도 감쌌다(데스크톱용). 두 드라이버의 `openAdb`, vm 의 `backup`/`restore`, `logs` 의 흘려 읽기(`-f`)도 있고 실기에서 돌려 봤다([VERIFICATION.md](VERIFICATION.md#새-cli-로-처음-돌려-본-명령-2026-12-07-core-남은-것)). 단위 테스트 100%, 새 CLI 가 옛 `lib/cli.mjs` 로 기록한 82개 시나리오와 같은 종료 코드·출력·docker/QEMU 인자를 내는지 테스트가 비교한다(일부러 바꾼 것: Iris-EX APK 고정 해시, 바깥으로 열린 주소 경고) |
 | 최소 실행 틀: Electron 창 하나 + preload + utilityProcess 의 NestJS 백엔드 + 둘을 잇는 MessagePort 전송, 자리 표시 홈("설계 단계"), `app.ping` 왕복 | 있음. 단위 테스트 100% + CI 의 e2e(세 운영체제의 GitHub 실행기에서 포장 전 앱을 띄움). **포장한 앱으로는 확인하지 않았다** |
 | 화면 틀: 사이드바(STUDIO.md 7장의 순서), 위 막대(백엔드 상태 점, 테마), 백엔드 상태 띠(다시 시작 중·멈춤, 비밀값 보호가 약함), 상태 하나로 길 찾기 | 있음 (jsdom 테스트, e2e 에서 화면 옮기기). 홈 밖의 화면은 자리 표시 — WP-12·13 |
-| 검증·문구 엔진·코드 생성·손수정 감지·런타임·`app.ping` 밖의 백엔드 처리기·실제 화면들 | **없음** |
-| main 의 나머지: 백엔드 다시 띄우기(60초 안 3번, 1·2·4초 뒤)와 상태 채널, 앱 하나만, 창 위치 기억, 트레이(창 열기·끝내기), 비밀값(safeStorage, `secrets.json`)과 main ↔ 백엔드 제어 통로, 파일 고르기 창과 표(grant), 보낸 쪽 확인, 끝낼 때 백엔드를 기다림 | 있음. 단위 테스트 100% + e2e(포장 전 앱). `safeStorage` 는 가짜로만 확인했다 — 실제 키체인(macOS Keychain, Windows DPAPI, Linux libsecret)에 쓰고 읽어 본 적은 없다(CI 의 Linux 실행기는 암호화를 쓸 수 없는 환경). **비밀값 통로를 백엔드의 저장소 자리에 잇는 한 줄**은 `@iris-box/backend` 가 `channelSecretStore` 를 main 에 내놓은 뒤에 한다. 봇·안드로이드가 돌 때 트레이에 남기는 판단은 백엔드가 그 상태를 알려 줄 때(WP-08·09) |
+| 백엔드 runtime · iris 처리기와 데스크톱 연결: backend-host 가 core 의 드라이버(`createRuntimeDrivers`)·내려받기·화면 보기(scrcpy, `createProcessHost`)·Iris-EX 클라이언트를 꽂고, 고른 APK 경로는 main → backend-host 의 표로만 오가며, `runtime.up` 뒤 그 인스턴스를 `local` 접속 정보로 등록(토큰은 비밀값 통로로) | 있음. 단위 테스트 100%(가짜 드라이버, 127.0.0.1 의 가짜 Iris-EX). **실제 docker·VM·Iris-EX 로 데스크톱에서 켜 본 적은 없다.** 데스크톱이 띄운 인스턴스의 토큰은 SecretStore(main 의 safeStorage)에만 두고 드라이버에 넘긴다 — `<설정 폴더>/.env` 에는 토큰이 없고, 예전 `.env` 에 남은 토큰은 처음 쓸 때 옮긴 뒤 지운다. 비밀값을 암호화할 수 없는 컴퓨터에서는 이 인스턴스를 켤 수 없다(config 오류). 이미지 만들기·켜기·끄기의 docker 명령은 백엔드를 막지 않는 자식 프로세스로 돈다 |
+| 검증·문구 엔진·코드 생성·손수정 감지·studio·bot 처리기·실제 화면들 | **없음** |
+| main 의 나머지: 백엔드 다시 띄우기(60초 안 3번, 1·2·4초 뒤)와 상태 채널, 앱 하나만, 창 위치 기억, 트레이(창 열기·끝내기), 비밀값(safeStorage, `secrets.json`)과 main ↔ 백엔드 제어 통로, 파일 고르기 창과 표(grant), 보낸 쪽 확인, 끝낼 때 백엔드를 기다림 | 있음. 단위 테스트 100% + e2e(포장 전 앱). `safeStorage` 는 가짜로만 확인했다 — 실제 키체인(macOS Keychain, Windows DPAPI, Linux libsecret)에 쓰고 읽어 본 적은 없다(CI 의 Linux 실행기는 암호화를 쓸 수 없는 환경). 비밀값 통로는 backend-host 가 백엔드의 저장소 자리에 `channelSecretStore` 로 잇는다. e2e 가 화면에서 넣은 접속 토큰이 main 으로만 가고 화면으로 돌아온 봉투·DOM·로그·설정 폴더의 파일·프로세스 출력에 글자 그대로 없음을 확인한다(암호화할 수 없는 환경에서는 저장하지 않고 config 오류 한 문장). 봇·안드로이드가 돌 때 트레이에 남기는 판단은 백엔드가 그 상태를 알려 줄 때(WP-08·09) |
 | 갱신 | **없음** (WP-14) |
 | 설치 파일, 서명, 자동 갱신 | **없음** |
 | 실제 컴퓨터에서의 확인 | 이 문서가 새로 정한 것(앱, Studio, 패키지 구조) 가운데 실기에서 확인한 것은 **없음**. CLI 의 direct 드라이버 확인 결과는 [VERIFICATION.md](VERIFICATION.md) 에 있다 |
