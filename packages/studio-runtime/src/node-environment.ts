@@ -215,9 +215,8 @@ export type KakaoLinkConstructor = new (
 /**
  * node-iris 의 KakaoLink 로 카드를 보낸다.
  * 방 이름 정확히 일치, 채팅방에서만 찾는다 (친구 이름과 겹쳐 엉뚱한 곳으로 가지 않게).
- * npm 의 node-iris 1.8.3 은 주소 앞에 항상 `http://` 를 붙이고 네 번째 인자를 받지 않는다. 그래서 `http://` 는 떼어
- * 넘긴다(main 도 `IP:PORT` 를 http 로 읽는다). 1.8.3 에서는 토큰이 `/aot` 에 실리지 않아 토큰을 요구하는 Iris-EX 가
- * 거절하고, 런타임은 폴백 문구를 보낸다 — 토큰 지원은 node-iris 의 다음 배포부터다.
+ * node-iris 1.8.3 은 주소 앞에 항상 `http://` 를 붙이고 네 번째 인자를 받지 않았다. 그래서 `http://` 는 떼어
+ * 넘긴다(1.9.0 도 `IP:PORT` 를 http 로 읽는다). 토큰·TLS 지문(네 번째 인자)은 1.9.0 부터 `/aot` 에 실린다.
  */
 export function kakaoLinkCards(
   options: CardOptions,

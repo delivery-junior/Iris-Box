@@ -320,7 +320,7 @@ describe('studio 영역 (createBackend)', () => {
     });
   });
 
-  it('끝에서 끝: 예제 기능 다섯 개로 만든 프로젝트를 진짜 node-iris 1.8.3 의 형으로 검사한다 (app.ts 의 알려진 공백 하나 빼고)', async () => {
+  it('끝에서 끝: 예제 기능 다섯 개로 만든 프로젝트를 진짜 node-iris 의 형으로 검사한다 (app.ts 포함, 오류 없음)', async () => {
     const { area, dir } = await start();
     const projectId = await prepared(area);
     const { decisions } = await area.ok<MethodOutput<'studio.generate'>>(
@@ -340,12 +340,8 @@ describe('studio 영역 (createBackend)', () => {
       'index',
     ]);
     const files = [...snapshot(dir)].map(([path, text]) => ({ path, text }));
-    const errors = typecheck(files);
-    // WP-05 의 형 검사와 같은 알려진 공백: 배포된 node-iris 1.8.3 에 BotOptions.token 이 없다 (docs/STUDIO.md 9장의 7번)
-    const gap =
-      /^src\/app\.ts:\d+ Object literal may only specify known properties, and 'token' does not exist in type 'BotOptions'\.$/;
-    expect(errors.filter((error) => !gap.test(error))).toEqual([]);
-    expect(errors.filter((error) => gap.test(error))).toHaveLength(1);
+    // node-iris 1.9.0 부터 BotOptions.token 이 있어 app.ts 까지 통과한다 (docs/STUDIO.md 9장의 7번 — 닫힘)
+    expect(typecheck(files)).toEqual([]);
     // 생성 폴더와 코드 함수 틀만 보면 오류가 하나도 없다
     expect(
       typecheck(
