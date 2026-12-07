@@ -96,7 +96,7 @@ export class RuntimeService {
   private opening: Promise<ScreenSession> | undefined;
   private session: ScreenSession | undefined;
   private readonly registrar: LocalRegistrar | undefined;
-  private configured = false;
+  private configuring: Promise<void> | undefined;
 
   constructor(
     deps: RuntimeDeps,
@@ -138,13 +138,19 @@ export class RuntimeService {
       this.chosen = driver;
     }
     // 드라이버의 상태·켜기는 설정 파일을 읽는다. 처음 쓰기 전에 한 번 마련한다
-    if (!this.configured) {
-      const token = await this.deps.instance?.ensure();
-      // 드라이버의 출력·오류에 섞여도 로그에서 가려지게
-      if (token) this.redactor.remember(token);
-      this.configured = true;
-    }
+    // 겹친 호출은 같은 마련을 기다린다 (토큰을 두 번 만들지 않게). 실패하면 다음 호출이 다시 해 본다
+    this.configuring ??= this.configure().catch((error: unknown) => {
+      this.configuring = undefined;
+      throw error;
+    });
+    await this.configuring;
     return this.chosen;
+  }
+
+  private async configure(): Promise<void> {
+    const token = await this.deps.instance?.ensure();
+    // 드라이버의 출력·오류에 섞여도 로그에서 가려지게
+    if (token) this.redactor.remember(token);
   }
 
   /**
@@ -155,7 +161,9 @@ export class RuntimeService {
     const { instance } = this.deps;
     if (!instance || !this.registrar) return;
     try {
+      // ensure 는 같은 토큰을 돌려준다(이미 있으면 그대로). 그래도 받은 값은 가림에 등록한다
       const token = await instance.ensure();
+      this.redactor.remember(token);
       const { irisUrl } = await driver.endpoints();
       await this.registrar.registerLocal(irisUrl, token);
     } catch (error) {
@@ -244,7 +252,17 @@ export class RuntimeService {
         );
       }
       await this.registerLocal(driver);
-      return this.remember(await driver.status());
+      try {
+        return this.remember(await driver.status());
+      } catch (error) {
+        // 켠 뒤 상태를 읽지 못해도 starting 에 머물지 않게 error 로 알린다
+        this.log.error('안드로이드를 켠 뒤 상태를 읽지 못했습니다', { error });
+        return this.withPhase(
+          before,
+          'error',
+          oneLine(error, RUNTIME_MESSAGES.upFailed('status'))
+        );
+      }
     });
   }
 

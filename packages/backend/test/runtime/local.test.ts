@@ -320,6 +320,45 @@ describe("runtime.up → 'local' 접속 정보", () => {
     expect(local.calls).toBe(2);
   });
 
+  it('겹친 호출도 설정은 한 번만 마련한다 (토큰을 두 번 만들지 않는다)', async () => {
+    const server = await iris();
+    let calls = 0;
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    const local: LocalInstance = {
+      ensure: async () => {
+        calls++;
+        await held;
+        return TOKEN;
+      },
+    };
+    const h = await start(driverAt(server.url), { instance: local });
+    const both = Promise.all([
+      h.call('runtime.status'),
+      h.call('runtime.status'),
+    ]);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    release();
+    for (const frame of await both) resultOf(frame);
+    expect(calls).toBe(1);
+  });
+
+  it('켠 뒤 상태를 읽지 못하면 starting 에 머물지 않고 error', async () => {
+    const server = await iris();
+    const driver = driverAt(server.url);
+    const read = driver.status;
+    driver.status = async () => {
+      if (driver.calls.includes('up')) throw new Error('docker gone');
+      return read();
+    };
+    const h = await start(driver, { instance: instance() });
+    expect(resultOf(await h.call('runtime.up'))).toMatchObject({
+      phase: 'error',
+      message:
+        '안드로이드를 켜지 못했습니다 (단계: status). 로그를 확인해 주세요.',
+    });
+  });
+
   it('설정은 한 번만 마련한다 (probe 로 드라이버를 고른 뒤에도)', async () => {
     const server = await iris();
     const local = instance();
