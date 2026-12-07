@@ -6,6 +6,7 @@ import { logFlags, printFollow } from './commands.ts';
 import {
   androidStatus,
   bringUp,
+  checkedShell,
   installKakao,
   irisInfo,
   sh,
@@ -119,7 +120,7 @@ export const vmCommands: Readonly<Record<string, VmCommand>> = {
       return printFollow(
         sys,
         android,
-        async (script) => (await driver.exec(env, sh(script))).out
+        checkedShell((script) => driver.exec(env, sh(script)))
       );
     const r = await driver.exec(
       env,

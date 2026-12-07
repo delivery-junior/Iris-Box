@@ -252,6 +252,7 @@ export function readBackup(file: string): BackupContents {
         if (size > META_MAX) throw new Error('메타데이터가 너무 큽니다');
         meta = JSON.parse(read(offset, size).toString('utf8')) as VmBackupMeta;
       } else if (h.name === DATA_NAME && meta) {
+        if (size === 0) throw new Error('데이터 디스크가 비어 있습니다');
         if (offset + size > total) throw new Error('파일이 중간에 끝납니다');
         if (
           meta.format !== BACKUP_FORMAT ||

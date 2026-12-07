@@ -4,13 +4,14 @@ import {
   copyFileSync,
   existsSync,
   mkdirSync,
+  readdirSync,
   readFileSync,
   rmSync,
   statSync,
   writeFileSync,
 } from 'node:fs';
 import { createHash } from 'node:crypto';
-import { join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { it } from 'vitest';
 import { DEVICE_PROFILE, IrisBoxError } from '../../src/index.ts';
 import {
@@ -267,6 +268,19 @@ it('readBackup: pax 머리의 크기를 쓰고, 우리 백업이 아닌 파일�
     file('PaxHeaders/x', Buffer.alloc(70_000, 32), 'x'),
     /pax 머리가 너무 큽니다/
   );
+  rejects(
+    'empty-data',
+    [
+      ...file(
+        'iris-box-backup.json',
+        Buffer.from(
+          JSON.stringify({ ...meta, data: { ...meta.data, bytes: 0 } })
+        )
+      ),
+      ...file('data.qcow2', Buffer.alloc(0)),
+    ],
+    /데이터 디스크가 비어 있습니다/
+  );
   rejects('json', file('iris-box-backup.json', Buffer.from('{')), /JSON/);
   const truncated = archive([
     ...file('iris-box-backup.json', json),
@@ -291,7 +305,14 @@ it('readBackup: pax 머리의 크기를 쓰고, 우리 백업이 아닌 파일�
 });
 
 it('backup: 꺼진 VM 의 데이터 디스크를 변환해 메타데이터와 함께 묶는다 (600, 임시 파일은 남지 않음)', async () => {
-  const { sys, v } = setup();
+  let copyMode = 0;
+  const { sys, v } = setup({
+    img: (args) => {
+      if (args[0] === 'convert')
+        copyMode = statSync(dirname(args[4] as string)).mode & 0o777;
+      return null;
+    },
+  });
   const out = await v.backup({}, join(sys.base, 'b.tar'));
   assert.equal(out, join(sys.base, 'b.tar'));
   const contents = readBackup(out);
@@ -299,15 +320,20 @@ it('backup: 꺼진 VM 의 데이터 디스크를 변환해 메타데이터와 �
   assert.equal(contents.meta.androidImage, IMAGE);
   assert.equal(contents.meta.data.sha256, sha('DATA-DISK'));
   assert.equal(statSync(out).mode & 0o777, 0o600);
-  assert.equal(existsSync(`${out}.part.qcow2`), false);
+  // 복사본은 백업 옆의 새 폴더(700) 안에 만들고, 끝나면 그 폴더째 지운다
   const convert = sys.calls.find((c) => c.args?.[0] === 'convert');
-  assert.deepEqual(convert?.args, [
+  const copy = convert?.args?.[4] as string;
+  assert.deepEqual(convert?.args?.slice(0, 4), [
     'convert',
     '-O',
     'qcow2',
     join(sys.vmDir, 'data.qcow2'),
-    `${out}.part.qcow2`,
   ]);
+  assert.equal(dirname(dirname(copy)), sys.base);
+  assert.match(basename(dirname(copy)), /^\.iris-box-backup-/);
+  assert.equal(basename(copy), 'data.qcow2');
+  assert.equal(existsSync(dirname(copy)), false);
+  assert.equal(copyMode, 0o700);
   assert.deepEqual(sys.lines.out, [
     '데이터 디스크를 복사하는 중입니다 (크기에 따라 몇 분 걸립니다).',
   ]);
@@ -386,7 +412,7 @@ it('backup: 묶지 않고 멈추는 경우 — 이름 없음, 이미 있음, 디
       if (args[0] !== 'convert') return null;
       writeFileSync(args[4] as string, 'COPY');
       writeFileSync(
-        (args[4] as string).replace(/\.part\.qcow2$/, ''),
+        join(dirname(dirname(args[4] as string)), 'b.tar'),
         'THEIRS'
       );
       return ok();
@@ -398,7 +424,33 @@ it('backup: 묶지 않고 멈추는 경우 — 이름 없음, 이미 있음, 디
     isCli(/^백업에 실패했습니다: EEXIST/)
   );
   assert.equal(readFileSync(out, 'utf8'), 'THEIRS');
-  assert.equal(existsSync(`${out}.part.qcow2`), false);
+  assert.deepEqual(
+    readdirSync(raced.sys.base).filter((f) =>
+      f.startsWith('.iris-box-backup-')
+    ),
+    []
+  );
+});
+
+it('backup: 메타데이터의 이미지는 이 디스크로 마지막에 켠 것 (prepare 가 적어 둔 값), 없으면 지금 설정', async () => {
+  const { sys, v } = setup();
+  writeFileSync(join(sys.vmDir, 'android-image'), 'redroid/redroid:13.0.0');
+  const out = await v.backup(
+    { IRIS_BOX_VM_ANDROID_IMAGE: 'redroid/redroid:14.0.0' },
+    join(sys.base, 'b.tar')
+  );
+  assert.equal(readBackup(out).meta.androidImage, 'redroid/redroid:13.0.0');
+  // prepare 가 그 값을 적는다
+  await v.prepare({
+    IRIS_TOKEN: 't',
+    IRIS_BOX_VM_ANDROID_IMAGE: 'redroid/redroid:14.0.0',
+  });
+  assert.equal(
+    readFileSync(join(sys.vmDir, 'android-image'), 'utf8'),
+    'redroid/redroid:14.0.0'
+  );
+  await v.prepare({ IRIS_TOKEN: 't' });
+  assert.equal(readFileSync(join(sys.vmDir, 'android-image'), 'utf8'), IMAGE);
 });
 
 /** 지금 환경에 맞는 백업 파일을 만든다 (meta 를 바꿔 맞지 않게도) */

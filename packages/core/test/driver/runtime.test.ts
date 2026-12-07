@@ -1,7 +1,7 @@
 // direct · vm 드라이버를 RuntimeDriver(데스크톱이 쓰는 모양)로 감싼 것. 가짜 System 으로 무엇을 부르고 무엇을 돌려주는지 본다.
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { it } from 'vitest';
 import {
@@ -521,12 +521,16 @@ it('logs follow: direct·vm 모두 새 줄을 이어서 (멈추면 끝), vm 은 
     follow: true,
   })) {
     vlines.push(line);
-    stopConsole.abort();
+    // 첫 줄 뒤에 한 줄을 더 쓰고, 그 줄이 나오면 멈춘다 (사이에 한 번 쉰다)
+    if (line === 'boot')
+      appendFileSync(join(vsys.vmDir, 'console.log'), 'more\n');
+    else stopConsole.abort();
   }
   assert.deepEqual(vlines, [
     'v1',
     '2026-12-07 10:00:00.002 1 1 I t: y',
     'boot',
+    'more',
   ]);
 });
 

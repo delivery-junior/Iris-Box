@@ -12,7 +12,9 @@ export function freeLoopbackPort(): Promise<number> {
     server.once('error', reject);
     server.listen(0, LOOPBACK, () => {
       const { port } = server.address() as net.AddressInfo;
-      server.close(() => resolve(port));
+      server.close(() => {
+        resolve(port);
+      });
     });
   });
 }
@@ -34,7 +36,9 @@ export function forwardLoopback(upstream: {
   const sockets = new Set<net.Socket>();
   const track = (socket: net.Socket) => {
     sockets.add(socket);
-    socket.once('close', () => sockets.delete(socket));
+    socket.once('close', () => {
+      sockets.delete(socket);
+    });
   };
   const server = net.createServer((client) => {
     const remote = net.connect(upstream.port, upstream.host);
@@ -60,7 +64,9 @@ export function forwardLoopback(upstream: {
         port,
         close: () =>
           (closed ??= new Promise<void>((done) => {
-            server.close(() => done());
+            server.close(() => {
+              done();
+            });
             for (const s of sockets) s.destroy();
           })),
       });

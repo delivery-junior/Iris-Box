@@ -78,19 +78,22 @@ export function followIrisLog(
 
 /**
  * logcat 을 흘려 읽는다. 처음은 마지막 300줄, 그다음부터는 마지막으로 본 시각 이후의 줄 (`logcat -d -t '<시각>'`).
- * 같은 시각의 줄은 다시 나오므로, 그 시각에 이미 내보낸 줄은 건너뛴다.
+ * 마지막 시각의 줄은 다음 물음에 다시 나오므로, 그 시각에 이미 내보낸 만큼(같은 글의 줄이 여러 개면 그 개수만큼)은 건너뛴다.
  */
 export function followLogcat(
   shell: AndroidShell,
   options: FollowOptions
 ): AsyncGenerator<string> {
   let last = '';
-  let seen = new Set<string>();
+  /** 마지막 시각에 이미 내보낸 줄과 그 개수 */
+  let sent = new Map<string, number>();
   return paced(options, async () => {
     const out = await shell(
       `logcat -d -v year -t ${last ? `'${last}'` : LOGCAT_TAIL}`
     );
     const fresh: string[] = [];
+    /** 이번 물음에서 마지막 시각에 본 줄과 그 개수 */
+    let now = new Map<string, number>();
     for (const line of out ? out.split('\n') : []) {
       const time = LOGCAT_TIME.exec(line)?.[0];
       if (!time) {
@@ -98,12 +101,16 @@ export function followLogcat(
         if (!last) fresh.push(line);
         continue;
       }
-      if (time < last || (time === last && seen.has(line))) continue;
+      if (time < last) continue;
       if (time > last) {
         last = time;
-        seen = new Set();
+        sent = new Map();
+        now = new Map();
       }
-      seen.add(line);
+      const count = (now.get(line) ?? 0) + 1;
+      now.set(line, count);
+      if (count <= (sent.get(line) ?? 0)) continue;
+      sent.set(line, count);
       fresh.push(line);
     }
     return fresh;

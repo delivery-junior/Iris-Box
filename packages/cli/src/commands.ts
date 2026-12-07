@@ -9,6 +9,7 @@ import { formatChecks, irisEndpoint } from '@iris-box/core/host';
 import {
   createDirectDriver,
   createVmDriver,
+  checkedShell,
   followIrisLog,
   followLogcat,
   initConfig,
@@ -53,7 +54,10 @@ export async function printFollow(
   signal: AbortSignal = new AbortController().signal
 ): Promise<number> {
   const follow = android ? followLogcat : followIrisLog;
-  for await (const line of follow(shell, { signal, sleep: sys.sleep }))
+  for await (const line of follow(shell, {
+    signal,
+    sleep: (ms) => sys.sleep(ms),
+  }))
     sys.out(line);
   return 0;
 }
@@ -176,7 +180,7 @@ export function createCommands(deps: CommandDeps = {}): CliCommands {
       return printFollow(
         ctx.sys,
         android,
-        async (script) => d.android(config, script).out
+        checkedShell(async (script) => d.android(config, script))
       );
     },
 

@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { it, onTestFinished } from 'vitest';
 import {
+  checkedShell,
   followHostFile,
   followIrisLog,
   followLogcat,
@@ -128,6 +129,40 @@ it('followLogcat: 처음은 마지막 300줄, 그다음은 마지막 시각부�
     "logcat -d -v year -t '2026-12-07 10:07:00.003'",
     "logcat -d -v year -t '2026-12-07 10:07:01.000'",
   ]);
+});
+
+it('followLogcat: 같은 시각에 글까지 같은 줄이 여러 개면 모두 내보내고, 다음 물음에서는 그 개수만큼만 건너뛴다', async () => {
+  const a = '2026-12-07 10:07:00.003    90    90 D hw: same';
+  const b = '2026-12-07 10:07:00.004    90    90 D hw: next';
+  const s = scripted([
+    `${a}\n${a}`,
+    `${a}\n${a}\n${a}`,
+    `${a}\n${a}\n${a}\n${b}\n${b}`,
+    b,
+  ]);
+  assert.deepEqual(await all(followLogcat(s.shell, s.options)), [
+    a,
+    a,
+    a,
+    b,
+    b,
+  ]);
+});
+
+it('checkedShell: 안드로이드에 묻지 못하면 빈 결과로 넘기지 않고 멈춘다', async () => {
+  const shell = checkedShell(async (script) =>
+    script === 'ok'
+      ? { ok: true, out: 'fine', err: '' }
+      : script === 'quiet'
+        ? { ok: false, out: '', err: '' }
+        : { ok: false, out: '', err: 'Error: container is not running\nmore' }
+  );
+  assert.equal(await shell('ok'), 'fine');
+  await assert.rejects(
+    shell('bad'),
+    /^IrisBoxError: 로그를 읽지 못했습니다: Error: container is not running$/
+  );
+  await assert.rejects(shell('quiet'), /로그를 읽지 못했습니다\.$/);
 });
 
 it('followHostFile: 처음은 마지막 줄들, 이어 붙은 줄만, 끝나지 않은 줄은 기다리고, 줄어들면 처음부터', async () => {

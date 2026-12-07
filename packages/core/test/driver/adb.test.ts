@@ -213,13 +213,24 @@ it('direct openAdb: 기본 중계는 진짜 127.0.0.1 포트를 연다', async (
   await closedOf(client);
 });
 
+/** QEMU 8.2 의 `info usernet` (실기에서 본 모양). Iris-EX 의 3100→3000 만 있다 */
+const USERNET = `Hub -1 (net0):\r
+  Protocol[State]    FD  Source Address  Port   Dest. Address  Port RecvQ SendQ\r
+  TCP[HOST_FORWARD]  16       127.0.0.1  3100       10.0.2.15  3000     0     0\r
+`;
+
 /** 켜진 우리 VM. monitor 는 human-monitor-command 의 답 */
-function vmWithMonitor(monitor: (line: string) => unknown) {
+function vmWithMonitor(
+  monitor: (line: string) => unknown,
+  usernet: unknown = USERNET
+) {
   const lines: string[] = [];
   const sys = vmSys({
     agent: execAgent(() => ({ out: 'running' })),
     qmp: ourQmp({
       'human-monitor-command': (a: { 'command-line': string }) => {
+        // 남은 전달을 찾는 물음은 따로 적지 않는다 (아래 '지난 화면 보기가 남긴 전달' 에서 본다)
+        if (a['command-line'] === 'info usernet') return usernet;
         lines.push(a['command-line']);
         return monitor(a['command-line']);
       },
@@ -311,6 +322,30 @@ it('vm openAdb: 꺼져 있거나 QEMU 가 거절하면 알린다', async () => {
     }).openAdb({}),
     isCli(/adb 포트를 열지 못했습니다: The command/)
   );
+});
+
+it('vm openAdb: 지난 화면 보기가 남긴 전달(프로세스가 죽어 닫지 못함)은 먼저 뺀다', async () => {
+  const stale = `${USERNET}  TCP[HOST_FORWARD] 125       127.0.0.1 45555       10.0.2.15  5555     0     0\r
+  TCP[HOST_FORWARD] 126       127.0.0.1 45556       10.0.2.15  5555     0     0\r
+  UDP[9 sec]        124       10.0.2.15 59349        10.0.2.3    53     0     0\r
+`;
+  const { sys, lines } = vmWithMonitor(() => '', stale);
+  await createVmDriver(sys, sys.home, {
+    pingTimeoutMs: 5,
+    freePort: async () => 40105,
+  }).openAdb({});
+  assert.deepEqual(lines, [
+    'hostfwd_remove net0 tcp:127.0.0.1:45555',
+    'hostfwd_remove net0 tcp:127.0.0.1:45556',
+    'hostfwd_add net0 tcp:127.0.0.1:40105-:5555',
+  ]);
+  // 답이 없어도(빈 답) 그냥 넘어간다
+  const quiet = vmWithMonitor(() => '', null);
+  await createVmDriver(quiet.sys, quiet.sys.home, {
+    pingTimeoutMs: 5,
+    freePort: async () => 40106,
+  }).openAdb({});
+  assert.deepEqual(quiet.lines, ['hostfwd_add net0 tcp:127.0.0.1:40106-:5555']);
 });
 
 it('vm openAdb: 포트를 정하지 않으면 127.0.0.1 의 빈 포트를 고른다', async () => {

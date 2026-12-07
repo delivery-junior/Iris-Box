@@ -11,13 +11,14 @@ import {
   createReadStream,
   existsSync,
   mkdirSync,
+  mkdtempSync,
   readFileSync,
   renameSync,
   rmSync,
   statSync,
   writeFileSync,
 } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import type { ArtifactSpec } from '../../api/artifacts.ts';
 import type { ConnectTarget, HostSystem } from '../../api/system.ts';
 import type { Check } from '../../host/doctor.ts';
@@ -64,6 +65,9 @@ import {
 import { IrisBoxError } from '../../api/errors.ts';
 
 const R_OK_W_OK = 6;
+/** `info usernet` 에서 127.0.0.1 → 게스트 adbd(5555) 로 가는 전달 줄의 호스트 포트 */
+const STALE_ADB_FORWARD =
+  /TCP\[HOST_FORWARD\]\s+\d+\s+127\.0\.0\.1\s+(\d+)\s+\S+\s+5555\b/g;
 // 게스트 에이전트는 QEMU 가 뜨자마자 소켓은 받지만, 게스트가 부팅을 마치기 전에는 ping 에 답하지 않는다.
 // 한 번 물을 때 최대 (ping 1초 + 쉬기 0.5초)이므로 넉넉히 3분까지 기다린다.
 const BOOT_WAIT = { tries: 120, intervalMs: 500 };
@@ -129,6 +133,8 @@ export function createVmDriver(
     pid: join(dir, 'qemu.pid'),
     qmp: join(dir, 'qmp.sock'),
     agent: join(dir, 'agent.sock'),
+    /** 이 데이터 디스크로 마지막에 켠 안드로이드 바탕 이미지 (백업 메타데이터에 적는다) */
+    image: join(dir, 'android-image'),
     apk: join(home, 'Iris-EX.apk'),
   };
 
@@ -295,7 +301,7 @@ export function createVmDriver(
   }
 
   /** 이 데이터를 쓰는 안드로이드 바탕 이미지. 설정 값, 없으면 image/Dockerfile 의 고정 값 (게스트의 android-up 과 같은 규칙) */
-  function androidImage(config: Readonly<EnvValues>): string {
+  function baseImage(config: Readonly<EnvValues>): string {
     if (config.IRIS_BOX_VM_ANDROID_IMAGE)
       return config.IRIS_BOX_VM_ANDROID_IMAGE;
     const dockerfile = readFileSync(
@@ -304,6 +310,12 @@ export function createVmDriver(
     );
     return /^ARG REDROID_IMAGE=(\S+)/m.exec(dockerfile)?.[1] ?? '';
   }
+
+  /** 이 데이터 디스크로 마지막에 켠 이미지. 기록이 없으면(이 기능 전에 만든 디스크) 지금 설정 */
+  const usedImage = (config: Readonly<EnvValues>): string =>
+    existsSync(paths.image)
+      ? readFileSync(paths.image, 'utf8')
+      : baseImage(config);
 
   /** 꺼진 VM 으로 만든다. 켜져 있었으면 true. 끄지 못하면 IrisBoxError */
   async function stopFor(
@@ -537,6 +549,7 @@ export function createVmDriver(
       ]);
       // 토큰이 들어 있으므로 나만 읽을 수 있게 둔다.
       writeFileSync(paths.payload, payload, { mode: 0o600 });
+      writeFileSync(paths.image, baseImage(config));
     },
 
     /** 우리 VM 이 켜져 있는가 (게스트가 부팅을 마쳤는지는 status 로 본다) */
@@ -727,9 +740,10 @@ export function createVmDriver(
         );
       const { img, arch: archSpec } = requireTools();
       const wasRunning = await stopFor(config, '백업');
-      const copy = `${out}.part.qcow2`;
+      // 복사본에도 로그인 정보가 들어 있다. 나만 들어갈 수 있는(700) 새 폴더 안에 만들고, 끝나면 그 폴더째 지운다
+      const work = mkdtempSync(join(dirname(out), '.iris-box-backup-'));
+      const copy = join(work, DATA_NAME);
       try {
-        rmSync(copy, { force: true });
         sys.out(
           '데이터 디스크를 복사하는 중입니다 (크기에 따라 몇 분 걸립니다).'
         );
@@ -739,7 +753,8 @@ export function createVmDriver(
         const data = await hashFile(copy);
         await writeBackup(
           out,
-          backupMeta(archSpec.guest, androidImage(config), {
+          // 지금 설정이 아니라 이 디스크로 마지막에 켰던 이미지를 적는다 (그 사이 설정을 바꿨을 수 있다)
+          backupMeta(archSpec.guest, usedImage(config), {
             name: DATA_NAME,
             ...data,
           }),
@@ -748,7 +763,7 @@ export function createVmDriver(
       } catch (e) {
         failedWith('백업에 실패했습니다', e);
       } finally {
-        rmSync(copy, { force: true });
+        rmSync(work, { recursive: true, force: true });
         if (wasRunning) await driver.up(config);
       }
       return out;
@@ -775,7 +790,7 @@ export function createVmDriver(
       const problems = backupMismatches(
         contents.meta,
         archSpec.guest,
-        androidImage(config)
+        baseImage(config)
       );
       if (problems.length > 0)
         fail(
@@ -819,6 +834,10 @@ export function createVmDriver(
             fail(`VM 에 adb 포트를 열지 못했습니다: ${e.message}`)
           )) ?? ''
         ).trim();
+      // 지난 화면 보기가 닫지 못하고 끝난 전달(그 프로세스가 죽은 경우)이 남아 있으면 먼저 뺀다. 화면은 한 번에 하나만 연다
+      const usernet = await monitor('info usernet');
+      for (const [, stale] of usernet.matchAll(STALE_ADB_FORWARD))
+        await monitor(`hostfwd_remove ${NETDEV_ID} tcp:${LOOPBACK}:${stale}`);
       const added = await monitor(
         `hostfwd_add ${NETDEV_ID} ${rule}-:${GUEST_ADB_PORT}`
       );

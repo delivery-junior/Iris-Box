@@ -63,8 +63,22 @@ const follow = (
 ) =>
   (source === 'android' ? followLogcat : followIrisLog)(shell, {
     signal,
-    sleep: sys.sleep,
+    sleep: (ms) => sys.sleep(ms),
   });
+
+/** 흘려 읽는 동안 안드로이드에 묻지 못하면(꺼짐, 끊김) 빈 결과로 넘기지 않고 멈춘다 */
+export function checkedShell(
+  run: (script: string) => Promise<{ ok: boolean; out: string; err: string }>
+): AndroidShell {
+  return async (script) => {
+    const r = await run(script);
+    if (!r.ok)
+      fail(
+        `로그를 읽지 못했습니다${r.err ? `: ${r.err.split('\n')[0]}` : '.'}`
+      );
+    return r.out;
+  };
+}
 
 const stopped = (driver: RuntimeStatus['driver']): RuntimeStatus => ({
   driver,
@@ -149,7 +163,7 @@ export function createDirectRuntime(
         d.requireRunning(config);
         yield* follow(
           source,
-          async (script) => d.android(config, script).out,
+          checkedShell(async (script) => d.android(config, script)),
           signal,
           sys
         );
@@ -250,7 +264,7 @@ export function createVmRuntime(
       if (source === 'vm' && options.follow) {
         yield* followHostFile(v.paths.console, CONSOLE_TAIL_LINES, {
           signal,
-          sleep: sys.sleep,
+          sleep: (ms) => sys.sleep(ms),
         });
         return;
       }
@@ -267,7 +281,7 @@ export function createVmRuntime(
       if (options.follow) {
         yield* follow(
           source,
-          async (script) => (await v.exec(config, sh(script))).out,
+          checkedShell((script) => v.exec(config, sh(script))),
           signal,
           sys
         );
