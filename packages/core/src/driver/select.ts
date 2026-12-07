@@ -91,15 +91,19 @@ export function toProbe(
   return probe;
 }
 
-/** direct 가 되면 direct, 아니면 vm, 둘 다 안 되면 null. 두 드라이버를 모두 점검한다 (doctor 가 둘 다 보여 준다) */
+/** direct 가 되면 direct, 아니면 vm, 둘 다 안 되면 null. prefer 를 주면 그 드라이버만(쓸 수 없으면 null). 두 드라이버를 모두 점검한다 (doctor 가 둘 다 보여 준다) */
 export function createDriverSelector(drivers: {
   direct: RuntimeDriver;
   vm: RuntimeDriver;
 }): DriverSelector {
   return {
-    async select() {
+    async select(prefer) {
       const probes = [await drivers.direct.probe(), await drivers.vm.probe()];
       const [direct, vm] = probes as [DriverProbe, DriverProbe];
+      if (prefer) {
+        const wanted = prefer === 'direct' ? direct : vm;
+        return { driver: wanted.usable ? drivers[prefer] : null, probes };
+      }
       const pick = recommendDriver({ direct: direct.checks, vm: vm.checks });
       return {
         driver: pick.driver === null ? null : drivers[pick.driver],
