@@ -65,7 +65,9 @@ if [ "$GOT" != "$QEMU_SHA256" ]; then
 fi
 rm -rf "$WORK/src" "$WORK/build" "$WORK/destdir" "$WORK/pkg" "$WORK/py"
 mkdir -p "$WORK/src"
-tar -xJf "$TARBALL" -C "$WORK/src"
+# roms/(펌웨어 소스 — 미리 빌드한 pc-bios/ 를 쓴다)와 tests/lcitool 은 빌드에 쓰지 않는다. 그 안의 심볼릭 링크를
+# MSYS2 의 tar 가 만들지 못해 Windows 에서 실패하므로 풀지 않는다. 배포하는 소스 묶음은 이 파일 그대로다.
+tar -xJf "$TARBALL" -C "$WORK/src" --exclude="qemu-$QEMU_VERSION/roms" --exclude="qemu-$QEMU_VERSION/tests/lcitool"
 SRC="$WORK/src/qemu-$QEMU_VERSION"
 
 # ── 설정과 빌드 ───────────────────────────────────────────────────────────────
@@ -86,7 +88,11 @@ CONFIGURE=(
 [ "$TARGET" = aarch64 ] && CONFIGURE+=(--enable-fdt=system)
 case "$OS" in
   linux) CONFIGURE+=(--enable-kvm) ;;
-  darwin) CONFIGURE+=(--enable-hvf) ;;
+  darwin)
+    # libfdt 는 pkg-config 없이 찾으므로(meson 의 find_library) Homebrew 폴더를 알려 준다
+    BREW=$(brew --prefix)
+    CONFIGURE+=(--enable-hvf --extra-cflags="-I$BREW/include" --extra-ldflags="-L$BREW/lib")
+    ;;
   win32) CONFIGURE+=(--enable-whpx) ;;
 esac
 
