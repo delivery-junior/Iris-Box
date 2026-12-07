@@ -50,7 +50,7 @@ import {
   type BotMessage,
 } from './bot-messages.ts';
 import { AllowedHostsAcks } from './allowed-hosts.ts';
-import type { NodeRunner } from './node-runner.ts';
+import { withNodeFirst, type NodeRunner } from './node-runner.ts';
 
 export type BotStatus = MethodOutput<'bot.status'>;
 export type BotLogLine = EventPayload<'bot.log'>;
@@ -494,13 +494,21 @@ export class BotManager implements BotLink {
     observe?: (stream: 'stdout' | 'stderr', line: string) => void
   ): { child: SupervisedChild; handle: ChildHandle } {
     const prefix = stage === 'sandbox' ? '[샌드박스] ' : '';
+    const runner = this.deps.runner;
+    // 스크립트(tsc 등)가 PATH 에서 찾는 `node` 가 이 실행기의 Node 가 되게 (Node.js 를 설치하지 않은 컴퓨터에서도).
+    // 띄울 때마다 묻는다 — 설정에서 실행기를 바꿀 수 있고, 대리 스크립트는 같은 내용이면 다시 쓰지 않는다
+    const nodeDir = runner.nodeDir(this.deps.homeDir);
     const child = this.supervisor.start(
       `bot:${projectId}:${stage}`,
       {
         cmd: command.cmd,
         args: command.args,
         cwd: spec.cwd,
-        env: { ...spec.env, ...command.env },
+        env: withNodeFirst(
+          { ...spec.env, ...command.env },
+          nodeDir,
+          runner.platform
+        ),
         ipc: spec.ipc,
       },
       {
