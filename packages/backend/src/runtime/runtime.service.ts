@@ -13,6 +13,7 @@ import {
   DRIVER_IDS,
   IrisBoxError,
   type AcceleratorStatus,
+  type ControlChannelStatus,
   type EnableAcceleratorResult,
   isIrisBoxError,
   type ArtifactStore,
@@ -57,6 +58,16 @@ export interface AcceleratorControl {
   enable(): Promise<EnableAcceleratorResult>;
 }
 
+/**
+ * vm 드라이버의 제어 채널 허용 (core 의 createControlChannelControl). Windows 는 인증 없는 127.0.0.1 TCP 로 VM 을 다뤄야 해서
+ * 사용자가 허용해야 vm 방식이 켜진다. 허용은 이 앱의 설정 파일(<설정 폴더>/.env)에 남는다.
+ */
+export interface ControlChannelControl {
+  status(): Promise<ControlChannelStatus>;
+  /** 화면에서 사용자가 고른 뒤에만 부른다 */
+  set(allowed: boolean): Promise<ControlChannelStatus>;
+}
+
 export interface RuntimeDeps {
   selector: DriverSelector;
   artifacts: ArtifactStore;
@@ -72,6 +83,8 @@ export interface RuntimeDeps {
   instance?: LocalInstance;
   /** 없으면 runtime.accelerator · runtime.enableAccelerator 는 "아직 만들지 않은 기능" */
   accelerator?: AcceleratorControl;
+  /** 없으면 runtime.controlChannel · runtime.setControlChannel 은 "아직 만들지 않은 기능" */
+  controlChannel?: ControlChannelControl;
 }
 
 /** 로그 한 줄의 최대 글자 수 (화면으로 가는 값) */
@@ -460,6 +473,30 @@ export class RuntimeService {
         });
     }
     return this.enabling;
+  }
+
+  async controlChannel(): Promise<MethodOutput<'runtime.controlChannel'>> {
+    const control = this.deps.controlChannel;
+    if (!control) throw notImplemented('runtime.controlChannel');
+    return control.status();
+  }
+
+  /**
+   * 제어 채널 허용을 바꾼다. 켜기·끄기·설치와 한 줄로 세운다 — 켜는 도중에 허용을 끄면 그 VM 을 다루지 못하게 된다
+   * (드라이버도 켜져 있는 VM 이면 끄기를 거절한다)
+   */
+  async setControlChannel(
+    allowed: boolean
+  ): Promise<MethodOutput<'runtime.setControlChannel'>> {
+    const control = this.deps.controlChannel;
+    if (!control) throw notImplemented('runtime.setControlChannel');
+    return this.exclusive(async () => {
+      const result = await control.set(allowed);
+      this.log.info('vm 제어 채널 허용을 바꿨습니다', {
+        allowed: result.allowed,
+      });
+      return result;
+    });
   }
 
   async openScreen(): Promise<MethodOutput<'runtime.openScreen'>> {

@@ -509,6 +509,7 @@ export const FIXES: Record<HostOs, Record<DriverId, readonly string[]>> = {
     vm: [
       'BIOS/UEFI 설정에서 가상화(Intel VT-x · AMD-V)를 켭니다.',
       '위의 "가속 켜기" 단추로 "Windows 하이퍼바이저 플랫폼"을 켜고(관리자 권한 창에서 "예") 컴퓨터를 다시 시작합니다.',
+      '혼자 쓰는 PC 라면 아래 "제어 채널" 칸에서 "이 PC 는 나 혼자 씁니다 — 제어 채널 켜기"를 체크합니다.',
     ],
   },
   mac: {
@@ -570,6 +571,24 @@ export const ACCEL = {
   copied: '복사했습니다',
   copyFailed:
     '복사하지 못했습니다. 명령을 마우스로 끌어 선택한 뒤 Ctrl+C 로 복사하세요.',
+} as const;
+
+/**
+ * vm 방식의 제어 채널 (처음 설정의 점검 단계, 설정 → 실행 방식). Windows 에서만 보인다: 앱이 VM 을 다루는 통로를
+ * 인증 없는 127.0.0.1 TCP 포트로 열어야 해서, 사용자가 "이 PC 는 나 혼자 쓴다"고 골라야 켠다 (core 의 CONTROL_TEXT).
+ */
+export const CONTROL = {
+  title: '제어 채널',
+  lead: 'Windows 에서 vm 방식을 쓰려면 이것을 켜야 합니다. 앱이 안드로이드 VM 을 조종하는 통로를 이 컴퓨터 안의 포트(127.0.0.1)로 엽니다.',
+  risk: '이 통로에는 비밀번호가 없어서, 이 PC 를 함께 쓰는 다른 사람(다른 Windows 계정)이나 그 사람이 실행한 프로그램도 안드로이드를 조종할 수 있습니다.',
+  consent: '이 PC 는 나 혼자 씁니다 — 제어 채널 켜기',
+  on: { tone: 'warn', text: '켜짐' } satisfies TagText,
+  off: { tone: 'bad', text: '꺼짐' } satisfies TagText,
+  offNote:
+    '다른 사람과 함께 쓰는 PC 라면 켜지 마세요. 그때는 Windows 에서 vm 방식을 쓸 수 없습니다.',
+  onNote:
+    '켜 두었습니다. 나중에 이 PC 를 다른 사람과 함께 쓰게 되면 체크를 풀어 끄세요 (안드로이드를 끈 뒤에).',
+  saving: '바꾸는 중…',
 } as const;
 
 /** 설정 → 프로젝트 → 허용 주소 (docs/STUDIO.md 2.6, 화면 9) */

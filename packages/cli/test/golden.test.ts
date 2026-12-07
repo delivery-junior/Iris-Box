@@ -51,6 +51,11 @@ const DOCTOR_LINE =
   '  iris-box doctor                이 컴퓨터에서 돌릴 수 있는지 확인';
 const ACCEL_LINE =
   '  iris-box accel [enable]        가상화 가속(KVM·WHPX·HVF) 상태 / Windows 에서 켜기 (관리자 권한 창이 뜹니다)';
+// Windows 의 vm 제어 채널 허용 옵션이 생겼다
+const INIT_LINE =
+  '  iris-box init                  설정과 접속 토큰 만들기 (~/.iris-box)';
+const TCP_CONTROL_LINE =
+  '  iris-box init --tcp-control    Windows 의 vm 제어 채널(127.0.0.1 TCP, 인증 없음) 허용 — 혼자 쓰는 PC 에서만 (거두기: --no-tcp-control)';
 const helpChanged = (o: Outcome): Outcome => ({
   ...o,
   out: o.out.map((l) =>
@@ -60,6 +65,7 @@ const helpChanged = (o: Outcome): Outcome => ({
       .replace(OLD_BACKUP_LINE, NEW_BACKUP_LINE)
       .replace(SHELL_LINE, `${SHELL_LINE}\n${SCREEN_LINE}`)
       .replace(DOCTOR_LINE, `${DOCTOR_LINE}\n${ACCEL_LINE}`)
+      .replace(INIT_LINE, `${INIT_LINE}\n${TCP_CONTROL_LINE}`)
   ),
 });
 
@@ -194,6 +200,7 @@ it('기록: 모든 시나리오가 있고, 일부러 바꾼 것은 정말 달라
     NEW_LOGS_LINE,
     NEW_BACKUP_LINE,
     SCREEN_LINE,
+    TCP_CONTROL_LINE,
   ])
     assert.ok(HELP.includes(line), line);
   assert.ok(golden.outcomes[0]!.out[0]!.includes(OLD_BUILD_LINE));

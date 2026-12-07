@@ -1,0 +1,80 @@
+import { it } from 'vitest';
+// iris-box init --tcp-control · --no-tcp-control — Windows 의 vm 제어 채널(인증 없는 127.0.0.1 TCP) 허용을 설정 파일에 남기고 거둔다.
+import assert from 'node:assert/strict';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { main } from '../src/main.ts';
+import { initTcpFlag } from '../src/commands.ts';
+import { ok, vmSys } from './helpers.ts';
+
+const windows = () =>
+  vmSys({
+    platform: 'win32',
+    capture: (cmd) => (cmd === 'powershell.exe' ? ok('1 True False') : null),
+  });
+
+it('initTcpFlag: --tcp-control 은 켜기, --no-tcp-control 은 끄기, 없으면 그대로. 모르는 것·둘 다는 거절', () => {
+  assert.equal(initTcpFlag([]), undefined);
+  assert.equal(initTcpFlag(['--tcp-control']), true);
+  assert.equal(initTcpFlag(['--tcp-control', '--tcp-control']), true);
+  assert.equal(initTcpFlag(['--no-tcp-control']), false);
+  assert.throws(
+    () => initTcpFlag(['--tcp-control', '--no-tcp-control']),
+    /함께 쓸 수 없습니다/
+  );
+  assert.throws(
+    () => initTcpFlag(['--force']),
+    /모르는 init 옵션입니다: --force/
+  );
+});
+
+it('init --tcp-control: Windows 에서 설정 파일에 허용을 남기고, doctor 의 "제어 채널" 이 허용으로 바뀐다. --no-tcp-control 로 거둔다', async () => {
+  const sys = windows();
+  const file = join(sys.home, '.env');
+  // 가짜 System 의 docker 는 direct 를 통과시키므로 종료 코드는 보지 않고 vm 의 "제어 채널" 줄만 본다
+  await main(['doctor'], sys);
+  const before = sys.lines.out.join('\n');
+  assert.match(before, /제어 채널/);
+  assert.ok(
+    before.includes(
+      `\`iris-box init --tcp-control\` 을 실행하세요 (설정 파일 ${file} 에 IRIS_BOX_VM_TCP_CONTROL=1 을 넣습니다)`
+    )
+  );
+
+  assert.equal(await main(['init', '--tcp-control'], sys), 0);
+  assert.match(readFileSync(file, 'utf8'), /^IRIS_BOX_VM_TCP_CONTROL=1$/m);
+  assert.match(readFileSync(file, 'utf8'), /^IRIS_TOKEN=[0-9a-f]{64}$/m);
+  assert.match(sys.lines.out.at(-2)!, /허용했습니다.*--no-tcp-control/);
+
+  sys.lines.out.length = 0;
+  await main(['doctor'], sys);
+  assert.match(sys.lines.out.join('\n'), /IRIS_BOX_VM_TCP_CONTROL=1 로 허용함/);
+
+  assert.equal(await main(['init', '--no-tcp-control'], sys), 0);
+  assert.doesNotMatch(readFileSync(file, 'utf8'), /TCP_CONTROL/);
+  assert.match(sys.lines.out.at(-2)!, /거뒀습니다/);
+});
+
+it('init --no-tcp-control: vm 이 켜져 있으면 거절하고 설정을 그대로 둔다', async () => {
+  const sys = windows();
+  assert.equal(await main(['init', '--tcp-control'], sys), 0);
+  const file = join(sys.home, '.env');
+  const kept = readFileSync(file, 'utf8');
+  mkdirSync(sys.vmDir, { recursive: true });
+  writeFileSync(join(sys.vmDir, 'qemu.pid'), '777\n');
+  assert.equal(await main(['init', '--no-tcp-control'], sys), 1);
+  assert.match(sys.lines.err.at(-1)!, /^오류: .*안드로이드를 끈 뒤/);
+  assert.equal(readFileSync(file, 'utf8'), kept);
+});
+
+it('init --tcp-control: 유닉스 소켓을 쓰는 운영체제에서는 할 일이 없다고 알린다 (설정은 만든다)', async () => {
+  const sys = vmSys();
+  assert.equal(await main(['init', '--tcp-control'], sys), 1);
+  assert.match(sys.lines.err.at(-1)!, /^오류: .*유닉스 소켓/);
+  assert.doesNotMatch(
+    readFileSync(join(sys.home, '.env'), 'utf8'),
+    /TCP_CONTROL/
+  );
+  assert.equal(await main(['init', '--bogus'], sys), 1);
+  assert.match(sys.lines.err.at(-1)!, /모르는 init 옵션/);
+});

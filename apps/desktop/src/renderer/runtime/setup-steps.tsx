@@ -13,6 +13,7 @@ import {
 import { useEffect, useState } from 'react';
 import { AcceleratorPanel } from './Accelerator.tsx';
 import { ConnectionForm } from './Connections.tsx';
+import { ControlChannelPanel } from './ControlChannel.tsx';
 import {
   effectiveDriver,
   readDriverChoice,
@@ -201,6 +202,8 @@ export function CheckStep({
           ))}
           {/* vm 방식의 가속: 쓸 수 없으면 까닭과 할 일, Windows 는 "가속 켜기" 단추 */}
           <AcceleratorPanel client={client} onChanged={probe.reload} />
+          {/* Windows 의 vm 방식: 제어 채널을 "나 혼자 쓴다"로 켜야 쓸 수 있다. 바꾸면 점검을 다시 한다 */}
+          <ControlChannelPanel client={client} onChanged={probe.reload} />
           <p className="dj-note">{c.choiceNote}</p>
           <Button onClick={probe.reload}>{c.recheck}</Button>
         </>

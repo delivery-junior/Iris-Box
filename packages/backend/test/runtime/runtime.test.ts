@@ -60,8 +60,8 @@ describe('runtime 영역 — 조립', () => {
   });
 });
 
-describe('runtime.controlChannel · runtime.setControlChannel (자리 표시)', () => {
-  it('처리기가 채워지기 전에는 not-implemented — 설정을 건드리지 않는다', async () => {
+describe('runtime.controlChannel · runtime.setControlChannel', () => {
+  it('제어 채널을 다루는 것이 꽂히지 않았으면 not-implemented — 설정을 건드리지 않는다', async () => {
     const { backend, call } = await start(fakeDriver());
     expect(errorOf(await call('runtime.controlChannel')).code).toBe(
       'not-implemented'
@@ -77,6 +77,71 @@ describe('runtime.controlChannel · runtime.setControlChannel (자리 표시)', 
       errorOf(await call('runtime.setControlChannel', { allowed: 'yes' })).code
     ).toBe('invalid');
     await backend.close();
+  });
+
+  it('상태를 그대로 돌려주고, 바꾼 값을 넘긴 뒤 로그에 한 줄 남긴다. 드라이버의 거절은 그 오류 그대로', async () => {
+    let allowed = false;
+    const sets: boolean[] = [];
+    const { backend, call, records } = await start(fakeDriver(), {
+      controlChannel: {
+        status: async () => ({ required: true, allowed }),
+        set: async (next) => {
+          sets.push(next);
+          if (!next && allowed)
+            throw new IrisBoxError(
+              'runtime',
+              '안드로이드를 끈 뒤 다시 하세요.'
+            );
+          allowed = next;
+          return { required: true, allowed };
+        },
+      },
+    });
+    expect(resultOf(await call('runtime.controlChannel'))).toEqual({
+      required: true,
+      allowed: false,
+    });
+    expect(
+      resultOf(await call('runtime.setControlChannel', { allowed: true }))
+    ).toEqual({ required: true, allowed: true });
+    expect(resultOf(await call('runtime.controlChannel'))).toEqual({
+      required: true,
+      allowed: true,
+    });
+    expect(
+      records.find((r) => r.message === 'vm 제어 채널 허용을 바꿨습니다')
+        ?.fields
+    ).toEqual({ allowed: true });
+    expect(
+      errorOf(await call('runtime.setControlChannel', { allowed: false }))
+    ).toEqual({ code: 'runtime', message: '안드로이드를 끈 뒤 다시 하세요.' });
+    expect(sets).toEqual([true, false]);
+    await backend.close();
+  });
+
+  it('켜기·끄기·설치가 진행 중이면 허용을 바꾸지 않는다 (한 번에 하나)', async () => {
+    const driver = fakeDriver();
+    let release!: () => void;
+    driver.hold = new Promise<void>((resolve) => (release = resolve));
+    const sets: boolean[] = [];
+    const h = await start(driver, {
+      controlChannel: {
+        status: async () => ({ required: true, allowed: true }),
+        set: async (next) => {
+          sets.push(next);
+          return { required: true, allowed: next };
+        },
+      },
+    });
+    const first = h.call('runtime.up');
+    await h.until(() => driver.calls.includes('up'));
+    expect(
+      errorOf(await h.call('runtime.setControlChannel', { allowed: false }))
+    ).toEqual({ code: 'runtime', message: RUNTIME_MESSAGES.busy });
+    expect(sets).toEqual([]);
+    release();
+    await first;
+    await h.backend.close();
   });
 });
 

@@ -112,6 +112,22 @@ const ACCEL_MARK = { true: '[확인]', false: '[불가]' } as const;
 const NO_SCRCPY =
   'scrcpy 를 찾지 못했습니다. 설치하세요 (예: sudo apt install scrcpy · brew install scrcpy · https://github.com/Genymobile/scrcpy).';
 
+/** init 의 인자: --tcp-control 이면 true, --no-tcp-control 이면 false, 없으면 undefined. 그 밖의 것·둘 다는 거절 */
+export function initTcpFlag(args: readonly string[]): boolean | undefined {
+  let value: boolean | undefined;
+  for (const arg of args) {
+    if (arg !== '--tcp-control' && arg !== '--no-tcp-control')
+      fail(
+        `모르는 init 옵션입니다: ${arg} (쓸 수 있는 것: --driver, --tcp-control, --no-tcp-control)`
+      );
+    const next = arg === '--tcp-control';
+    if (value !== undefined && value !== next)
+      fail('--tcp-control 과 --no-tcp-control 은 함께 쓸 수 없습니다.');
+    value = next;
+  }
+  return value;
+}
+
 export function createCommands(deps: CommandDeps = {}): CliCommands {
   const direct = ({ sys, home }: CliContext) =>
     createDirectDriver(sys, home, deps);
@@ -175,7 +191,12 @@ export function createCommands(deps: CommandDeps = {}): CliCommands {
       return s.available ? 0 : 1;
     },
 
-    async init({ sys, home, driverFlag }) {
+    /**
+     * 설정과 접속 토큰을 만든다. --tcp-control · --no-tcp-control: vm 드라이버의 인증 없는 TCP 제어 채널(Windows)을
+     * 허용하거나 거둔다 (설정 파일의 IRIS_BOX_VM_TCP_CONTROL). 그 밖의 인자는 거절한다
+     */
+    async init({ sys, home, driverFlag }, ...args) {
+      const tcp = initTcpFlag(args);
       const { envFile, created } = initConfig(home, driverFlag);
       sys.out(`설정: ${envFile}`);
       sys.out(
@@ -183,6 +204,18 @@ export function createCommands(deps: CommandDeps = {}): CliCommands {
           ? '접속 토큰을 새로 만들었습니다 (`iris-box token` 으로 확인).'
           : '기존 접속 토큰을 유지했습니다.'
       );
+      if (tcp !== undefined) {
+        const { allowed } = await createVmDriver(
+          sys,
+          home,
+          deps
+        ).setControlChannel(peekConfig(home), tcp);
+        sys.out(
+          allowed
+            ? 'vm 제어 채널(127.0.0.1 TCP, 인증 없음)을 허용했습니다. 이 컴퓨터를 다른 사람과 함께 쓰게 되면 `iris-box init --no-tcp-control` 로 거두세요.'
+            : 'vm 제어 채널 허용을 거뒀습니다. Windows 에서는 다시 허용하기 전까지 vm 방식을 켤 수 없습니다.'
+        );
+      }
       sys.out('다음: `iris-box doctor` → `iris-box build` → `iris-box up`');
       return 0;
     },

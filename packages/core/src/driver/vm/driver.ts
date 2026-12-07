@@ -22,6 +22,7 @@ import { dirname, join, resolve } from 'node:path';
 import type { ArtifactSpec } from '../../api/artifacts.ts';
 import type {
   AcceleratorStatus,
+  ControlChannelStatus,
   EnableAcceleratorResult,
   ProgressListener,
 } from '../../api/driver.ts';
@@ -33,7 +34,13 @@ import type { ConnectTarget, HostSystem } from '../../api/system.ts';
 import { syncCapture, type AsyncCapture } from '../../host/capture.ts';
 import type { Check } from '../../host/doctor.ts';
 import { irisEndpoint } from '../../host/paths.ts';
-import { bindWarning, fail, type EnvValues } from '../config.ts';
+import {
+  bindWarning,
+  envFileOf,
+  fail,
+  setConfigValue,
+  type EnvValues,
+} from '../config.ts';
 import {
   androidStatus,
   bringUp,
@@ -119,7 +126,37 @@ export interface VmDriverOptions {
    * 데스크톱 백엔드는 막지 않고 시간 제한이 긴 것을 넣는다 (그동안 다른 요청에 답해야 한다)
    */
   elevatedCapture?: AsyncCapture;
+  /**
+   * 사용자가 설정을 어디서 바꾸는지 — 안내 글이 가리킬 곳. cli(기본): `iris-box init` 과 설정 파일(<home>/.env) ·
+   * app: 데스크톱 앱의 화면 (앱의 설정 폴더는 Electron userData 라 ~/.iris-box 가 아니다)
+   */
+  surface?: 'cli' | 'app';
 }
+
+/** 제어 채널 허용 설정의 이름 (설정 파일의 키) */
+export const TCP_CONTROL_KEY = 'IRIS_BOX_VM_TCP_CONTROL';
+
+/** 제어 채널(Windows 의 인증 없는 TCP)에 대한 안내. 점검의 "제어 채널" 줄과 켜기 실패 글이 쓴다 */
+export const CONTROL_TEXT = {
+  risk: 'VM 을 다루는 채널(QMP·게스트 에이전트)을 이 컴퓨터의 127.0.0.1 TCP 포트로 엽니다. 인증이 없어 같은 컴퓨터의 다른 프로그램·사용자가 VM 에 명령을 보낼 수 있습니다.',
+  allowed: {
+    cli: `(${TCP_CONTROL_KEY}=1 로 허용함)`,
+    app: '(앱의 설정에서 허용함)',
+  },
+  how: {
+    cli: (envFile: string) =>
+      `혼자 쓰는 컴퓨터에서 이 위험을 받아들인다면 \`iris-box init --tcp-control\` 을 실행하세요 (설정 파일 ${envFile} 에 ${TCP_CONTROL_KEY}=1 을 넣습니다).`,
+    app: '혼자 쓰는 컴퓨터라면 앱의 "제어 채널" 칸(처음 설정의 점검 단계, 설정 → 실행 방식)에서 "이 PC 는 나 혼자 씁니다 — 제어 채널 켜기"를 고르세요.',
+  },
+  refused: {
+    cli: '이 운영체제에서는 VM 제어 채널을 인증 없는 127.0.0.1 TCP 포트로 열어야 합니다. `iris-box doctor` 의 "제어 채널" 항목을 읽고, 받아들인다면 `iris-box init --tcp-control` 을 실행하세요.',
+    app: '이 운영체제에서는 VM 제어 채널을 인증 없는 127.0.0.1 TCP 포트로 열어야 합니다. 설정 → 실행 방식의 "제어 채널" 칸을 읽고, 혼자 쓰는 컴퓨터라면 켜세요.',
+  },
+  notRequired:
+    '이 운영체제에서는 VM 제어 채널에 유닉스 소켓을 써서 따로 허용할 것이 없습니다.',
+  stopFirst:
+    'vm 방식의 안드로이드가 켜져 있는 동안에는 제어 채널을 끌 수 없습니다 (끄면 그 VM 을 다룰 수 없게 됩니다). 안드로이드를 끈 뒤 다시 하세요.',
+} as const;
 
 /** 화면 보기 동안만 열린 adb 포트 (+ 이 설치의 키) */
 export interface VmAdbForward {
@@ -154,6 +191,7 @@ export function createVmDriver(
     freePort = freeLoopbackPort,
     capture = syncCapture(sys),
     elevatedCapture = syncCapture(sys),
+    surface = 'cli',
   }: VmDriverOptions = {}
 ) {
   const dir = join(home, 'vm');
@@ -210,17 +248,21 @@ export function createVmDriver(
 
   /** 인증 없는 TCP 제어 채널은 사용자가 설정으로 직접 허용했을 때만 쓴다 (유닉스 소켓을 못 쓰는 Windows). 기본은 꺼짐 */
   const tcpControlAllowed = (config: Readonly<EnvValues>) =>
-    config.IRIS_BOX_VM_TCP_CONTROL === '1';
+    config[TCP_CONTROL_KEY] === '1';
+
+  const controlStatus = (
+    config: Readonly<EnvValues>
+  ): ControlChannelStatus => ({
+    required: host?.control === 'tcp',
+    allowed: tcpControlAllowed(config),
+  });
 
   function control(config: Readonly<EnvValues>): QemuControl {
     const spec = host as HostSpec;
     if (spec.control === 'unix')
       return { kind: 'unix', qmp: paths.qmp, agent: paths.agent };
     if (!tcpControlAllowed(config))
-      fail(
-        '이 운영체제에서는 VM 제어 채널을 인증 없는 127.0.0.1 TCP 포트로 열어야 합니다. `iris-box doctor` 의 "제어 채널" 항목을 읽고, 받아들인다면 IRIS_BOX_VM_TCP_CONTROL=1 을 설정하세요.',
-        'config'
-      );
+      fail(CONTROL_TEXT.refused[surface], 'config');
     const ports = spec.tcpPorts as { qmp: number; agent: number };
     return {
       kind: 'tcp',
@@ -483,19 +525,14 @@ export function createVmDriver(
       else add('fail', '게스트 이미지', guest.problem);
 
       if (host.control === 'tcp') {
-        const risk =
-          'VM 을 다루는 채널(QMP·게스트 에이전트)을 이 컴퓨터의 127.0.0.1 TCP 포트로 엽니다. 인증이 없어 같은 컴퓨터의 다른 프로그램·사용자가 VM 에 명령을 보낼 수 있습니다.';
+        const { risk, allowed, how } = CONTROL_TEXT;
         if (tcpControlAllowed(config))
-          add(
-            'warn',
-            '제어 채널',
-            `${risk} (IRIS_BOX_VM_TCP_CONTROL=1 로 허용함)`
-          );
+          add('warn', '제어 채널', `${risk} ${allowed[surface]}`);
         else
           add(
             'fail',
             '제어 채널',
-            `${risk} 혼자 쓰는 컴퓨터에서 이 위험을 받아들인다면 설정(~/.iris-box/.env)에 IRIS_BOX_VM_TCP_CONTROL=1 을 넣으세요.`
+            `${risk} ${surface === 'app' ? how.app : how.cli(envFileOf(home))}`
           );
       }
       const warning = bindWarning(config);
@@ -787,6 +824,32 @@ export function createVmDriver(
       if (status.available) return { rebootRequired: false };
       if (!status.canEnable) fail(status.detail, 'input');
       return enableWhpx(sys.platform, elevatedCapture);
+    },
+
+    /** 제어 채널을 허용해야 하는지(Windows), 허용했는지 (아무것도 바꾸지 않는다) */
+    controlChannel: (config: Readonly<EnvValues>): ControlChannelStatus =>
+      controlStatus(config),
+
+    /**
+     * 제어 채널 허용을 켜고 끈다 — 설정 파일(<home>/.env)의 IRIS_BOX_VM_TCP_CONTROL. 다른 값은 그대로 둔다.
+     * 허용이 필요 없는 운영체제면 IrisBoxError('input'). 우리 VM 이 켜져 있는 동안 끄려 하면 IrisBoxError('runtime') —
+     * 끈 채널로는 켜진 VM 을 확인하지도 끄지도 못해, 남은 QEMU 를 모른 채 다시 켜게 된다.
+     */
+    async setControlChannel(
+      config: Readonly<EnvValues>,
+      allowed: boolean
+    ): Promise<ControlChannelStatus> {
+      const now = controlStatus(config);
+      if (!now.required) fail(CONTROL_TEXT.notRequired, 'input');
+      if (now.allowed === allowed) return now;
+      if (!allowed && (await runningPid(config)))
+        fail(CONTROL_TEXT.stopFirst, 'runtime');
+      const next = setConfigValue(
+        home,
+        TCP_CONTROL_KEY,
+        allowed ? '1' : undefined
+      );
+      return controlStatus(next);
     },
 
     /**

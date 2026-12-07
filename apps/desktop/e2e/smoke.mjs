@@ -80,6 +80,41 @@ try {
   const accelText = (await accel.textContent()) ?? '';
   assert.ok(accelState, '가속 상태 태그가 보여야 합니다');
   console.log(`ok  가상화 가속 칸: ${accelState} — ${accelText.slice(0, 300)}`);
+  // 1-3. 제어 채널 칸: Windows 에서만 보인다. 체크 하나로 켜면 진짜 백엔드가 앱의 설정 폴더(userData)의 .env 에 남기고,
+  //      풀면 지운다 — 사용자가 파일을 열거나 명령을 칠 일이 없는지 실제 Windows 실행기에서 본다
+  const control = page.getByTestId('control-channel');
+  const envFile = join(userData, '.env');
+  const envText = () =>
+    existsSync(envFile) ? readFileSync(envFile, 'utf8') : '';
+  if (process.platform === 'win32') {
+    await control.waitFor({ timeout: 60_000 });
+    const consent = page.getByRole('checkbox', {
+      name: '이 PC 는 나 혼자 씁니다 — 제어 채널 켜기',
+    });
+    assert.equal(await page.getByTestId('control-state').textContent(), '꺼짐');
+    await consent.check();
+    await page
+      .getByTestId('control-state')
+      .filter({ hasText: '켜짐' })
+      .waitFor({ timeout: 15_000 });
+    assert.match(envText(), /^IRIS_BOX_VM_TCP_CONTROL=1$/m);
+    await consent.uncheck();
+    await page
+      .getByTestId('control-state')
+      .filter({ hasText: '꺼짐' })
+      .waitFor({ timeout: 15_000 });
+    assert.doesNotMatch(envText(), /IRIS_BOX_VM_TCP_CONTROL/);
+    console.log(
+      'ok  제어 채널 칸: 체크로 켜고 끄면 앱의 설정(.env)에 남고 지워진다'
+    );
+  } else {
+    assert.equal(
+      await control.count(),
+      0,
+      '유닉스 소켓을 쓰는 운영체제에는 제어 채널 칸이 없어야 합니다'
+    );
+    console.log('ok  제어 채널 칸: 이 운영체제에는 없다');
+  }
   await page.getByRole('button', { name: '홈', exact: true }).click();
   await version.waitFor({ timeout: 15_000 });
   console.log('ok  화면 틀: 사이드바로 화면을 옮긴다');
