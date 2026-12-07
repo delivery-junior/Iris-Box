@@ -75,6 +75,23 @@ function add(host: string, ports = '', note = '') {
 }
 
 describe('허용 주소', () => {
+  it('"설정 → 허용 주소" 로 왔으면 그 자리로 옮기고 포커스를 둔다', async () => {
+    const scroll = vi.fn();
+    Element.prototype.scrollIntoView = scroll;
+    try {
+      const client = fakeClient(
+        happyHandlers({ 'studio.projects': () => ({ projects: [] }) })
+      );
+      render(<AllowedHostsSection client={client} focus />);
+      const anchor = document.getElementById(ALLOWED_HOSTS_ANCHOR);
+      expect(scroll).toHaveBeenCalledWith({ block: 'start' });
+      expect(document.activeElement).toBe(anchor);
+    } finally {
+      delete (Element.prototype as Partial<Element>).scrollIntoView;
+    }
+    await screen.findByText(ALLOWED.noProject);
+  });
+
   it('2.6 의 설명을 위에 두고, 비었으면 공개 주소로만 요청한다고 적는다', async () => {
     section({});
     expect(await table()).toBeTruthy();

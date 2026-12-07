@@ -1,4 +1,11 @@
-import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { RpcClient } from '@iris-box/contract';
 import type {
@@ -7,7 +14,6 @@ import type {
 } from '../src/renderer/rpc/connect.ts';
 import { BackendBand, Shell } from '../src/renderer/shell/Shell.tsx';
 import { THEME_STORAGE_KEY } from '@iris-box/ui/components';
-import { App } from '../src/renderer/shell/App.tsx';
 import { Root } from '../src/renderer/shell/Root.tsx';
 
 afterEach(() => {
@@ -16,96 +22,19 @@ afterEach(() => {
   document.body.replaceChildren();
 });
 
-function clientReturning(result: Promise<unknown>): RpcClient {
+/** 부를 때마다 not-implemented 로 거절하는 클라이언트 (지금 main 의 백엔드처럼) */
+function emptyClient(): RpcClient {
   return {
-    call: vi.fn(() => result) as unknown as RpcClient['call'],
+    call: vi.fn(() =>
+      Promise.reject(
+        Object.assign(new Error('없음'), { code: 'not-implemented' })
+      )
+    ) as unknown as RpcClient['call'],
     subscribe: vi.fn(() => () => {}),
   };
 }
 
-describe('App (자리 표시 홈)', () => {
-  it('"설계 단계"와 운영에 쓰지 말라는 안내를 보여 준다', () => {
-    render(<App connection={{ state: 'waiting' }} />);
-    expect(screen.getByRole('heading', { name: '설계 단계' })).toBeTruthy();
-    expect(screen.getByText(/운영에 쓰지\s+마세요/)).toBeTruthy();
-    const state = screen.getByTestId('backend-state');
-    expect(state.textContent).toBe('백엔드 연결 중');
-    expect(state.className).toBe('dj-tag');
-  });
-
-  it('연결되면 app.ping 을 부르고 백엔드 버전을 보여 준다', async () => {
-    const client = clientReturning(
-      Promise.resolve({ nonce: 'home', backendVersion: '0.0.1', uptimeMs: 5 })
-    );
-    render(<App connection={{ state: 'connected', client }} />);
-    await waitFor(() =>
-      expect(screen.getByTestId('backend-state').textContent).toBe(
-        '백엔드 연결됨'
-      )
-    );
-    expect(client.call).toHaveBeenCalledWith('app.ping', { nonce: 'home' });
-    expect(screen.getByTestId('backend-state').className).toBe(
-      'dj-tag dj-tag-good'
-    );
-    expect(screen.getByTestId('backend-version').textContent).toBe('0.0.1');
-  });
-
-  it('응답이 요청과 다르면 실패로 본다', async () => {
-    const client = clientReturning(
-      Promise.resolve({ nonce: 'other', backendVersion: '0.0.1', uptimeMs: 5 })
-    );
-    render(<App connection={{ state: 'connected', client }} />);
-    expect((await screen.findByRole('alert')).textContent).toBe(
-      '응답이 요청과 맞지 않습니다.'
-    );
-    expect(screen.getByTestId('backend-state').className).toBe(
-      'dj-tag dj-tag-bad'
-    );
-    expect(screen.queryByTestId('backend-version')).toBeNull();
-  });
-
-  it('호출이 실패하면 오류 문구를 그대로 보여 준다', async () => {
-    const client = clientReturning(
-      Promise.reject(new Error('백엔드와의 연결이 끊겼습니다.'))
-    );
-    render(<App connection={{ state: 'connected', client }} />);
-    expect((await screen.findByRole('alert')).textContent).toBe(
-      '백엔드와의 연결이 끊겼습니다.'
-    );
-    expect(screen.getByTestId('backend-state').textContent).toBe(
-      '백엔드 연결 실패'
-    );
-  });
-
-  it('화면이 사라진 뒤에 온 응답은 버린다', async () => {
-    let resolve: (value: unknown) => void = () => {};
-    let reject: (error: Error) => void = () => {};
-    const ok = clientReturning(new Promise((r) => (resolve = r)));
-    const first = render(
-      <App connection={{ state: 'connected', client: ok }} />
-    );
-    first.unmount();
-    const bad = clientReturning(new Promise((_r, j) => (reject = j)));
-    const second = render(
-      <App connection={{ state: 'connected', client: bad }} />
-    );
-    second.unmount();
-    await act(async () => {
-      resolve({ nonce: 'home', backendVersion: '0.0.1', uptimeMs: 1 });
-      reject(new Error('late'));
-      await Promise.resolve();
-    });
-    expect(screen.queryByTestId('backend-state')).toBeNull();
-  });
-
-  it('앱 밖(브라우저)에서 열리면 경고 색으로 알린다 — 주황이 아니다', () => {
-    render(<App connection={{ state: 'unavailable' }} />);
-    const state = screen.getByTestId('backend-state');
-    expect(state.textContent).toBe('앱 밖에서 열림');
-    expect(state.className).toBe('dj-tag dj-tag-warn');
-    expect(screen.getByText(/앱 안에서만 백엔드와 연결됩니다/)).toBeTruthy();
-  });
-});
+const WAITING = '백엔드와 연결하는 중입니다.';
 
 // ── Root: 포트를 받아 연결한다 ───────────────────────────────────────────
 function fakeWindow() {
@@ -121,6 +50,7 @@ function fakeWindow() {
         return () => void statusListeners.delete(listener);
       },
       windowControl,
+      pick: vi.fn(async () => ({ canceled: true }) as const),
     },
     addEventListener: (_type, listener) => void listeners.add(listener),
     removeEventListener: (_type, listener) => void listeners.delete(listener),
@@ -146,10 +76,12 @@ function fakeWindow() {
   };
 }
 
+type SentFrame = { t: string; id: number; method?: string };
+
 function fakePort() {
-  const sent: { t: string; id: number }[] = [];
+  const sent: SentFrame[] = [];
   const port = {
-    postMessage: (frame: { t: string; id: number }) => void sent.push(frame),
+    postMessage: (frame: SentFrame) => void sent.push(frame),
     onmessage: null as ((event: { data: unknown }) => void) | null,
     onclose: null as (() => void) | null,
     start: vi.fn(),
@@ -162,35 +94,37 @@ function fakePort() {
   };
 }
 
+/** 홈이 부른 app.ping 에 답한다 (홈은 그 밖의 것도 부른다) */
+async function answerPing(
+  port: ReturnType<typeof fakePort>,
+  backendVersion: string
+) {
+  await waitFor(() =>
+    expect(port.sent.some((f) => f.method === 'app.ping')).toBe(true)
+  );
+  const request = port.sent.find((f) => f.method === 'app.ping') as SentFrame;
+  await port.receive({
+    t: 'res',
+    id: request.id,
+    ok: true,
+    result: { nonce: 'home', backendVersion, uptimeMs: 3 },
+  });
+}
+
 describe('Root', () => {
-  it('포트가 오고 인사를 받으면 연결하고 ping 결과를 보여 준다', async () => {
+  it('포트가 오고 인사를 받으면 연결하고, 홈이 백엔드와 왕복한 결과를 보여 준다', async () => {
     const fake = fakeWindow();
     render(<Root target={fake.target} />);
-    expect(screen.getByTestId('backend-state').textContent).toBe(
-      '백엔드 연결 중'
-    );
+    expect(screen.getByText(WAITING)).toBeTruthy();
     expect(fake.target.irisBox?.connect).toHaveBeenCalledTimes(1);
 
     const port = fake.arrive();
     await port.receive({ t: 'hello', protocol: 1, backendVersion: '0.0.1' });
-    await waitFor(() => expect(port.sent).toHaveLength(1));
-    expect(port.sent[0]).toEqual({
-      t: 'req',
-      id: 1,
-      method: 'app.ping',
-      params: { nonce: 'home' },
-    });
-    await port.receive({
-      t: 'res',
-      id: 1,
-      ok: true,
-      result: { nonce: 'home', backendVersion: '0.0.1', uptimeMs: 3 },
-    });
+    await answerPing(port, '0.0.1');
     await waitFor(() =>
-      expect(screen.getByTestId('backend-state').textContent).toBe(
-        '백엔드 연결됨'
-      )
+      expect(screen.getByTestId('backend-version').textContent).toBe('0.0.1')
     );
+    expect(screen.queryByText(WAITING)).toBeNull();
   });
 
   it('포트가 다시 오면(백엔드가 다시 뜸) 옛 연결을 닫고 새 포트로 잇는다', async () => {
@@ -198,18 +132,12 @@ describe('Root', () => {
     render(<Root target={fake.target} />);
     const first = fake.arrive();
     await first.receive({ t: 'hello', protocol: 1, backendVersion: '0.0.1' });
-    await waitFor(() => expect(first.sent).toHaveLength(1));
+    await waitFor(() => expect(first.sent.length).toBeGreaterThan(0));
 
     const second = fake.arrive();
     expect(first.port.close).toHaveBeenCalledTimes(1);
     await second.receive({ t: 'hello', protocol: 1, backendVersion: '0.0.2' });
-    await waitFor(() => expect(second.sent).toHaveLength(1));
-    await second.receive({
-      t: 'res',
-      id: 1,
-      ok: true,
-      result: { nonce: 'home', backendVersion: '0.0.2', uptimeMs: 1 },
-    });
+    await answerPing(second, '0.0.2');
     await waitFor(() =>
       expect(screen.getByTestId('backend-version').textContent).toBe('0.0.2')
     );
@@ -220,23 +148,11 @@ describe('Root', () => {
     render(<Root target={fake.target} />);
     const port = fake.arrive();
     await port.receive({ t: 'hello', protocol: 1, backendVersion: '0.0.1' });
-    await waitFor(() => expect(port.sent).toHaveLength(1));
-    await port.receive({
-      t: 'res',
-      id: 1,
-      ok: true,
-      result: { nonce: 'home', backendVersion: '0.0.1', uptimeMs: 3 },
-    });
-    await waitFor(() =>
-      expect(screen.getByTestId('backend-state').textContent).toBe(
-        '백엔드 연결됨'
-      )
-    );
+    await answerPing(port, '0.0.1');
+    await screen.findByTestId('backend-version');
 
     act(() => port.port.onclose?.());
-    expect(screen.getByTestId('backend-state').textContent).toBe(
-      '백엔드 연결 중'
-    );
+    expect(screen.getByText(WAITING)).toBeTruthy();
     expect(screen.queryByTestId('backend-version')).toBeNull();
   });
 
@@ -247,9 +163,7 @@ describe('Root', () => {
     await port.receive({ t: 'hello', protocol: 999, backendVersion: '9.9.9' });
     await act(async () => {});
     expect(port.sent).toHaveLength(0);
-    expect(screen.getByTestId('backend-state').textContent).toBe(
-      '백엔드 연결 중'
-    );
+    expect(screen.getByText(WAITING)).toBeTruthy();
   });
 
   it('화면이 사라지면 듣기를 멈추고 연결을 닫는다', () => {
@@ -275,9 +189,9 @@ describe('Root', () => {
       removeEventListener: vi.fn(),
     };
     render(<Root target={target} />);
-    expect(screen.getByTestId('backend-state').textContent).toBe(
-      '앱 밖에서 열림'
-    );
+    expect(
+      screen.getByText('이 화면은 Iris-Box 앱 안에서만 백엔드와 연결됩니다.')
+    ).toBeTruthy();
   });
 });
 
@@ -341,7 +255,7 @@ describe('Shell (화면 틀)', () => {
     expect(
       screen.getByRole('button', { name: '홈' }).getAttribute('aria-current')
     ).toBe('page');
-    expect(screen.getByRole('heading', { name: '설계 단계' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: '홈' })).toBeTruthy();
 
     act(() => screen.getByRole('button', { name: '방' }).click());
     expect(
@@ -352,7 +266,30 @@ describe('Shell (화면 틀)', () => {
     ).toBeNull();
     expect(screen.getByRole('main', { name: '방' })).toBeTruthy();
     expect(screen.getByText('아직 만들지 않은 화면입니다')).toBeTruthy();
-    expect(screen.queryByRole('heading', { name: '설계 단계' })).toBeNull();
+    expect(screen.queryByRole('heading', { name: '홈' })).toBeNull();
+  });
+
+  it('실행 화면(WP-12)을 잇는다: 화면 보기, 설정의 테마·비밀값 보호', async () => {
+    const client = emptyClient();
+    render(
+      <Shell
+        connection={{ state: 'connected', client }}
+        status={{ state: 'ready', secretProtection: 'weak' }}
+      />
+    );
+    act(() => screen.getByRole('button', { name: '화면 보기' }).click());
+    expect(screen.getByRole('heading', { name: '화면 보기' })).toBeTruthy();
+    act(() => screen.getByRole('button', { name: '설정' }).click());
+    expect(screen.getByTestId('secret-protection').textContent).toBe(
+      '파일 권한만'
+    );
+    // 설정의 테마와 위 막대의 테마가 같은 값이다
+    fireEvent.click(screen.getByRole('radio', { name: '어둡게' }));
+    expect(document.documentElement.dataset.theme).toBe('dark');
+    expect(
+      screen.getByRole('radio', { name: '어둡게' }).getAttribute('aria-checked')
+    ).toBe('true');
+    await waitFor(() => expect(client.call).toHaveBeenCalled());
   });
 
   it('처음 화면을 고를 수 있고, 앱 밖에서는 테마를 main 에 알리지 않는다', () => {
@@ -439,10 +376,10 @@ describe('진입 파일 (renderer/main.tsx)', () => {
     await act(async () => {
       await import('../src/renderer/main.tsx');
     });
-    expect(screen.getByRole('heading', { name: '설계 단계' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: '홈' })).toBeTruthy();
     // jsdom 에는 preload 가 없다
-    expect(screen.getByTestId('backend-state').textContent).toBe(
-      '앱 밖에서 열림'
-    );
+    expect(
+      screen.getByText('이 화면은 Iris-Box 앱 안에서만 백엔드와 연결됩니다.')
+    ).toBeTruthy();
   });
 });

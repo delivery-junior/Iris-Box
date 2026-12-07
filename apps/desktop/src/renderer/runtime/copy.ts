@@ -165,7 +165,11 @@ export const SETUP = {
     noneUsable:
       '이 컴퓨터에서는 아직 안드로이드를 실행할 수 없습니다. 아래 방법으로 고친 뒤 다시 점검하세요.',
     choiceNote:
-      '방식은 점검 결과로 정해집니다(둘 다 되면 direct). 화면에서 직접 바꾸는 기능은 아직 없습니다.',
+      '자동이면 점검 결과로 고릅니다(둘 다 되면 direct). 직접 고른 방식은 이 컴퓨터에서 쓸 수 없으면 켜지 않습니다.',
+    choiceLabel: '실행 방식 고르기',
+    choiceAuto: '자동',
+    chosenUnusable: (driver: string) =>
+      `고른 ${driver} 방식을 이 컴퓨터에서 쓸 수 없습니다. 아래 방법으로 고치거나 다른 방식을 고르세요.`,
     usable: { tone: 'good', text: '쓸 수 있음' } as TagText,
     unusable: { tone: 'bad', text: '쓸 수 없음' } as TagText,
     chosen: '이 방식으로 실행',
@@ -295,8 +299,11 @@ export const SETTINGS = {
   themeLabel: '테마 고르기',
   driver: '실행 방식',
   driverDescription:
-    '이 컴퓨터에서 안드로이드를 돌리는 방식입니다. 점검 결과로 정해집니다.',
+    '이 컴퓨터에서 안드로이드를 돌리는 방식입니다. 자동이면 점검 결과로 정합니다.',
   driverSelected: '지금 방식',
+  driverChoice: '고르기',
+  driverChoiceDescription:
+    '자동이면 점검 결과로 고릅니다. 바꾼 방식은 다음에 안드로이드를 켤 때부터 씁니다(켜져 있으면 끈 뒤에).',
   driverNone: '쓸 수 있는 방식이 없습니다',
   recheck: '다시 점검',
   connections: '연결',
