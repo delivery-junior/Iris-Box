@@ -11,13 +11,26 @@ import {
   randomBytes,
   type KeyObject,
 } from 'node:crypto';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync,
+  existsSync,
+  linkSync,
+  lstatSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+  type Stats,
+} from 'node:fs';
 import { join } from 'node:path';
 import { fail } from './config.ts';
 
 /** adbd 가 받아들일 공개 키 목록 (안드로이드 안). adbd 는 인증할 때마다 이 파일을 다시 읽는다 */
 export const ADB_KEYS_FILE = '/data/misc/adb/adb_keys';
 const KEY_BITS = 2048;
+/** adbSessionOn 이 인증이 꺼진 안드로이드에서 멈출 때 남기는 말 (오류 첫 줄로 사용자에게 보인다) */
+export const INSECURE =
+  'adb 인증이 꺼진 채 켜져 있어 열지 않습니다(ro.adb.secure=0). iris-box down 뒤 up 으로 다시 켜세요(vm 은 게스트도 새로 만드세요)';
 const WORDS = KEY_BITS / 32;
 const COMMENT = 'iris-box';
 
@@ -39,6 +52,8 @@ const checked = (id: string) => {
  */
 export function adbSessionOn(id: string): string {
   return [
+    // 인증이 꺼진 채 뜬 안드로이드(이 변경 전에 만든 컨테이너·게스트)에서는 켜지 않는다 — 키 없이 누구나 붙는다
+    `{ [ "$(getprop ro.adb.secure)" = 1 ] || { echo "${INSECURE}" >&2; exit 3; }; }`,
     `cat > ${ADB_KEYS_FILE}.new`,
     `chown system:shell ${ADB_KEYS_FILE}.new`,
     `chmod 640 ${ADB_KEYS_FILE}.new`,
@@ -117,7 +132,8 @@ export function generateAdbPrivateKey(): string {
 
 /**
  * 이 설치의 adb 키. 없으면 만든다 (home/adb/adbkey, 폴더 700 · 파일 600).
- * 두 프로세스가 동시에 만들어도 먼저 쓴 쪽 하나만 남는다('wx').
+ * 새 키는 옆 임시 파일에 다 쓴 뒤 하드 링크로 내놓는다 — 다른 프로세스는 다 쓴 키만 보고, 동시에 만들면 먼저 건 쪽 하나만 남는다.
+ * 이미 있으면 보통 파일인지 보고(심볼릭 링크 등은 거절) 권한이 넓어져 있으면 700 · 600 으로 좁힌다.
  */
 export function ensureAdbKey(
   home: string,
@@ -126,11 +142,20 @@ export function ensureAdbKey(
   const dir = join(home, 'adb');
   const keyFile = join(dir, 'adbkey');
   mkdirSync(dir, { recursive: true, mode: 0o700 });
-  try {
-    writeFileSync(keyFile, generate(), { flag: 'wx', mode: 0o600 });
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
+  narrow(dir, 0o700, (s) => s.isDirectory());
+  // 끊긴 심볼릭 링크도 없는 것으로 보지만, 링크는 EEXIST 로 실패하고 아래에서 거절된다
+  if (!existsSync(keyFile)) {
+    const temp = `${keyFile}.${process.pid}.${randomBytes(4).toString('hex')}`;
+    try {
+      writeFileSync(temp, generate(), { flag: 'wx', mode: 0o600 });
+      linkSync(temp, keyFile);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
+    } finally {
+      rmSync(temp, { force: true });
+    }
   }
+  narrow(keyFile, 0o600, (s) => s.isFile());
   let key: KeyObject;
   try {
     key = createPublicKey(createPrivateKey(readFileSync(keyFile, 'utf8')));
@@ -141,4 +166,15 @@ export function ensureAdbKey(
     );
   }
   return { keyFile, publicKey: androidPublicKey(key) };
+}
+
+/** 기대한 종류가 아니면 거절하고, 다른 사용자에게 열린 권한이 있으면 mode 로 좁힌다 */
+function narrow(path: string, mode: number, kind: (s: Stats) => boolean): void {
+  const stat = lstatSync(path);
+  if (!kind(stat))
+    fail(
+      `adb 키 경로가 보통 파일·폴더가 아닙니다(심볼릭 링크 등): ${path} — 지우면 다음 화면 보기 때 새로 만듭니다.`,
+      'config'
+    );
+  if (stat.mode & 0o077) chmodSync(path, mode);
 }

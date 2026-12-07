@@ -260,6 +260,28 @@ it('direct openAdb: adbd 를 켜지 못하거나 중계를 열지 못하면 adbd
   assert.equal(offCalls(sys), 1);
 });
 
+it('direct openAdb: 중계를 닫다 실패해도 adbd 는 끈다', async () => {
+  const sys = fakeSys({
+    capture: (_c, args) =>
+      args[0] === 'inspect' && args[2] === '{{.State.Running}}'
+        ? ok('true')
+        : args[0] === 'inspect'
+          ? ok('172.18.0.2')
+          : null,
+  });
+  writeConfig(sys);
+  const f = await createDirectDriver(sys, sys.home, {
+    forward: async () => ({
+      port: 1,
+      close: async () => {
+        throw new Error('relay stuck');
+      },
+    }),
+  }).openAdb({});
+  await assert.rejects(f.close(), /relay stuck/);
+  assert.ok(offId(sys.calls.at(-1)?.args?.at(-1)));
+});
+
 it('direct openAdb: 꺼져 있거나 내부 주소가 없으면 열지 않는다', async () => {
   const off = fakeSys({
     capture: (_c, args) => (args[0] === 'inspect' ? ok('false') : null),
@@ -424,6 +446,46 @@ it('vm openAdb: adbd 를 켜지 못하거나 전달을 더하지 못하면 adbd 
   );
   assert.deepEqual(
     kinds(scripts.map((x) => x.script)).map((k) => k.slice(0, 3)),
+    ['on:', 'off']
+  );
+});
+
+it('vm openAdb: 게스트 에이전트가 켜는 중에 끊기거나 전달을 빼다 실패해도 adbd 는 끈다', async () => {
+  const cut = vmWithMonitor(
+    () => '',
+    USERNET,
+    (script) => {
+      if (onId(script)) throw new Error('agent reset');
+      return {};
+    }
+  );
+  await assert.rejects(
+    createVmDriver(cut.sys, cut.sys.home, {
+      pingTimeoutMs: 5,
+      freePort: async () => 40110,
+    }).openAdb({}),
+    /agent reset/
+  );
+  assert.deepEqual(cut.lines, []);
+  assert.deepEqual(
+    kinds(cut.scripts.map((x) => x.script)).map((k) => k.slice(0, 3)),
+    ['on:', 'off']
+  );
+
+  const qmpGone = vmWithMonitor((line) => {
+    if (line.startsWith('hostfwd_remove')) throw new Error('qmp closed');
+    return '';
+  });
+  const f = await createVmDriver(qmpGone.sys, qmpGone.sys.home, {
+    pingTimeoutMs: 5,
+    freePort: async () => 40111,
+  }).openAdb({});
+  await assert.rejects(
+    f.close(),
+    isCli(/adb 포트를 열지 못했습니다: qmp closed/)
+  );
+  assert.deepEqual(
+    kinds(qmpGone.scripts.map((x) => x.script)).map((k) => k.slice(0, 3)),
     ['on:', 'off']
   );
 });

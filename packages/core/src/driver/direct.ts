@@ -426,8 +426,8 @@ export function createDirectDriver(
         port: relay.port,
         keyFile: key.keyFile,
         close: () =>
-          (closed ??= relay.close().then(() => {
-            // 그 사이 컨테이너를 껐으면 adbd 도 이미 없다 (다음 부팅은 꺼진 채로 뜬다)
+          // 중계를 닫다 실패해도 adbd 는 끈다. 그 사이 컨테이너를 껐으면 adbd 도 이미 없다 (다음 부팅은 꺼진 채로 뜬다)
+          (closed ??= relay.close().finally(() => {
             adbdOff();
           })),
       };

@@ -849,9 +849,13 @@ export function createVmDriver(
       // adbd 끄기는 실패해도 넘어간다 (VM·안드로이드가 이미 꺼졌으면 adbd 도 없다)
       const adbdOff = () =>
         driver.exec(config, sh(adbSessionOff(id))).catch(() => undefined);
-      const on = await driver.exec(config, sh(adbSessionOn(id)), {
-        input: `${key.publicKey}\n`,
-      });
+      const on = await driver
+        .exec(config, sh(adbSessionOn(id)), { input: `${key.publicKey}\n` })
+        .catch(async (error: unknown) => {
+          // 게스트 에이전트가 중간에 끊겼어도 adbd 가 켜졌을 수 있다
+          await adbdOff();
+          throw error;
+        });
       if (!on.ok) {
         await adbdOff();
         fail(
@@ -879,10 +883,12 @@ export function createVmDriver(
           (closed ??= (async () => {
             // 그 사이 VM 을 껐으면 전달도 adbd 도 이미 없다
             if (!(await runningPid(config))) return;
-            const removed = await monitor(
-              `hostfwd_remove ${NETDEV_ID} ${rule}`
-            );
-            await adbdOff();
+            let removed;
+            try {
+              removed = await monitor(`hostfwd_remove ${NETDEV_ID} ${rule}`);
+            } finally {
+              await adbdOff();
+            }
             // not found: 그 사이 다른 화면 보기가 이 전달을 남은 것으로 보고 이미 뺐다
             if (!/removed|not found/.test(removed))
               fail(`VM 의 adb 포트를 닫지 못했습니다: ${removed}`);
