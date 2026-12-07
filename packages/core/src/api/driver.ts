@@ -168,8 +168,11 @@ export interface RuntimeDriver {
 
 /**
  * 쓸 수 있는 드라이버를 고른다: direct 가 되면 direct, 아니면 vm, 둘 다 안 되면 null.
+ * prefer 를 주면 그 드라이버만 본다 — 쓸 수 있으면 그것, 아니면 null (다른 드라이버로 바꾸지 않는다).
  * probes 에는 늘 두 드라이버의 점검 결과가 모두 있다 (doctor 가 둘 다 보여 준다).
  */
 export interface DriverSelector {
-  select(): Promise<{ driver: RuntimeDriver | null; probes: DriverProbe[] }>;
+  select(
+    prefer?: DriverId
+  ): Promise<{ driver: RuntimeDriver | null; probes: DriverProbe[] }>;
 }

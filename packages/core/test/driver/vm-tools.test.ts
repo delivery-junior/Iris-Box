@@ -225,6 +225,14 @@ it('목록에 이 컴퓨터용 QEMU 가 있으면: 점검은 "처음 켤 때 받
     driver.start(CONFIG),
     isCli(/QEMU 를 아직 받지 않았습니다/)
   );
+  // 백업도 받지 않고 멈춘다 (qemu-img 만 쓰는 일에 QEMU 를 내려받지 않는다)
+  mkdirSync(sys.vmDir, { recursive: true });
+  writeFileSync(join(sys.vmDir, 'data.qcow2'), 'DATA-DISK');
+  await assert.rejects(
+    driver.backup(CONFIG, join(sys.base, 'b.tar')),
+    isCli(/QEMU 를 아직 받지 않았습니다/)
+  );
+  assert.deepEqual(store.installs, []);
 
   const progress: Progress[] = [];
   await driver.prepare(CONFIG, (p) => progress.push(p));

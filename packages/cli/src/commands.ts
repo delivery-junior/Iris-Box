@@ -1,10 +1,17 @@
 // iris-box 명령 (드라이버와 상관없는 것 + direct 드라이버). lib/cli.mjs 의 commands 를 옮겼다.
 // 하는 일은 core 의 드라이버가 맡고, 여기서는 인자를 받아 넘기고 끝난 뒤의 안내를 적는다.
-import { IrisBoxError, type ArtifactSpec } from '@iris-box/core';
+import {
+  IrisBoxError,
+  type ArtifactSpec,
+  type HostSystem,
+} from '@iris-box/core';
 import { formatChecks, irisEndpoint } from '@iris-box/core/host';
 import {
   createDirectDriver,
   createVmDriver,
+  checkedShell,
+  followIrisLog,
+  followLogcat,
   initConfig,
   irisInfo,
   loadConfig,
@@ -24,6 +31,36 @@ const KAKAO_DONE = [
   '카카오톡을 설치했습니다. 화면에서 로그인하세요 — 반드시 "서브로 사용하기"(보조 기기)를 고르세요.',
   '그 선택지가 보이지 않으면 로그인하지 말고 멈추세요. 휴대폰의 카카오톡이 로그아웃될 수 있습니다.',
 ];
+
+/** logs 의 인자: --android (logcat), -f / --follow (새 줄을 이어서) */
+export function logFlags(flags: readonly string[]): {
+  android: boolean;
+  follow: boolean;
+} {
+  return {
+    android: flags.includes('--android'),
+    follow: flags.includes('-f') || flags.includes('--follow'),
+  };
+}
+
+/**
+ * 로그를 흘려 읽어 화면에 내보낸다. 명령줄에서는 Ctrl+C(프로세스 종료)로 끝낼 때까지 돌아오지 않는다.
+ * signal 이 멈추면 종료 코드 0 으로 돌아온다.
+ */
+export async function printFollow(
+  sys: HostSystem,
+  android: boolean,
+  shell: (script: string) => Promise<string>,
+  signal: AbortSignal = new AbortController().signal
+): Promise<number> {
+  const follow = android ? followLogcat : followIrisLog;
+  for await (const line of follow(shell, {
+    signal,
+    sleep: (ms) => sys.sleep(ms),
+  }))
+    sys.out(line);
+  return 0;
+}
 
 /** 드라이버에 넘길 것 (테스트에서 Iris-EX APK 의 고정 값을 바꾼다) */
 export interface CommandDeps {
@@ -134,8 +171,17 @@ export function createCommands(deps: CommandDeps = {}): CliCommands {
       return 0;
     },
 
-    async logs(ctx, flag) {
-      return direct(ctx).logs(load(ctx), flag === '--android');
+    async logs(ctx, ...flags) {
+      const { android, follow } = logFlags(flags);
+      const config = load(ctx);
+      const d = direct(ctx);
+      if (!follow) return d.logs(config, android);
+      d.requireRunning(config);
+      return printFollow(
+        ctx.sys,
+        android,
+        checkedShell(async (script) => d.android(config, script))
+      );
     },
 
     async shell(ctx) {

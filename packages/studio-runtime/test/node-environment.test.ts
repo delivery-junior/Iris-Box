@@ -161,24 +161,31 @@ describe('sendRequest — 127.0.0.1 의 시험 서버', () => {
     ...extra,
   });
 
-  it('응답 코드와 본문을 돌려준다 (POST 본문과 헤더를 보낸다)', async () => {
+  it('응답 코드와 본문을 돌려준다 (POST 본문과 헤더를 보내고, Host 는 바꾸지 못한다)', async () => {
     const base = await serve((req, res) => {
       let body = '';
       req.on('data', (c: Buffer) => (body += c.toString()));
       req.on('end', () =>
-        res.writeHead(201).end(`${req.method} ${req.headers['x-a']} ${body}`)
+        res
+          .writeHead(201)
+          .end(
+            `${req.method} ${req.headers['x-a']} ${req.headers.host} ${body}`
+          )
       );
     });
     expect(
       await sendRequest(
         request(`${base}/x`, {
           method: 'POST',
-          headers: { 'x-a': '1' },
+          headers: { 'x-a': '1', HOST: 'internal.example' },
           body: '{}',
         }),
         allowAll
       )
-    ).toEqual({ status: 201, body: 'POST 1 {}' });
+    ).toEqual({
+      status: 201,
+      body: `POST 1 ${new URL(base).host} {}`,
+    });
   });
 
   it('주소가 IP 면 연결 전에 검사한다', async () => {
