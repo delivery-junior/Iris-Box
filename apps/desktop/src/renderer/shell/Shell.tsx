@@ -26,6 +26,7 @@ import { Glyph } from '../icons.tsx';
 import type { BackendStatus, PickKind, PickResult } from '../rpc/connect.ts';
 import {
   HomeScreen,
+  newSetupRun,
   ScreenViewerScreen,
   SettingsScreen,
   useActivityLog,
@@ -140,6 +141,8 @@ export function Shell({
   const unavailable = connection.state === 'unavailable';
   // 활동 기록은 틀이 쥔다 — 어느 메뉴를 보든, 백엔드와 다시 이어져도 계속 쌓이고 홈에 다시 와도 남아 있다
   const activity = useActivityLog(client);
+  // 이번 실행의 처음 설정("나중에 하기"를 눌렀는지 등)도 틀이 쥔다 — 메뉴를 옮겨도 남고, 앱을 다시 열면 새로 시작한다
+  const [setupRun] = useState(newSetupRun);
   // 저장해 둔 테마도 처음 그릴 때 main 에 알린다 (창 테두리·고르기 창이 따라오게)
   useEffect(() => {
     onTheme?.(theme);
@@ -194,6 +197,7 @@ export function Shell({
               unavailable={unavailable}
               pick={pick}
               activity={activity}
+              setupRun={setupRun}
               onOpenLogs={() => {
                 setRoute('logs');
               }}
