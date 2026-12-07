@@ -1,6 +1,6 @@
 # QEMU 의 configure(mkvenv)가 --disable-download 일 때 이미 있어야 하는 파이썬 패키지. build.sh 가 따로 만든 venv 에
 # 해시를 고정해 설치한다 (pip install --require-hashes). 값은 PyPI 의 파일 digest (2026-12-07).
 setuptools==80.9.0 --hash=sha256:062d34222ad13e0cc312a4c02d73f059e86a4acbfbdea8f8f76b28c99f306922
-wheel==0.45.1 --hash=sha256:708e7481cc80179af0e556bbf0cc00b8444c7321e2700b8d8580231d13017248
+wheel==0.46.2 --hash=sha256:33ae60725d69eaa249bc1982e739943c23b34b58d51f1cb6253453773aca6e65 --hash=sha256:3d79e48fde9847618a5a181f3cc35764c349c752e2fe911e65fa17faab9809b0
 # 파이썬 3.10 이하(Ubuntu 22.04)에는 tomllib 가 없어 configure 가 tomli 를 찾는다
 tomli==2.2.1 --hash=sha256:cb55c73c5f4408779d0cf3eef9f762b9c9f147a77de7b258bef0a5628adc85cc ; python_version < "3.11"
