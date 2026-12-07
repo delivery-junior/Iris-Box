@@ -1,6 +1,6 @@
 // bot.* 영역: 사용자 봇 프로세스. createBackend(environment, { areas: { bot: BotAreaModule.register(options) } })
 //
-// options.runner: 봇을 무엇으로 실행하나 — bundledNode({ execPath, npmCli }) (앱에 든 Electron 을 Node 로) 또는
+// options.runner: 봇을 무엇으로 실행하나 — bundledNode({ execPath, npmCli, platform }) (앱에 든 Electron 을 Node 로) 또는
 //   systemNode({ nodePath, platform }) (이 컴퓨터의 Node.js). 어느 쪽을 기본으로 할지는 소유자 결정이다.
 // options.connections: 프로젝트의 connection.profile → Iris 주소·토큰·지문. 값이거나, 다른 영역 모듈이 내놓은 것의 토큰
 //   ({ useExisting: IrisService } — iris 영역의 접속 정보 저장소).
@@ -56,8 +56,11 @@ export {
 } from './allowed-hosts.ts';
 export {
   bundledNode,
+  nodeShim,
+  nodeShimDir,
   npmCliBeside,
   systemNode,
+  withNodeFirst,
   type NodeCommand,
   type NodeRunner,
 } from './node-runner.ts';
