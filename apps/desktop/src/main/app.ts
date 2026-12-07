@@ -1,7 +1,9 @@
 // main 프로세스의 몸통. Electron 을 인자로 받는다 — 진입 파일(main.ts)만 실제 Electron 을 넘긴다.
 // 하는 일: 앱 하나만 띄우기, 창 하나(보안 설정, app:// 주소, 위치 기억), 백엔드 프로세스 띄우고 지켜보기(backend-supervisor.ts),
 // 둘을 잇는 MessagePort, 화면 ↔ main 채널 넷(ipc.ts), 비밀값(secrets.ts), 트레이, 끝낼 때 순서.
-// 남은 것: 갱신(WP-14, main/update/), "봇·안드로이드가 돌고 있으면 트레이에 남기"의 판단(백엔드가 그 상태를 알려 줄 때 — WP-08·09).
+// 갱신은 "새 버전 있음" 알림만(update/, WP-14) — 트레이 메뉴와 운영체제 알림으로 보여 주고 릴리스 페이지를 연다.
+// 남은 것: "봇·안드로이드가 돌고 있으면 트레이에 남기"의 판단(백엔드가 그 상태를 알려 줄 때 — WP-08·09).
+import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import type { BackendEnvironment } from '@iris-box/backend';
 import {
@@ -39,6 +41,11 @@ import {
   isAppUrl,
   resolveAppFile,
 } from './security.ts';
+import {
+  RELEASE_PAGE,
+  createUpdateNotifier,
+  type AvailableRelease,
+} from './update/index.ts';
 import {
   MIN_SIZE,
   loadWindowState,
@@ -103,8 +110,14 @@ export interface WindowOptions {
 
 interface MenuItem {
   label?: string;
-  type?: 'separator';
+  type?: 'separator' | 'checkbox';
+  checked?: boolean;
   click?: () => void;
+}
+
+interface NotificationLike {
+  on(event: 'click', listener: () => void): void;
+  show(): void;
 }
 
 /** Electron 가운데 쓰는 부분 */
@@ -141,7 +154,12 @@ export interface ElectronLike {
       handler: (request: { url: string }) => Promise<Response>
     ): void;
   };
-  net: { fetch(url: string): Promise<Response> };
+  net: {
+    fetch(
+      url: string,
+      init?: { headers?: Record<string, string>; signal?: AbortSignal }
+    ): Promise<Response>;
+  };
   ipcMain: {
     handle(
       channel: string,
@@ -168,7 +186,22 @@ export interface ElectronLike {
       buffer: Buffer,
       options: { width: number; height: number }
     ): unknown;
+    createFromPath(path: string): { isEmpty(): boolean };
   };
+  Notification: (new (options: {
+    title: string;
+    body: string;
+  }) => NotificationLike) & { isSupported(): boolean };
+  shell: { openExternal(url: string): Promise<void> };
+}
+
+/** "새 버전 있음" 확인 (update/UpdateNotifier 의 쓰는 부분) */
+export interface UpdatesLike {
+  start(): Promise<void>;
+  isEnabled(): boolean;
+  setEnabled(enabled: boolean): Promise<void>;
+  latest(): AvailableRelease | undefined;
+  stop(): void;
 }
 
 export interface MainConfig {
@@ -181,12 +214,30 @@ export interface MainConfig {
   files?: SmallFiles;
   /** 창을 닫을 때 트레이에 남을지 (봇·안드로이드가 돌고 있을 때). 그 상태를 아직 아무도 알려 주지 않으므로 기본은 남지 않음 */
   stayInTray?: () => boolean;
+  /** 트레이 그림 폴더 (포장한 앱의 resources/tray). 없거나 그림을 못 읽으면 trayBitmap() */
+  trayDir?: string;
+  /**
+   * 새 버전을 확인할지. main.ts 는 포장한 앱에서만 켠다 (개발·e2e 실행의 판 번호는 릴리스와 무관하고, 바깥에 묻지 않게).
+   * 끄면 트레이 메뉴에 "새 버전 확인"도 없다. 기본 켬
+   */
+  checkForUpdates?: boolean;
+  /** 새 버전 확인을 만든다. 기본은 GitHub Releases 를 net.fetch 로 묻는 update/createUpdateNotifier */
+  updates?: (onAvailable: (release: AvailableRelease) => void) => UpdatesLike;
 }
+
+/** 운영체제별 트레이 그림 파일. macOS 는 메뉴 막대가 색을 입히는 템플릿 그림(이름이 …Template 으로 끝나야 함) */
+export function trayIconFile(platform: string): string {
+  return platform === 'darwin' ? 'trayTemplate.png' : 'tray.png';
+}
+
+/** 열어도 되는 주소: 우리 저장소의 릴리스 페이지뿐 */
+export const isReleasePage = (url: string): boolean =>
+  url.startsWith(RELEASE_PAGE) && !/[\s?#]/.test(url);
 
 /** 거절할 때 화면에 가는 한 문장. 무엇이 틀렸는지 자세히 말하지 않는다 */
 export const REFUSED = '허용되지 않은 요청입니다.';
 
-/** 트레이 그림: 16×16 잉크색 네모 (BGRA). 정식 아이콘은 포장 단계(WP-14)의 build/ 에서 */
+/** 트레이 그림을 읽지 못할 때(포장 전 실행)의 대체 그림: 16×16 잉크색 네모 (BGRA). 정식 그림은 resources/tray (build/icons.mjs) */
 export function trayBitmap(): Buffer {
   const pixels = Buffer.alloc(16 * 16 * 4);
   for (let i = 0; i < pixels.length; i += 4) {
@@ -242,7 +293,13 @@ export function startMain(electron: ElectronLike, config: MainConfig): boolean {
   let protection: SecretProtection = 'unavailable';
   let window: WindowLike | undefined;
   let loaded = false;
-  let tray: { destroy(): void } | undefined;
+  let tray:
+    | {
+        destroy(): void;
+        setToolTip(text: string): void;
+        setContextMenu(menu: unknown): void;
+      }
+    | undefined;
   let quitting: 'no' | 'stopping' | 'done' = 'no';
 
   const sendState = () => {
@@ -290,6 +347,75 @@ export function startMain(electron: ElectronLike, config: MainConfig): boolean {
     ).catch(() => {});
   };
 
+  const openRelease = (release: AvailableRelease) => {
+    if (isReleasePage(release.url))
+      void electron.shell.openExternal(release.url);
+  };
+  /** 트레이 메뉴: 창 열기 · (새 버전이 있으면) 내려받기 · 새 버전 확인 켜고 끄기 · 끝내기 */
+  const refreshTray = () => {
+    if (!tray) return;
+    const latest = updates.latest();
+    tray.setToolTip(
+      latest ? `Iris-Box — 새 버전 ${latest.version}` : 'Iris-Box'
+    );
+    tray.setContextMenu(
+      electron.Menu.buildFromTemplate([
+        { label: '창 열기', click: showWindow },
+        { type: 'separator' },
+        ...(latest
+          ? [
+              {
+                label: `새 버전 ${latest.version} 내려받기…`,
+                click: () => {
+                  openRelease(latest);
+                },
+              },
+            ]
+          : []),
+        ...(checkForUpdates
+          ? [
+              {
+                label: '새 버전 확인',
+                type: 'checkbox' as const,
+                checked: updates.isEnabled(),
+                click: () => {
+                  void updates
+                    .setEnabled(!updates.isEnabled())
+                    .catch(() => {})
+                    .then(refreshTray);
+                },
+              },
+            ]
+          : []),
+        { type: 'separator' },
+        { label: '끝내기', click: () => app.quit() },
+      ])
+    );
+  };
+  const checkForUpdates = config.checkForUpdates ?? true;
+  const updates = (
+    config.updates ??
+    ((onAvailable) =>
+      createUpdateNotifier({
+        homeDir,
+        files,
+        version: config.environment.version,
+        fetch: (url, init) => electron.net.fetch(url, init),
+        onAvailable,
+      }))
+  )((release) => {
+    refreshTray();
+    if (!electron.Notification.isSupported()) return;
+    const notice = new electron.Notification({
+      title: `Iris-Box 새 버전 ${release.version}`,
+      body: '눌러서 릴리스 페이지를 엽니다. 받은 설치 파일로 직접 설치합니다.',
+    });
+    notice.on('click', () => {
+      openRelease(release);
+    });
+    notice.show();
+  });
+
   const showWindow = () => {
     if (!window) return;
     if (window.isMinimized()) window.restore();
@@ -305,6 +431,7 @@ export function startMain(electron: ElectronLike, config: MainConfig): boolean {
     event.preventDefault();
     if (quitting === 'stopping') return;
     quitting = 'stopping';
+    updates.stop();
     // 창 위치는 끝나기 전에 다 쓴다 (창의 close 에서 시작한 쓰기는 프로세스가 먼저 끝나면 사라진다)
     saveState();
     void Promise.all([saving, supervisor.stop()]).then(() => {
@@ -406,21 +533,29 @@ export function startMain(electron: ElectronLike, config: MainConfig): boolean {
       connect();
     });
 
-    const trayIcon = new electron.Tray(
-      electron.nativeImage.createFromBitmap(trayBitmap(), {
-        width: 16,
-        height: 16,
-      })
+    const picture =
+      config.trayDir === undefined
+        ? undefined
+        : electron.nativeImage.createFromPath(
+            join(config.trayDir, trayIconFile(config.environment.platform))
+          );
+    tray = new electron.Tray(
+      picture && !picture.isEmpty()
+        ? picture
+        : electron.nativeImage.createFromBitmap(trayBitmap(), {
+            width: 16,
+            height: 16,
+          })
     );
-    trayIcon.setToolTip('Iris-Box');
-    trayIcon.setContextMenu(
-      electron.Menu.buildFromTemplate([
-        { label: '창 열기', click: showWindow },
-        { type: 'separator' },
-        { label: '끝내기', click: () => app.quit() },
-      ])
-    );
-    tray = trayIcon;
+    refreshTray();
+    // 확인이 실패해도 앱은 그대로 (결과는 알림으로만 쓴다)
+    // 저장된 설정(끔)을 읽은 뒤 메뉴의 체크를 맞춘다
+    if (checkForUpdates) {
+      void updates
+        .start()
+        .catch(() => {})
+        .then(refreshTray);
+    }
 
     void created.loadURL(APP_ENTRY);
   });
