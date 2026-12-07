@@ -257,14 +257,14 @@ describe('Shell (화면 틀)', () => {
     ).toBe('page');
     expect(screen.getByRole('heading', { name: '홈' })).toBeTruthy();
 
-    act(() => screen.getByRole('button', { name: '기능' }).click());
+    act(() => screen.getByRole('button', { name: '방' }).click());
     expect(
-      screen.getByRole('button', { name: '기능' }).getAttribute('aria-current')
+      screen.getByRole('button', { name: '방' }).getAttribute('aria-current')
     ).toBe('page');
     expect(
       screen.getByRole('button', { name: '홈' }).getAttribute('aria-current')
     ).toBeNull();
-    expect(screen.getByRole('main', { name: '기능' })).toBeTruthy();
+    expect(screen.getByRole('main', { name: '방' })).toBeTruthy();
     expect(screen.getByText('아직 만들지 않은 화면입니다')).toBeTruthy();
     expect(screen.queryByRole('heading', { name: '홈' })).toBeNull();
   });

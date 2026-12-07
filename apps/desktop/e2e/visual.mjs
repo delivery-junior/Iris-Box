@@ -1,6 +1,6 @@
-// 화면 비교: 부품 모음(packages/ui/test/gallery)과 실행 화면(apps/desktop/test/renderer/runtime/visual — 진짜 화면 틀에
-// 고정된 가짜 백엔드 응답)을 Electron 의 Chromium 으로 밝은·어두운 테마에서 찍어 저장소의 기준 그림(e2e/visual/*.png)과
-// 비교한다. 글꼴 렌더링이 운영체제마다 달라 CI 는 ubuntu 에서만 돌린다.
+// 화면 비교: 부품 모음(packages/ui/test/gallery), 실행 화면(apps/desktop/test/renderer/runtime/visual — 진짜 화면 틀에
+// 고정된 가짜 백엔드 응답), Studio 화면 모음을 Electron 의 Chromium 으로 밝은·어두운 테마에서 찍어 저장소의 기준 그림
+// (e2e/visual/*.png)과 비교한다. 글꼴 렌더링이 운영체제마다 달라 CI 는 ubuntu 에서만 돌린다.
 //
 //   xvfb-run -a -s '-screen 0 1920x1080x24' node apps/desktop/e2e/visual.mjs   (부품 모음은 이 스크립트가 직접 묶는다)
 //   … visual.mjs --update   기준 그림을 새로 쓴다
@@ -23,6 +23,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { _electron as electron } from 'playwright-core';
+import { STUDIO_SHOTS } from '../test/renderer/studio/gallery/shots.mjs';
 
 const CHANNEL_TOLERANCE = 32;
 const MAX_DIFF_RATIO = 0.002;
@@ -33,35 +34,25 @@ const baselineDir = join(here, 'visual');
 const actualDir = join(baselineDir, '.actual');
 const update = process.argv.includes('--update');
 
-const SCREENS = 'screens/index.html';
-
 /**
- * 찍을 화면 — 각각 밝은·어두운 테마.
- * 부품 모음: 전체, 서랍을 연 것, 모달을 연 것.
  * 실행 화면(WP-12): 홈(정상·빈), 처음 설정 3단계(받을 것), 화면 보기, 설정. ready 는 그릴 것이 다 왔는지 기다리고,
  * 처음 설정은 홈의 "처음 설정 시작"에서 3단계까지 눌러 간다.
  */
-const SHOTS = [
-  { name: 'gallery', page: 'index.html', hash: '', fullPage: true },
-  { name: 'drawer', page: 'index.html', hash: '#drawer' },
-  { name: 'modal', page: 'index.html', hash: '#modal' },
+const RUNTIME_SHOTS = [
   {
     name: 'home',
-    page: SCREENS,
     hash: '#home',
     fullPage: true,
     ready: (page) => page.getByTestId('kpi-bot').waitFor(),
   },
   {
     name: 'home-empty',
-    page: SCREENS,
     hash: '#home-empty',
     ready: (page) =>
       page.getByText('아직 안드로이드가 준비되지 않았습니다').waitFor(),
   },
   {
     name: 'setup-download',
-    page: SCREENS,
     hash: '#setup',
     fullPage: true,
     ready: async (page) => {
@@ -84,17 +75,46 @@ const SHOTS = [
   },
   {
     name: 'screen',
-    page: SCREENS,
     hash: '#screen',
     ready: (page) => page.getByTestId('scrcpy-state').waitFor(),
   },
   {
     name: 'settings',
-    page: SCREENS,
     hash: '#settings',
     fullPage: true,
     ready: (page) =>
       page.getByRole('radiogroup', { name: '편집기 고르기' }).waitFor(),
+  },
+];
+
+/**
+ * 찍을 화면. 모음마다 따로 묶어 gallery://gallery/<dir>/ 에 둔다.
+ * - ui: 부품 모음 전체, 서랍을 연 것, 모달을 연 것 (.dj-shell 이 보이면 준비됨)
+ * - screens: 실행 화면 (위 RUNTIME_SHOTS — .dj-shell 뒤에 shot.ready 를 기다린다)
+ * - studio: Studio 화면들 (apps/desktop/test/renderer/studio/gallery — 필요한 클릭을 마치면 body 에 data-gallery-ready)
+ */
+const GALLERIES = [
+  {
+    dir: 'ui',
+    build: 'packages/ui/test/gallery/build.mjs',
+    ready: '.dj-shell',
+    shots: [
+      { name: 'gallery', hash: '', fullPage: true },
+      { name: 'drawer', hash: '#drawer' },
+      { name: 'modal', hash: '#modal' },
+    ],
+  },
+  {
+    dir: 'screens',
+    build: 'apps/desktop/test/renderer/runtime/visual/build.mjs',
+    ready: '.dj-shell',
+    shots: RUNTIME_SHOTS,
+  },
+  {
+    dir: 'studio',
+    build: 'apps/desktop/test/renderer/studio/gallery/build.mjs',
+    ready: '[data-gallery-ready]',
+    shots: STUDIO_SHOTS,
   },
 ];
 const THEMES = ['light', 'dark'];
@@ -102,19 +122,13 @@ const THEMES = ['light', 'dark'];
 const work = mkdtempSync(join(tmpdir(), 'iris-box-visual-'));
 const galleryDir = join(work, 'gallery');
 const userData = join(work, 'user-data');
-execFileSync(
-  process.execPath,
-  [join(repo, 'packages/ui/test/gallery/build.mjs'), galleryDir],
-  { stdio: 'inherit' }
-);
-execFileSync(
-  process.execPath,
-  [
-    join(repo, 'apps/desktop/test/renderer/runtime/visual/build.mjs'),
-    join(galleryDir, 'screens'),
-  ],
-  { stdio: 'inherit' }
-);
+for (const gallery of GALLERIES) {
+  execFileSync(
+    process.execPath,
+    [join(repo, gallery.build), join(galleryDir, gallery.dir)],
+    { stdio: 'inherit' }
+  );
+}
 
 const args = [
   join(here, 'visual-host.mjs'),
@@ -135,69 +149,73 @@ try {
   const page = await app.firstWindow();
   page.on('console', (m) => console.log(`[gallery] ${m.text()}`));
   await page.setViewportSize({ width: 1280, height: 900 });
-  for (const shot of SHOTS) {
-    for (const theme of THEMES) {
-      const file = `${shot.name}-${theme}.png`;
-      await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' });
-      // 주소의 # 만 바뀌면 다시 읽지 않으므로 빈 화면을 거친다
-      await page.goto('about:blank');
-      await page.goto(`gallery://gallery/${shot.page}${shot.hash}`);
-      await page.evaluate((value) => {
-        document.documentElement.dataset.theme = value;
-      }, theme);
-      await page.locator('.dj-shell').first().waitFor({ timeout: 15_000 });
-      await shot.ready?.(page);
-      await page.evaluate(() => document.fonts.ready);
-      const png = await page.screenshot({
-        fullPage: shot.fullPage === true,
-        animations: 'disabled',
-        caret: 'hide',
-      });
-      const baseline = join(baselineDir, file);
-      if (update || !existsSync(baseline)) {
-        mkdirSync(baselineDir, { recursive: true });
-        writeFileSync(baseline, png);
-        console.log(`${update ? 'wrote' : 'new '} ${file}`);
-        if (!update)
-          failures.push(`${file}: 기준 그림이 없어 새로 만들었습니다`);
-        continue;
-      }
-      const result = await app.evaluate(
-        (_electron, [expected, actual, tolerance]) =>
-          globalThis.compareScreenshots(expected, actual, tolerance),
-        [
-          readFileSync(baseline).toString('base64'),
-          png.toString('base64'),
-          CHANNEL_TOLERANCE,
-        ]
-      );
-      const keep = (diffPng) => {
-        mkdirSync(actualDir, { recursive: true });
-        writeFileSync(join(actualDir, file), png);
-        if (diffPng) {
-          writeFileSync(
-            join(actualDir, file.replace(/\.png$/, '.diff.png')),
-            Buffer.from(diffPng, 'base64')
-          );
+  for (const { dir, ready, shots } of GALLERIES)
+    for (const shot of shots) {
+      for (const theme of THEMES) {
+        const file = `${shot.name}-${theme}.png`;
+        await page.emulateMedia({
+          colorScheme: theme,
+          reducedMotion: 'reduce',
+        });
+        // 주소의 # 만 바뀌면 다시 읽지 않으므로 빈 화면을 거친다
+        await page.goto('about:blank');
+        await page.goto(`gallery://gallery/${dir}/index.html${shot.hash}`);
+        await page.evaluate((value) => {
+          document.documentElement.dataset.theme = value;
+        }, theme);
+        await page.locator(ready).first().waitFor({ timeout: 15_000 });
+        await shot.ready?.(page);
+        await page.evaluate(() => document.fonts.ready);
+        const png = await page.screenshot({
+          fullPage: shot.fullPage === true,
+          animations: 'disabled',
+          caret: 'hide',
+        });
+        const baseline = join(baselineDir, file);
+        if (update || !existsSync(baseline)) {
+          mkdirSync(baselineDir, { recursive: true });
+          writeFileSync(baseline, png);
+          console.log(`${update ? 'wrote' : 'new '} ${file}`);
+          if (!update)
+            failures.push(`${file}: 기준 그림이 없어 새로 만들었습니다`);
+          continue;
         }
-      };
-      if (!result.sameSize) {
-        keep();
-        failures.push(
-          `${file}: 크기가 다릅니다 (기준 ${result.expected.width}x${result.expected.height}, 지금 ${result.actual.width}x${result.actual.height})`
+        const result = await app.evaluate(
+          (_electron, [expected, actual, tolerance]) =>
+            globalThis.compareScreenshots(expected, actual, tolerance),
+          [
+            readFileSync(baseline).toString('base64'),
+            png.toString('base64'),
+            CHANNEL_TOLERANCE,
+          ]
         );
-        continue;
-      }
-      const ratio = result.differing / result.total;
-      const line = `${file}: 다른 화소 ${result.differing}/${result.total} (${(ratio * 100).toFixed(3)}%)`;
-      if (ratio > MAX_DIFF_RATIO) {
-        keep(result.diffPng);
-        failures.push(line);
-      } else {
-        console.log(`ok  ${line}`);
+        const keep = (diffPng) => {
+          mkdirSync(actualDir, { recursive: true });
+          writeFileSync(join(actualDir, file), png);
+          if (diffPng) {
+            writeFileSync(
+              join(actualDir, file.replace(/\.png$/, '.diff.png')),
+              Buffer.from(diffPng, 'base64')
+            );
+          }
+        };
+        if (!result.sameSize) {
+          keep();
+          failures.push(
+            `${file}: 크기가 다릅니다 (기준 ${result.expected.width}x${result.expected.height}, 지금 ${result.actual.width}x${result.actual.height})`
+          );
+          continue;
+        }
+        const ratio = result.differing / result.total;
+        const line = `${file}: 다른 화소 ${result.differing}/${result.total} (${(ratio * 100).toFixed(3)}%)`;
+        if (ratio > MAX_DIFF_RATIO) {
+          keep(result.diffPng);
+          failures.push(line);
+        } else {
+          console.log(`ok  ${line}`);
+        }
       }
     }
-  }
 } finally {
   await app.close();
   rmSync(work, { recursive: true, force: true });

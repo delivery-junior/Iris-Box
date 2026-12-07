@@ -50,6 +50,8 @@ export interface SettingsScreenProps extends RuntimeScreenProps {
   secretProtection?: SecretProtection;
   /** 편집기 선택을 둘 저장소 (테스트용). 기본은 localStorage */
   store?: Pick<Storage, 'getItem' | 'setItem'>;
+  /** "설정 → 허용 주소" 로 왔으면 그 자리로 옮기고 포커스를 둔다 */
+  focusAllowedHosts?: boolean;
 }
 
 export function SettingsScreen(props: SettingsScreenProps) {
@@ -69,6 +71,7 @@ function SettingsView({
   onTheme,
   secretProtection,
   store = window.localStorage,
+  focusAllowedHosts = false,
   onLicenses,
 }: SettingsScreenProps & { onLicenses: () => void }) {
   const ping = useCall(client, 'app.ping', { nonce: 'settings' });
@@ -95,7 +98,11 @@ function SettingsView({
       </SettingSection>
       <DriverSection client={client} store={store} />
       <ConnectionsSection client={client} />
-      <AllowedHostsSection client={client} store={store} />
+      <AllowedHostsSection
+        client={client}
+        store={store}
+        focus={focusAllowedHosts}
+      />
       <SettingSection
         title={SETTINGS.secrets}
         description={SETTINGS.secretsDescription}

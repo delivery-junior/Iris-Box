@@ -1,6 +1,6 @@
 // 화면 틀: 왼쪽 사이드바 + 위 막대 + 백엔드 상태 띠 + 본문 (docs/STUDIO.md 7장의 그림).
 // 길 찾기는 상태 하나(route)로 한다. 실행 화면(홈·화면 보기·설정)은 renderer/runtime(WP-12),
-// Studio 화면은 WP-13 — 아직 없는 화면은 자리 표시.
+// Studio 화면(기능 · 샌드박스 · 로그)은 renderer/studio 의 StudioScreen(WP-13) — 아직 없는 화면은 자리 표시.
 import type { RpcClient } from '@iris-box/contract';
 import { Kicker, Tag } from '@iris-box/ui';
 import {
@@ -18,6 +18,7 @@ import {
   SettingsScreen,
   type PickApk,
 } from '../runtime/index.ts';
+import { StudioScreen, type StudioRoute } from '../studio/StudioScreen.tsx';
 import {
   BACKEND_STATE,
   BAND,
@@ -32,6 +33,11 @@ export type Connection =
   | { state: 'waiting' }
   | { state: 'unavailable' }
   | { state: 'connected'; client: RpcClient };
+
+/** Studio 화면(WP-13)이 맡는 길 */
+const STUDIO_ROUTES: readonly Route[] = ['features', 'sandbox', 'logs'];
+const isStudio = (route: Route): route is StudioRoute =>
+  STUDIO_ROUTES.includes(route);
 
 export interface ShellProps {
   connection: Connection;
@@ -99,6 +105,8 @@ export function Shell({
   initialRoute = 'home',
 }: ShellProps) {
   const [route, setRoute] = useState<Route>(initialRoute);
+  /** Studio 의 "설정 → 허용 주소" 로 왔으면 설정을 그 자리에서 연다. 메뉴로 옮기면 지운다 */
+  const [focusAllowedHosts, setFocusAllowedHosts] = useState(false);
   const [theme, setTheme] = useTheme();
   const state = BACKEND_STATE[status?.state ?? 'starting'];
   const client =
@@ -130,6 +138,7 @@ export function Shell({
                   className="dj-nav-item"
                   aria-current={route === item.route ? 'page' : undefined}
                   onClick={() => {
+                    setFocusAllowedHosts(false);
                     setRoute(item.route);
                   }}
                 >
@@ -161,6 +170,17 @@ export function Shell({
               theme={theme}
               onTheme={setTheme}
               secretProtection={status?.secretProtection}
+              focusAllowedHosts={focusAllowedHosts}
+            />
+          ) : isStudio(route) ? (
+            <StudioScreen
+              route={route}
+              client={client ?? null}
+              onNavigate={setRoute}
+              onOpenAllowedHosts={() => {
+                setFocusAllowedHosts(true);
+                setRoute('settings');
+              }}
             />
           ) : (
             <Placeholder route={route} />

@@ -12,6 +12,7 @@ import type {
   ScheduleTrigger,
   TraceStep,
 } from '@iris-box/studio-core';
+import { REGEX_TIME_LIMIT_MS, testInBudget } from './regex.ts';
 import { clockOf, dayKey, localTime, msUntilNextDay } from './clock.ts';
 import type { Content } from './content.ts';
 import {
@@ -242,9 +243,21 @@ export class Handle implements FeatureHandle {
                 this.regexes.set(key, compiled);
               }
               const regex = this.regexes.get(key);
-              return regex
-                ? regex.test(text.slice(0, REGEX_INPUT_LIMIT))
-                : false;
+              if (!regex) return false;
+              const matched = testInBudget(
+                context,
+                regex,
+                text.slice(0, REGEX_INPUT_LIMIT)
+              );
+              if (matched === null) {
+                // 받은 글은 로그에 남기지 않는다
+                this.shared.log(
+                  'warn',
+                  `기능 ${this.id}: 정규식 ${pattern} 이 메시지 하나의 정규식 시간(${String(REGEX_TIME_LIMIT_MS)}ms) 안에 끝나지 않아 맞지 않는 것으로 봅니다`
+                );
+                return false;
+              }
+              return matched;
             }
           }
         });
