@@ -1,0 +1,902 @@
+// 사용자 봇 프로세스와 샌드박스 전용 프로세스 (docs/STUDIO.md 5.2 · 5.5, docs/ARCHITECTURE.md "사용자 봇은 항상 별도 프로세스").
+//
+// 상태: stopped → installing(node_modules 가 없을 때만) → starting(빌드 + 실행) → running(런타임이 ready 를 보고) ⇄ stopping,
+// 그리고 crashed. 죽어도 다시 띄우지 않는다. 사용자가 다시 시작을 누른다.
+//
+// 지키는 것:
+// - 자식은 모두 ChildSupervisor 로 띄운다 (끝낼 때 SHUTDOWN_ORDER.bot 순서로 정리, 출력 줄은 가린 뒤 받음).
+// - 비밀값(Iris 토큰, 프로젝트의 비밀값)은 실행 단계의 환경 변수로만 넘긴다. 설치·빌드 단계에는 넘기지 않는다
+//   (의존성의 설치 스크립트가 토큰을 보지 못하게). 파일에 쓰지 않는다.
+// - 정지: shutdown 메시지 → 5초 → 종료 신호 → 5초 → 강제 종료.
+// - 봇이 IPC 로 보낸 값은 믿지 않는다 (bot-messages.ts 가 모양을 확인하고 자른다).
+// - 샌드박스 전용 프로세스에는 Iris 주소·토큰을 주지 않는다. 런타임의 startSandbox 는 보내지 않고 기록만 한다.
+import { join } from 'node:path';
+import {
+  IrisBoxError,
+  type ChildExit,
+  type ChildHandle,
+  type ChildSpec,
+  type ProcessHost,
+  type SecretStore,
+} from '@iris-box/core';
+import type { EventPayload, MethodOutput } from '@iris-box/contract';
+import {
+  BOT_ENV,
+  GENERATED_IMPORTS,
+  type CodeCommand,
+  type SandboxInput,
+  type SandboxResult,
+  type ToBot,
+} from '@iris-box/studio-core';
+import { concat, from, type Observable } from 'rxjs';
+import type { BackendFiles } from '../config/files.ts';
+import type { EventBus } from '../events/event-bus.ts';
+import type { ProjectDirectory } from '../foundation.ts';
+import { SHUTDOWN_ORDER, type Lifecycle } from '../lifecycle/lifecycle.ts';
+import {
+  ChildSupervisor,
+  type StopPlan,
+  type SupervisedChild,
+} from '../lifecycle/supervisor.ts';
+import type { Logger, SourceLogger } from '../logging/logger.ts';
+import type { Redactor } from '../logging/redact.ts';
+import { nodeProjectFs, type ProjectFs } from '../studio/project-fs.ts';
+import { ProjectFiles } from '../studio/project-files.ts';
+import { loadProject, type Project } from '../studio/project-model.ts';
+import {
+  LIMITS,
+  botMessageOf,
+  clipText,
+  type BotMessage,
+} from './bot-messages.ts';
+import type { NodeRunner } from './node-runner.ts';
+
+export type BotStatus = MethodOutput<'bot.status'>;
+export type BotLogLine = EventPayload<'bot.log'>;
+type BotState = BotStatus['state'];
+
+/** Iris 접속 정보 (토큰 포함). 구현은 iris 영역(WP-08)의 접속 정보 저장소다 */
+export interface BotConnection {
+  url: string;
+  token?: string;
+  tlsFingerprint?: string;
+}
+
+export interface ConnectionResolver {
+  /** 프로젝트의 connection.profile 이름으로. 모르면 undefined */
+  connection(profileId: string): Promise<BotConnection | undefined>;
+}
+
+/** studio 영역이 봇에 바라는 것 */
+export interface BotLink {
+  /** 떠 있는 봇(과 샌드박스)에 원본을 다시 읽게 한다. 봇이 받아들였으면 true */
+  reload(
+    projectId: string,
+    reason: 'features' | 'rooms' | 'project'
+  ): Promise<boolean>;
+  /** 봇이 마지막으로 보고한 손코드 명령 */
+  codeCommands(projectId: string): CodeCommand[];
+  /** 생성 코드가 바뀌었다: 다음 샌드박스는 다시 빌드하고, 떠 있는 봇에는 "다시 시작해야 반영" 을 표시한다 */
+  codeChanged(projectId: string): Promise<void>;
+  /** 구조가 바뀌어 다시 시작해야 반영되는 변경이 있다 */
+  markRestartPending(projectId: string): void;
+  sandbox(projectId: string, input: SandboxInput): Promise<SandboxResult>;
+}
+
+export const BOT_MESSAGES = {
+  noProject: '프로젝트를 찾을 수 없습니다.',
+  badProject:
+    '프로젝트 설정(studio/project.json)에 오류가 있어 시작하지 않습니다. Studio 의 설정 화면에서 고쳐 주세요.',
+  noConnection: (profile: string) =>
+    `접속 정보 "${profile}" 를 찾을 수 없습니다. 설정에서 Iris 연결을 먼저 저장해 주세요.`,
+  installFailed: (line: string) => `의존성을 설치하지 못했습니다. ${line}`,
+  buildFailed: (line: string) => `빌드에 실패했습니다. ${line}`,
+  exited: (code: number | null) =>
+    code === null
+      ? '봇이 신호를 받아 끝났습니다.'
+      : `봇이 끝났습니다 (종료 코드 ${String(code)}).`,
+  startFailed: '봇을 띄우지 못했습니다. 백엔드 로그를 확인해 주세요.',
+  notReady:
+    '봇은 떠 있지만 Studio 런타임이 시작되지 않았습니다 — app.ts 에 studio.start() 가 있는지 확인하세요.',
+  reloadFailed: (message: string) =>
+    `[Studio] 바뀐 내용을 반영하지 못해 이전 내용을 계속 씁니다: ${message}`,
+  sandboxNotInstalled:
+    '아직 의존성이 설치되지 않았습니다. 봇을 한 번 시작해 설치한 뒤 시험해 주세요.',
+  sandboxBusy: '봇을 준비하는 중입니다. 끝난 뒤 다시 시험해 주세요.',
+  sandboxBuildFailed:
+    '빌드에 실패해 시험할 수 없습니다. 봇 로그에서 오류를 확인해 주세요.',
+  sandboxStartFailed: (line: string) =>
+    `샌드박스를 시작하지 못했습니다. ${line}`,
+  sandboxEnded: '샌드박스 프로세스가 끝났습니다. 다시 시험해 주세요.',
+  sandboxTimeout: '샌드박스가 제시간에 답하지 않았습니다.',
+  sandboxBadResult: '샌드박스 결과의 모양이 올바르지 않습니다.',
+} as const;
+
+/** 봇 로그를 메모리에 남기는 줄 수 (docs/ARCHITECTURE.md "로그") */
+export const BOT_LOG_LINES = 5000;
+/** 샌드박스 전용 프로세스를 띄우는 한 줄. 프로젝트 폴더에서 그 프로젝트의 런타임으로 startSandbox 를 부른다 */
+export const SANDBOX_SCRIPT = `import(${JSON.stringify(GENERATED_IMPORTS.runtime)}).then((m) => m.studio.startSandbox({ projectDir: process.cwd() }), (e) => { console.error(String((e && e.message) || e)); process.exit(1); });`;
+/** 봇을 띄우는 진입점 (create-node-iris-app 의 빌드 결과) */
+export const BOT_ENTRY = 'dist/index.js';
+
+export interface BotTiming {
+  /** 런타임의 ready 를 기다리는 시간. 기본 15초 (docs/STUDIO.md 5.5) */
+  readyMs: number;
+  /** reload 에 reloaded 가 오기를 기다리는 시간 */
+  reloadMs: number;
+  /** 샌드박스 프로세스가 ready 를 보내기까지 */
+  sandboxReadyMs: number;
+  /** 샌드박스 요청 하나의 답 */
+  sandboxMs: number;
+  /** 정지 단계: 메시지 뒤, 신호 뒤 */
+  stopGraceMs: number;
+}
+
+export const DEFAULT_TIMING: BotTiming = {
+  readyMs: 15_000,
+  reloadMs: 5_000,
+  sandboxReadyMs: 30_000,
+  sandboxMs: 30_000,
+  stopGraceMs: 5_000,
+};
+
+export interface BotManagerDeps {
+  runner: NodeRunner;
+  connections: ConnectionResolver;
+  processHost: ProcessHost;
+  lifecycle: Lifecycle;
+  logger: Logger;
+  redactor: Redactor;
+  events: EventBus;
+  secrets: SecretStore;
+  projects: ProjectDirectory;
+  /** 봇 로그 파일(<homeDir>/logs/bot-<id>.log)을 쓰는 곳 */
+  files: BackendFiles;
+  homeDir: string;
+  clock: () => number;
+  fs?: ProjectFs;
+  /** 자식에게 물려줄 환경 변수. 기본 process.env (IRIS_* 는 빼고 다시 채운다) */
+  baseEnv?: Readonly<Record<string, string | undefined>>;
+  timing?: Partial<BotTiming>;
+}
+
+/** 프로젝트의 비밀값이 SecretStore 에 있는 이름 */
+export function projectSecretName(projectId: string, name: string): string {
+  return `studio.${projectId}.${name}`;
+}
+
+/** 부모의 환경에서 물려주지 않는 것 (다른 Iris 의 접속 정보, Studio 표시, Electron 을 Node 로 돌리는 표시) */
+const INHERIT_NOT = /^(?:IRIS_|ELECTRON_RUN_AS_NODE$)/;
+
+const ACTIVE: readonly BotState[] = [
+  'installing',
+  'starting',
+  'running',
+  'stopping',
+];
+
+type Stage = 'install' | 'build' | 'run' | 'sandbox';
+
+interface SandboxProcess {
+  child: SupervisedChild;
+  handle: ChildHandle;
+  ready: Promise<void>;
+  pending: Map<
+    number,
+    { resolve(result: SandboxResult): void; reject(error: Error): void }
+  >;
+  nextId: number;
+}
+
+interface ProjectState {
+  status: BotStatus;
+  child?: SupervisedChild;
+  handle?: ChildHandle;
+  stopRequested: boolean;
+  lastLine?: string;
+  lastErrorLine?: string;
+  codeCommands: CodeCommand[];
+  reloads: Array<(ok: boolean) => void>;
+  idle: Array<() => void>;
+  lines: BotLogLine[];
+  codeVersion: number;
+  builtVersion: number | null;
+  sandbox?: SandboxProcess;
+  sandboxQueue: Promise<unknown>;
+  readyTimer?: ReturnType<typeof setTimeout>;
+}
+
+interface Prepared {
+  dir: string;
+  files: ProjectFiles;
+  project: Project;
+  installed: boolean;
+}
+
+/** ProcessHost 를 감싸 마지막으로 띄운 자식의 손잡이(IPC 포함)를 붙잡는다. ChildSupervisor 는 IPC 를 내놓지 않는다 */
+class CapturingHost implements ProcessHost {
+  last: ChildHandle | undefined;
+  private readonly host: ProcessHost;
+
+  constructor(host: ProcessHost) {
+    this.host = host;
+  }
+
+  spawn(spec: ChildSpec): ChildHandle {
+    this.last = this.host.spawn(spec);
+    return this.last;
+  }
+}
+
+function withTimer<T>(
+  promise: Promise<T>,
+  ms: number,
+  onTimeout: () => T
+): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<T>((resolve, reject) => {
+    timer = setTimeout(() => {
+      try {
+        resolve(onTimeout());
+      } catch (error) {
+        reject(error as Error);
+      }
+    }, ms);
+  });
+  return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
+}
+
+export class BotManager implements BotLink {
+  private readonly deps: BotManagerDeps;
+  private readonly timing: BotTiming;
+  private readonly fs: ProjectFs;
+  private readonly host: CapturingHost;
+  private readonly supervisor: ChildSupervisor;
+  private readonly log: SourceLogger;
+  private readonly states = new Map<string, ProjectState>();
+  private logFileFailed = false;
+
+  constructor(deps: BotManagerDeps) {
+    this.deps = deps;
+    this.timing = { ...DEFAULT_TIMING, ...deps.timing };
+    this.fs = deps.fs ?? nodeProjectFs();
+    this.host = new CapturingHost(deps.processHost);
+    this.log = deps.logger.for('bot');
+    this.supervisor = new ChildSupervisor(
+      this.host,
+      deps.lifecycle,
+      deps.logger.for('process'),
+      deps.redactor
+    );
+  }
+
+  // ── 상태 ────────────────────────────────────────────────────────────
+
+  private state(projectId: string): ProjectState {
+    let state = this.states.get(projectId);
+    if (!state) {
+      state = {
+        status: { state: 'stopped', restartPending: false },
+        stopRequested: false,
+        codeCommands: [],
+        reloads: [],
+        idle: [],
+        lines: [],
+        codeVersion: 0,
+        builtVersion: null,
+        sandboxQueue: Promise.resolve(),
+      };
+      this.states.set(projectId, state);
+    }
+    return state;
+  }
+
+  private update(
+    projectId: string,
+    next: Partial<BotStatus> & { state: BotState },
+    keep: readonly (keyof BotStatus)[] = []
+  ): BotStatus {
+    const state = this.state(projectId);
+    const status: BotStatus = {
+      state: next.state,
+      restartPending: state.status.restartPending,
+    };
+    for (const key of keep) {
+      if (state.status[key] !== undefined) {
+        (status as Record<string, unknown>)[key] = state.status[key];
+      }
+    }
+    for (const [key, value] of Object.entries(next)) {
+      if (value !== undefined) (status as Record<string, unknown>)[key] = value;
+    }
+    state.status = status;
+    this.deps.events.publish('bot.statusChanged', status, {
+      scope: projectId,
+      retain: true,
+    });
+    if (status.state === 'stopped' || status.state === 'crashed') {
+      for (const wake of state.idle.splice(0)) wake();
+    }
+    return status;
+  }
+
+  private untilIdle(state: ProjectState): Promise<void> {
+    if (!ACTIVE.includes(state.status.state)) return Promise.resolve();
+    return new Promise((resolve) => state.idle.push(resolve));
+  }
+
+  async status(projectId: string): Promise<BotStatus> {
+    await this.resolveDir(projectId);
+    return this.state(projectId).status;
+  }
+
+  isActive(projectId: string): boolean {
+    return ACTIVE.includes(this.state(projectId).status.state);
+  }
+
+  codeCommands(projectId: string): CodeCommand[] {
+    return this.state(projectId).codeCommands;
+  }
+
+  markRestartPending(projectId: string): void {
+    const state = this.state(projectId);
+    if (!ACTIVE.includes(state.status.state) || state.status.restartPending) {
+      return;
+    }
+    state.status = { ...state.status, restartPending: true };
+    this.deps.events.publish('bot.statusChanged', state.status, {
+      scope: projectId,
+      retain: true,
+    });
+  }
+
+  // ── 로그 ────────────────────────────────────────────────────────────
+
+  private pushLine(
+    projectId: string,
+    stream: 'stdout' | 'stderr',
+    raw: string
+  ): void {
+    const state = this.state(projectId);
+    const line = clipText(this.deps.redactor.redact(raw), 4 * LIMITS.text);
+    const entry: BotLogLine = { timeMs: this.deps.clock(), stream, line };
+    state.lines.push(entry);
+    if (state.lines.length > BOT_LOG_LINES) state.lines.shift();
+    if (line.trim() !== '') {
+      state.lastLine = line;
+      if (stream === 'stderr') state.lastErrorLine = line;
+    }
+    try {
+      this.deps.files.append(
+        join(this.deps.homeDir, 'logs', `bot-${projectId}.log`),
+        `${new Date(entry.timeMs).toISOString()} ${stream} ${line}\n`
+      );
+    } catch (error) {
+      if (!this.logFileFailed) {
+        this.logFileFailed = true;
+        this.log.warn('봇 로그 파일에 쓰지 못했습니다', { error });
+      }
+    }
+    this.deps.events.publish('bot.log', entry, { scope: projectId });
+  }
+
+  /** 지금까지 남은 줄(최근 5,000줄)을 먼저, 그 뒤로 새 줄 */
+  logs(projectId: string): Observable<BotLogLine> {
+    return concat(
+      from([...this.state(projectId).lines]),
+      this.deps.events.on('bot.log', projectId)
+    );
+  }
+
+  traces(projectId: string): Observable<EventPayload<'bot.trace'>> {
+    return this.deps.events.on('bot.trace', projectId);
+  }
+
+  statusChanges(projectId: string): Observable<BotStatus> {
+    return this.deps.events.on('bot.statusChanged', projectId);
+  }
+
+  // ── 준비 ────────────────────────────────────────────────────────────
+
+  private async resolveDir(projectId: string): Promise<string> {
+    const dir = await this.deps.projects.resolve(projectId);
+    if (dir === undefined)
+      throw new IrisBoxError('input', BOT_MESSAGES.noProject);
+    return dir;
+  }
+
+  private async prepare(projectId: string): Promise<Prepared> {
+    const dir = await this.resolveDir(projectId);
+    const files = await ProjectFiles.open(this.fs, dir);
+    const loaded = await loadProject(files);
+    if (
+      loaded.value === null ||
+      loaded.issues.some((i) => i.severity === 'error')
+    ) {
+      throw new IrisBoxError('config', BOT_MESSAGES.badProject);
+    }
+    return {
+      dir: files.root,
+      files,
+      project: loaded.value,
+      installed: await files.hasDirectory('node_modules'),
+    };
+  }
+
+  /** 물려줄 환경: 부모의 것에서 IRIS_* 등을 빼고 실행기의 값을 더한다 */
+  private baseEnv(
+    project: Project,
+    extra: Record<string, string>
+  ): Record<string, string | undefined> {
+    const secretNames = new Set(project.secrets ?? []);
+    const env: Record<string, string | undefined> = {};
+    for (const [key, value] of Object.entries(
+      this.deps.baseEnv ?? process.env
+    )) {
+      if (!INHERIT_NOT.test(key) && !secretNames.has(key)) env[key] = value;
+    }
+    return { ...env, ...extra };
+  }
+
+  private async projectSecrets(
+    projectId: string,
+    project: Project
+  ): Promise<Record<string, string>> {
+    const values: Record<string, string> = {};
+    for (const name of project.secrets ?? []) {
+      const value = await this.deps.secrets.get(
+        projectSecretName(projectId, name)
+      );
+      if (value !== undefined) values[name] = value;
+    }
+    return values;
+  }
+
+  private spawn(
+    projectId: string,
+    stage: Stage,
+    command: { cmd: string; args: string[]; env: Record<string, string> },
+    spec: {
+      cwd: string;
+      env: Record<string, string | undefined>;
+      ipc: boolean;
+    },
+    stop: StopPlan,
+    observe?: (line: string) => void
+  ): { child: SupervisedChild; handle: ChildHandle } {
+    const prefix = stage === 'sandbox' ? '[샌드박스] ' : '';
+    const child = this.supervisor.start(
+      `bot:${projectId}:${stage}`,
+      {
+        cmd: command.cmd,
+        args: command.args,
+        cwd: spec.cwd,
+        env: { ...spec.env, ...command.env },
+        ipc: spec.ipc,
+      },
+      {
+        order: SHUTDOWN_ORDER.bot,
+        stop,
+        onLine: (stream, line) => {
+          observe?.(line);
+          this.pushLine(projectId, stream, prefix + line);
+        },
+      }
+    );
+    return { child, handle: this.host.last as ChildHandle };
+  }
+
+  // ── 시작·정지 ────────────────────────────────────────────────────────
+
+  async start(projectId: string): Promise<BotStatus> {
+    const state = this.state(projectId);
+    if (ACTIVE.includes(state.status.state)) return state.status;
+    const prepared = await this.prepare(projectId);
+    const profile = prepared.project.connection.profile;
+    const connection = await this.deps.connections.connection(profile);
+    if (connection === undefined) {
+      throw new IrisBoxError('config', BOT_MESSAGES.noConnection(profile));
+    }
+    if (connection.token) this.deps.redactor.remember(connection.token);
+    const secrets = await this.projectSecrets(projectId, prepared.project);
+    // 기다리는 동안 다른 시작이 먼저 들어왔으면 그것을 따른다
+    if (ACTIVE.includes(state.status.state)) return state.status;
+
+    state.stopRequested = false;
+    state.lastLine = undefined;
+    state.lastErrorLine = undefined;
+    state.status = { ...state.status, restartPending: false };
+    const status = this.update(projectId, {
+      state: prepared.installed ? 'starting' : 'installing',
+    });
+    const runEnv = this.baseEnv(prepared.project, {
+      ...secrets,
+      IRIS_URL: connection.url,
+      ...(connection.token ? { IRIS_TOKEN: connection.token } : {}),
+      ...(connection.tlsFingerprint
+        ? { IRIS_TLS_FINGERPRINT: connection.tlsFingerprint }
+        : {}),
+      TZ: prepared.project.bot.timezone,
+      [BOT_ENV.managed]: '1',
+    });
+    void this.sequence(projectId, prepared, runEnv).catch((error: unknown) => {
+      this.log.error('봇을 띄우지 못했습니다', { error });
+      this.update(projectId, {
+        state: 'crashed',
+        exitCode: null,
+        lastError:
+          error instanceof IrisBoxError
+            ? error.message
+            : BOT_MESSAGES.startFailed,
+      });
+    });
+    return status;
+  }
+
+  /** 설치·빌드 같은 짧은 단계 하나. 끝난 결과를 돌려준다 */
+  private async step(
+    projectId: string,
+    stage: 'install' | 'build',
+    prepared: Prepared
+  ): Promise<ChildExit> {
+    const state = this.state(projectId);
+    const command =
+      stage === 'install'
+        ? this.deps.runner.npm(
+            (await prepared.files.entry('package-lock.json')).kind === 'file'
+              ? ['ci', '--no-audit', '--no-fund']
+              : ['install', '--no-audit', '--no-fund']
+          )
+        : this.deps.runner.npm(['run', 'build']);
+    // 준비하는 사이에 정지가 들어왔으면 띄우지 않는다 (sequence 가 stopped 로 마무리한다)
+    if (state.stopRequested) return { code: null, signal: null };
+    const { child } = this.spawn(
+      projectId,
+      stage,
+      command,
+      {
+        cwd: prepared.dir,
+        env: this.baseEnv(prepared.project, {}),
+        ipc: false,
+      },
+      { signalGraceMs: this.timing.stopGraceMs }
+    );
+    state.child = child;
+    state.lastLine = undefined;
+    const exit = await child.exited;
+    state.child = undefined;
+    return exit;
+  }
+
+  private async sequence(
+    projectId: string,
+    prepared: Prepared,
+    runEnv: Record<string, string | undefined>
+  ): Promise<void> {
+    const state = this.state(projectId);
+    const stopped = () => {
+      if (!state.stopRequested) return false;
+      this.update(projectId, { state: 'stopped' });
+      return true;
+    };
+    if (!prepared.installed) {
+      const exit = await this.step(projectId, 'install', prepared);
+      if (stopped()) return;
+      if (exit.code !== 0) {
+        this.update(projectId, {
+          state: 'crashed',
+          exitCode: exit.code,
+          lastError: BOT_MESSAGES.installFailed(state.lastLine ?? ''),
+        });
+        return;
+      }
+      this.update(projectId, { state: 'starting' });
+    }
+    const version = state.codeVersion;
+    const exit = await this.step(projectId, 'build', prepared);
+    if (stopped()) return;
+    if (exit.code !== 0) {
+      this.update(projectId, {
+        state: 'crashed',
+        exitCode: exit.code,
+        lastError: BOT_MESSAGES.buildFailed(state.lastLine ?? ''),
+      });
+      return;
+    }
+    state.builtVersion = version;
+    state.lastLine = undefined;
+    state.lastErrorLine = undefined;
+
+    const { child, handle } = this.spawn(
+      projectId,
+      'run',
+      this.deps.runner.node([BOT_ENTRY]),
+      { cwd: prepared.dir, env: runEnv, ipc: true },
+      {
+        message: { type: 'shutdown' } satisfies ToBot,
+        messageGraceMs: this.timing.stopGraceMs,
+        signalGraceMs: this.timing.stopGraceMs,
+      }
+    );
+    state.child = child;
+    state.handle = handle;
+    handle.onMessage((raw) => this.onBotMessage(projectId, handle, raw));
+    this.update(projectId, {
+      state: 'starting',
+      pid: child.pid,
+      startedAtMs: this.deps.clock(),
+    });
+    state.readyTimer = setTimeout(() => {
+      // 정지하는 중이면 그대로 둔다 (ready 를 받았거나 끝났으면 이 타이머는 이미 지워졌다)
+      if (state.status.state !== 'starting') return;
+      this.pushLine(projectId, 'stderr', `[Studio] ${BOT_MESSAGES.notReady}`);
+      this.update(
+        projectId,
+        { state: 'running', lastError: BOT_MESSAGES.notReady },
+        ['pid', 'startedAtMs']
+      );
+    }, this.timing.readyMs);
+
+    const ended = await child.exited;
+    clearTimeout(state.readyTimer);
+    state.child = undefined;
+    state.handle = undefined;
+    for (const resolve of state.reloads.splice(0)) resolve(false);
+    if (state.stopRequested) {
+      this.update(projectId, { state: 'stopped' });
+      return;
+    }
+    this.update(projectId, {
+      state: 'crashed',
+      exitCode: ended.code,
+      lastError: state.lastErrorLine ?? BOT_MESSAGES.exited(ended.code),
+    });
+  }
+
+  private onBotMessage(
+    projectId: string,
+    handle: ChildHandle,
+    raw: unknown
+  ): void {
+    const state = this.state(projectId);
+    if (state.handle !== handle) return;
+    const message = botMessageOf(raw);
+    if (message === null) return;
+    this.handleCommon(projectId, message);
+    if (message.type === 'ready') {
+      state.codeCommands = message.codeCommands;
+      if (
+        state.status.state === 'starting' ||
+        state.status.state === 'running'
+      ) {
+        clearTimeout(state.readyTimer);
+        this.update(
+          projectId,
+          { state: 'running', runtimeVersion: message.runtimeVersion },
+          ['pid', 'startedAtMs']
+        );
+      }
+    } else if (message.type === 'reloaded') {
+      state.reloads.shift()?.(message.ok);
+      if (!message.ok) {
+        this.pushLine(
+          projectId,
+          'stderr',
+          BOT_MESSAGES.reloadFailed(message.message ?? '')
+        );
+      }
+    }
+  }
+
+  /** 봇과 샌드박스가 함께 보내는 것: 실행 기록, 런타임의 로그 */
+  private handleCommon(projectId: string, message: BotMessage): void {
+    if (message.type === 'trace') {
+      for (const step of message.steps) {
+        this.deps.events.publish(
+          'bot.trace',
+          this.deps.redactor.redactValue(step) as EventPayload<'bot.trace'>,
+          { scope: projectId }
+        );
+      }
+    } else if (message.type === 'log') {
+      this.pushLine(
+        projectId,
+        message.level === 'warn' || message.level === 'error'
+          ? 'stderr'
+          : 'stdout',
+        `[studio] ${message.message}`
+      );
+    }
+  }
+
+  async stop(projectId: string): Promise<BotStatus> {
+    await this.resolveDir(projectId);
+    const state = this.state(projectId);
+    if (state.status.state === 'stopped') return state.status;
+    if (state.status.state === 'crashed') {
+      return this.update(projectId, { state: 'stopped' });
+    }
+    state.stopRequested = true;
+    if (state.status.state !== 'stopping') {
+      this.update(projectId, { state: 'stopping' }, ['pid', 'startedAtMs']);
+    }
+    await state.child?.stop();
+    await this.untilIdle(state);
+    return state.status;
+  }
+
+  async restart(projectId: string): Promise<BotStatus> {
+    await this.stop(projectId);
+    return this.start(projectId);
+  }
+
+  async reload(
+    projectId: string,
+    reason: 'features' | 'rooms' | 'project'
+  ): Promise<boolean> {
+    const state = this.state(projectId);
+    const message: ToBot = { type: 'reload', reason };
+    if (state.sandbox) {
+      try {
+        state.sandbox.handle.send(message);
+      } catch {
+        // 샌드박스가 막 끝났다. 다음 시험 때 새로 띄우며 새 내용을 읽는다
+      }
+    }
+    const handle = state.handle;
+    if (handle === undefined || state.status.state !== 'running') return false;
+    let waiter!: (ok: boolean) => void;
+    const answered = new Promise<boolean>((resolve) => {
+      waiter = resolve;
+      state.reloads.push(resolve);
+    });
+    const forget = () => {
+      state.reloads = state.reloads.filter((item) => item !== waiter);
+    };
+    try {
+      handle.send(message);
+    } catch {
+      forget();
+      return false;
+    }
+    return withTimer(answered, this.timing.reloadMs, () => {
+      forget();
+      return false;
+    });
+  }
+
+  async codeChanged(projectId: string): Promise<void> {
+    const state = this.state(projectId);
+    state.codeVersion += 1;
+    this.markRestartPending(projectId);
+    await state.sandbox?.child.stop();
+  }
+
+  // ── 샌드박스 ────────────────────────────────────────────────────────
+
+  sandbox(projectId: string, input: SandboxInput): Promise<SandboxResult> {
+    const state = this.state(projectId);
+    const run = state.sandboxQueue.then(() =>
+      this.runSandbox(projectId, input)
+    );
+    state.sandboxQueue = run.catch(() => undefined);
+    return run;
+  }
+
+  private async runSandbox(
+    projectId: string,
+    input: SandboxInput
+  ): Promise<SandboxResult> {
+    const state = this.state(projectId);
+    const prepared = await this.prepare(projectId);
+    if (!prepared.installed) {
+      throw new IrisBoxError('runtime', BOT_MESSAGES.sandboxNotInstalled);
+    }
+    if (state.builtVersion !== state.codeVersion) {
+      if (
+        state.status.state === 'installing' ||
+        state.status.state === 'starting'
+      ) {
+        throw new IrisBoxError('runtime', BOT_MESSAGES.sandboxBusy);
+      }
+      const version = state.codeVersion;
+      await state.sandbox?.child.stop();
+      const exit = await this.step(projectId, 'build', prepared);
+      if (exit.code !== 0) {
+        throw new IrisBoxError('runtime', BOT_MESSAGES.sandboxBuildFailed);
+      }
+      state.builtVersion = version;
+    }
+    const sandbox =
+      state.sandbox ?? (await this.startSandbox(projectId, prepared));
+    const id = sandbox.nextId++;
+    const answered = new Promise<SandboxResult>((resolve, reject) =>
+      sandbox.pending.set(id, { resolve, reject })
+    );
+    sandbox.handle.send({ type: 'sandbox', id, input } satisfies ToBot);
+    return withTimer(answered, this.timing.sandboxMs, () => {
+      sandbox.pending.delete(id);
+      throw new IrisBoxError('runtime', BOT_MESSAGES.sandboxTimeout);
+    });
+  }
+
+  private async startSandbox(
+    projectId: string,
+    prepared: Prepared
+  ): Promise<SandboxProcess> {
+    const state = this.state(projectId);
+    const secrets = await this.projectSecrets(projectId, prepared.project);
+    let lastLine = '';
+    // Iris 주소·토큰은 주지 않는다: 샌드박스는 아무것도 보내지 않는다
+    const env = this.baseEnv(prepared.project, {
+      ...secrets,
+      TZ: prepared.project.bot.timezone,
+      [BOT_ENV.managed]: '1',
+    });
+    const { child, handle } = this.spawn(
+      projectId,
+      'sandbox',
+      this.deps.runner.node(['-e', SANDBOX_SCRIPT]),
+      { cwd: prepared.dir, env, ipc: true },
+      {
+        message: { type: 'shutdown' } satisfies ToBot,
+        messageGraceMs: this.timing.stopGraceMs,
+        signalGraceMs: this.timing.stopGraceMs,
+      },
+      (line) => {
+        if (line.trim() !== '') lastLine = line;
+      }
+    );
+    let readyNow!: () => void;
+    let failNow!: (error: Error) => void;
+    const sandbox: SandboxProcess = {
+      child,
+      handle,
+      pending: new Map(),
+      nextId: 1,
+      ready: new Promise<void>((resolve, reject) => {
+        readyNow = resolve;
+        failNow = reject;
+      }),
+    };
+    state.sandbox = sandbox;
+    handle.onMessage((raw) => {
+      const message = botMessageOf(raw);
+      if (message === null) return;
+      this.handleCommon(projectId, message);
+      if (message.type === 'ready') readyNow();
+      if (message.type === 'sandbox-result') {
+        const waiting = sandbox.pending.get(message.id);
+        sandbox.pending.delete(message.id);
+        if (message.result === null) {
+          waiting?.reject(
+            new IrisBoxError('runtime', BOT_MESSAGES.sandboxBadResult)
+          );
+        } else {
+          waiting?.resolve(
+            this.deps.redactor.redactValue(message.result) as SandboxResult
+          );
+        }
+      }
+    });
+    void child.exited.then(() => {
+      // 샌드박스는 한 번에 하나다: 새로 띄우는 쪽(runSandbox)이 줄을 서서, 옛 것이 끝난 뒤에야 띄운다
+      state.sandbox = undefined;
+      failNow(
+        new IrisBoxError(
+          'runtime',
+          BOT_MESSAGES.sandboxStartFailed(clipText(lastLine))
+        )
+      );
+      for (const waiting of sandbox.pending.values()) {
+        waiting.reject(new IrisBoxError('runtime', BOT_MESSAGES.sandboxEnded));
+      }
+      sandbox.pending.clear();
+    });
+    await withTimer(sandbox.ready, this.timing.sandboxReadyMs, () => {
+      void child.stop();
+      throw new IrisBoxError('runtime', BOT_MESSAGES.sandboxStartFailed(''));
+    });
+    return sandbox;
+  }
+}
