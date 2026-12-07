@@ -10,9 +10,11 @@
 // - 화면·명령줄 문구를 다듬었다 (docs/COPY.md): 조사를 붙여 쓰고 표준 용어로. 달라진 줄은 COPY_LINES 에 한 줄씩 있다.
 // - Iris-EX 포트를 고정 값(3000)으로 적지 않고 처음 켤 때 빈 포트를 고른다: init 이 포트를 적지 않고, init·doctor·status 가
 //   Iris-EX 주소를 한 줄로 알리고, doctor 의 두 드라이버에 "포트" 줄이 생기고, direct up 이 켜기 전에 켜져 있는지 묻는다.
+// - logs 가 표준 출력 파일(iris.log, 한 번 실행에 8 MiB 까지) 대신 Iris-EX 가 스스로 돌리는 작업 폴더의 로그를 읽는다 (irisLogTail).
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { it, vi } from 'vitest';
+import { irisLogTail } from '@iris-box/core/driver';
 import { HELP } from '../src/main.ts';
 import { main } from './helpers.ts';
 import { legacyAvailable, legacyMain } from './golden/legacy.ts';
@@ -263,6 +265,15 @@ const CHANGES: Record<string, (o: Outcome) => Outcome> = {
           : c
       ),
     ],
+  }),
+  // Iris-EX 로그는 작업 폴더의 회전 로그를 먼저 읽는다 (안내 문구는 polished 가 다듬은 것과 같다)
+  logs: (o) => ({
+    ...o,
+    calls: (o.calls as { args?: string[] }[]).map((c) =>
+      c.args?.at(-1)?.startsWith('if [ -f /data/iris-ex/iris.log ]')
+        ? { ...c, args: [...c.args.slice(0, -1), irisLogTail()] }
+        : c
+    ) as Outcome['calls'],
   }),
   // 대본의 백업 파일은 빈 파일이다 — 이제는 지우기 전에 백업인지 확인하고 거절한다 (예전에는 데이터를 지운 뒤 tar 가 실패했다)
   'restore --yes': directRestoreRefused,

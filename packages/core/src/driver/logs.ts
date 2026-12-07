@@ -14,7 +14,23 @@ export interface FollowOptions {
   intervalMs?: number;
 }
 
+/**
+ * Iris-EX 의 표준 출력을 run-iris.sh 가 받아 두는 파일. Iris-EX 0.2.0 부터는 한 번 실행에 8 MiB 까지만 쓰이고
+ * 그 뒤로는 안내 한 줄만 남으므로, 데몬 자신의 로그([IRIS_EX_WORK_LOG])가 없을 때만 읽는다.
+ */
 export const IRIS_LOG_PATH = '/data/iris-ex/iris.log';
+/**
+ * Iris-EX(0.2.0~)가 작업 폴더(run-iris.sh 의 IRIS_WORK_DIR)에 스스로 남기는 로그. 1 MiB 를 넘으면
+ * iris.log.1 … iris.log.<IRIS_EX_LOG_FILES> 로 밀어내므로 오래 켜 두어도 새 줄이 계속 쌓인다 (Iris-EX ex/ExLog.kt).
+ */
+export const IRIS_EX_WORK_LOG = '/data/iris-ex/work/logs/iris.log';
+/** 회전한 파일을 찾아보는 가장 큰 번호 — Iris-EX 의 IRIS_EX_LOG_FILES 최댓값 */
+const MAX_ROTATED = 20;
+/**
+ * 작업 폴더의 로그가 표준 출력 파일보다 이만큼(초) 넘게 오래됐으면 표준 출력 파일을 읽는다 — 예전 Iris-EX 로 바꿨거나
+ * IRIS_EX_LOG=off 라 작업 폴더의 로그가 멈췄을 때, 데몬이 로그를 열기 전에 끝나 표준 출력에만 오류가 남았을 때.
+ */
+const STALE_S = 60;
 export const NO_IRIS_LOG =
   '아직 Iris-EX 로그가 없습니다 (카카오톡 설치·로그인 후에 Iris-EX가 시작됩니다).';
 /** 처음에 보여 주는 줄 수 (흘려 읽지 않을 때와 같다) */
@@ -25,17 +41,49 @@ const DIGITS = /^\d+$/;
 // logcat -v year 의 줄 머리: 2026-12-07 10:07:00.380
 const LOGCAT_TIME = /^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\.\d{3}/;
 
+/** 읽을 파일을 f 에 정한다: 작업 폴더의 로그가 있고 멈추지 않았으면 그것, 아니면 표준 출력 파일 */
+const PICK = `W=${IRIS_EX_WORK_LOG}; S=${IRIS_LOG_PATH}; f=$S; src=s; if [ -f "$W" ] && { [ ! -f "$S" ] || [ $(stat -c %Y "$W") -ge $(($(stat -c %Y "$S") - ${STALE_S})) ]; }; then f=$W; src=w; fi`;
+
+/** f 의 마지막 200줄을 회전한 파일(f.20 … f.1)까지 거슬러 모은다. 지금 파일은 1~$n 줄만 (n 은 앞에서 센 줄 수) */
+const HISTORY = `{ for k in ${Array.from({ length: MAX_ROTATED }, (_, k) => MAX_ROTATED - k).join(' ')}; do [ ! -f "$f.$k" ] || tail -n ${IRIS_LOG_TAIL} "$f.$k"; done; [ "$n" -lt 1 ] || sed -n "1,$n"p "$f"; } | tail -n ${IRIS_LOG_TAIL}`;
+
+/** Iris-EX 로그의 최근 200줄을 한 번 보여 주는 스크립트. 로그가 아직 없으면 안내 한 줄 */
+export function irisLogTail(): string {
+  return `${PICK}; if [ -f "$f" ]; then n=$(wc -l < "$f"); ${HISTORY}; else echo "${NO_IRIS_LOG}"; fi`;
+}
+
+/** 흘려 읽는 동안 파일마다 기억하는 자리: inode 와 이미 읽은 줄 수 */
+export interface LogMark {
+  inode: string;
+  lines: number;
+}
+
+/** 두 파일(작업 폴더의 로그, 표준 출력 파일)의 자리. 아직 읽지 않은 파일은 없다 */
+export interface IrisLogMarks {
+  work?: LogMark;
+  stdout?: LogMark;
+}
+
+const markVars = (mark: LogMark | undefined) =>
+  mark ? `i0=${mark.inode}; n0=${mark.lines}` : 'i0=; n0=0';
+
 /**
- * iris.log 에서 아직 읽지 않은 줄을 꺼내는 스크립트. 첫 줄에 "inode 줄수" 를, 파일이 없으면 none 을 찍는다.
- * 처음(inode 를 모를 때)은 마지막 200줄, 같은 파일이면 읽은 다음 줄부터, 파일이 바뀌었으면(로그 회전·잘림) 처음부터.
- * 끼워 넣는 값은 모두 우리가 센 숫자다.
+ * 아직 읽지 않은 줄을 꺼내는 스크립트. 첫 줄에 "w|s inode 줄수"(어느 파일인지)를, 파일이 없으면 none 을 찍는다.
+ * 그 파일을 처음 읽으면 회전한 파일까지 거슬러 마지막 200줄, 같은 파일이면 읽은 다음 줄부터.
+ * 파일이 바뀌었으면(회전) 앞 파일이 f.1 로 밀려났는지 inode 로 보고 거기 남은 줄을 먼저, 그다음 새 파일을 처음부터.
+ * 잘렸으면(같은 inode, 줄 수가 줄어듦) 처음부터. 끼워 넣는 값은 모두 우리가 센 숫자다.
  */
-export function irisLogPoll(inode: string, lines: number): string {
-  const start =
-    inode === ''
-      ? `$((n > ${IRIS_LOG_TAIL} ? n - ${IRIS_LOG_TAIL - 1} : 1))`
-      : `$(if [ "$i" = ${inode} ] && [ "$n" -ge ${lines} ]; then echo ${lines + 1}; else echo 1; fi)`;
-  return `f=${IRIS_LOG_PATH}; [ -f "$f" ] || { echo none; exit 0; }; i=$(stat -c %i "$f"); n=$(wc -l < "$f"); s=${start}; echo "$i $n"; if [ "$n" -ge "$s" ]; then sed -n "$s,$n"p "$f"; fi; exit 0`;
+export function irisLogPoll(marks: IrisLogMarks): string {
+  return [
+    PICK,
+    `if [ "$src" = w ]; then ${markVars(marks.work)}; else ${markVars(marks.stdout)}; fi`,
+    '[ -f "$f" ] || { echo none; exit 0; }',
+    'i=$(stat -c %i "$f"); n=$(wc -l < "$f"); echo "$src $i $n"',
+    `if [ -z "$i0" ]; then ${HISTORY}`,
+    'elif [ "$i" = "$i0" ] && [ "$n" -ge "$n0" ]; then [ "$n" -le "$n0" ] || sed -n "$((n0 + 1)),$n"p "$f"',
+    'else [ "$(stat -c %i "$f.1" 2>/dev/null)" != "$i0" ] || tail -n +$((n0 + 1)) "$f.1"; [ "$n" -lt 1 ] || sed -n "1,$n"p "$f"; fi',
+    'exit 0',
+  ].join('; ');
 }
 
 async function* paced(
@@ -52,26 +100,25 @@ async function* paced(
   }
 }
 
-/** Iris-EX 로그(iris.log)를 흘려 읽는다. 파일이 아직 없으면 안내를 한 번 보여 주고 생기기를 기다린다 */
+/**
+ * Iris-EX 로그를 흘려 읽는다 — 작업 폴더의 로그(회전해도 이어 읽음), 없으면 표준 출력 파일.
+ * 파일이 아직 없으면 안내를 한 번 보여 주고 생기기를 기다린다.
+ */
 export function followIrisLog(
   shell: AndroidShell,
   options: FollowOptions
 ): AsyncGenerator<string> {
-  let inode = '';
-  let lines = 0;
+  const marks: IrisLogMarks = {};
   let told = false;
   return paced(options, async () => {
-    const [head = '', ...rest] = (await shell(irisLogPoll(inode, lines))).split(
-      '\n'
-    );
-    const [i = '', n = ''] = head.trim().split(/\s+/);
-    if (!DIGITS.test(i) || !DIGITS.test(n)) {
+    const [head = '', ...rest] = (await shell(irisLogPoll(marks))).split('\n');
+    const [which = '', inode = '', n = ''] = head.trim().split(/\s+/);
+    if (!/^[ws]$/.test(which) || !DIGITS.test(inode) || !DIGITS.test(n)) {
       if (told) return [];
       told = true;
       return [NO_IRIS_LOG];
     }
-    inode = i;
-    lines = Number(n);
+    marks[which === 'w' ? 'work' : 'stdout'] = { inode, lines: Number(n) };
     return rest;
   });
 }

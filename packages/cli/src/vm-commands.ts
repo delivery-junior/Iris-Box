@@ -9,6 +9,7 @@ import {
   checkedShell,
   installKakao,
   irisInfo,
+  irisLogTail,
   sh,
   type EnvValues,
   type VmDriver,
@@ -126,7 +127,7 @@ export const vmCommands: Readonly<Record<string, VmCommand>> = {
       );
     const r = await driver.exec(
       env,
-      sh(android ? 'logcat -d -t 300' : 'tail -n 200 /data/iris-ex/iris.log')
+      sh(android ? 'logcat -d -t 300' : irisLogTail())
     );
     if (r.out) sys.out(r.out);
     if (r.err) sys.err(r.err);

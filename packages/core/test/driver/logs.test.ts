@@ -9,7 +9,9 @@ import {
   followHostFile,
   followIrisLog,
   followLogcat,
+  IRIS_EX_WORK_LOG,
   irisLogPoll,
+  irisLogTail,
   NO_IRIS_LOG,
 } from '../../src/driver/index.ts';
 
@@ -37,52 +39,98 @@ async function all(lines: AsyncIterable<string>): Promise<string[]> {
   return out;
 }
 
-it('irisLogPoll: 처음은 마지막 200줄, 같은 파일이면 다음 줄부터, 바뀌었으면 처음부터', () => {
-  const first = irisLogPoll('', 0);
+it('irisLogTail: 작업 폴더의 로그(회전한 파일까지 거슬러 200줄), 멈췄거나 없으면 표준 출력 파일, 둘 다 없으면 안내', () => {
+  const tail = irisLogTail();
+  assert.match(
+    tail,
+    /^W=\/data\/iris-ex\/work\/logs\/iris\.log; S=\/data\/iris-ex\/iris\.log; f=\$S; src=s; /
+  );
+  // 작업 폴더의 로그가 표준 출력 파일보다 60초 넘게 오래됐으면 표준 출력 파일
+  assert.match(
+    tail,
+    /if \[ -f "\$W" \] && \{ \[ ! -f "\$S" \] \|\| \[ \$\(stat -c %Y "\$W"\) -ge \$\(\(\$\(stat -c %Y "\$S"\) - 60\)\) \]; \}; then f=\$W; src=w; fi/
+  );
+  assert.match(
+    tail,
+    /\{ for k in 20 19 18 .* 2 1; do \[ ! -f "\$f\.\$k" \] \|\| tail -n 200 "\$f\.\$k"; done; \[ "\$n" -lt 1 \] \|\| sed -n "1,\$n"p "\$f"; \} \| tail -n 200/
+  );
+  assert.ok(tail.endsWith(`else echo "${NO_IRIS_LOG}"; fi`));
+  assert.equal(IRIS_EX_WORK_LOG, '/data/iris-ex/work/logs/iris.log');
+});
+
+it('irisLogPoll: 처음 읽는 파일은 거슬러 200줄, 같은 파일이면 다음 줄부터, 회전하면 f.1 의 남은 줄과 새 파일, 잘렸으면 처음부터', () => {
+  const first = irisLogPoll({});
   assert.match(
     first,
-    /^f=\/data\/iris-ex\/iris\.log; \[ -f "\$f" \] \|\| \{ echo none; exit 0; \};/
+    /if \[ "\$src" = w \]; then i0=; n0=0; else i0=; n0=0; fi/
   );
-  assert.match(first, /s=\$\(\(n > 200 \? n - 199 : 1\)\)/);
-  const next = irisLogPoll('5231378', 23);
+  assert.match(first, /\[ -f "\$f" \] \|\| \{ echo none; exit 0; \}/);
+  assert.match(
+    first,
+    /echo "\$src \$i \$n"; if \[ -z "\$i0" \]; then \{ for k in 20 /
+  );
+  const next = irisLogPoll({
+    work: { inode: '5231378', lines: 23 },
+    stdout: { inode: '77', lines: 4 },
+  });
+  assert.match(next, /then i0=5231378; n0=23; else i0=77; n0=4; fi/);
   assert.match(
     next,
-    /s=\$\(if \[ "\$i" = 5231378 \] && \[ "\$n" -ge 23 \]; then echo 24; else echo 1; fi\)/
+    /elif \[ "\$i" = "\$i0" \] && \[ "\$n" -ge "\$n0" \]; then \[ "\$n" -le "\$n0" \] \|\| sed -n "\$\(\(n0 \+ 1\)\),\$n"p "\$f"; /
   );
   assert.match(
     next,
-    /echo "\$i \$n"; if \[ "\$n" -ge "\$s" \]; then sed -n "\$s,\$n"p "\$f"; fi; exit 0$/
+    /else \[ "\$\(stat -c %i "\$f\.1" 2>\/dev\/null\)" != "\$i0" \] \|\| tail -n \+\$\(\(n0 \+ 1\)\) "\$f\.1"; \[ "\$n" -lt 1 \] \|\| sed -n "1,\$n"p "\$f"; fi; exit 0$/
   );
 });
 
-it('followIrisLog: 없으면 안내를 한 번만, 생기면 새 줄만, 회전하면 새 파일을 처음부터', async () => {
+it('followIrisLog: 없으면 안내를 한 번만, 생기면 새 줄만, 파일마다 자리를 따로 기억한다', async () => {
   const s = scripted([
     'none',
     'none',
-    '10 2\na\nb',
-    '10 2',
-    '10 3\nc',
-    '11 1\nnew',
+    's 10 2\na\nb',
+    's 10 2',
+    'w 5 1\nw1',
+    's 10 3\nc',
+    'w 6 1\nrest\nnew',
     'garbage',
+    'x 1 1',
   ]);
   assert.deepEqual(await all(followIrisLog(s.shell, s.options)), [
     NO_IRIS_LOG,
     'a',
     'b',
+    'w1',
     'c',
+    'rest',
     'new',
   ]);
-  assert.equal(s.scripts[0], irisLogPoll('', 0));
-  assert.equal(s.scripts[1], irisLogPoll('', 0));
-  assert.equal(s.scripts[3], irisLogPoll('10', 2));
-  assert.equal(s.scripts[5], irisLogPoll('10', 3));
-  assert.equal(s.scripts[6], irisLogPoll('11', 1));
-  assert.deepEqual(s.sleeps, [1000, 1000, 1000, 1000, 1000, 1000]);
+  assert.equal(s.scripts[0], irisLogPoll({}));
+  assert.equal(s.scripts[1], irisLogPoll({}));
+  assert.equal(
+    s.scripts[3],
+    irisLogPoll({ stdout: { inode: '10', lines: 2 } })
+  );
+  assert.equal(
+    s.scripts[5],
+    irisLogPoll({
+      work: { inode: '5', lines: 1 },
+      stdout: { inode: '10', lines: 2 },
+    })
+  );
+  assert.equal(
+    s.scripts[8],
+    irisLogPoll({
+      work: { inode: '6', lines: 1 },
+      stdout: { inode: '10', lines: 3 },
+    })
+  );
+  assert.equal(s.sleeps.length, 8);
 });
 
 it('followIrisLog: 줄을 내보내는 도중에 멈추면 거기서 끝난다', async () => {
   const stop = new AbortController();
-  const lines = followIrisLog(async () => '1 3\na\nb\nc', {
+  const lines = followIrisLog(async () => 'w 1 3\na\nb\nc', {
     signal: stop.signal,
     sleep: async () => {},
     intervalMs: 5,

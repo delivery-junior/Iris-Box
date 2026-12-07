@@ -18,11 +18,17 @@
 
 - **Iris-EX 0.2.0** — 받아서 얹는 Iris-EX APK 를 [ex-v0.2.0](https://github.com/delivery-junior/Iris-EX/releases/tag/ex-v0.2.0) 으로 올렸습니다
   (고정한 SHA-256 으로 확인). 이 판에는 보낸 결과 확인(`/reply` 의 `ex_request_id`, `GET /ex/reply/{id}`), `/healthz?deep=1`, 데몬 자신의
-  로그 파일(`/data/iris-ex/work/logs/iris.log`)이 들어 있습니다. Iris-Box 는 아직 새 경로를 쓰지 않습니다(MCP 의 전송 확인은 그대로 `/ws` 메아리).
-  `iris-box logs` 가 보여 주는 `/data/iris-ex/iris.log` 에서도 메시지 본문이 빠집니다. 한 번 실행에 8 MiB 를 넘게 쌓이면 그 뒤 줄은
-  작업 폴더의 로그에만 남습니다([DESIGN.md](docs/DESIGN.md#부팅-흐름-direct-드라이버-시제품)).
+  로그 파일(`/data/iris-ex/work/logs/iris.log`)이 들어 있습니다. Iris-Box 는 아직 새 HTTP 경로를 쓰지 않습니다(MCP 의 전송 확인은 그대로 `/ws` 메아리).
+  로그에서는 메시지 본문이 빠집니다.
   이미 켜 둔 설치는 저절로 바뀌지 않습니다: direct 는 `iris-box build` 뒤 `down`·`up`(`restart` 는 옛 이미지의 컨테이너를 다시 켤 뿐), vm 은 `iris-box build`(받아 둔 APK 지우기) 뒤 `restart`.
   0.2.0 을 얹은 이미지는 아직 실기에서 켜 보지 않았습니다.
+- **오래 켜 두어도 Iris-EX 로그가 멈추지 않습니다** — `iris-box logs`(`-f` 포함)와 앱의 로그 화면이 Iris-EX 가 스스로 1 MiB 마다
+  돌리는 작업 폴더의 로그(`/data/iris-ex/work/logs/iris.log`)를 읽습니다. 처음 보여 주는 200줄은 돌린 파일까지 거슬러 모으고,
+  `-f` 는 파일이 돌아가도 이어 읽습니다. 예전에는 데몬의 표준 출력을 받은 `/data/iris-ex/iris.log` 를 읽어서,
+  Iris-EX 0.2.0 이 한 번 실행에 8 MiB 를 넘게 찍으면 그 뒤 줄이 보이지 않았습니다. 줄 앞에 시각과 수준(INFO·ERROR)이 붙습니다.
+  작업 폴더의 로그가 없거나 멈췄으면(0.2.0 보다 오래된 Iris-EX, `IRIS_EX_LOG=off`) 예전 파일을 읽습니다.
+  CLI·앱만 바뀌었으므로 이미지를 다시 만들 필요는 없습니다. 실기에서는 아직 확인하지 않았습니다(셸 스크립트는 Linux 의 dash·bash 로만 시험)
+  ([DESIGN.md](docs/DESIGN.md#부팅-흐름-direct-드라이버-시제품)).
 
 ## 0.0.1-rc.2 — 시험판 (태그 `app-v0.0.1-rc.2`, rc.1 이후 #55–#118)
 
