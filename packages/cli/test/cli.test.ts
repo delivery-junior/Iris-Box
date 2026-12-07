@@ -16,7 +16,8 @@ import { createHash } from 'node:crypto';
 import type { ArtifactSpec } from '@iris-box/core';
 import { HELPER_IMAGE, tarEntry } from '@iris-box/core/driver';
 import { irisEndpoint as endpoint, resolveHome } from '@iris-box/core/host';
-import { HELP, main } from '../src/main.ts';
+import { HELP } from '../src/main.ts';
+import { main } from './helpers.ts';
 import {
   printFollow,
   processInterrupts,
@@ -136,20 +137,20 @@ it('init: 설정을 만들고, 다시 실행하면 토큰과 바꾼 값을 유�
   const first = readFileSync(file, 'utf8');
   assert.match(
     first,
-    /^IRIS_BOX_IMAGE=iris-box:local\nIRIS_BOX_NAME=iris-box\nIRIS_BOX_BIND=127\.0\.0\.1\nIRIS_BOX_PORT=3000\nIRIS_BOX_MEMORY=4g\nIRIS_TOKEN=[0-9a-f]{64}\n$/
+    /^IRIS_BOX_IMAGE=iris-box:local\nIRIS_BOX_NAME=iris-box\nIRIS_BOX_BIND=127\.0\.0\.1\nIRIS_BOX_MEMORY=4g\nIRIS_TOKEN=[0-9a-f]{64}\n$/
   );
   assert.match(sys.lines.out[1]!, /새로 만들었습니다/);
-
-  writeFileSync(
-    file,
-    first.replace('IRIS_BOX_PORT=3000', 'IRIS_BOX_PORT=3999')
-  );
-  assert.equal(await main(['init'], sys), 0);
+  // Iris-EX 포트는 적지 않는다 — 처음 켤 때 빈 포트를 고른다
   assert.equal(
-    readFileSync(file, 'utf8'),
-    first.replace('IRIS_BOX_PORT=3000', 'IRIS_BOX_PORT=3999')
+    sys.lines.out[2],
+    'Iris-EX 주소: 아직 없음 (처음 켤 때 빈 포트를 골라 설정에 적습니다)'
   );
-  assert.match(sys.lines.out.at(-2)!, /기존 접속 토큰을 유지/);
+
+  writeFileSync(file, `${first}IRIS_BOX_PORT=3999\n`);
+  assert.equal(await main(['init'], sys), 0);
+  assert.equal(readFileSync(file, 'utf8'), `${first}IRIS_BOX_PORT=3999\n`);
+  assert.match(sys.lines.out.at(-3)!, /기존 접속 토큰을 유지/);
+  assert.equal(sys.lines.out.at(-2), 'Iris-EX 주소: http://127.0.0.1:3999');
   assert.equal(sys.calls.length, 0);
 });
 
@@ -166,8 +167,12 @@ it('doctor: direct 를 쓸 수 있으면 0 이고 direct 를 권한다', async (
     good.lines.out[3]!,
     /\[불가\] 가상화 가속: \/dev\/kvm 이 없습니다/
   );
-  assert.match(good.lines.out[4]!, /권장: direct —/);
-  assert.equal(good.lines.out.length, 5);
+  assert.equal(
+    good.lines.out[4],
+    '\nIris-EX 주소: 아직 없음 (처음 켤 때 빈 포트를 골라 설정에 적습니다)'
+  );
+  assert.match(good.lines.out[5]!, /권장: direct —/);
+  assert.equal(good.lines.out.length, 6);
 });
 
 it('doctor: 둘 다 안 되면 1', async () => {
@@ -179,7 +184,7 @@ it('doctor: 둘 다 안 되면 1', async () => {
     noDocker.lines.out[1]!,
     /\[불가\] Docker: docker 명령이 없습니다/
   );
-  assert.match(noDocker.lines.out[4]!, /권장: 없음 —/);
+  assert.match(noDocker.lines.out[5]!, /권장: 없음 —/);
 });
 
 it('token, open', async () => {
@@ -474,7 +479,10 @@ it('status: 꺼져 있을 때', async () => {
     const sys = fakeSys({ capture });
     writeConfig(sys);
     assert.equal(await main(['status'], sys), 0);
-    assert.deepEqual(sys.lines.out, ['컨테이너: 꺼짐']);
+    assert.deepEqual(sys.lines.out, [
+      '컨테이너: 꺼짐',
+      'Iris-EX 주소: http://127.0.0.1:3000 (자동으로 고른 포트)',
+    ]);
     assert.ok(!sys.calls.some((c) => c.kind === 'fetch'));
   }
 });
@@ -512,6 +520,7 @@ it('status: 켜져 있고 Iris-EX 가 응답할 때', async () => {
   assert.equal(await main(['status'], sys), 0);
   assert.deepEqual(sys.lines.out, [
     '컨테이너: 켜짐',
+    'Iris-EX 주소: http://127.0.0.1:3000 (자동으로 고른 포트)',
     '안드로이드 부팅: 완료',
     '카카오톡: 설치됨 (26.10.0)',
     '카카오톡 DB: 있음',
@@ -534,7 +543,7 @@ it('status: 부팅 중 · 카카오톡 없음 · Iris-EX 응답 없음', async (
   });
   writeConfig(sys);
   assert.equal(await main(['status'], sys), 0);
-  assert.deepEqual(sys.lines.out.slice(1), [
+  assert.deepEqual(sys.lines.out.slice(2), [
     '안드로이드 부팅: 진행 중',
     '카카오톡: 설치 안 됨 — iris-box install-kakao <apk>',
     '카카오톡 DB: 없음 (로그인 전)',
@@ -549,7 +558,7 @@ it('status: DB 확인 명령이 실패하면 "있음"으로 읽지 않는다, HT
   });
   writeConfig(unauthorized);
   assert.equal(await main(['status'], unauthorized), 0);
-  assert.deepEqual(unauthorized.lines.out.slice(3), [
+  assert.deepEqual(unauthorized.lines.out.slice(4), [
     '카카오톡 DB: 없음 (로그인 전)',
     'Iris-EX: HTTP 401',
   ]);

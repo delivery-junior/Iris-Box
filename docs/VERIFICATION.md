@@ -14,7 +14,11 @@
 | Linux (x86_64) | direct — 호스트 커널의 binder 로 안드로이드 컨테이너를 바로 실행 | **일부** (1~5 통과, 6~8 남음) | 2026-12-07 · Ubuntu 26.04, 커널 7.0.0-44-generic, Docker 29.1.3, redroid 14 `sha256:a3e654caad74faed03cd5ead057a989e06f507778cda678e5d3b9772e0092f1c` | 32 vCPU Hyper-V 게스트(KVM 없음). 같은 날 #10 의 정상 종료·볼륨 라벨·로그 회전·busybox digest 도 확인. 자세한 결과는 [아래](#linux-x86_64--direct-2026-12-07) |
 | Linux (x86_64) | vm — CLI 가 띄운 작은 Linux VM(QEMU + KVM) 안에서 실행 | **일부** (1~5 통과, 6~8 남음) | 2026-12-07 · Ubuntu 24.04.5, 커널 7.0.0-1021-gcp (GCP, 중첩 KVM), QEMU 8.2.2, 게스트 Alpine 3.23.8 / linux-lts 6.18.66 / podman 5.7.0, redroid 14 `sha256:a3e654ca…0092f1c` | 5 의 `backup`→`restore` 는 같은 날 새 CLI 로 확인([아래](#새-cli-로-처음-돌려-본-명령-2026-12-07-core-남은-것)). 자세한 결과는 [아래](#linux-x86_64--vm-2026-12-07) |
 | Linux (ARM64) | direct | 미검증 | — | 카카오톡이 번역기 없이 도는 환경 |
+<<<<<<< HEAD
 | macOS (Apple Silicon) | vm — QEMU + Hypervisor.framework | **진행 중** (확인 항목 통과 없음) | 2026-12-07 · Apple Silicon Mac(모델·macOS 판 모름), 앱 rc.2, QEMU 11.1.4-irisbox.1, 게스트 `iris-box-guest-1` aarch64 | 처음 실기: HVF 로 게스트 부팅까지 됐지만 앱이 "게스트가 응답하지 않았습니다"로 멈춤 — 원인과 고친 것은 [아래](#apple-silicon-mac-첫-실기--rc2-2026-12-07). 확인 절차: [MACOS-TEST.md](MACOS-TEST.md). 같은 aarch64 게스트 이미지를 x86_64 호스트에서 **가속 없이(TCG)** 띄워 안드로이드 부팅·태블릿 속성까지 본 적은 있음(약 16분) ([아래](#linux-x86_64--vm-2026-12-07)) — HVF 로는 아무도 돌려 보지 않음 |
+=======
+| macOS (Apple Silicon) | vm — QEMU + Hypervisor.framework | 미검증 | 2026-12-07 · 기종·macOS 버전 모름, rc.2 | 첫 실기: "안드로이드 켜기" 에서 멈춤 — 포트 3000 을 다른 프로그램이 쓰고 있었음([아래](#macos-apple-silicon--vm-첫-실기-2026-12-07-rc2)). 확인 절차: [MACOS-TEST.md](MACOS-TEST.md). 같은 aarch64 게스트 이미지를 x86_64 호스트에서 **가속 없이(TCG)** 띄워 안드로이드 부팅·태블릿 속성까지 본 적은 있음(약 16분) ([아래](#linux-x86_64--vm-2026-12-07)) — HVF 로는 아무도 돌려 보지 않음 |
+>>>>>>> origin/main
 | macOS (Intel) | vm — QEMU + Hypervisor.framework | 미검증 | — | 확인 절차: [MACOS-TEST.md 의 "Intel Mac 에서 할 때"](MACOS-TEST.md#intel-mac-에서-할-때) |
 | macOS | Docker Desktop · OrbStack 에서 direct | **불가** | — | VM 커널에 binder 가 없음 ([HOSTS.md](HOSTS.md#macos)) |
 | Windows 10/11 | vm — QEMU + Windows 하이퍼바이저 플랫폼(WHPX) | 미검증 | — | 소유자가 확인 예정. 확인 절차: [WINDOWS-TEST.md](WINDOWS-TEST.md) |
@@ -247,7 +251,7 @@ scrcpy 가 `127.0.0.1:<빈 포트>` 로 붙어 `[redroid] Samsung SM-T970 (Andro
 
 이 묶음의 PR 들(잠금 · `screen` · direct 백업 메타데이터 · EPIPE, 그리고 adb 변경)을 합친 작업 사본을 두 호스트에서 새 CLI(Node 26.14)로 돌렸습니다.
 
-| 확인 | direct (djr-test) | vm (djr-test-kvm) |
+| 확인 | direct | vm |
 |---|---|---|
 | 작업 잠금 | `backup` 을 뒤에서 돌리는 동안 `driver.lock` 에 그 pid·`backup`, 그때 `up` 은 종료 코드 1 과 "다른 작업(백업, pid …, … 시작)이 진행 중입니다" — 아무것도 실행하지 않음. 백업은 0 으로 끝나고 잠금 파일이 남지 않음 | 같은 방법으로 `restart` · `install-kakao` 가 같은 안내로 1, 백업은 0, 잠금 남지 않음 |
 | `iris-box screen` | scrcpy 5.0.1(PATH, `SDL_VIDEODRIVER=offscreen`)이 `--tcpip=127.0.0.1:<포트>` 로 뜨고, 도는 동안 열린 것은 `127.0.0.1` 의 중계(node)와 이 화면의 adb 서버뿐. node 에 SIGINT → 종료 코드 0, "화면 보기를 닫았습니다", 포트·scrcpy·adb 서버 사라짐, `init.svc.adbd=stopped` | 같음 (전달은 QEMU 의 `127.0.0.1:<포트>`) |
@@ -284,6 +288,7 @@ macOS·Windows 에서 같은 받기는 아직 아무도 돌려 보지 않았습�
 그 절차에 든 두 가지도 아직 아무도 실제로 돌려 보지 않았습니다: Windows 에서 앱의 "제어 채널" 체크 칸([#116](https://github.com/delivery-junior/Iris-Box/pull/116))으로 켠
 통로로 VM 을 켜는 것, Studio 에서 새 봇을 만들어([#117](https://github.com/delivery-junior/Iris-Box/pull/117)·[#118](https://github.com/delivery-junior/Iris-Box/pull/118)) 앱에 든 Node 로 켜고 샌드박스로 확인하는 것.
 
+<<<<<<< HEAD
 ### Apple Silicon Mac 첫 실기 · rc.2 (2026-12-07)
 
 소유자가 Apple Silicon Mac(모델·macOS 판은 기록하지 못함)에서 데스크톱 앱 rc.2 로 vm 을 켰습니다.
@@ -310,6 +315,17 @@ GitHub Actions 의 `ubuntu-24.04-arm`·`macos-15`(둘 다 KVM·HVF 를 쓸 수 �
 에이전트 채널을 열 때 0xFF + `guest-sync-delimited` 로 파서를 되돌리고 늦은 답을 버림. 끝내 답이 없으면 마지막 오류를 함께 보여 줌.
 게스트 이미지에 RTC 드라이버를 넣는 것은 새 게스트 이미지가 필요해 [ROADMAP](ROADMAP.md) 의 후속으로 남깁니다.
 "다시 시도하면 안드로이드가 켜지지 않았습니다"가 같은 원인인지(첫 실패로 흐름이 끊긴 뒤의 일인지)는 아직 모릅니다 — rc.3 로 Mac 에서 다시 확인해야 합니다.
+=======
+### macOS (Apple Silicon) · vm 첫 실기 (2026-12-07, rc.2)
+
+소유자의 Mac(Apple Silicon. 기종·macOS 버전 모름)에서 데스크톱 앱 rc.2 로 [MACOS-TEST.md](MACOS-TEST.md) 를 따라 했습니다. 확인 항목은 하나도 통과하지 못했습니다.
+
+- 앱 열기·점검·받기는 지나갔고, "안드로이드 켜기" 에서 "QEMU 가 바로 끝났습니다" 로 멈춤.
+- `qemu.log`: `Could not set up host forwarding rule 'tcp:127.0.0.1:3000-:3000'` — 그 Mac 의 3000 번 포트를 다른 프로그램이 쓰고 있었음.
+  (같은 로그의 `'-mon' is deprecated` 는 경고일 뿐 멈춘 까닭이 아님.)
+- 고친 것: rc.2 까지는 Iris-EX 포트가 3000 으로 고정이었음. 이제 켜기 전에 포트를 확인하고, 앱이 고른 포트(예전 판이 적은 3000 포함)가 막혀 있으면 빈 포트로 바꿔
+  설정에 적고, 직접 정한 포트면 쉬운 말로 알려 줌. QEMU 가 같은 까닭으로 끝나도 그 포트를 이름으로 알려 줌. 고친 판으로는 아직 다시 돌려 보지 않았음.
+>>>>>>> origin/main
 
 ## 내 환경에서 확인해 주기
 

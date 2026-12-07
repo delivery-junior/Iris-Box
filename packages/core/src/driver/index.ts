@@ -5,6 +5,7 @@ export * from './adb-key.ts';
 export * from './config.ts';
 export * from './direct.ts';
 export * from './direct-backup.ts';
+export * from './host-ports.ts';
 export * from './iris-apk.ts';
 export * from './iris-info.ts';
 export * from './logs.ts';

@@ -59,8 +59,8 @@ redroid 는 가상 머신이 아니라 호스트 커널을 그대로 쓰는 컨�
 - **게스트 커널·배포판**: binder(binderfs)를 켠 가장 작은 구성이 무엇인지. 기존 배포판의 커널 패키지를 쓸지 직접 빌드할지.
   커널은 GPL 이라 바이너리를 배포하면 소스 제공 의무가 따른다.
 - **게스트 이미지를 어떻게 나눠 주나** (소유자 결정, 2026-12-07): QEMU 와 **같은 릴리스**에 게스트 이미지와 그 Alpine 패키지 소스
-  (`iris-box-guest-<판>-sources.tar`)를 함께 올린다(`.github/workflows/qemu.yml`). 릴리스를 공개해 앱의 목록에 해시를 넣기 전까지는
-  `vm/guest/build.sh` 로 만든 폴더를 지정한다.
+  (`iris-box-guest-<판>-sources.tar`)를 함께 올린다(`.github/workflows/qemu.yml`). 첫 릴리스 `qemu-v11.1.4-irisbox.1` 을 공개해 목록에 해시를 넣었고,
+  vm 드라이버는 이것을 처음 켤 때 스스로 받는다. 직접 만든 게스트(`vm/guest/build.sh`)는 `IRIS_BOX_VM_GUEST` 로 지정할 수 있다.
 - **가속이 없을 때**: WHPX·HVF·KVM 을 쓸 수 없는 컴퓨터(가상화가 꺼진 PC, 중첩 가상화가 없는 클라우드)에서는
   사실상 쓸 수 없을 만큼 느릴 것으로 예상한다. 그때 무엇을 안내할지.
 - **CPU 구조**: 카카오톡 APK 에는 ARM 용 네이티브 라이브러리만 있다. x86_64 호스트에서는 x86_64 게스트 + redroid 의
@@ -192,7 +192,7 @@ redroid 는 속성을 컨테이너 실행 인자로 받으므로 시스템 이�
   올린 뒤에는 `backup` → `restore --yes` 를 실제로 한 번 돌려 본다 (`tar --numeric-owner`, `find -delete` 를 씀).
   (`busybox:stable` 은 2023년의 1.36.1 이라 쓰지 않았다.)
 
-### 6. 화면은 scrcpy 로 (계획)
+### 6. 화면은 scrcpy 로
 
 로그인은 사람이 화면을 보고 해야 한다. 처음에는 Iris-EX 대시보드에 `screencap` 기반 화면 탭을 넣으려 했지만,
 [scrcpy](https://github.com/Genymobile/scrcpy) 를 쓰기로 방향을 바꿨다. 이미 널리 쓰이고, 세 운영체제에서 돌며,
@@ -206,7 +206,7 @@ redroid 는 속성을 컨테이너 실행 인자로 받으므로 시스템 이�
 - scrcpy 는 adb 연결이 필요하다. adb 는 `127.0.0.1` 에만, 화면을 보는 동안만 연다 (위 2 — 2026-12-07 두 드라이버에서 확인).
 - 화면 인코더는 호스트의 `/dev/dma_heap/system` 이 없으면 동작하지 않을 수 있다 (`doctor` 가 주의로 알림).
   소프트웨어 렌더링(`redroid_gpu_mode=guest`)에서 scrcpy 가 실제로 되는지는 미확인.
-- scrcpy 를 사용자가 설치하게 할지, CLI 가 받아 올지 미정.
+- scrcpy 는 앱이 고정한 판(v5.0.1, SHA-256 확인)을 받아 쓰고, 받아 둔 것이 없으면 PATH 의 scrcpy 를 찾는다. CLI 는 PATH 의 scrcpy 만 쓴다.
 - 명령줄에서는 `iris-box screen` 이 연다(PATH 의 scrcpy — 없으면 설치 방법을 안내). 화면 보기([`viewer.ts`](../packages/core/src/screen/viewer.ts))에
   드라이버의 `openAdb` 와 실제 자식 프로세스(`createProcessHost`)를 넘기고, 창을 닫거나 Ctrl+C 를 누르면 scrcpy → adb 서버 → adb 순으로 닫고 끝난다.
 
@@ -292,6 +292,9 @@ direct 드라이버·이미지:
 | 9 | scrcpy 가 소프트웨어 렌더링 redroid 의 화면을 보여 주고 입력을 넣을 수 있다 | `127.0.0.1` 로 adb 연결 후 scrcpy 실행 | Iris-EX 대시보드의 `screencap` 화면 탭으로 되돌아감 |
 | 10 | VM 을 거쳐도 Iris-EX 포트와 scrcpy 연결을 호스트의 `127.0.0.1` 로 넘길 수 있다 | 포트 전달 설정 후 `status`·scrcpy | 드라이버별 연결 방법을 따로 둠 |
 | 11 | 공식 Android Emulator 는 모델 변경·재배포 제약 때문에 쓸 수 없다 | 1차 출처(라이선스 문서, 에뮬레이터 문서) 재확인 | 세 번째 드라이버 후보로 다시 검토 |
+
+7·8·10 은 Linux x86_64 + KVM 에서 vm 드라이버로 확인 항목 1~5 를 통과해 그 환경에서는 맞았다(Iris-EX 포트와 화면 보기 adb 를 `127.0.0.1` 로 넘김 포함).
+9 는 두 드라이버에서 scrcpy 를 화면 없이(offscreen) 띄워 연결·해상도까지만 봤다. Windows(WHPX)·macOS(HVF)는 미검증이다 ([VERIFICATION.md](VERIFICATION.md)).
 
 순서는 [ROADMAP.md](ROADMAP.md) 에 있다.
 

@@ -28,9 +28,12 @@ import {
   followLogcat,
   initConfig,
   irisInfo,
+  isAutoPort,
+  setUserPort,
   loadConfig,
   peekConfig,
   recommendDriver,
+  type PortProbe,
 } from '@iris-box/core/driver';
 import type { CliCommands, CliContext } from './index.ts';
 import { runMcp } from './mcp.ts';
@@ -92,6 +95,8 @@ export const processInterrupts: InterruptHook = (handler) => {
 /** 드라이버·화면 보기에 넘길 것 (테스트에서 Iris-EX APK 의 고정 값, 자식 프로세스, 신호를 바꾼다) */
 export interface CommandDeps {
   irisApk?: ArtifactSpec;
+  /** 켜기 전 포트 확인 (기본: 잠깐 열어 본다) */
+  ports?: PortProbe;
   /** scrcpy 를 띄울 곳 (기본: createProcessHost) */
   processes?: ProcessHost;
   /** 화면 보기 (기본: createScreenViewer) */
@@ -112,20 +117,49 @@ const ACCEL_MARK = { true: '[확인]', false: '[불가]' } as const;
 const NO_SCRCPY =
   'scrcpy 를 찾지 못했습니다. 설치하세요 (예: sudo apt install scrcpy · brew install scrcpy · https://github.com/Genymobile/scrcpy).';
 
-/** init 의 인자: --tcp-control 이면 true, --no-tcp-control 이면 false, 없으면 undefined. 그 밖의 것·둘 다는 거절 */
-export function initTcpFlag(args: readonly string[]): boolean | undefined {
-  let value: boolean | undefined;
-  for (const arg of args) {
+export interface InitOptions {
+  /** --tcp-control 이면 true, --no-tcp-control 이면 false, 없으면 undefined */
+  tcp?: boolean;
+  /** --port <번호>: 직접 정한 Iris-EX 포트. --port auto: 앱이 빈 포트를 고르게 (설정에서 지운다) */
+  port?: number | 'auto';
+}
+
+const INIT_USAGE =
+  '쓸 수 있는 것: --driver, --tcp-control, --no-tcp-control, --port <번호|auto>';
+
+/** init 의 인자. 그 밖의 것·서로 맞지 않는 것은 거절 */
+export function initOptions(args: readonly string[]): InitOptions {
+  const out: InitOptions = {};
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i] as string;
+    if (arg === '--port') {
+      const value = args[++i];
+      if (value === 'auto') {
+        out.port = 'auto';
+        continue;
+      }
+      const port = Number(value);
+      if (!value || !Number.isInteger(port) || port < 1 || port > 65535)
+        fail('--port 뒤에는 1~65535 사이의 번호나 auto 를 주세요.');
+      out.port = port;
+      continue;
+    }
     if (arg !== '--tcp-control' && arg !== '--no-tcp-control')
-      fail(
-        `모르는 init 옵션입니다: ${arg} (쓸 수 있는 것: --driver, --tcp-control, --no-tcp-control)`
-      );
+      fail(`모르는 init 옵션입니다: ${arg} (${INIT_USAGE})`);
     const next = arg === '--tcp-control';
-    if (value !== undefined && value !== next)
+    if (out.tcp !== undefined && out.tcp !== next)
       fail('--tcp-control 과 --no-tcp-control 은 함께 쓸 수 없습니다.');
-    value = next;
+    out.tcp = next;
   }
-  return value;
+  return out;
+}
+
+/** 설정의 Iris-EX 주소 한 줄 (아직 고르지 않았으면 그렇다고) */
+export function irisAddressLine(config: Readonly<Record<string, string>>) {
+  if (!config.IRIS_BOX_PORT)
+    return 'Iris-EX 주소: 아직 없음 (처음 켤 때 빈 포트를 골라 설정에 적습니다)';
+  const { host, port } = irisEndpoint(config);
+  return `Iris-EX 주소: http://${host}:${port}${isAutoPort(config, 'IRIS_BOX_PORT') ? ' (자동으로 고른 포트)' : ''}`;
 }
 
 export function createCommands(deps: CommandDeps = {}): CliCommands {
@@ -135,8 +169,8 @@ export function createCommands(deps: CommandDeps = {}): CliCommands {
     /** 두 드라이버를 모두 점검하고 어느 쪽을 쓸 수 있는지 알려 준다. 둘 다 안 되면 1. */
     async doctor({ sys, home }) {
       const config = peekConfig(home);
-      const host = await createDirectDriver(sys, home).detect(config);
-      const viaVm = await createVmDriver(sys, home).detect(config);
+      const host = await createDirectDriver(sys, home, deps).detect(config);
+      const viaVm = await createVmDriver(sys, home, deps).detect(config);
       const pick = recommendDriver({ direct: host, vm: viaVm });
       sys.out(
         '■ direct 드라이버 — 이 컴퓨터의 Docker 로 안드로이드 컨테이너를 바로 실행'
@@ -146,7 +180,8 @@ export function createCommands(deps: CommandDeps = {}): CliCommands {
         '\n■ vm 드라이버 (시제품) — 작은 Linux VM 을 QEMU 로 띄워 그 안에서 실행'
       );
       sys.out(formatChecks(viaVm));
-      sys.out(`\n권장: ${pick.driver ?? '없음'} — ${pick.reason}`);
+      sys.out(`\n${irisAddressLine(config)}`);
+      sys.out(`권장: ${pick.driver ?? '없음'} — ${pick.reason}`);
       if (pick.driver === 'vm')
         sys.out(
           'vm 드라이버는 직접 골라야 켜집니다: `iris-box init --driver vm` 뒤 `iris-box up`'
@@ -196,13 +231,15 @@ export function createCommands(deps: CommandDeps = {}): CliCommands {
      * 허용하거나 거둔다 (설정 파일의 IRIS_BOX_VM_TCP_CONTROL). 그 밖의 인자는 거절한다
      */
     async init({ sys, home, driverFlag }, ...args) {
-      const tcp = initTcpFlag(args);
+      const { tcp, port } = initOptions(args);
       // 제어 채널을 먼저 바꾼다: 거절되면(필요 없는 운영체제, VM 이 켜져 있음) 설정 파일을 하나도 건드리지 않고 끝난다
       const control =
         tcp === undefined
           ? undefined
           : await createVmDriver(sys, home, deps).setControlChannel(tcp);
       const { envFile, created } = initConfig(home, driverFlag);
+      if (port !== undefined)
+        setUserPort(home, 'IRIS_BOX_PORT', port === 'auto' ? undefined : port);
       sys.out(`설정: ${envFile}`);
       sys.out(
         created
@@ -215,6 +252,13 @@ export function createCommands(deps: CommandDeps = {}): CliCommands {
             ? 'vm 제어 채널(127.0.0.1 TCP, 인증 없음)을 허용했습니다. 이 컴퓨터를 다른 사람과 함께 쓰게 되면 `iris-box init --no-tcp-control` 로 거두세요.'
             : 'vm 제어 채널 허용을 거뒀습니다. Windows 에서는 다시 허용하기 전까지 vm 방식을 켤 수 없습니다.'
         );
+      if (port !== undefined)
+        sys.out(
+          port === 'auto'
+            ? 'Iris-EX 포트는 켤 때 빈 것을 자동으로 고릅니다.'
+            : `Iris-EX 포트를 ${port} 로 정했습니다. 다른 프로그램이 쓰고 있으면 켜지 않고 알려 줍니다.`
+        );
+      sys.out(irisAddressLine(peekConfig(home)));
       sys.out('다음: `iris-box doctor` → `iris-box build` → `iris-box up`');
       return 0;
     },
@@ -248,9 +292,11 @@ export function createCommands(deps: CommandDeps = {}): CliCommands {
       const s = await direct(ctx).status(config);
       if (!s.running) {
         sys.out('컨테이너: 꺼짐');
+        sys.out(irisAddressLine(config));
         return 0;
       }
       sys.out('컨테이너: 켜짐');
+      sys.out(irisAddressLine(config));
       sys.out(`안드로이드 부팅: ${s.booted ? '완료' : '진행 중'}`);
       sys.out(
         `카카오톡: ${s.kakao ? `설치됨 (${s.kakao})` : '설치 안 됨 — iris-box install-kakao <apk>'}`

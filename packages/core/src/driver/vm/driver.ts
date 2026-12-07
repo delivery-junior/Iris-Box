@@ -72,6 +72,18 @@ import {
 import { NETDEV_ID, qemuArgs, type QemuControl } from './qemu.ts';
 import { freeLoopbackPort, LOOPBACK } from '../loopback.ts';
 import {
+  ensureHostPorts,
+  isAutoPort,
+  portBusyText,
+  portChangeText,
+  portDetail,
+  portOf,
+  portStates,
+  realPortProbe,
+  type HostPort,
+  type PortProbe,
+} from '../host-ports.ts';
+import {
   adbSessionOff,
   adbSessionOn,
   ensureAdbKey,
@@ -120,6 +132,8 @@ export interface VmDriverOptions {
   artifacts?: LocalArtifactStore;
   /** openAdb 가 고르는 127.0.0.1 빈 포트 (테스트에서 바꾼다) */
   freePort?: () => Promise<number>;
+  /** 켜기 전 포트 확인 — 열 수 있는가, 빈 포트 받기 (테스트에서 바꾼다. 기본: 잠깐 열어 본다) */
+  ports?: PortProbe;
   /**
    * 점검(detect)과 QEMU 찾기가 짧은 명령(qemu --version, PowerShell, sysctl)을 기다리는 방법. 기본: sys.capture
    * (이벤트 루프를 막는다 — CLI). 데스크톱 백엔드는 막지 않는 것(processCapture)을 넣는다
@@ -196,6 +210,7 @@ export function createVmDriver(
     capture = syncCapture(sys),
     elevatedCapture = syncCapture(sys),
     surface = 'cli',
+    ports = realPortProbe,
   }: VmDriverOptions = {}
 ) {
   const dir = join(home, 'vm');
@@ -239,17 +254,6 @@ export function createVmDriver(
       capture,
     });
 
-  function port(
-    config: Readonly<EnvValues>,
-    name: string,
-    fallback: number
-  ): number {
-    const value = Number(config[name] || fallback);
-    if (!Number.isInteger(value) || value < 1 || value > 65535)
-      fail(`${name} 은(는) 1~65535 사이의 포트 번호여야 합니다.`, 'config');
-    return value;
-  }
-
   /** 인증 없는 TCP 제어 채널은 사용자가 설정으로 직접 허용했을 때만 쓴다 (유닉스 소켓을 못 쓰는 Windows). 기본은 꺼짐 */
   const tcpControlAllowed = (config: Readonly<EnvValues>) =>
     config[TCP_CONTROL_KEY] === '1';
@@ -261,18 +265,75 @@ export function createVmDriver(
     allowed: tcpControlAllowed(config),
   });
 
+  /** 제어 채널의 TCP 포트 (Windows). 값이 없으면 예전 판의 고정 값 — 그 판이 켠 VM 을 찾을 수 있게 */
+  const controlPorts = (spec: HostSpec): HostPort[] => {
+    const fixed = spec.tcpPorts as { qmp: number; agent: number };
+    return [
+      {
+        key: 'IRIS_BOX_VM_QMP_PORT',
+        label: 'VM 제어(QMP)',
+        bind: LOOPBACK,
+        fallback: fixed.qmp,
+      },
+      {
+        key: 'IRIS_BOX_VM_AGENT_PORT',
+        label: 'VM 제어(게스트 에이전트)',
+        bind: LOOPBACK,
+        fallback: fixed.agent,
+      },
+    ];
+  };
+
+  /** 이 컴퓨터에 여는 포트: Iris-EX, 그리고 TCP 제어 채널을 허용했으면 그 둘 */
+  const hostPorts = (config: Readonly<EnvValues>): HostPort[] => {
+    const spec = host as HostSpec;
+    const iris: HostPort = {
+      key: 'IRIS_BOX_PORT',
+      label: 'Iris-EX',
+      bind: config.IRIS_BOX_BIND || LOOPBACK,
+      fallback: Number(irisEndpoint({}).port),
+    };
+    return spec.control === 'tcp' && tcpControlAllowed(config)
+      ? [iris, ...controlPorts(spec)]
+      : [iris];
+  };
+
   function control(config: Readonly<EnvValues>): QemuControl {
     const spec = host as HostSpec;
     if (spec.control === 'unix')
       return { kind: 'unix', qmp: paths.qmp, agent: paths.agent };
     if (!tcpControlAllowed(config))
       fail(CONTROL_TEXT.refused[surface], 'config');
-    const ports = spec.tcpPorts as { qmp: number; agent: number };
+    const [qmp, agent] = controlPorts(spec) as [HostPort, HostPort];
     return {
       kind: 'tcp',
-      qmp: port(config, 'IRIS_BOX_VM_QMP_PORT', ports.qmp),
-      agent: port(config, 'IRIS_BOX_VM_AGENT_PORT', ports.agent),
+      qmp: portOf(config, qmp),
+      agent: portOf(config, agent),
     };
+  }
+
+  /**
+   * QEMU 가 바로 끝났을 때 보일 글. 이번에 qemu.log 에 더해진 부분(from 바이트 뒤)에서 포트를 열지 못한 것을 알아보면
+   * 그 포트를 이름으로 알려 주고, 아니면 로그를 보라고 한다
+   */
+  function exitedText(config: Readonly<EnvValues>, from: number): string {
+    const log = existsSync(paths.log)
+      ? readFileSync(paths.log).subarray(from).toString('utf8')
+      : '';
+    const [iris, ...controls] = hostPorts(config) as [HostPort, ...HostPort[]];
+    if (/Could not set up host forwarding rule/.test(log)) {
+      const port = portOf(config, iris);
+      const text = isAutoPort(config, iris.key)
+        ? `포트 ${port}(Iris-EX)를 이 컴퓨터의 다른 프로그램이 쓰고 있어 QEMU 가 바로 끝났습니다. 다시 켜면 빈 포트를 새로 고릅니다.`
+        : portBusyText(iris, port, envFileOf(home), surface);
+      return `${text} (로그: ${paths.log})`;
+    }
+    if (
+      controls.length > 0 &&
+      /Failed to bind socket|Address already in use/i.test(log)
+    )
+      return `VM 제어 포트(${controls.map((c) => portOf(config, c)).join('·')})를 이 컴퓨터의 다른 프로그램이 쓰고 있어 QEMU 가 바로 끝났습니다. 그 프로그램을 끄거나, 설정 파일 ${envFileOf(home)} 에서 ${controls.map((c) => c.key).join('·')} 줄을 지우고 다시 켜면 빈 포트를 고릅니다. 로그: ${paths.log}`;
+    return `QEMU 가 바로 끝났습니다. 로그를 확인하세요: ${paths.log}`;
   }
 
   const target = (
@@ -560,6 +621,14 @@ export function createVmDriver(
       }
       const warning = bindWarning(config);
       if (warning) add('warn', '열린 주소', warning);
+      // 포트: 쓰고 있는 것이 우리 VM 이면 괜찮다 (켜져 있는지는 쓰고 있을 때만 묻는다)
+      const states = await portStates(config, hostPorts(config), ports);
+      const ours =
+        states.every((p) => p.free) || (await runningPid(config)) !== null;
+      for (const state of states) {
+        const line = portDetail(state, ours, envFileOf(home), surface);
+        add(line.level, `포트 (${state.spec.label})`, line.detail);
+      }
       if (sys.platform !== 'linux' || arch.guest !== 'x86_64') {
         add(
           'warn',
@@ -669,6 +738,16 @@ export function createVmDriver(
     async start(config: Readonly<EnvValues>): Promise<boolean> {
       const { qemu, guest, host: spec, arch: archSpec } = await ready(config);
       if (await runningPid(config)) return false;
+      // 켜기 전에 이 컴퓨터에 열 포트를 확인한다. 앱이 고른 포트가 막혀 있으면 빈 것으로 바꿔 설정에 적는다
+      const checked = await ensureHostPorts(
+        home,
+        config,
+        hostPorts(config),
+        ports,
+        surface
+      );
+      for (const change of checked.changes) sys.out(portChangeText(change));
+      config = checked.config;
       for (const f of [paths.qmp, paths.agent, paths.pid])
         rmSync(f, { force: true });
       const args = qemuArgs({
@@ -694,13 +773,14 @@ export function createVmDriver(
           port: irisEndpoint(config).port,
         },
       });
+      // qemu.log 에는 이어 붙인다. 이번 실행이 쓴 부분만 읽으려고 지금 크기를 기억한다
+      const logStart = existsSync(paths.log) ? statSync(paths.log).size : 0;
       const pid = await sys.spawnDetached(qemu.path, args, paths.log);
 
       // 마지막으로 본 오류. 끝내 답이 없을 때 "왜"를 함께 보여 준다 (소켓에 못 붙음 / 에이전트가 답하지 않음 등).
       let last = '';
       for (let i = 0; i < BOOT_WAIT.tries; i++) {
-        if (!sys.isAlive(pid))
-          fail(`QEMU 가 바로 끝났습니다. 로그를 확인하세요: ${paths.log}`);
+        if (!sys.isAlive(pid)) fail(exitedText(config, logStart));
         let agent: Channel;
         try {
           const socket = await sys.connect(target(config, 'agent'));

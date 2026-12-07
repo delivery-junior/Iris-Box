@@ -1,7 +1,8 @@
 # Iris-Box Studio 명세
 
-> **설계 단계 — 아직 동작 확인 전입니다.** 이 문서는 만들 것의 명세입니다. Studio 의 코드는 아직 없고, 여기 적힌 동작은
-> 어느 것도 실제로 돌려 확인하지 않았습니다. 지금 저장소에 있는 것은 기능 모델(스키마와 형)과 인터페이스 파일뿐입니다.
+> **시제품 — 실기 확인 전입니다.** 이 문서는 Studio 의 명세입니다. 기능 모델·문구 엔진·코드 생성·손수정 감지·런타임·백엔드 처리기·화면,
+> 새 봇 프로젝트 만들기와 열기는 코드로 있고 단위 테스트와 끝에서 끝 시험(묶음으로 만든 프로젝트를 빌드·실행하고 샌드박스로 답을 봄)이 있습니다.
+> 그러나 실제 Iris-EX·카카오톡에 붙여 돌려 본 것은 **없습니다**. 무엇이 있는지는 [ARCHITECTURE.md 의 "지금 있는 것"](ARCHITECTURE.md#지금-있는-것)에 있습니다.
 
 > **English summary** — Iris-Box Studio is the part of the desktop app where a non-developer builds KakaoTalk bot features by
 > clicking, on top of a real Iris(-EX) through [node-iris](https://github.com/delivery-junior/node-iris). The source of truth
@@ -551,7 +552,7 @@ Studio 는 그것을 목록에 "코드로 작성됨" 태그와 함께 읽기 전
 ### 4.7 예제 — JSON 에서 TypeScript 로
 
 아래 코드가 쓰는 node-iris 의 이름과 인자는 **node-iris 1.8.3 의 소스**(`src/index.ts`, `src/decorators/core/*.ts`,
-`src/types/models/classes.ts`, `src/services/core/IrisLink.ts`)에서 확인했다:
+`src/types/models/classes.ts`, `src/services/core/IrisLink.ts`)에서 확인했다(지금 틀은 1.9.0 을 적고, 생성 코드의 형 검사도 그 판으로 한다 — [3장](#3-만들어지는-프로젝트)):
 `MessageController` `NewMemberController` `BatchController`(클래스 데코레이터, 인자 없음), `Prefix(prefix: string)`,
 `BotCommand(commands: string | string[], descriptionOrOptions?: string | { description?, category? })`,
 `HasRole(validator: (context) => boolean | Promise<boolean>, label?: string)`, `HasParam` · `OnMessage` · `Command`(인자 없이 붙임),
