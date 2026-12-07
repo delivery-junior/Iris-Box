@@ -13,10 +13,15 @@ import {
   type RuntimePhase,
   type RuntimeStatus,
 } from '../api/driver.ts';
-import type { HostSystem } from '../api/system.ts';
+import { IrisBoxError } from '../api/errors.ts';
+import type { HostSystem, ProcessHost } from '../api/system.ts';
 import { irisEndpoint } from '../host/paths.ts';
 import { fail, loadConfig, peekConfig } from './config.ts';
-import { createDirectDriver, type DirectDriverOptions } from './direct.ts';
+import {
+  createDirectDriver,
+  type DirectDriverOptions,
+  type LongRunner,
+} from './direct.ts';
 import { irisInfo } from './iris-info.ts';
 import { LOOPBACK } from './loopback.ts';
 import { createDriverSelector, toProbe } from './select.ts';
@@ -32,6 +37,33 @@ import { sh } from './vm/flows.ts';
 const IRIS_LOG_TAIL = 'tail -n 200 /data/iris-ex/iris.log';
 const ANDROID_LOG = 'logcat -d -t 300';
 const CONSOLE_TAIL_LINES = 200;
+
+/** 접속 토큰을 어디서 읽는지. 주면 설정 파일의 IRIS_TOKEN 대신 이것을 쓴다 (데스크톱: SecretStore) */
+export type TokenSource = () => Promise<string>;
+
+/** 설정 파일을 읽고, 토큰 출처가 있으면 그 값을 IRIS_TOKEN 자리에 넣는다 (파일에는 쓰지 않는다) */
+function configReader(home: string, token?: TokenSource) {
+  return async () => {
+    const config = loadConfig(home);
+    if (token) config.IRIS_TOKEN = await token();
+    return config;
+  };
+}
+
+/**
+ * ProcessHost 로 오래 걸리는 명령을 실행한다 — 끝날 때까지 이벤트 루프를 막지 않고, 출력은 줄마다 onLine 으로.
+ * 시작하지 못하면(명령 없음) sys.run 과 같이 IrisBoxError('host').
+ */
+export function processRunner(processes: ProcessHost): LongRunner {
+  return async (cmd, args, onLine) => {
+    const child = processes.spawn({ cmd, args });
+    child.onLine((_stream, line) => onLine?.(line));
+    const exit = await child.exited;
+    if (exit.code === null && exit.signal === null)
+      throw new IrisBoxError('host', `${cmd} 를 실행하지 못했습니다.`);
+    return exit.code ?? 1;
+  };
+}
 
 const endpoints = async (home: string) => {
   const { host, port } = irisEndpoint(peekConfig(home));
@@ -101,42 +133,54 @@ function irisEx(info: Awaited<ReturnType<typeof irisInfo>>) {
   return out;
 }
 
+export interface RuntimeExtras {
+  /** 주면 설정 파일의 IRIS_TOKEN 대신 쓴다 */
+  token?: TokenSource;
+}
+
 export function createDirectRuntime(
   sys: HostSystem,
   home: string,
-  options: DirectDriverOptions = {}
+  options: DirectDriverOptions & RuntimeExtras = {}
 ): RuntimeDriver {
   const d = createDirectDriver(sys, home, options);
+  const load = configReader(home, options.token);
   return {
     id: 'direct',
     probe: async () => toProbe('direct', d.detect(peekConfig(home))),
     async prepare(onProgress?: ProgressListener) {
-      const config = loadConfig(home);
-      onProgress?.({
+      const config = await load();
+      const building = {
         step: 'build-image',
         message: 'Iris-EX 를 얹은 안드로이드 이미지를 만드는 중',
-      });
-      const code = await d.build(config);
+      };
+      onProgress?.(building);
+      // docker 의 출력 줄은 화면에 싣지 않는다 (진행 중이라는 것만 다시 알린다)
+      const code = await d.build(config, undefined, () =>
+        onProgress?.(building)
+      );
       if (code !== 0)
         fail(`이미지를 만들지 못했습니다 (docker build 종료 코드 ${code}).`);
     },
     async up(onProgress?: ProgressListener) {
-      const config = loadConfig(home);
+      const config = await load();
       if (d.isRunning(config)) return;
-      onProgress?.({
+      const starting = {
         step: 'start-container',
         message: '안드로이드 컨테이너를 켜는 중',
-      });
-      if ((await d.up(config)) !== 0)
+      };
+      onProgress?.(starting);
+      if ((await d.up(config, () => onProgress?.(starting))) !== 0)
         fail('안드로이드 컨테이너를 켜지 못했습니다 (docker compose up).');
     },
     async down() {
-      const code = d.stopCleanly(loadConfig(home));
+      // 끄기에는 토큰이 필요 없다 — 토큰 출처(SecretStore)를 쓸 수 없어도 끌 수 있게 설정 파일만 읽는다
+      const code = await d.stopCleanlyLong(loadConfig(home));
       if (code !== 0)
         fail(`끄지 못했습니다 (docker compose stop 종료 코드 ${code}).`);
     },
     async status() {
-      const config = loadConfig(home);
+      const config = await load();
       const s = d.status(config);
       if (!s.running) return stopped('direct');
       const booted = s.booted as boolean;
@@ -149,8 +193,8 @@ export function createDirectRuntime(
       };
     },
     endpoints: async () => endpoints(home),
-    android: async (shellCommand) => d.android(loadConfig(home), shellCommand),
-    installApk: (files) => d.installKakao(loadConfig(home), files),
+    android: async (shellCommand) => d.android(await load(), shellCommand),
+    installApk: async (files) => d.installKakao(await load(), files),
     async *logs(
       source: LogSource,
       signal: AbortSignal,
@@ -158,7 +202,7 @@ export function createDirectRuntime(
     ) {
       if (source === 'vm')
         fail('direct 드라이버에는 VM 로그가 없습니다.', 'input');
-      const config = loadConfig(home);
+      const config = await load();
       if (options.follow) {
         d.requireRunning(config);
         yield* follow(
@@ -174,10 +218,10 @@ export function createDirectRuntime(
     },
     async backup(file, onProgress) {
       onProgress?.({ step: 'backup', message: '데이터를 백업하는 중' });
-      d.backup(loadConfig(home), file);
+      d.backup(await load(), file);
     },
     async restore(file, onProgress) {
-      loadConfig(home);
+      await load();
       onProgress?.({ step: 'restore', message: '백업을 되돌리는 중' });
       // 데스크톱은 화면에서 한 번 더 묻고 부른다 (CLI 의 --yes)
       d.restore(file, true);
@@ -197,9 +241,10 @@ export function vmPhase(state: string): RuntimePhase {
 export function createVmRuntime(
   sys: HostSystem,
   home: string,
-  options: VmDriverOptions = {}
+  options: VmDriverOptions & RuntimeExtras = {}
 ): RuntimeDriver {
   const v = createVmDriver(sys, home, options);
+  const load = configReader(home, options.token);
   return {
     id: 'vm',
     async probe() {
@@ -218,17 +263,18 @@ export function createVmRuntime(
         step: 'prepare-vm',
         message: 'VM 디스크와 넘길 파일을 준비하는 중',
       });
-      await v.prepare(loadConfig(home));
+      await v.prepare(await load());
     },
     async up(onProgress?: ProgressListener) {
       onProgress?.({ step: 'boot-vm', message: 'VM 을 켜는 중' });
-      await v.up(loadConfig(home));
+      await v.up(await load());
     },
     async down() {
+      // 끄기에는 토큰이 필요 없다 (위와 같은 이유)
       await v.stop(loadConfig(home));
     },
     async status() {
-      const config = loadConfig(home);
+      const config = await load();
       const s = await v.status(config);
       if (!s.running) return stopped('vm');
       const state = s.state as string;
@@ -252,10 +298,10 @@ export function createVmRuntime(
     },
     endpoints: async () => endpoints(home),
     async android(shellCommand) {
-      const r = await v.exec(loadConfig(home), sh(shellCommand));
+      const r = await v.exec(await load(), sh(shellCommand));
       return { ok: r.ok, out: r.out, err: r.err, missing: false };
     },
-    installApk: (files) => v.installKakao(loadConfig(home), files),
+    installApk: async (files) => v.installKakao(await load(), files),
     async *logs(
       source: LogSource,
       signal: AbortSignal,
@@ -277,7 +323,7 @@ export function createVmRuntime(
         );
         return;
       }
-      const config = loadConfig(home);
+      const config = await load();
       if (options.follow) {
         yield* follow(
           source,
@@ -298,20 +344,22 @@ export function createVmRuntime(
         step: 'backup',
         message: 'VM 데이터 디스크를 백업하는 중',
       });
-      await v.backup(loadConfig(home), file);
+      await v.backup(await load(), file);
     },
     async restore(file, onProgress) {
       onProgress?.({ step: 'restore', message: '백업을 되돌리는 중' });
       // 데스크톱은 화면에서 한 번 더 묻고 부른다 (CLI 의 --yes)
-      await v.restore(loadConfig(home), file, true);
+      await v.restore(await load(), file, true);
     },
     openAdb: async () => lease(await v.openAdb(loadConfig(home))),
   };
 }
 
-export interface RuntimeDriversOptions {
+export interface RuntimeDriversOptions extends RuntimeExtras {
   direct?: DirectDriverOptions;
   vm?: VmDriverOptions;
+  /** 주면 오래 걸리는 docker 명령을 이것으로 띄운다 (이벤트 루프를 막지 않음). 기본은 sys.run */
+  processes?: ProcessHost;
 }
 
 /** 두 드라이버와 자동 선택기 (데스크톱 백엔드의 진입점) */
@@ -320,7 +368,12 @@ export function createRuntimeDrivers(
   home: string,
   options: RuntimeDriversOptions = {}
 ) {
-  const direct = createDirectRuntime(sys, home, options.direct);
-  const vm = createVmRuntime(sys, home, options.vm);
+  const { token, processes } = options;
+  const direct = createDirectRuntime(sys, home, {
+    ...(processes ? { runLong: processRunner(processes) } : {}),
+    ...options.direct,
+    token,
+  });
+  const vm = createVmRuntime(sys, home, { ...options.vm, token });
   return { direct, vm, selector: createDriverSelector({ direct, vm }) };
 }
