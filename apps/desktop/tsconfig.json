@@ -9,6 +9,7 @@
   "include": ["src/main", "src/backend-host", "src/preload"],
   "references": [
     { "path": "../../packages/backend" },
+    { "path": "../../packages/core" },
     { "path": "../../packages/contract" }
   ]
 }
