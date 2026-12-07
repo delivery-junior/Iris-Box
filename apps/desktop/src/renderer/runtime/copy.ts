@@ -501,3 +501,58 @@ export const FIXES: Record<HostOs, Record<DriverId, readonly string[]>> = {
     ],
   },
 };
+
+/** 설정 → 프로젝트 → 허용 주소 (docs/STUDIO.md 2.6, 화면 9) */
+export const ALLOWED = {
+  section: '허용 주소',
+  /** Studio(WP-13)의 HTTP 블록이 "설정 → 허용 주소"로 보낼 때 쓰는 자리 이름 */
+  anchor: 'allowed-hosts',
+  title: '사설망 주소 허용',
+  explain: [
+    'HTTP 단계는 기본으로 인터넷의 공개 주소로만 요청합니다. 여기에 적은 주소는 집이나 회사 안의 기기라도 요청할 수 있게 됩니다.',
+    '대화방의 글이 요청에 들어갈 수 있으므로, 대화방 사람 누구나 봇을 통해 이 기기에 요청을 보낼 수 있다는 뜻입니다.',
+    '꼭 필요한 기기 하나와 포트 하나만 적어 주세요. 공유기 관리 화면은 적지 마세요.',
+    '이 컴퓨터(127.0.0.1)와 Iris 주소는 적어도 열리지 않습니다.',
+  ],
+  project: '프로젝트',
+  noProject:
+    '아직 봇 프로젝트가 없습니다. Studio 에서 프로젝트를 만들면 여기서 허용 주소를 적을 수 있습니다.',
+  caption: '허용 주소',
+  colHost: '호스트',
+  colPorts: '포트',
+  colNote: '메모',
+  colRemove: '지우기',
+  remove: '지우기',
+  removeLabel: (host: string) => `${host} 지우기`,
+  empty: '허용한 사설망 주소가 없습니다. HTTP 단계는 공개 주소로만 요청합니다.',
+  defaultPorts: '80, 443 (기본)',
+  add: '추가',
+  host: '호스트',
+  hostHint:
+    '이름 · IP · 범위(예: nas.home.arpa, 192.168.0.20, 192.168.10.0/24)',
+  ports: '포트',
+  portsHint: '쉼표로 나눕니다. 비우면 80 과 443 만',
+  note: '메모',
+  hostInvalid:
+    '이름, IP, 또는 192.168.0.0/24 모양으로 적어 주세요. 별표(*)는 받지 않습니다.',
+  hostDuplicate: '이미 있는 호스트입니다. 포트는 한 줄에 모아 적어 주세요.',
+  portsInvalid: '포트는 1~65535 의 숫자를 10개까지, 쉼표로 나눠 적어 주세요.',
+  full: '허용 주소는 20개까지 적을 수 있습니다.',
+  save: '저장',
+  saving: '저장 중',
+  saved: '저장했습니다.',
+  dirty: '저장하지 않은 변경이 있습니다.',
+  confirmTitle: '이 주소들을 허용할까요?',
+  confirmLead:
+    '아래 주소로 봇이 요청할 수 있게 됩니다. 대화방 사람 누구나 봇을 통해 이 기기에 요청을 보낼 수 있습니다.',
+  confirmAccept: '허용하고 저장',
+  confirmCancel: '취소',
+  issueError: '오류',
+  issueWarning: '주의',
+  ackTitle: '이 프로젝트에 허용 주소가 있습니다',
+  ackLead:
+    '이 앱에서 처음 여는 프로젝트입니다. 다른 사람이 만든 프로젝트라면 이 주소가 내 망의 기기를 가리킬 수 있습니다. 목록을 확인한 뒤에 봇을 시작하세요.',
+  ackAccept: '이 주소들을 허용합니다',
+  ackStale:
+    '그 사이 프로젝트 파일의 허용 주소가 바뀌어 확인을 남기지 않았습니다. 이 화면을 다시 열어 바뀐 목록을 확인해 주세요.',
+} as const;

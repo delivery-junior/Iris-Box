@@ -15,6 +15,7 @@ import {
   SkelGroup,
 } from '@iris-box/ui/components';
 import { useState } from 'react';
+import { AllowedHostsSection } from './AllowedHosts.tsx';
 import { ConnectionForm, type ConnectionSummary } from './Connections.tsx';
 import {
   COMMON,
@@ -87,6 +88,7 @@ function SettingsView({
       </SettingSection>
       <DriverSection client={client} />
       <ConnectionsSection client={client} />
+      <AllowedHostsSection client={client} store={store} />
       <SettingSection
         title={SETTINGS.secrets}
         description={SETTINGS.secretsDescription}
