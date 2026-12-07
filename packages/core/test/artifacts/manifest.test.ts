@@ -2,6 +2,8 @@ import { describe, expect, it, vi } from 'vitest';
 import { ARTIFACT_IDS, IrisBoxError } from '@iris-box/core';
 import {
   DEFAULT_MANIFEST,
+  IRIS_EX_ARTIFACT,
+  IRIS_EX_VERSION,
   PENDING,
   PENDING_ARTIFACTS,
   SCRCPY_ARTIFACTS,
@@ -63,13 +65,33 @@ describe('앱에 든 목록', () => {
     }
   });
 
+  it('Iris-EX APK 는 릴리스 ex-v0.1.0 의 값으로 고정되어 있다', () => {
+    expect(IRIS_EX_VERSION).toBe('0.1.0');
+    expect(IRIS_EX_ARTIFACT).toMatchObject({
+      id: 'iris-ex-apk',
+      version: '0.1.0',
+      platform: 'any',
+      arch: 'any',
+      url: 'https://github.com/delivery-junior/Iris-EX/releases/download/ex-v0.1.0/Iris-EX.apk',
+      sha256:
+        'e9ab1c5efcc79cd010780d9bb2b5eecd2307858bb1795c8fc3ffaafb502e8d70',
+      bytes: 20_336_713,
+      license: 'MIT',
+      sourceUrl: 'https://github.com/delivery-junior/Iris-EX/tree/ex-v0.1.0',
+      format: 'file',
+      stripPrefix: 'Iris-EX.apk',
+      executables: [],
+    });
+    expect(isPending(IRIS_EX_ARTIFACT)).toBe(false);
+    expect(Object.isFrozen(IRIS_EX_ARTIFACT)).toBe(true);
+    expect(DEFAULT_MANIFEST.filter((e) => e.id === 'iris-ex-apk')).toEqual([
+      IRIS_EX_ARTIFACT,
+    ]);
+  });
+
   it('정하지 않은 것은 "미정" 으로 두고, 카카오톡 APK 는 없다', () => {
     expect(PENDING).toBe('미정');
-    expect(PENDING_ARTIFACTS.map((e) => e.id)).toEqual([
-      'qemu',
-      'guest-image',
-      'iris-ex-apk',
-    ]);
+    expect(PENDING_ARTIFACTS.map((e) => e.id)).toEqual(['qemu', 'guest-image']);
     for (const e of PENDING_ARTIFACTS) {
       expect(e.url).toBe(PENDING);
       expect(e.sha256).toBe(PENDING);
@@ -114,7 +136,7 @@ describe('앱에 든 목록', () => {
       arch: 'x64',
       fetch,
     });
-    for (const id of ['qemu', 'guest-image', 'iris-ex-apk'] as const) {
+    for (const id of ['qemu', 'guest-image'] as const) {
       const spec = store.entry(id)!;
       await expect(store.install(spec)).rejects.toThrow(IrisBoxError);
     }
