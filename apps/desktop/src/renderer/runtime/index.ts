@@ -5,3 +5,11 @@ export { ScreenViewerScreen } from './ScreenViewer.tsx';
 export { EDITOR_STORAGE_KEY, SettingsScreen } from './Settings.tsx';
 export type { SecretProtection, SettingsScreenProps } from './Settings.tsx';
 export type { PickApk } from './Setup.tsx';
+export {
+  ackKey,
+  allowedHostsAcknowledged,
+  AllowedHostsSection,
+} from './AllowedHosts.tsx';
+export type { AllowedHost } from './AllowedHosts.tsx';
+/** "설정 → 허용 주소" 자리의 id (Studio 의 HTTP 블록이 이 자리로 보낸다) */
+export const ALLOWED_HOSTS_ANCHOR = 'allowed-hosts';
