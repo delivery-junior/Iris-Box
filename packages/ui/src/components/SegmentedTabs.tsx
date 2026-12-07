@@ -1,6 +1,6 @@
 // 구획 탭 — kochat-web AdminSegmentedTabs 의 모양(테두리 막대 안의 단추, 고른 것은 잉크 채움).
 // 접근성: role="tablist" / role="tab" + aria-selected, 고른 탭만 Tab 으로 들어가고 좌우 화살표 · Home · End 로 옮긴다.
-// 탭 이름 옆 오류 점(invalid)은 상태 점(bad) 이고, 글자로도 "고칠 곳 있음" 을 알린다.
+// 탭 이름 옆 오류 점(invalid)은 상태 점(bad) 이고, 글자로도 "수정할 항목 있음" 을 알린다.
 import type { ReactNode } from 'react';
 import { cx, handleRovingKey } from './util.ts';
 
@@ -58,7 +58,7 @@ export function SegmentedTabs<T extends string>({
             {item.invalid ? (
               <>
                 <span className="dj-live dj-live-bad" aria-hidden="true" />
-                <span className="dj-sr-only">고칠 곳 있음</span>
+                <span className="dj-sr-only">수정할 항목 있음</span>
               </>
             ) : null}
           </button>

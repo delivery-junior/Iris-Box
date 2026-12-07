@@ -55,20 +55,20 @@ function panel(handlers: Handlers, copy?: (text: string) => Promise<boolean>) {
 }
 
 describe('가속 칸 — Windows', () => {
-  it('꺼져 있으면 까닭과 "가속 켜기" 단추. 누르면 confirm: true 로 부르고, 켜지면 "다시 시작 필요"', async () => {
+  it('꺼져 있으면 까닭과 "가속 켜기" 단추. 누르면 confirm: true로 부르고, 켜지면 "다시 시작 필요"', async () => {
     const enabling = deferred<MethodOutput<'runtime.enableAccelerator'>>();
     const client = panel({
       'runtime.accelerator': () => OFF,
       'runtime.enableAccelerator': () => enabling.promise,
     });
     await screen.findByText(OFF.detail);
-    expect(tag()).toBe('쓸 수 없음');
+    expect(tag()).toBe('사용 불가');
     expect(screen.getByText(OFF.label)).toBeTruthy();
     // 누르기 전에는 손으로 하는 방법을 보이지 않는다 (단추가 먼저)
     expect(screen.queryByTestId('accel-manual')).toBeNull();
     expect(screen.getByText(ACCEL.enableNote)).toBeTruthy();
 
-    fireEvent.click(button('가속 켜기 (관리자 권한 창이 뜹니다)'));
+    fireEvent.click(button('가속 켜기 (관리자 권한 창이 표시됩니다)'));
     await screen.findByText(ACCEL.enabling);
     expect(button(ACCEL.enable).disabled).toBe(true);
     expect(client.calls.at(-1)).toEqual({
@@ -80,7 +80,7 @@ describe('가속 칸 — Windows', () => {
     const notice = await screen.findByTestId('accel-reboot');
     expect(notice.textContent).toContain(ACCEL.rebootTitle);
     expect(notice.textContent).toContain('시작 → 전원 → 다시 시작');
-    // 켜기 전의 "쓸 수 없음" 과 "꺼져 있습니다" 까닭은 더 보이지 않는다
+    // 켜기 전의 "사용 불가" 과 "꺼져 있습니다" 까닭은 더 보이지 않는다
     expect(tag()).toBe('다시 시작 필요');
     expect(screen.queryByText(OFF.detail)).toBeNull();
     expect(screen.queryByRole('button', { name: ACCEL.enable })).toBeNull();
@@ -88,7 +88,7 @@ describe('가속 칸 — Windows', () => {
     expect(client.count('runtime.enableAccelerator')).toBe(1);
   });
 
-  it('UAC 를 거절하거나 실패하면 그 한 줄과 함께, 붙여 넣을 명령·복사 단추·어디서 실행하는지', async () => {
+  it('UAC를 거절하거나 실패하면 그 한 줄과 함께, 붙여 넣을 명령·복사 단추·어디서 실행하는지', async () => {
     const copied: string[] = [];
     panel(
       {
@@ -114,7 +114,7 @@ describe('가속 칸 — Windows', () => {
     expect(screen.getByTestId('accel-command').textContent).toBe(COMMAND);
     for (const step of ACCEL.steps['powershell-admin'])
       expect(screen.getByText(step)).toBeTruthy();
-    expect(screen.getByText(/"PowerShell" 을 검색/)).toBeTruthy();
+    expect(screen.getByText(/"PowerShell"을 검색/)).toBeTruthy();
     expect(screen.getByText(/관리자 권한으로 실행/)).toBeTruthy();
     // 다시 누를 수 있다
     expect(button(ACCEL.enable).disabled).toBe(false);
@@ -137,7 +137,7 @@ describe('가속 칸 — Windows', () => {
     });
     fireEvent.click(await screen.findByRole('button', { name: ACCEL.enable }));
     await screen.findByText(ACCEL.already);
-    await waitFor(() => expect(tag()).toBe('쓸 수 있음'));
+    await waitFor(() => expect(tag()).toBe('사용 가능'));
     expect(client.count('runtime.accelerator')).toBe(2);
   });
 
@@ -157,7 +157,7 @@ describe('가속 칸 — Windows', () => {
 
     panel({ 'runtime.accelerator': () => ({ ...OFF, reason: 'unknown' }) });
     await screen.findByRole('button', { name: ACCEL.enable });
-    expect(tag()).toBe('확인 못 함');
+    expect(tag()).toBe('확인 불가');
   });
 
   it('다시 확인을 누르면 다시 묻는다 (컴퓨터를 다시 시작한 뒤)', async () => {
@@ -176,14 +176,14 @@ describe('가속 칸 — macOS · Linux · 설정', () => {
         available: true,
         reason: 'ready',
         detail:
-          'Hypervisor.framework(HVF) — Apple Silicon 은 따로 설치하거나 켤 것이 없습니다.',
+          'Hypervisor.framework(HVF) — Apple Silicon은 따로 설치하거나 켤 것이 없습니다.',
         canEnable: false,
         slow: false,
         resign: true,
       }),
     });
     await screen.findByText(ACCEL.resign);
-    expect(tag()).toBe('쓸 수 있음');
+    expect(tag()).toBe('사용 가능');
     cleanup();
 
     panel({
@@ -192,13 +192,13 @@ describe('가속 칸 — macOS · Linux · 설정', () => {
         label: 'Hypervisor.framework(HVF)',
         available: false,
         reason: 'unsupported',
-        detail: '이 Mac 의 CPU 는 Hypervisor.framework 를 쓸 수 없습니다.',
+        detail: '이 Mac의 CPU는 Hypervisor.framework를 쓸 수 없습니다.',
         canEnable: false,
         slow: false,
       }),
     });
-    await screen.findByText(/이 Mac 의 CPU/);
-    expect(tag()).toBe('쓸 수 없음');
+    await screen.findByText(/이 Mac의 CPU/);
+    expect(tag()).toBe('사용 불가');
     expect(screen.queryByRole('button', { name: ACCEL.enable })).toBeNull();
     expect(screen.queryByTestId('accel-manual')).toBeNull();
   });
@@ -210,7 +210,7 @@ describe('가속 칸 — macOS · Linux · 설정', () => {
         label: 'KVM',
         available: false,
         reason: 'denied',
-        detail: '/dev/kvm 을 쓸 권한이 없습니다.',
+        detail: '/dev/kvm을 쓸 권한이 없습니다.',
         canEnable: false,
         slow: false,
         manual: { command: 'sudo usermod -aG kvm $USER', shell: 'terminal' },
@@ -224,14 +224,14 @@ describe('가속 칸 — macOS · Linux · 설정', () => {
     expect(screen.queryByText(ACCEL.manualLead)).toBeNull();
   });
 
-  it('설정이 tcg 를 고르면 느림 태그와 안내', async () => {
+  it('설정이 tcg를 고르면 느림 태그와 안내', async () => {
     panel({
       'runtime.accelerator': () => ({
         accelerator: 'tcg',
         label: 'KVM',
         available: true,
         reason: 'override',
-        detail: '설정에 따라 KVM 대신 tcg 를 씁니다.',
+        detail: '설정에 따라 KVM 대신 tcg를 씁니다.',
         canEnable: false,
         slow: true,
       }),
@@ -242,9 +242,7 @@ describe('가속 칸 — macOS · Linux · 설정', () => {
 
   it('백엔드가 아직 처리하지 않으면 안내 한 줄, 연결 전이면 자리 표시', async () => {
     panel({});
-    await screen.findByText(
-      '이 판의 백엔드는 아직 이 기능을 처리하지 않습니다.'
-    );
+    await screen.findByText('이 버전에서는 아직 지원하지 않는 기능입니다.');
     cleanup();
     render(<AcceleratorPanel client={undefined} />);
     expect(screen.queryByTestId('accelerator')).toBeNull();

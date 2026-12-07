@@ -80,7 +80,7 @@ function harness(overrides: Partial<SupervisorDeps> = {}) {
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 describe('BackendSupervisor', () => {
-  it('띄우면 init 을 보내고 onSpawn 을 부른다. ready 가 오면 ready', () => {
+  it('띄우면 init을 보내고 onSpawn을 부른다. ready가 오면 ready', () => {
     const h = harness();
     h.supervisor.start();
     expect(h.children).toHaveLength(1);
@@ -94,7 +94,7 @@ describe('BackendSupervisor', () => {
     expect(h.states).toEqual(['starting', 'ready']);
   });
 
-  it('post 는 지금 프로세스에 보낸다. 다시 띄우는 사이에는 false', () => {
+  it('post는 지금 프로세스에 보낸다. 다시 띄우는 사이에는 false', () => {
     const h = harness();
     h.supervisor.start();
     expect(h.supervisor.post({ type: 'attach' }, ['port'])).toBe(true);
@@ -107,7 +107,7 @@ describe('BackendSupervisor', () => {
     expect(h.supervisor.post({ type: 'attach' }, ['port'])).toBe(false);
   });
 
-  it('죽으면 1초 · 2초 · 4초 뒤에 다시 띄우고, 60초 안에 네 번째로 죽으면 failed 에서 멈춘다', () => {
+  it('죽으면 1초 · 2초 · 4초 뒤에 다시 띄우고, 60초 안에 네 번째로 죽으면 failed에서 멈춘다', () => {
     const h = harness();
     h.supervisor.start();
     const delays: number[] = [];
@@ -194,7 +194,7 @@ describe('BackendSupervisor', () => {
     expect(h.children[1]!.posted).toHaveLength(1); // init 뿐
   });
 
-  it('stop: shutdown 을 보내고 끝나기를 기다린다. 그 뒤에는 다시 띄우지 않는다', async () => {
+  it('stop: shutdown을 보내고 끝나기를 기다린다. 그 뒤에는 다시 띄우지 않는다', async () => {
     const h = harness();
     h.supervisor.start();
     const child = h.children[0]!;

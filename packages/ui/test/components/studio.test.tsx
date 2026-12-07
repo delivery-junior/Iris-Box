@@ -31,8 +31,8 @@ describe('BlockRow', () => {
   });
 
   it('번호 · 단추 · 본문 없이', () => {
-    render(<BlockRow title="끝내기" />);
-    const block = screen.getByRole('region', { name: '끝내기' });
+    render(<BlockRow title="종료" />);
+    const block = screen.getByRole('region', { name: '종료' });
     expect(block.hasAttribute('data-invalid')).toBe(false);
     expect(
       block.querySelector('.dj-block-index, .dj-block-actions, .dj-block-body')
@@ -41,10 +41,10 @@ describe('BlockRow', () => {
 });
 
 describe('VariableChip', () => {
-  it('누르면 {이름} 을 넘긴다', () => {
+  it('누르면 {이름}을 넘긴다', () => {
     const onInsert = vi.fn();
     render(<VariableChip name="nickname" onInsert={onInsert} />);
-    const chip = screen.getByRole('button', { name: '{nickname} 넣기' });
+    const chip = screen.getByRole('button', { name: '{nickname} 삽입' });
     expect(chip.className).toBe('dj-chip');
     fireEvent.click(chip);
     expect(onInsert).toHaveBeenCalledWith('{nickname}');
@@ -74,14 +74,14 @@ describe('DiffView', () => {
       'dj-diff-line dj-diff-del',
       'dj-diff-line dj-diff-add',
     ]);
-    expect(lines[1]?.textContent).toBe('2-지운 줄: b');
-    expect(lines[2]?.textContent).toBe('2+더한 줄: c');
+    expect(lines[1]?.textContent).toBe('2-삭제된 줄: b');
+    expect(lines[2]?.textContent).toBe('2+추가된 줄: c');
     expect(lines[0]?.querySelector('.dj-sr-only')).toBeNull();
   });
 
   it('바뀐 곳이 없을 때', () => {
     render(<DiffView label="a" lines={[]} />);
-    expect(screen.getByText('바뀐 곳이 없습니다.')).toBeTruthy();
+    expect(screen.getByText('변경된 내용이 없습니다.')).toBeTruthy();
     cleanup();
     render(<DiffView label="a" lines={[]} emptyText="같습니다" />);
     expect(screen.getByText('같습니다')).toBeTruthy();
@@ -97,16 +97,14 @@ describe('HandEditedCard', () => {
       />
     );
     const card = screen.getByRole('region', {
-      name: '이 코드는 GUI 로 읽을 수 없습니다',
+      name: '이 코드는 GUI로 읽을 수 없습니다',
     });
     expect(card.className).toBe('dj-card-muted dj-handedit');
     expect(screen.getByText('직접 수정됨').className).toBe(
       'dj-tag dj-tag-warn'
     );
     expect(screen.getByText('src/a.ts').tagName).toBe('CODE');
-    expect(card.textContent).toContain(
-      'Studio 는 이 파일을 덮어쓰지 않습니다.'
-    );
+    expect(card.textContent).toContain('Studio는 이 파일을 덮어쓰지 않습니다.');
     expect(screen.getByRole('button').parentElement?.className).toBe(
       'dj-handedit-actions'
     );

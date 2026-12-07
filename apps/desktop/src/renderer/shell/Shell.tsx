@@ -58,7 +58,7 @@ export function BackendBand({ status }: { status: BackendStatus | undefined }) {
   if (status.state === 'restarting') {
     lines.push({ tone: 'bad', tag: '다시 시작 중', text: BAND.restarting });
   } else if (status.state === 'failed') {
-    lines.push({ tone: 'bad', tag: '멈춤', text: BAND.failed });
+    lines.push({ tone: 'bad', tag: '중지됨', text: BAND.failed });
   }
   if (status.secretProtection !== 'os') {
     lines.push({

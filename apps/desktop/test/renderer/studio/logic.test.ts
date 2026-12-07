@@ -51,7 +51,7 @@ import { DIFF, hello, morning, project, score } from './fixtures.ts';
 
 const valid = (feature: unknown) => Value.Check(Feature, feature);
 
-describe('블록 기본값 — 만들어지는 JSON 이 스키마에 맞는다', () => {
+describe('블록 기본값 — 만들어지는 JSON이 스키마에 맞는다', () => {
   it('트리거 다섯 종류 (명령 · 키워드는 이름 · 키워드가 비어 검증이 알려 준다)', () => {
     for (const type of TRIGGER_TYPES) {
       const feature = { ...hello, trigger: newTrigger(type) };
@@ -286,11 +286,11 @@ describe('작은 도우미', () => {
   });
 });
 
-describe('HTTP 본문의 중괄호 (WP-04: 본문은 문구 문법이라 JSON 의 { } 는 {{ }})', () => {
+describe('HTTP 본문의 중괄호 (WP-04: 본문은 문구 문법이라 JSON의 { }는 {{ }})', () => {
   const engine = createTemplateEngine({ timeZone: 'Asia/Seoul' });
   const now = new Date(0);
 
-  it('보통의 JSON 을 바꿔 넣으면 render 결과가 원래 글에 값이 들어간 것과 같다', () => {
+  it('보통의 JSON을 바꿔 넣으면 render 결과가 원래 글에 값이 들어간 것과 같다', () => {
     const json =
       '{"name": "{args}", "n": {count}, "nested": {"a": [1, {"b": "{x|number}"}]}}';
     const body = escapeBody(json);
@@ -366,11 +366,11 @@ describe('그 밖의 것', () => {
       { tone: 'warn', text: '직접 수정됨' },
     ]);
     expect(stateTags(row('managed', 2))).toEqual([
-      { tone: 'bad', text: '고칠 곳 2' },
+      { tone: 'bad', text: '수정 필요 2' },
     ]);
     expect(stateTags(row('modified', 1))).toEqual([
       { tone: 'warn', text: '직접 수정됨' },
-      { tone: 'bad', text: '고칠 곳 1' },
+      { tone: 'bad', text: '수정 필요 1' },
     ]);
     expect(stateTags(row('unsupported'))).toEqual([
       { tone: 'neutral', text: '읽기 전용' },
@@ -382,7 +382,7 @@ describe('그 밖의 것', () => {
     expect(needsRegenerate(row('managed'))).toBe(false);
   });
 
-  it('실행 기록의 "어디서"', () => {
+  it('실행 기록의 "위치"', () => {
     expect(traceLabel('trigger')).toBe('언제');
     expect(traceLabel('scope')).toBe('방');
     expect(traceLabel('guard:throttle')).toBe('횟수 제한');
@@ -405,8 +405,8 @@ describe('그 밖의 것', () => {
 
 describe('글 · 미리보기 값 · 카드 폴백', () => {
   it('빈 값의 글', () => {
-    expect(TRIGGER.prefixDefault('')).toBe('프로젝트 기본 (없음)');
-    expect(STEP.rowRemove('헤더', '')).toBe('헤더 (이름 없음) 지우기');
+    expect(TRIGGER.prefixDefault('')).toBe('프로젝트 기본값 (없음)');
+    expect(STEP.rowRemove('헤더', '')).toBe('헤더 (이름 없음) 삭제');
   });
 
   it('미리보기 변수: 명령 이름이 없으면 글의 첫 낱말, 상수가 없으면 빈 것', () => {

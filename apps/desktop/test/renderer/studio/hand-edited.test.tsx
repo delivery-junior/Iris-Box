@@ -34,7 +34,7 @@ describe('"직접 수정됨" 카드', () => {
   it('모양: warn 태그 · 제목 · 파일 · 잉크 하나 + 선 버튼 셋 (주황 없음)', () => {
     setup();
     const card = screen.getByRole('region', {
-      name: '이 코드는 GUI 로 읽을 수 없습니다',
+      name: '이 코드는 GUI로 읽을 수 없습니다',
     });
     expect(card.className).toContain('dj-card-muted');
     expect(within(card).getByText('직접 수정됨').className).toBe(
@@ -103,7 +103,7 @@ describe('"직접 수정됨" 카드', () => {
     });
     expect(diff.querySelectorAll('.dj-diff-del')).toHaveLength(1);
     expect(diff.querySelectorAll('.dj-diff-add')).toHaveLength(2);
-    expect(diff.textContent).toContain('지운 줄:   @Schedule("0 9 * * 1-5")');
+    expect(diff.textContent).toContain('삭제된 줄:   @Schedule("0 9 * * 1-5")');
     expect(rpc.paramsOf('studio.diff')).toEqual([
       { projectId: 'p1', featureId: 'morning-notice' },
     ]);
@@ -128,10 +128,10 @@ describe('"직접 수정됨" 카드', () => {
     expect(alert.textContent).toContain('파일이 없습니다.');
     fail = false;
     fireEvent.click(within(alert).getByRole('button', { name: '다시 시도' }));
-    expect(await screen.findByText('바뀐 곳이 없습니다.')).toBeTruthy();
+    expect(await screen.findByText('변경된 내용이 없습니다.')).toBeTruthy();
   });
 
-  it('되돌리기: 확인 창, 취소가 기본 포커스, 동사 그대로 · confirm: true 로 부른다', async () => {
+  it('되돌리기: 확인 창, 취소가 기본 포커스, 동사 그대로 · confirm: true로 부른다', async () => {
     const { rpc, onChanged, notify } = setup();
     fireEvent.click(
       screen.getByRole('button', { name: 'Studio 버전으로 되돌리기' })
@@ -159,7 +159,7 @@ describe('"직접 수정됨" 카드', () => {
     ]);
     expect(notify).toHaveBeenCalledWith({
       tone: 'good',
-      title: '되돌렸습니다. 이제 GUI 로 편집할 수 있습니다.',
+      title: '되돌렸습니다. 이제 화면에서 편집할 수 있습니다.',
     });
     expect(screen.queryByRole('dialog')).toBeNull();
   });
@@ -180,7 +180,7 @@ describe('"직접 수정됨" 카드', () => {
     await waitFor(() =>
       expect(notify).toHaveBeenCalledWith({
         tone: 'bad',
-        title: '하지 못했습니다',
+        title: '작업을 완료하지 못했습니다',
         message: '옮기지 못했습니다.',
       })
     );

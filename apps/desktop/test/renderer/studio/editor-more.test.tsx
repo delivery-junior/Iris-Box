@@ -37,21 +37,21 @@ describe('문구', () => {
     // 커서를 맨 앞에 두고 {room} 을 넣는다
     field.setSelectionRange(0, 0);
     fireEvent.select(field);
-    fireEvent.click(p.getByRole('button', { name: '{room} 넣기' }));
+    fireEvent.click(p.getByRole('button', { name: '{room} 삽입' }));
     expect(field.value).toBe('{room}{nickname}님 안녕하세요!');
     // 이어서 넣으면 방금 넣은 것 뒤에
-    fireEvent.click(p.getByRole('button', { name: '|mask 넣기' }));
+    fireEvent.click(p.getByRole('button', { name: '|mask 삽입' }));
     expect(field.value).toBe('{room}|mask{nickname}님 안녕하세요!');
     fireEvent.change(field, { target: { value: '{nickname|mask}님' } });
     expect(
       p.getByRole('group', { name: 'reply 미리보기' }).textContent
     ).toContain('홍*동님');
-    expect(p.getByText(/방 "본방", 보낸 이 "홍길동"/)).toBeTruthy();
+    expect(p.getByText(/방 "본방", 보낸 사람 "홍길동"/)).toBeTruthy();
     // 잘못된 문구 → 그 문구 아래 오류 (F002)
     fireEvent.change(field, { target: { value: '{nickname' } });
     expect(p.getByText(/닫는 중괄호가 없습니다/)).toBeTruthy();
     expect(screen.getByRole('tab', { name: /문구/ }).textContent).toContain(
-      '고칠 곳 있음'
+      '수정할 항목 있음'
     );
     fireEvent.change(field, { target: { value: '안녕하세요 {config.site}' } });
     const saved = await saveAndGet(rpc);
@@ -61,7 +61,7 @@ describe('문구', () => {
   it('고른 문구가 없으면 첫 문구 끝에, 지운 문구를 골랐었다면 첫 문구에', async () => {
     await openEditor('점수 조회');
     const p = tab('문구');
-    fireEvent.click(p.getByRole('button', { name: '{args} 넣기' }));
+    fireEvent.click(p.getByRole('button', { name: '{args} 삽입' }));
     expect((p.getByLabelText('denied') as HTMLTextAreaElement).value).toBe(
       '부방장 이상만 쓸 수 있습니다.{args}'
     );
@@ -71,8 +71,8 @@ describe('문구', () => {
     });
     fireEvent.click(p.getByRole('button', { name: '문구 추가' }));
     fireEvent.select(p.getByLabelText('extra'));
-    fireEvent.click(p.getByRole('button', { name: '문구 extra 지우기' }));
-    fireEvent.click(p.getByRole('button', { name: '{command} 넣기' }));
+    fireEvent.click(p.getByRole('button', { name: '문구 extra 삭제' }));
+    fireEvent.click(p.getByRole('button', { name: '{command} 삽입' }));
     expect((p.getByLabelText('denied') as HTMLTextAreaElement).value).toBe(
       '부방장 이상만 쓸 수 있습니다.{args}{command}'
     );
@@ -97,22 +97,22 @@ describe('문구', () => {
     let p = tab('문구');
     expect(p.getByText('문구가 없습니다.')).toBeTruthy();
     expect(
-      (p.getByRole('button', { name: '{room} 넣기' }) as HTMLButtonElement)
+      (p.getByRole('button', { name: '{room} 삽입' }) as HTMLButtonElement)
         .disabled
     ).toBe(true);
     fireEvent.change(p.getByLabelText('문구 이름'), {
       target: { value: '1bad' },
     });
-    expect(p.getByText(/영어 · 숫자 · _ 만 40자/)).toBeTruthy();
+    expect(p.getByText(/영문 · 숫자 · 밑줄\(_\)만 최대 40자/)).toBeTruthy();
     fireEvent.change(p.getByLabelText('문구 이름'), {
       target: { value: 'good' },
     });
     fireEvent.click(p.getByRole('button', { name: '문구 추가' }));
-    expect(p.getByText('쓰지 않음')).toBeTruthy();
+    expect(p.getByText('미사용')).toBeTruthy();
     fireEvent.change(p.getByLabelText('문구 이름'), {
       target: { value: 'good' },
     });
-    expect(p.getByText('같은 이름의 문구가 있습니다.')).toBeTruthy();
+    expect(p.getByText('같은 이름의 문구가 이미 있습니다.')).toBeTruthy();
     // 쓰는 문구는 지우기 단추가 꺼져 있다
     cleanup();
     await openEditor('인사');
@@ -120,7 +120,7 @@ describe('문구', () => {
     expect(
       (
         p.getByRole('button', {
-          name: '문구 reply 지우기',
+          name: '문구 reply 삭제',
         }) as HTMLButtonElement
       ).disabled
     ).toBe(true);
@@ -128,27 +128,27 @@ describe('문구', () => {
 });
 
 describe('방', () => {
-  it('켠 방: 기본 켜짐과 방마다 켜기 → 방별 설정도 함께 저장 ("바뀜" 은 이 방 전용 문구)', async () => {
+  it('켠 방: 기본 켜짐과 방마다 켜기 → 방별 설정도 함께 저장 ("변경됨"은 이 방 전용 문구)', async () => {
     const { rpc } = await openEditor('인사');
     const p = tab('방');
-    const main = p.getByRole('switch', { name: '본방 에서 켜기' });
+    const main = p.getByRole('switch', { name: '본방에서 켜기' });
     expect(main.getAttribute('aria-checked')).toBe('true');
     expect(
-      within(main.closest('tr') as HTMLElement).getByText('바뀜')
+      within(main.closest('tr') as HTMLElement).getByText('변경됨')
     ).toBeTruthy();
     // 운영진은 Iris 방 목록에서만 온다 (늦게 도착)
-    const admin = await p.findByRole('switch', { name: '운영진 에서 켜기' });
+    const admin = await p.findByRole('switch', { name: '운영진에서 켜기' });
     expect(
-      within(admin.closest('tr') as HTMLElement).getByText('기본값을 따름')
+      within(admin.closest('tr') as HTMLElement).getByText('기본값 사용')
     ).toBeTruthy();
     // 방별 설정에만 있는 방(옛 방)도 보인다
     expect(p.getByText('옛 방')).toBeTruthy();
     fireEvent.click(
-      p.getByRole('switch', { name: '새 방에서 켜진 채로 시작' })
+      p.getByRole('switch', { name: '새 방에서 켜진 상태로 시작' })
     );
     expect(admin.getAttribute('aria-checked')).toBe('true');
     fireEvent.click(admin);
-    fireEvent.click(p.getByRole('switch', { name: '옛 방 에서 켜기' }));
+    fireEvent.click(p.getByRole('switch', { name: '옛 방에서 켜기' }));
     const saved = await saveAndGet(rpc);
     expect(saved.enabledByDefault).toBe(true);
     await waitFor(() =>
@@ -166,34 +166,34 @@ describe('방', () => {
     });
     // 저장한 뒤에는 바뀐 것이 없다
     await waitFor(() =>
-      expect(screen.getByText('바뀐 내용 없음')).toBeTruthy()
+      expect(screen.getByText('변경 사항 없음')).toBeTruthy()
     );
   });
 
   it('고른 방만: 찾기 · 고르기 · 목록에 없는 ID 넣기(숫자만), 비면 F006', async () => {
     const { rpc } = await openEditor('인사');
     const p = tab('방');
-    segment(p, '어느 방에서', '고른 방만');
+    segment(p, '실행할 방', '선택한 방만');
     expect(p.getByText('방을 하나 이상 선택해 주세요.')).toBeTruthy();
     // 운영진은 Iris 방 목록에서만 온다 (늦게 도착)
     await p.findByRole('checkbox', { name: /운영진/ });
-    fireEvent.change(p.getByRole('searchbox', { name: '방 찾기' }), {
+    fireEvent.change(p.getByRole('searchbox', { name: '방 검색' }), {
       target: { value: '운영' },
     });
     expect(p.queryByRole('checkbox', { name: /본방/ })).toBeNull();
     fireEvent.click(p.getByRole('checkbox', { name: /운영진/ }));
-    fireEvent.change(p.getByRole('searchbox', { name: '방 찾기' }), {
+    fireEvent.change(p.getByRole('searchbox', { name: '방 검색' }), {
       target: { value: '18400000000000001' },
     });
     fireEvent.click(p.getByRole('checkbox', { name: /본방/ }));
-    fireEvent.change(p.getByRole('searchbox', { name: '방 찾기' }), {
+    fireEvent.change(p.getByRole('searchbox', { name: '방 검색' }), {
       target: { value: 'zzz' },
     });
-    expect(p.getByText(/알고 있는 방이 없습니다/)).toBeTruthy();
+    expect(p.getByText(/확인된 방이 없습니다/)).toBeTruthy();
     fireEvent.change(p.getByLabelText('목록에 없는 방 ID'), {
       target: { value: 'abc' },
     });
-    expect(p.getByText('방 ID 는 숫자만 씁니다.')).toBeTruthy();
+    expect(p.getByText('방 ID는 숫자만 입력할 수 있습니다.')).toBeTruthy();
     fireEvent.change(p.getByLabelText('목록에 없는 방 ID'), {
       target: { value: ROOM_MAIN },
     });
@@ -204,14 +204,14 @@ describe('방', () => {
       target: { value: '777' },
     });
     fireEvent.click(p.getByRole('button', { name: '방 추가' }));
-    fireEvent.change(p.getByRole('searchbox', { name: '방 찾기' }), {
+    fireEvent.change(p.getByRole('searchbox', { name: '방 검색' }), {
       target: { value: '' },
     });
     expect(p.getByRole('checkbox', { name: /방 777/ })).toBeTruthy();
     fireEvent.click(p.getByRole('checkbox', { name: /운영진/ }));
     let saved = await saveAndGet(rpc);
     expect(saved.scope).toEqual({ rooms: 'list', roomIds: [ROOM_MAIN, '777'] });
-    segment(p, '어느 방에서', '켠 방');
+    segment(p, '실행할 방', '켠 방');
     saved = await saveAndGet(rpc);
     expect(saved.scope).toEqual({ rooms: 'enabled' });
   });
@@ -230,32 +230,32 @@ describe('방', () => {
     await openEditor('인사', rpc);
     const p = tab('방');
     expect(
-      await p.findByText(/Iris 에서 방 목록을 불러오지 못했습니다/)
+      await p.findByText(/Iris에서 방 목록을 불러오지 못했습니다/)
     ).toBeTruthy();
-    expect(p.getByText(/알고 있는 방이 없습니다/)).toBeTruthy();
+    expect(p.getByText(/확인된 방이 없습니다/)).toBeTruthy();
   });
 
   it('방별 설정을 저장하지 못하면 저장 실패', async () => {
     const rpc = fakeStudio({
       'studio.saveRooms': () => {
-        throw new Error('rooms.json 을 쓰지 못했습니다.');
+        throw new Error('rooms.json을 쓰지 못했습니다.');
       },
     });
     await openEditor('인사', rpc);
     // 운영진은 Iris 방 목록에서만 온다 (늦게 도착)
     fireEvent.click(
-      await tab('방').findByRole('switch', { name: '운영진 에서 켜기' })
+      await tab('방').findByRole('switch', { name: '운영진에서 켜기' })
     );
     fireEvent.click(screen.getByRole('button', { name: '저장' }));
     expect(
-      await screen.findByText('rooms.json 을 쓰지 못했습니다.')
+      await screen.findByText('rooms.json을 쓰지 못했습니다.')
     ).toBeTruthy();
     expect(screen.getByText('저장 실패').className).toContain('dj-tag-bad');
   });
 });
 
 describe('저장', () => {
-  it('Ctrl+S 로 저장, 바뀐 것이 없으면 아무것도 하지 않는다, 저장 중에는 다시 저장하지 않는다', async () => {
+  it('Ctrl+S로 저장, 바뀐 것이 없으면 아무것도 하지 않는다, 저장 중에는 다시 저장하지 않는다', async () => {
     const wait = deferred<{
       issues: never[];
       restartRequired: boolean;
@@ -276,7 +276,7 @@ describe('저장', () => {
       wait.resolve({ issues: [], restartRequired: true, reloaded: false })
     );
     expect(rpc.paramsOf('studio.saveFeature')).toHaveLength(1);
-    await toast('코드를 다시 만들고 봇을 다시 시작해야 반영됩니다.');
+    await toast('코드를 다시 만들고 봇을 다시 시작해야 적용됩니다.');
     expect(screen.getByText('저장됨', { selector: '.dj-tag' }).className).toBe(
       'dj-tag dj-tag-good'
     );
@@ -284,7 +284,7 @@ describe('저장', () => {
     expect(screen.getByTestId('apply-band')).toBeTruthy();
   });
 
-  it('반영하지 않았고 다시 시작도 필요 없으면 "저장했습니다" 만, 고칠 곳이 있으면 경고 토스트', async () => {
+  it('반영하지 않았고 다시 시작도 필요 없으면 "저장했습니다"만, 고칠 곳이 있으면 경고 토스트', async () => {
     let result = {
       issues: [] as never[],
       restartRequired: false,
@@ -302,7 +302,7 @@ describe('저장', () => {
           code: 'X001',
           severity: 'error',
           path: '/trigger/patterns/0',
-          message: '명령 `안녕` 은 이미 `ping` 에서 쓰고 있습니다.',
+          message: '명령 `안녕`은 이미 `ping`에서 쓰고 있습니다.',
         },
       ] as never[],
       restartRequired: false,
@@ -310,11 +310,11 @@ describe('저장', () => {
     };
     fireEvent.change(p.getByLabelText('reply'), { target: { value: '둘' } });
     await saveAndGet(rpc);
-    await toast('고칠 곳이 1개 있어 이 기능은 고칠 때까지 실행되지 않습니다.');
+    await toast(
+      '수정할 항목이 1개 있어, 해결할 때까지 이 기능은 실행되지 않습니다.'
+    );
     // 화면에서 다시 계산할 수 없는 X001 은 저장 뒤에도 보인다
-    expect(
-      tab('언제').getByText(/이미 `ping` 에서 쓰고 있습니다/)
-    ).toBeTruthy();
+    expect(tab('언제').getByText(/이미 `ping`에서 쓰고 있습니다/)).toBeTruthy();
   });
 
   it('저장 실패는 저장 줄에 오류로 (빨간 글자), 저장 실패 태그', async () => {
@@ -335,22 +335,26 @@ describe('저장', () => {
     ).toContain('dj-tag-bad');
   });
 
-  it('저장하지 않고 닫으려 하면 묻는다 — 계속 고치기가 기본, Esc 도 같다', async () => {
+  it('저장하지 않고 닫으려 하면 묻는다 — 계속 고치기가 기본, Esc도 같다', async () => {
     await openEditor('인사');
     fireEvent.change(tab('문구').getByLabelText('reply'), {
       target: { value: '바뀐 글' },
     });
-    expect(screen.getByText('저장 전').className).toBe('dj-tag dj-tag-dirty');
+    expect(screen.getByText('저장 안 됨').className).toBe(
+      'dj-tag dj-tag-dirty'
+    );
     fireEvent.click(screen.getByRole('button', { name: '취소' }));
     let ask = screen.getByRole('dialog', {
-      name: '저장하지 않은 변경이 있습니다',
+      name: '저장하지 않은 변경 사항이 있습니다',
     });
-    expect(document.activeElement?.textContent).toBe('계속 고치기');
-    fireEvent.click(within(ask).getByRole('button', { name: '계속 고치기' }));
+    expect(document.activeElement?.textContent).toBe('계속 편집');
+    fireEvent.click(within(ask).getByRole('button', { name: '계속 편집' }));
     fireEvent.keyDown(screen.getByRole('dialog', { name: '인사' }), {
       key: 'Escape',
     });
-    ask = screen.getByRole('dialog', { name: '저장하지 않은 변경이 있습니다' });
+    ask = screen.getByRole('dialog', {
+      name: '저장하지 않은 변경 사항이 있습니다',
+    });
     fireEvent.click(
       within(ask).getByRole('button', { name: '저장하지 않고 닫기' })
     );
@@ -367,7 +371,7 @@ describe('저장', () => {
 describe('직접 고친 기능 · 읽기 전용 · 지우기', () => {
   it('직접 수정됨: 맨 위에 카드, 언제 · 동작의 구조는 잠기고 문구 · 조건은 바꿀 수 있다', async () => {
     const { rpc, d } = await openEditor('아침 공지');
-    expect(d.getByText('이 코드는 GUI 로 읽을 수 없습니다')).toBeTruthy();
+    expect(d.getByText('이 코드는 GUI로 읽을 수 없습니다')).toBeTruthy();
     expect(d.getByText('직접 수정됨').className).toBe('dj-tag dj-tag-warn');
     expect(
       d.getByText(/src\/studio\/generated\/morning-notice.ts/)
@@ -377,14 +381,14 @@ describe('직접 고친 기능 · 읽기 전용 · 지우기', () => {
     expect((p.getByLabelText('이름') as HTMLInputElement).disabled).toBe(true);
     expect((p.getByLabelText('설명') as HTMLInputElement).disabled).toBe(true);
     expect(
-      (p.getByRole('switch', { name: '도움말에 보이기' }) as HTMLButtonElement)
+      (p.getByRole('switch', { name: '도움말에 표시' }) as HTMLButtonElement)
         .disabled
     ).toBe(true);
     // 스케줄 시각은 내용 → 바꿀 수 있다
     fireEvent.change(p.getByLabelText('시각'), { target: { value: '08:00' } });
     p = tab('동작');
     expect(p.queryByRole('button', { name: '+ 동작 추가' })).toBeNull();
-    expect(p.queryByRole('button', { name: '1번째 동작 지우기' })).toBeNull();
+    expect(p.queryByRole('button', { name: '1번째 동작 삭제' })).toBeNull();
     const saved = await saveAndGet(rpc);
     expect(saved.trigger).toMatchObject({ when: { at: '08:00' } });
   });
@@ -411,15 +415,15 @@ describe('직접 고친 기능 · 읽기 전용 · 지우기', () => {
     const { d } = await openEditor('점수 조회', rpc);
     let p = tab('언제');
     expect(
-      (p.getByRole('button', { name: '점수 빼기' }) as HTMLButtonElement)
+      (p.getByRole('button', { name: '점수 삭제' }) as HTMLButtonElement)
         .disabled
     ).toBe(true);
     expect(
       (p.getByLabelText('명령 이름 추가') as HTMLInputElement).disabled
     ).toBe(true);
-    segment(p, '접두사', '직접');
-    segment(p, '뒤에 붙는 글', '없음');
-    expect(screen.getByText('바뀐 내용 없음')).toBeTruthy();
+    segment(p, '접두사', '직접 입력');
+    segment(p, '명령 뒤 내용', '없음');
+    expect(screen.getByText('변경 사항 없음')).toBeTruthy();
     p = tab('동작');
     expect((p.getByLabelText('파일#함수') as HTMLInputElement).disabled).toBe(
       true
@@ -429,11 +433,11 @@ describe('직접 고친 기능 · 읽기 전용 · 지우기', () => {
     expect(p.queryByRole('button', { name: '경우 추가' })).toBeNull();
     expect(p.queryByRole('button', { name: /경우 1 지우기/ })).toBeNull();
     expect(
-      p.queryByRole('button', { name: /이때 할 동작 1번째 동작 지우기/ })
+      p.queryByRole('button', { name: /이 경우 실행할 동작 1번째 동작 지우기/ })
     ).toBeNull();
-    expect(p.queryByLabelText('이때 할 동작 추가할 동작')).toBeNull();
+    expect(p.queryByLabelText('이 경우 실행할 동작 추가할 동작')).toBeNull();
     expect(
-      d.getByText(/언제 · 조건 · 동작의 구조는 여기서 바꿀 수 없습니다/)
+      d.getByText(/언제 · 조건 · 동작의 구조는 여기에서 변경할 수 없습니다/)
     ).toBeTruthy();
   });
 
@@ -463,7 +467,7 @@ describe('직접 고친 기능 · 읽기 전용 · 지우기', () => {
     );
   });
 
-  it('더 새로운 Studio 의 기능은 읽기 전용 — 구획을 보이지 않고 저장할 수 없다', async () => {
+  it('더 새로운 Studio의 기능은 읽기 전용 — 구획을 보이지 않고 저장할 수 없다', async () => {
     const rpc = fakeStudio({
       'studio.feature': () => ({
         feature: hello,
@@ -476,7 +480,7 @@ describe('직접 고친 기능 · 읽기 전용 · 지우기', () => {
       return { d: within(await screen.findByRole('dialog', { name: '인사' })) };
     });
     expect(d.getByText('읽기 전용').className).toBe('dj-tag');
-    expect(d.getByText(/앱을 최신으로 바꿔 주세요/)).toBeTruthy();
+    expect(d.getByText(/앱을 최신 버전으로 업데이트해 주세요/)).toBeTruthy();
     expect(screen.queryByRole('tablist')).toBeNull();
     expect(
       (screen.getByRole('button', { name: '저장' }) as HTMLButtonElement)
@@ -495,17 +499,17 @@ describe('직접 고친 기능 · 읽기 전용 · 지우기', () => {
       },
     });
     await openEditor('인사', rpc);
-    fireEvent.click(tab('언제').getByRole('button', { name: '기능 지우기' }));
+    fireEvent.click(tab('언제').getByRole('button', { name: '기능 삭제' }));
     const confirm = within(
-      screen.getByRole('dialog', { name: '이 기능을 지웁니다' })
+      screen.getByRole('dialog', { name: '이 기능을 삭제합니다' })
     );
     expect(document.activeElement?.textContent).toBe('취소');
-    expect(confirm.getByText(/"인사" 의 원본 파일을 지웁니다/)).toBeTruthy();
-    fireEvent.click(confirm.getByRole('button', { name: '지우기' }));
+    expect(confirm.getByText(/"인사"의 원본 파일을 삭제합니다/)).toBeTruthy();
+    fireEvent.click(confirm.getByRole('button', { name: '삭제' }));
     await toast('저장하지 못했습니다');
     fail = false;
-    fireEvent.click(confirm.getByRole('button', { name: '지우기' }));
-    await toast('기능을 지웠습니다');
+    fireEvent.click(confirm.getByRole('button', { name: '삭제' }));
+    await toast('기능을 삭제했습니다');
     await waitFor(() =>
       expect(screen.queryByRole('dialog', { name: '인사' })).toBeNull()
     );
@@ -517,14 +521,14 @@ describe('직접 고친 기능 · 읽기 전용 · 지우기', () => {
 
   it('지우기 창의 취소', async () => {
     await openEditor('인사');
-    fireEvent.click(tab('언제').getByRole('button', { name: '기능 지우기' }));
+    fireEvent.click(tab('언제').getByRole('button', { name: '기능 삭제' }));
     fireEvent.click(
       within(
-        screen.getByRole('dialog', { name: '이 기능을 지웁니다' })
+        screen.getByRole('dialog', { name: '이 기능을 삭제합니다' })
       ).getByRole('button', { name: '취소' })
     );
     expect(
-      screen.queryByRole('dialog', { name: '이 기능을 지웁니다' })
+      screen.queryByRole('dialog', { name: '이 기능을 삭제합니다' })
     ).toBeNull();
   });
 
@@ -538,14 +542,14 @@ describe('직접 고친 기능 · 읽기 전용 · 지우기', () => {
             code: 'X002',
             severity: 'error',
             path: '/id',
-            message: '기능 ID `hello` 가 파일 이름과 다릅니다.',
+            message: '기능 ID `hello`가 파일 이름과 다릅니다.',
           },
         ],
       }),
     });
     const { d } = await openEditor('인사', rpc);
     expect(
-      within(d.getByRole('list', { name: '고칠 곳' })).getByText(
+      within(d.getByRole('list', { name: '수정할 항목' })).getByText(
         /파일 이름과 다릅니다/
       )
     ).toBeTruthy();
@@ -594,7 +598,7 @@ describe('그 밖의 경우', () => {
     expect(tab('방').getByText('방 1234')).toBeTruthy();
   });
 
-  it('분기 안 동작의 고칠 곳은 그 블록에, 없는 문구는 "(없음)" 으로 보이고 고칠 수 있다', async () => {
+  it('분기 안 동작의 고칠 곳은 그 블록에, 없는 문구는 "(없음)"으로 보이고 고칠 수 있다', async () => {
     const rpc = fakeStudio({
       'studio.feature': () => ({
         feature: {
@@ -677,7 +681,7 @@ describe('여러 개 중 하나 고치기', () => {
     const rights = p.getAllByLabelText('비교할 값') as HTMLInputElement[];
     expect(rights[0]?.value).toBe('');
     fireEvent.change(rights[0] as HTMLElement, { target: { value: '0' } });
-    fireEvent.change(p.getAllByLabelText('왼쪽 식')[1] as HTMLElement, {
+    fireEvent.change(p.getAllByLabelText('비교 대상')[1] as HTMLElement, {
       target: { value: '{x}' },
     });
     // 목록에 없는 방은 ID 그대로
@@ -686,12 +690,12 @@ describe('여러 개 중 하나 고치기', () => {
       target: { value: 'https://e.com/i.png' },
     });
     fireEvent.change(
-      p.getAllByLabelText('이때 할 동작 추가할 동작')[0] as HTMLElement,
+      p.getAllByLabelText('이 경우 실행할 동작 추가할 동작')[0] as HTMLElement,
       { target: { value: 'reply' } }
     );
     fireEvent.click(
       p.getAllByRole('button', {
-        name: '+ 이때 할 동작 동작 추가',
+        name: '+ 이 경우 실행할 동작 동작 추가',
       })[0] as HTMLElement
     );
     // 헤더 · 쿼리: 둘 더하고 첫째를 뺀 뒤 다시 더해도 이름이 겹치지 않는다
@@ -699,9 +703,7 @@ describe('여러 개 중 하나 고치기', () => {
       fireEvent.click(p.getByRole('button', { name: `${what} 추가` }));
       fireEvent.click(p.getByRole('button', { name: `${what} 추가` }));
       const first = what === '헤더' ? 'X-Header-1' : 'name1';
-      fireEvent.click(
-        p.getByRole('button', { name: `${what} ${first} 지우기` })
-      );
+      fireEvent.click(p.getByRole('button', { name: `${what} ${first} 삭제` }));
       fireEvent.click(p.getByRole('button', { name: `${what} 추가` }));
     }
     const saved = await saveAndGet(r);
@@ -746,10 +748,10 @@ describe('여러 개 중 하나 고치기', () => {
     });
     const { rpc: r } = await openEditor('아침 공지', rpc);
     const p = tab('언제');
-    fireEvent.change(p.getByLabelText('2 부터'), {
+    fireEvent.change(p.getByLabelText('2 시작'), {
       target: { value: '11:30' },
     });
-    fireEvent.change(p.getByLabelText('1 까지'), {
+    fireEvent.change(p.getByLabelText('1 종료'), {
       target: { value: '07:00' },
     });
     const saved = await saveAndGet(r);

@@ -60,7 +60,7 @@ describe('Modal', () => {
     expect(onClose).toHaveBeenCalledOnce();
   });
 
-  it('기본 크기는 md, 설명이 없으면 aria-describedby 도 없다', () => {
+  it('기본 크기는 md, 설명이 없으면 aria-describedby도 없다', () => {
     render(
       <Modal open onClose={() => undefined} title="t">
         b
@@ -89,7 +89,7 @@ describe('Modal', () => {
     expect(onClose).toHaveBeenCalledTimes(2);
   });
 
-  it('dismissible=false 면 Esc · 바깥으로 닫히지 않는다', () => {
+  it('dismissible=false면 Esc · 바깥으로 닫히지 않는다', () => {
     const onClose = vi.fn();
     render(
       <Modal open onClose={onClose} title="t" dismissible={false}>
@@ -101,7 +101,7 @@ describe('Modal', () => {
     expect(onClose).not.toHaveBeenCalled();
   });
 
-  it('Tab 은 창 안에서 돈다 (앞 · 뒤)', () => {
+  it('Tab은 창 안에서 돈다 (앞 · 뒤)', () => {
     render(
       <Modal
         open
@@ -216,7 +216,7 @@ describe('Drawer', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
-  it('겹친 창에서 Esc 는 맨 위 것만 닫는다', () => {
+  it('겹친 창에서 Esc는 맨 위 것만 닫는다', () => {
     const outer = vi.fn();
     const inner = vi.fn();
     render(
@@ -265,16 +265,16 @@ describe('useUnsavedCloseGuard', () => {
     render(<Host onClose={onClose} />);
     fireEvent.click(screen.getByRole('button', { name: '닫기 요청' }));
     const dialog = screen.getByRole('dialog', {
-      name: '저장하지 않은 변경이 있습니다',
+      name: '저장하지 않은 변경 사항이 있습니다',
     });
     expect(dialog.className).toContain('dj-modal-sm');
     expect(
-      screen.getByText('지금 닫으면 바꾼 내용이 사라집니다.')
+      screen.getByText('지금 닫으면 변경한 내용이 사라집니다.')
     ).toBeTruthy();
     expect(document.activeElement).toBe(
-      screen.getByRole('button', { name: '계속 고치기' })
+      screen.getByRole('button', { name: '계속 편집' })
     );
-    fireEvent.click(screen.getByRole('button', { name: '계속 고치기' }));
+    fireEvent.click(screen.getByRole('button', { name: '계속 편집' }));
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(onClose).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: '닫기 요청' }));
@@ -283,7 +283,7 @@ describe('useUnsavedCloseGuard', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
-  it('문구를 바꿀 수 있고 Esc 는 묻는 창만 닫는다', () => {
+  it('문구를 바꿀 수 있고 Esc는 묻는 창만 닫는다', () => {
     const onClose = vi.fn();
     render(
       <Host
@@ -313,7 +313,7 @@ describe('ModalSaveFooter', () => {
     render(
       <ModalSaveFooter dirty={false} saving={false} onSave={() => undefined} />
     );
-    expect(screen.getByText('바뀐 내용 없음').getAttribute('aria-live')).toBe(
+    expect(screen.getByText('변경 사항 없음').getAttribute('aria-live')).toBe(
       'polite'
     );
     const save = screen.getByRole('button', { name: '저장' });
@@ -335,7 +335,7 @@ describe('ModalSaveFooter', () => {
         label="적용"
       />
     );
-    expect(screen.getByText('저장하지 않은 변경 있음')).toBeTruthy();
+    expect(screen.getByText('저장하지 않은 변경 사항 있음')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: '적용' }));
     fireEvent.click(screen.getByRole('button', { name: '그만' }));
     expect(onSave).toHaveBeenCalledOnce();
@@ -369,7 +369,9 @@ describe('ModalSaveFooter', () => {
       screen.getByRole('button', { name: '저장' }).hasAttribute('disabled')
     ).toBe(true);
     expect(
-      screen.getByText('저장하지 않은 변경 있음').hasAttribute('data-error')
+      screen
+        .getByText('저장하지 않은 변경 사항 있음')
+        .hasAttribute('data-error')
     ).toBe(false);
   });
 });

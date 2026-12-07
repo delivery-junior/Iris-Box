@@ -53,7 +53,7 @@ const proc: ProcessLike = {
 };
 
 describe('systemRoot', () => {
-  it('포장한 앱의 resources/iris-box 에 compose.yaml 이 있으면 거기, 없으면 저장소 최상위', () => {
+  it('포장한 앱의 resources/iris-box에 compose.yaml이 있으면 거기, 없으면 저장소 최상위', () => {
     const seen: string[] = [];
     expect(
       systemRoot('/r', '/dev', (path) => {
@@ -75,7 +75,7 @@ describe('botRunner', () => {
   };
   const packagedNpm = bundledNpmCli('/app/resources');
 
-  it('앱에 든 Electron 을 Node 로(ELECTRON_RUN_AS_NODE=1), npm 은 resources/npm 의 npm-cli.js', () => {
+  it('앱에 든 Electron을 Node 로(ELECTRON_RUN_AS_NODE=1), npm은 resources/npm의 npm-cli.js', () => {
     expect(packagedNpm).toBe(
       join('/app/resources', 'npm', 'bin', 'npm-cli.js')
     );
@@ -105,7 +105,7 @@ describe('botRunner', () => {
     );
   });
 
-  it('포장 전 실행에서 resources 에 npm 이 없으면 npm start 의 npm-cli.js 를, 그것도 아니면 resources 의 자리를 쓴다', () => {
+  it('포장 전 실행에서 resources에 npm이 없으면 npm start의 npm-cli.js를, 그것도 아니면 resources의 자리를 쓴다', () => {
     const missing = () => false;
     const devNpm = '/usr/lib/node_modules/npm/bin/npm-cli.js';
     expect(
@@ -130,7 +130,7 @@ describe('botRunner', () => {
     );
   });
 
-  it('nodePath 를 주면 이 컴퓨터의 Node.js 와 그 옆의 npm', () => {
+  it('nodePath를 주면 이 컴퓨터의 Node.js와 그 옆의 npm', () => {
     const runner = botRunner({
       ...base,
       env: {},
@@ -158,7 +158,7 @@ describe('botRunner', () => {
 });
 
 describe('STUDIO_RUNTIME_VERSION', () => {
-  it('packages/studio-runtime 의 판과 같다', () => {
+  it('packages/studio-runtime의 판과 같다', () => {
     const pkg = JSON.parse(
       readFileSync(
         new URL(
@@ -199,7 +199,7 @@ function fakePackages(dir: string, packages: unknown = undefined): void {
 }
 
 describe('studioRuntimePackages', () => {
-  it('packages.json 이 있는 첫 폴더의 묶음을 읽는다. 없으면 빈 목록', async () => {
+  it('packages.json이 있는 첫 폴더의 묶음을 읽는다. 없으면 빈 목록', async () => {
     const root = scratch();
     const first = join(root, 'resources', STUDIO_PACKAGES_DIR);
     const second = join(root, 'dev', STUDIO_PACKAGES_DIR);
@@ -241,13 +241,13 @@ describe('studioRuntimePackages', () => {
       { packages: [{ name: 'n', fileName: '../x/a.tgz' }] },
       '../x/a.tgz',
     ],
-    ['tgz 가 아님', { packages: [{ name: 'n', fileName: 'a.txt' }] }, 'a.txt'],
+    ['tgz가 아님', { packages: [{ name: 'n', fileName: 'a.txt' }] }, 'a.txt'],
     [
       '파일이 없음',
       { packages: [{ name: 'n', fileName: 'none.tgz' }] },
       'none.tgz',
     ],
-  ])('packages.json 이 %s 이면 config 오류', async (_, manifest, what) => {
+  ])('packages.json이 %s이면 config 오류', async (_, manifest, what) => {
     const dir = join(scratch(), STUDIO_PACKAGES_DIR);
     fakePackages(dir, manifest);
     await expect(studioRuntimePackages([dir])()).rejects.toMatchObject({
@@ -297,7 +297,7 @@ describe('hostApkGrants', () => {
     expect(grants.take(['a'])).toBeUndefined();
   });
 
-  it('모르는 표·같은 표 두 번이면 undefined 이고 아무것도 잊지 않는다', () => {
+  it('모르는 표·같은 표 두 번이면 undefined이고 아무것도 잊지 않는다', () => {
     const s = services({ a: '/x/base.apk' });
     const grants = hostApkGrants(s.value);
     expect(grants.take(['a', 'nope'])).toBeUndefined();
@@ -323,7 +323,7 @@ describe('localInstance', () => {
     return { store, values, sets };
   }
 
-  it('처음이면 토큰 없는 설정(0600)을 만들고, 토큰은 SecretStore 에만 둔다', async () => {
+  it('처음이면 토큰 없는 설정(0600)을 만들고, 토큰은 SecretStore에만 둔다', async () => {
     const home = join(scratch(), 'home');
     const secrets = memory();
     const instance = localInstance(home, secrets.store);
@@ -344,7 +344,7 @@ describe('localInstance', () => {
     expect(readFileSync(file, 'utf8')).toBe(text);
   });
 
-  it('.env 에 남은 토큰은 SecretStore 로 옮기고 .env 에서는 그 줄만 지운다', async () => {
+  it('.env에 남은 토큰은 SecretStore로 옮기고 .env에서는 그 줄만 지운다', async () => {
     const home = scratch();
     writeFileSync(
       join(home, '.env'),
@@ -359,7 +359,7 @@ describe('localInstance', () => {
     expect(text).toContain('IRIS_BOX_NAME=mine');
   });
 
-  it('저장소에 이미 토큰이 있으면 그것을 쓰고, .env 의 토큰은 지운다', async () => {
+  it('저장소에 이미 토큰이 있으면 그것을 쓰고, .env의 토큰은 지운다', async () => {
     const home = scratch();
     writeFileSync(join(home, '.env'), 'IRIS_TOKEN=from-file\n');
     const secrets = memory({ 'iris.local.token': TOKEN });
@@ -395,7 +395,7 @@ describe('localInstance', () => {
     expect(secrets.sets).toEqual(['iris.local.token']);
   });
 
-  it('저장소에 넣지 못하면(암호화할 수 없음) .env 의 토큰을 지우지 않고 그 오류로 끝난다', async () => {
+  it('저장소에 넣지 못하면(암호화할 수 없음) .env의 토큰을 지우지 않고 그 오류로 끝난다', async () => {
     const home = scratch();
     writeFileSync(join(home, '.env'), `IRIS_TOKEN=${TOKEN}\n`);
     const store = {
@@ -492,7 +492,7 @@ async function assembled(
 }
 
 describe('backendOptions + createBackend', () => {
-  it('runtime · iris · studio · bot 을 꽂아 뜨고, 접속 토큰은 비밀값 통로로만 간다', async () => {
+  it('runtime · iris · studio · bot을 꽂아 뜨고, 접속 토큰은 비밀값 통로로만 간다', async () => {
     const stored = new Map<string, string>();
     const { backend, client, requests, home } = await assembled(
       async (request) => {
@@ -532,7 +532,7 @@ describe('backendOptions + createBackend', () => {
     ).not.toContain(TOKEN);
   });
 
-  it('main 이 비밀값을 둘 수 없다고 답하면 그 한 문장이 config 오류로 화면에 간다 (값은 없다)', async () => {
+  it('main이 비밀값을 둘 수 없다고 답하면 그 한 문장이 config 오류로 화면에 간다 (값은 없다)', async () => {
     const message = '이 컴퓨터에서는 비밀값을 암호화해 저장할 수 없습니다.';
     const { client } = await assembled(async () => {
       throw new IrisBoxError('config', message);
@@ -639,7 +639,7 @@ describe('studio · bot 영역 (backendOptions)', () => {
     });
   });
 
-  it('새 폴더에 만들기: 앱의 resources/studio-packages 의 묶음을 vendor/ 에 넣고, 열기는 Studio 프로젝트만 받는다', async () => {
+  it('새 폴더에 만들기: 앱의 resources/studio-packages의 묶음을 vendor/에 넣고, 열기는 Studio 프로젝트만 받는다', async () => {
     const parent = scratch();
     const { client, home } = await assembled(rememberingMain(), (grant) =>
       grant === 'parent' ? parent : undefined
@@ -680,7 +680,7 @@ describe('studio · bot 영역 (backendOptions)', () => {
     ).toMatchObject({ ok: false, error: { code: 'input' } });
   });
 
-  it('시험 전송은 iris 영역의 IrisService 로 간다 (닫힌 127.0.0.1 포트: iris 오류, 토큰은 응답에 없다)', async () => {
+  it('시험 전송은 iris 영역의 IrisService로 간다 (닫힌 127.0.0.1 포트: iris 오류, 토큰은 응답에 없다)', async () => {
     const dir = join(scratch(), 'bot');
     mkdirSync(dir);
     const { client } = await assembled(rememberingMain(), () => dir);

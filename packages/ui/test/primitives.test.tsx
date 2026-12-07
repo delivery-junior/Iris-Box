@@ -12,7 +12,7 @@ import {
 afterEach(cleanup);
 
 describe('Tag', () => {
-  it('기본은 중립이고 상태색은 good / warn / bad 뿐이다', () => {
+  it('기본은 중립이고 상태색은 good / warn / bad뿐이다', () => {
     render(<Tag>대기</Tag>);
     expect(screen.getByText('대기').className).toBe('dj-tag');
     expect(TONES).toEqual(['neutral', 'good', 'warn', 'bad']);
@@ -42,7 +42,7 @@ describe('Kicker', () => {
 });
 
 describe('Button', () => {
-  it('기본은 선 버튼이고 type 은 button 이다 (폼을 실수로 보내지 않게)', () => {
+  it('기본은 선 버튼이고 type은 button이다 (폼을 실수로 보내지 않게)', () => {
     render(<Button>새로고침</Button>);
     const button = screen.getByRole('button', { name: '새로고침' });
     expect(button.className).toBe('dj-btn dj-btn-line');

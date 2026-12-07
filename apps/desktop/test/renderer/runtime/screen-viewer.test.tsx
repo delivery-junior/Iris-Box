@@ -23,7 +23,7 @@ const openButton = () =>
   screen.getByRole('button', { name: '화면 열기' }) as HTMLButtonElement;
 
 describe('화면 보기', () => {
-  it('무엇이 열리는지, adb 는 127.0.0.1 에서 여는 동안만이라는 것을 알린다', async () => {
+  it('무엇이 열리는지, adb는 127.0.0.1에서 여는 동안만이라는 것을 알린다', async () => {
     const client = fakeClient(
       happyHandlers({ 'runtime.openScreen': () => ({ opened: true }) })
     );
@@ -37,18 +37,18 @@ describe('화면 보기', () => {
       'dj-tag dj-tag-good'
     );
     expect(screen.getByTestId('scrcpy-state').textContent).toContain(
-      'scrcpy 를 받아야 합니다 (17.9MB, Apache-2.0)'
+      'scrcpy를 다운로드해야 합니다 (17.9MB, Apache-2.0)'
     );
     expect(openButton().className).toContain('dj-btn-ink');
     fireEvent.click(openButton());
     expect(await screen.findByRole('status')).toBeTruthy();
     expect(screen.getByRole('status').textContent).toContain(
-      'adb 연결도 함께 닫힙니다'
+      'adb 연결도 함께 종료됩니다'
     );
     expect(client.count('runtime.openScreen')).toBe(1);
   });
 
-  it('scrcpy 를 받았으면 판을 보여 준다', async () => {
+  it('scrcpy를 받았으면 판을 보여 준다', async () => {
     render(
       <ScreenViewerScreen
         client={fakeClient(
@@ -75,7 +75,7 @@ describe('화면 보기', () => {
       />
     );
     expect(
-      await screen.findByText('scrcpy 를 받았는지 확인하지 못했습니다.')
+      await screen.findByText('scrcpy 다운로드 여부를 확인하지 못했습니다.')
     ).toBeTruthy();
     first.unmount();
     render(
@@ -111,9 +111,9 @@ describe('화면 보기', () => {
     );
     render(<ScreenViewerScreen client={client} />);
     const reason = await screen.findByText(
-      /켜져 있지 않아 화면을 열 수 없습니다/
+      /실행 중이 아니어서 화면을 열 수 없습니다/
     );
-    expect(reason.textContent).toContain('지금: 꺼짐');
+    expect(reason.textContent).toContain('현재: 중지됨');
     expect(openButton().disabled).toBe(true);
     expect(openButton().getAttribute('aria-describedby')).toBe(reason.id);
     act(() => client.emit('runtime.statusChanged', status()));
@@ -129,7 +129,7 @@ describe('화면 보기', () => {
           happyHandlers({
             'runtime.openScreen': () => {
               if (mode === 'throw')
-                throw new FakeRpcError('runtime', 'scrcpy 를 찾지 못했습니다.');
+                throw new FakeRpcError('runtime', 'scrcpy를 찾지 못했습니다.');
               return { opened: false };
             },
           })
@@ -139,13 +139,13 @@ describe('화면 보기', () => {
     await waitFor(() => expect(openButton().disabled).toBe(false));
     fireEvent.click(openButton());
     expect((await screen.findByRole('alert')).textContent).toContain(
-      '화면 창이 열리지 않았습니다.'
+      '화면 창을 열지 못했습니다.'
     );
     mode = 'throw';
     fireEvent.click(openButton());
     await waitFor(() =>
       expect(screen.getByRole('alert').textContent).toContain(
-        'scrcpy 를 찾지 못했습니다.'
+        'scrcpy를 찾지 못했습니다.'
       )
     );
   });
@@ -177,6 +177,6 @@ describe('화면 보기', () => {
     );
     second.unmount();
     render(<ScreenViewerScreen client={undefined} unavailable />);
-    expect(screen.getByText(/앱 안에서만 백엔드와 연결됩니다/)).toBeTruthy();
+    expect(screen.getByText(/앱에서 열어야 백엔드에 연결됩니다/)).toBeTruthy();
   });
 });

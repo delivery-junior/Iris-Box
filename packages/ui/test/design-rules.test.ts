@@ -120,7 +120,7 @@ describe('CSS 규칙 — 걸리는 예', () => {
     expect(css('.a { white-space: nowrap; }')).toEqual([]);
   });
 
-  it('radius: 0 이 아닌 모서리. 상태 점의 999px 만 예외', () => {
+  it('radius: 0이 아닌 모서리. 상태 점의 999px만 예외', () => {
     expect(css('.a { border-radius: 4px; }')).toEqual(['radius']);
     expect(css('.a { border-top-left-radius: 2px; }')).toEqual(['radius']);
     expect(css('.a { border-radius: 999px; }')).toEqual(['radius']);
@@ -203,7 +203,7 @@ describe('TS/TSX 규칙 — 걸리는 예', () => {
     expect(tsx('// #fff\nconst a = 1;')).toEqual([]);
   });
 
-  it('inline-style: style={{…}} 의 색·글꼴·모서리·그림자', () => {
+  it('inline-style: style={{…}}의 색·글꼴·모서리·그림자', () => {
     expect(tsx('<div style={{ color: "red" }} />')).toEqual(['inline-style']);
     expect(tsx("<div style={{ fontFamily: 'X', width: 1 }} />")).toEqual([
       'inline-style',
@@ -268,7 +268,7 @@ describe('checkFiles', () => {
     expect(DEFAULT_OPTIONS.tokenFile).toBe('packages/ui/src/tokens.css');
   });
 
-  it('토큰은 cssRoot 안의 CSS 만 정의할 수 있다', () => {
+  it('토큰은 cssRoot 안의 CSS만 정의할 수 있다', () => {
     const found = checkFiles([
       { path: 'apps/x.css', text: ':root { --mine: 1 }' },
       { path: 'apps/A.tsx', text: "const a = 'var(--mine)';" },
@@ -285,7 +285,7 @@ describe('checkFiles', () => {
 });
 
 describe('글자 대비', () => {
-  it('#rgb · #rrggbb 를 읽고 그 밖은 오류', () => {
+  it('#rgb · #rrggbb를 읽고 그 밖은 오류', () => {
     expect(parseHex('#fff')).toEqual([255, 255, 255]);
     expect(parseHex(' #D63F0A ')).toEqual([214, 63, 10]);
     expect(() => parseHex('rgba(0,0,0,1)')).toThrow('#rgb');

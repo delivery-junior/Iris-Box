@@ -24,19 +24,19 @@ describe('부품 모음', () => {
     expect(screen.getByRole('group', { name: '실행 상태' })).toBeTruthy();
     expect(screen.getAllByRole('switch').length).toBeGreaterThan(1);
     expect(
-      screen.getByRole('region', { name: '이 코드는 GUI 로 읽을 수 없습니다' })
+      screen.getByRole('region', { name: '이 코드는 GUI로 읽을 수 없습니다' })
     ).toBeTruthy();
     expect(screen.getAllByRole('listitem').length).toBeGreaterThan(1);
   });
 
-  it('서랍: 바꾸면 "저장 전", 닫으려 하면 묻는다', () => {
+  it('서랍: 바꾸면 "저장 안 됨", 닫으려 하면 묻는다', () => {
     render(<Gallery showToasts={false} />);
     fireEvent.click(
       screen.getAllByRole('button', { name: '기능 만들기' })[0] as HTMLElement
     );
     const drawer = screen.getByRole('dialog', { name: /인사/ });
     fireEvent.click(within(drawer).getByRole('radio', { name: '명령' }));
-    expect(within(drawer).getByText('저장 전')).toBeTruthy();
+    expect(within(drawer).getByText('저장 안 됨')).toBeTruthy();
     fireEvent.click(within(drawer).getByRole('button', { name: '닫기' }));
     fireEvent.click(screen.getByRole('button', { name: '저장하지 않고 닫기' }));
     expect(screen.queryByRole('dialog')).toBeNull();

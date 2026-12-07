@@ -263,7 +263,7 @@ export function SettingSearchInput({
   value,
   onChange,
   placeholder,
-  label = '찾기',
+  label = '검색',
   className,
 }: {
   value: string;

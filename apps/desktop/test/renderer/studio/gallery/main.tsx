@@ -106,7 +106,7 @@ async function prepare() {
           ?.value === '핑 봇'
     );
   } else if (shot === 'sandbox') {
-    (await button('시험')).click();
+    (await button('테스트')).click();
     await until(() => document.querySelector('table'));
   } else {
     await until(() => document.querySelector('[role="log"]'));

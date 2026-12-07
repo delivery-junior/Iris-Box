@@ -72,6 +72,21 @@ export async function toast(text: string | RegExp) {
   });
 }
 
+/** 프로젝트 띠 밖(화면 본문)의 버튼. 띠에도 같은 이름의 버튼("봇 시작")이 있어 이름만으로는 하나로 정해지지 않는다 */
+export function bodyButton(name: string): HTMLButtonElement {
+  const found = screen
+    .getAllByRole('button', { name })
+    .filter((button) => !button.closest('[aria-label="봇 프로젝트"]'));
+  if (found.length !== 1)
+    throw new Error(`본문의 "${name}" 버튼이 ${found.length}개입니다`);
+  return found[0] as HTMLButtonElement;
+}
+
+/** bodyButton — 나올 때까지 기다린다 */
+export async function findBodyButton(name: string): Promise<HTMLButtonElement> {
+  return waitFor(() => bodyButton(name));
+}
+
 export function deferred<T>() {
   let resolve!: (value: T) => void;
   let reject!: (error: unknown) => void;

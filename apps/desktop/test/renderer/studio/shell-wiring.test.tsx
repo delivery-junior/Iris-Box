@@ -35,7 +35,7 @@ describe('화면 틀 → Studio', () => {
       screen.getByRole('button', { name: '로그' }).getAttribute('aria-current')
     ).toBe('page');
     expect(
-      await screen.findByText(/이 로그에는 대화 내용이 들어 있습니다/)
+      await screen.findByText(/이 로그에는 대화 내용이 포함되어 있습니다/)
     ).toBeTruthy();
   });
 
@@ -47,13 +47,13 @@ describe('화면 틀 → Studio', () => {
         initialRoute="features"
       />
     );
-    expect(screen.getByText('백엔드와 연결되면 보여 드립니다.')).toBeTruthy();
+    expect(screen.getByText('백엔드에 연결되면 표시됩니다.')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: '방' }));
-    expect(screen.getByText('아직 만들지 않은 화면입니다')).toBeTruthy();
+    expect(screen.getByText('준비 중인 화면입니다')).toBeTruthy();
   });
 });
 
-it('HTTP 블록의 "설정 → 허용 주소" 는 설정 화면으로 간다', async () => {
+it('HTTP 블록의 "설정 → 허용 주소"는 설정 화면으로 간다', async () => {
   render(
     <Shell
       connection={{ state: 'connected', client: fakeStudio() }}

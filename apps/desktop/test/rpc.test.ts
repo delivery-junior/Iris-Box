@@ -23,7 +23,7 @@ function fakePort() {
 }
 
 describe('createRpcClient', () => {
-  it('인사를 받으면 ready 가 끝난다', async () => {
+  it('인사를 받으면 ready가 끝난다', async () => {
     const { port, receive } = fakePort();
     const client = createRpcClient(port);
     expect(port.start).toHaveBeenCalledTimes(1);
@@ -35,11 +35,11 @@ describe('createRpcClient', () => {
     });
   });
 
-  it('프로토콜 버전이 다르면 ready 가 실패한다', async () => {
+  it('프로토콜 버전이 다르면 ready가 실패한다', async () => {
     const { port, receive } = fakePort();
     const client = createRpcClient(port);
     receive({ t: 'hello', protocol: 999, backendVersion: '9.0.0' });
-    await expect(client.ready).rejects.toThrow('버전이 맞지 않습니다');
+    await expect(client.ready).rejects.toThrow('버전이 일치하지 않습니다');
   });
 
   it('호출마다 번호를 붙이고 같은 번호의 응답과 짝짓는다', async () => {
@@ -74,7 +74,7 @@ describe('createRpcClient', () => {
     });
   });
 
-  it('오류 응답은 종류(code)를 가진 RpcCallError 가 된다', async () => {
+  it('오류 응답은 종류(code)를 가진 RpcCallError가 된다', async () => {
     const { port, receive } = fakePort();
     const client = createRpcClient(port);
     const call = client.call('app.ping', { nonce: 'a' });
@@ -96,7 +96,7 @@ describe('createRpcClient', () => {
     });
   });
 
-  it('구독: 이벤트를 넘기고, 해지하면 unsub 를 한 번 보낸다', () => {
+  it('구독: 이벤트를 넘기고, 해지하면 unsub를 한 번 보낸다', () => {
     const { port, sent, receive } = fakePort();
     const client = createRpcClient(port);
     const payloads: unknown[] = [];
@@ -115,7 +115,7 @@ describe('createRpcClient', () => {
     expect(payloads).toHaveLength(1);
   });
 
-  it('백엔드가 구독을 끝내면 더 받지 않고, 해지해도 unsub 를 보내지 않는다', () => {
+  it('백엔드가 구독을 끝내면 더 받지 않고, 해지해도 unsub를 보내지 않는다', () => {
     const { port, sent, receive } = fakePort();
     const client = createRpcClient(port);
     const onPayload = vi.fn();
@@ -133,8 +133,8 @@ describe('createRpcClient', () => {
     const call = client.call('app.ping', { nonce: 'a' });
     client.subscribe('app.log', {}, vi.fn());
     client.close();
-    await expect(call).rejects.toThrow('연결이 끊겼습니다');
-    await expect(client.ready).rejects.toThrow('연결이 끊겼습니다');
+    await expect(call).rejects.toThrow('연결이 끊어졌습니다');
+    await expect(client.ready).rejects.toThrow('연결이 끊어졌습니다');
     expect(port.close).toHaveBeenCalledTimes(1);
   });
 });
@@ -146,8 +146,8 @@ describe('createRpcClient — 백엔드가 사라졌을 때', () => {
     const client = createRpcClient(port, onLost);
     const call = client.call('app.ping', { nonce: 'a' });
     port.onclose?.();
-    await expect(call).rejects.toThrow('연결이 끊겼습니다');
-    await expect(client.ready).rejects.toThrow('연결이 끊겼습니다');
+    await expect(call).rejects.toThrow('연결이 끊어졌습니다');
+    await expect(client.ready).rejects.toThrow('연결이 끊어졌습니다');
     expect(onLost).toHaveBeenCalledTimes(1);
     expect(port.close).not.toHaveBeenCalled();
   });
@@ -157,7 +157,7 @@ describe('createRpcClient — 백엔드가 사라졌을 때', () => {
     const client = createRpcClient(port);
     const call = client.call('app.ping', { nonce: 'a' });
     port.onclose?.();
-    await expect(call).rejects.toThrow('연결이 끊겼습니다');
+    await expect(call).rejects.toThrow('연결이 끊어졌습니다');
   });
 
   it('우리가 닫은 경우에는 알리지 않는다', () => {
@@ -198,7 +198,7 @@ describe('listenForPort', () => {
     };
   }
 
-  it('preload 가 없으면 null 을 돌려주고 아무것도 듣지 않는다', () => {
+  it('preload가 없으면 null을 돌려주고 아무것도 듣지 않는다', () => {
     const { target, listeners } = fakeWindow(false);
     expect(listenForPort(target, vi.fn())).toBeNull();
     expect(listeners.size).toBe(0);

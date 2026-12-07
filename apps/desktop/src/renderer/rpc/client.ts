@@ -70,7 +70,7 @@ export function createRpcClient(
       else
         hello.reject(
           new Error(
-            '앱과 백엔드의 버전이 맞지 않습니다. 앱을 다시 시작해 주세요.'
+            '앱과 백엔드의 버전이 일치하지 않습니다. 앱을 다시 시작해 주세요.'
           )
         );
     } else if (frame.t === 'res') {
@@ -86,7 +86,7 @@ export function createRpcClient(
   };
   /** 걸려 있는 호출을 오류로 끝낸다 */
   const abandon = () => {
-    const gone = new Error('백엔드와의 연결이 끊겼습니다.');
+    const gone = new Error('백엔드 연결이 끊어졌습니다.');
     for (const call of calls.values()) call.reject(gone);
     calls.clear();
     listeners.clear();

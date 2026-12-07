@@ -34,7 +34,7 @@ describe('프로젝트 읽기', () => {
         onOpenAllowedHosts={vi.fn()}
       />
     );
-    expect(screen.getByText('백엔드와 연결되면 보여 드립니다.')).toBeTruthy();
+    expect(screen.getByText('백엔드에 연결되면 표시됩니다.')).toBeTruthy();
   });
 
   it('프로젝트 목록 오류 → 다시 시도', async () => {
@@ -68,7 +68,7 @@ describe('프로젝트 읽기', () => {
     let fail = true;
     const rpc = fakeStudio({
       'studio.project': () => {
-        if (fail) throw new Error('studio/project.json 을 읽지 못했습니다.');
+        if (fail) throw new Error('studio/project.json을 읽지 못했습니다.');
         return { project, rooms, issues: [] };
       },
     });
@@ -124,7 +124,7 @@ describe('기능 목록', () => {
     expect(tagOf('인사', '정상')).toBe('dj-tag dj-tag-good');
     expect(tagOf('점수 조회', '다시 만들기 필요')).toBe('dj-tag');
     expect(tagOf('아침 공지', '직접 수정됨')).toBe('dj-tag dj-tag-warn');
-    expect(tagOf('환영 인사', '고칠 곳 1')).toBe('dj-tag dj-tag-bad');
+    expect(tagOf('환영 인사', '수정 필요 1')).toBe('dj-tag dj-tag-bad');
     expect(tagOf('새 판 기능', '읽기 전용')).toBe('dj-tag');
     expect(tagOf('ping', '코드')).toBe('dj-tag');
     expect(
@@ -144,7 +144,7 @@ describe('기능 목록', () => {
     renderStudio('features');
     await table();
     fireEvent.keyDown(document, { key: 'k', ctrlKey: true });
-    const search = screen.getByRole('searchbox', { name: '기능 찾기' });
+    const search = screen.getByRole('searchbox', { name: '기능 검색' });
     expect(document.activeElement).toBe(search);
     fireEvent.keyDown(document, { key: 'k' });
     fireEvent.change(search, { target: { value: '점수' } });
@@ -155,7 +155,9 @@ describe('기능 목록', () => {
     fireEvent.change(search, { target: { value: '입장' } });
     expect(rowOf('환영 인사')).toBeTruthy();
     fireEvent.change(search, { target: { value: '없는것' } });
-    expect(screen.getByText('"없는것" 와 맞는 기능이 없습니다.')).toBeTruthy();
+    expect(
+      screen.getByText('"없는것"에 해당하는 기능이 없습니다.')
+    ).toBeTruthy();
   });
 
   it('오류 · 새로고침', async () => {
@@ -203,13 +205,15 @@ describe('적용 띠 — 구조 변경은 코드 만들기 + 봇 다시 시작',
     renderStudio('features', rpc);
     await table();
     const band = await screen.findByTestId('apply-band');
-    expect(band.textContent).toContain('반영되는 변경이 1개 있습니다.');
+    expect(band.textContent).toContain('적용되는 변경 사항이 1개 있습니다.');
     expect(band.querySelector('.dj-btn-accent')).toBeNull();
     fireEvent.click(within(band).getByRole('button', { name: '적용' }));
-    await toast('코드 1개를 만들었습니다 · 1개는 직접 수정되어 건너뛰었습니다');
+    await toast(
+      '코드 1개를 만들었습니다 · 1개는 직접 수정된 파일이라 건너뛰었습니다'
+    );
     await toast('봇을 다시 시작했습니다');
     expect(rpc.paramsOf('bot.restart')).toEqual([{ projectId: 'p1' }]);
-    expect(screen.getByText('바뀌지 않은 파일 1개')).toBeTruthy();
+    expect(screen.getByText('변경 없는 파일 1개')).toBeTruthy();
   });
 
   it('봇이 꺼져 있으면 다시 시작하지 않고 알려 준다', async () => {
@@ -234,7 +238,7 @@ describe('적용 띠 — 구조 변경은 코드 만들기 + 봇 다시 시작',
         name: '적용',
       })
     );
-    await toast('봇이 꺼져 있어 다시 시작하지 않았습니다');
+    await toast('봇이 중지되어 있어 다시 시작하지 않았습니다');
     expect(rpc.paramsOf('bot.restart')).toEqual([]);
   });
 
@@ -271,7 +275,7 @@ describe('적용 띠 — 구조 변경은 코드 만들기 + 봇 다시 시작',
     ).toBe('true');
     const band = await screen.findByTestId('apply-band');
     expect(band.textContent).toContain(
-      '봇을 다시 시작해야 반영되는 변경이 있습니다.'
+      '봇을 다시 시작해야 적용되는 변경 사항이 있습니다.'
     );
     expect(rpc.paramsOf('bot.restart')).toEqual([]);
   });
@@ -334,7 +338,7 @@ describe('적용 띠 — 구조 변경은 코드 만들기 + 봇 다시 시작',
 });
 
 describe('기능 만들기', () => {
-  it('이름 · ID 를 검사하고, 만들면 새 기능 편집이 열리고 저장한 뒤에도 그 창에서 이어 고친다', async () => {
+  it('이름 · ID를 검사하고, 만들면 새 기능 편집이 열리고 저장한 뒤에도 그 창에서 이어 고친다', async () => {
     const rpc = fakeStudio();
     renderStudio('features', rpc);
     await table();
@@ -344,9 +348,9 @@ describe('기능 만들기', () => {
     fireEvent.click(create);
     const dialog = screen.getByRole('dialog', { name: '기능 만들기' });
     fireEvent.click(within(dialog).getByRole('button', { name: '만들기' }));
-    expect(within(dialog).getByText('이름을 적어 주세요.')).toBeTruthy();
+    expect(within(dialog).getByText('이름을 입력해 주세요.')).toBeTruthy();
     expect(
-      within(dialog).getByText(/영어 소문자로 시작하고 소문자/, {
+      within(dialog).getByText(/영문 소문자로 시작하고 영문 소문자/, {
         selector: '.dj-error',
       })
     ).toBeTruthy();
@@ -354,7 +358,7 @@ describe('기능 만들기', () => {
       target: { value: 'Bad' },
     });
     expect(
-      within(dialog).getByText(/영어 소문자로 시작하고 소문자/, {
+      within(dialog).getByText(/영문 소문자로 시작하고 영문 소문자/, {
         selector: '.dj-error',
       })
     ).toBeTruthy();
@@ -362,7 +366,7 @@ describe('기능 만들기', () => {
       target: { value: 'hello' },
     });
     expect(
-      within(dialog).getByText('기능 ID `hello` 는 이미 있습니다.')
+      within(dialog).getByText('기능 ID `hello`는 이미 사용 중입니다.')
     ).toBeTruthy();
     fireEvent.change(within(dialog).getByLabelText('기능 ID'), {
       target: { value: 'greet' },
@@ -374,8 +378,10 @@ describe('기능 만들기', () => {
     fireEvent.submit(dialog.querySelector('form') as HTMLFormElement);
 
     const editor = await screen.findByRole('dialog', { name: '인사 둘' });
-    expect(editor.textContent).toContain('새 기능 — 저장하면 파일이 생깁니다');
-    expect(within(editor).getByText('저장 전').className).toContain(
+    expect(editor.textContent).toContain(
+      '새 기능 (저장하면 파일이 만들어집니다)'
+    );
+    expect(within(editor).getByText('저장 안 됨').className).toContain(
       'dj-tag-dirty'
     );
     fireEvent.click(within(editor).getByRole('button', { name: '저장' }));
@@ -397,7 +403,7 @@ describe('기능 만들기', () => {
     );
     expect(rpc.paramsOf('studio.feature')).toEqual([]);
     expect(
-      within(editor).getByRole('button', { name: '기능 지우기' })
+      within(editor).getByRole('button', { name: '기능 삭제' })
     ).toBeTruthy();
     fireEvent.change(within(editor).getByLabelText('이름'), {
       target: { value: '인사 셋' },

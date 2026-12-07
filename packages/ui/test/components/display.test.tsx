@@ -37,8 +37,8 @@ describe('LiveDot', () => {
     expect(dot.className).toBe('dj-live');
     expect(dot.getAttribute('aria-hidden')).toBe('true');
     cleanup();
-    render(<LiveDot tone="bad" pulse label="멈춤" />);
-    const img = screen.getByRole('img', { name: '멈춤' });
+    render(<LiveDot tone="bad" pulse label="비정상 종료" />);
+    const img = screen.getByRole('img', { name: '비정상 종료' });
     expect(img.className).toBe('dj-live dj-live-bad dj-live-pulse');
     expect(img.hasAttribute('aria-hidden')).toBe(false);
   });
@@ -66,7 +66,7 @@ describe('SaveStateTag', () => {
     );
     const tags = screen.getAllByRole('status');
     expect(tags.map((t) => [t.className, t.textContent])).toEqual([
-      ['dj-tag dj-tag-dirty', '저장 전'],
+      ['dj-tag dj-tag-dirty', '저장 안 됨'],
       ['dj-tag', '저장 중'],
       ['dj-tag dj-tag-bad', '저장 실패'],
       ['dj-tag dj-tag-good', '저장됨'],
@@ -81,7 +81,7 @@ describe('Toast', () => {
     { id: 'c', tone: 'good', title: '저장했습니다' },
   ];
 
-  it('자리는 aria-live, 오류는 role="alert", 상태 막대는 tone 으로', () => {
+  it('자리는 aria-live, 오류는 role="alert", 상태 막대는 tone으로', () => {
     render(<ToastRegion toasts={items} onDismiss={() => undefined} />);
     const region = screen.getByRole('list', { name: '알림' });
     expect(region.getAttribute('aria-live')).toBe('polite');
@@ -97,7 +97,7 @@ describe('Toast', () => {
     expect(rows[0]?.querySelector('.dj-toast-message')).toBeNull();
   });
 
-  it('저절로 사라진다: 기본 5초, 오류와 0 은 남는다, 닫기로 지운다', () => {
+  it('저절로 사라진다: 기본 5초, 오류와 0은 남는다, 닫기로 지운다', () => {
     vi.useFakeTimers();
     const onDismiss = vi.fn();
     render(
@@ -121,7 +121,7 @@ describe('Toast', () => {
     expect(onDismiss).toHaveBeenLastCalledWith('a');
   });
 
-  it('useToasts: push 가 id 를 주고 dismiss 로 지운다', () => {
+  it('useToasts: push가 id를 주고 dismiss로 지운다', () => {
     const { result } = renderHook(() => useToasts());
     let id = '';
     act(() => {
@@ -145,7 +145,7 @@ describe('Skeleton', () => {
     expect(bar.style.height).toBe('0.875rem');
   });
 
-  it('SkelGroup: "불러오는 중" 을 한 번만 알린다', () => {
+  it('SkelGroup: "불러오는 중"을 한 번만 알린다', () => {
     render(
       <SkelGroup className="x">
         <Skel />
@@ -212,7 +212,7 @@ describe('Table', () => {
     },
     {
       key: 'runs',
-      header: '실행',
+      header: '실행됨',
       numeric: true,
       render: (r: (typeof rows)[number]) => r.runs,
     },
@@ -242,7 +242,7 @@ describe('Table', () => {
     expect(screen.getAllByRole('row')).toHaveLength(3);
   });
 
-  it('줄이 없으면 empty 를 한 칸으로, empty 도 없으면 빈 본문', () => {
+  it('줄이 없으면 empty를 한 칸으로, empty도 없으면 빈 본문', () => {
     render(
       <Table
         caption="빈 표"
@@ -272,14 +272,14 @@ describe('KpiGrid · Kpi', () => {
   it('칸 수와 이름', () => {
     render(
       <KpiGrid columns={4} label="실행 상태">
-        <Kpi label="봇" value="꺼짐" sub="—" />
+        <Kpi label="봇" value="중지됨" sub="—" />
         <Kpi label="방" value={3} />
       </KpiGrid>
     );
     const grid = screen.getByRole('group', { name: '실행 상태' });
     expect(grid.className).toBe('dj-kpi-grid');
     expect(grid.style.getPropertyValue('--dj-kpi-cols')).toBe('4');
-    expect(screen.getByText('꺼짐').className).toBe('dj-kpi-value');
+    expect(screen.getByText('중지됨').className).toBe('dj-kpi-value');
     expect(screen.getByText('—').className).toBe('dj-kpi-sub');
     expect(grid.querySelectorAll('.dj-kpi-sub')).toHaveLength(1);
     cleanup();
@@ -320,9 +320,9 @@ describe('Meter', () => {
 });
 
 describe('Meter (모를 때)', () => {
-  it('value 가 없으면 숫자(aria-valuenow) 없이 움직이는 막대, 상태색은 그대로', () => {
-    render(<Meter label="켜는 중" level="warn" />);
-    const bar = screen.getByRole('progressbar', { name: '켜는 중' });
+  it('value가 없으면 숫자(aria-valuenow) 없이 움직이는 막대, 상태색은 그대로', () => {
+    render(<Meter label="시작 중" level="warn" />);
+    const bar = screen.getByRole('progressbar', { name: '시작 중' });
     expect(bar.hasAttribute('aria-valuenow')).toBe(false);
     expect(bar.hasAttribute('data-indeterminate')).toBe(true);
     expect(bar.getAttribute('data-level')).toBe('warn');
@@ -335,7 +335,7 @@ describe('LongJobProgress', () => {
     const onCancel = vi.fn();
     const { container } = render(
       <LongJobProgress
-        label="받는 중"
+        label="다운로드 중"
         done={214}
         total={455}
         unit="MB"
