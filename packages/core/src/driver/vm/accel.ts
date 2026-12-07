@@ -22,10 +22,14 @@ export const WHPX_PROBE_SCRIPT =
 export const WHPX_ENABLE_COMMAND =
   'Enable-WindowsOptionalFeature -Online -FeatureName HypervisorPlatform -All -NoRestart';
 
-/** UAC 창을 띄워 관리자 PowerShell 로 위 명령을 실행하고, 그 종료 코드로 끝낸다 */
+/**
+ * UAC 창을 띄워 관리자 PowerShell 로 위 명령을 실행하고, 그 종료 코드로 끝낸다.
+ * 바깥·안쪽 모두 오류를 멈춤으로 바꿔(ErrorActionPreference=Stop) 실패·UAC 거절이 0 이 아닌 종료 코드가 되게 한다.
+ */
 export const WHPX_ENABLE_SCRIPT =
+  "$ErrorActionPreference = 'Stop'; try { " +
   "$p = Start-Process -FilePath powershell.exe -Verb RunAs -Wait -PassThru -WindowStyle Hidden -ArgumentList '-NoProfile','-NonInteractive','-Command','" +
-  `${WHPX_ENABLE_COMMAND} | Out-Null'; exit $p.ExitCode`;
+  `$ErrorActionPreference = ''Stop''; ${WHPX_ENABLE_COMMAND} | Out-Null'; exit $p.ExitCode } catch { exit 1 }`;
 
 export type WhpxState = 'ready' | 'off' | 'reboot' | 'firmware' | 'unknown';
 

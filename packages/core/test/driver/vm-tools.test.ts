@@ -5,7 +5,7 @@ import { it } from 'vitest';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { gzipSync } from 'node:zlib';
 import type {
   ArtifactId,
@@ -298,21 +298,40 @@ it('macOS: 받은 QEMU 에 하이퍼바이저 권한이 있는지 codesign 으�
   const qemu = qemuFor('darwin', 'arm64');
   const exe = (base: string) =>
     join(base, 'store', 'qemu', 'bin', 'qemu-system-aarch64');
-  const signing = (answers: CaptureResult[]) => (cmd: string) =>
-    cmd === 'sysctl' ? ok('1') : cmd === 'codesign' ? answers.shift()! : null;
+  // 다시 서명할 때 넘긴 권한 파일의 내용을 그 자리에서 읽어 둔다 (끝나면 지워진다)
+  const plists: { path: string; text: string }[] = [];
+  const signing =
+    (answers: CaptureResult[]) => (cmd: string, args: readonly string[]) => {
+      if (cmd === 'sysctl') return ok('1');
+      if (cmd !== 'codesign') return null;
+      if (args[0] === '--force')
+        plists.push({
+          path: args[4] as string,
+          text: readFileSync(args[4] as string, 'utf8'),
+        });
+      return answers.shift()!;
+    };
   const entitled = ok(
-    `<plist><dict><key>${HVF_ENTITLEMENT}</key><true/></dict></plist>`
+    `<plist><dict><key>${HVF_ENTITLEMENT}</key>\n  <true/></dict></plist>`
   );
+  const verified = ok('');
 
   const good = make(
-    { platform: 'darwin', arch: 'arm64', capture: signing([entitled]) },
+    {
+      platform: 'darwin',
+      arch: 'arm64',
+      capture: signing([entitled, verified]),
+    },
     (base) => fakeStore(base, [qemu], { installed: ['qemu'] })
   );
   await good.driver.prepare(CONFIG);
   const codesign = good.sys.calls.filter((c) => c.cmd === 'codesign');
   assert.deepEqual(
     codesign.map((c) => c.args),
-    [['-d', '--entitlements', '-', '--xml', exe(good.sys.base)]]
+    [
+      ['-d', '--entitlements', '-', '--xml', exe(good.sys.base)],
+      ['--verify', exe(good.sys.base)],
+    ]
   );
 
   // 권한이 없음 → 다시 서명 → 다시 확인 (stderr 에 나와도 된다)
@@ -325,28 +344,45 @@ it('macOS: 받은 QEMU 에 하이퍼바이저 권한이 있는지 codesign 으�
     (base) => fakeStore(base, [qemu], { installed: ['qemu'] })
   );
   await assert.rejects(resign.driver.prepare(CONFIG));
-  const resigned = make(
-    {
-      platform: 'darwin',
-      arch: 'arm64',
-      capture: signing([
-        ok('Executable=/x'),
-        ok(''),
-        { ...ok(''), err: entitled.out },
-      ]),
-    },
-    (base) => fakeStore(base, [qemu], { installed: ['qemu'] })
+  // 권한 값이 거짓이거나 서명이 파일과 맞지 않아도 다시 서명한다
+  const falsy = ok(
+    `<plist><dict><key>${HVF_ENTITLEMENT}</key><false/></dict></plist>`
   );
-  await resigned.driver.prepare(CONFIG);
-  const plist = join(resigned.sys.home, 'vm', 'hvf.entitlements');
-  assert.deepEqual(
-    resigned.sys.calls.filter((c) => c.cmd === 'codesign')[1]!.args,
-    ['--force', '--sign', '-', '--entitlements', plist, exe(resigned.sys.base)]
-  );
-  assert.match(
-    readFileSync(plist, 'utf8'),
-    new RegExp(`<key>${HVF_ENTITLEMENT}</key>\\s*<true/>`)
-  );
+  for (const before of [[falsy], [entitled, bad('invalid signature')]]) {
+    plists.length = 0;
+    const resigned = make(
+      {
+        platform: 'darwin',
+        arch: 'arm64',
+        capture: signing([
+          ...before,
+          ok(''),
+          { ...ok(''), err: entitled.out },
+          verified,
+        ]),
+      },
+      (base) => fakeStore(base, [qemu], { installed: ['qemu'] })
+    );
+    await resigned.driver.prepare(CONFIG);
+    const sign = resigned.sys.calls.find(
+      (c) => c.cmd === 'codesign' && c.args?.[0] === '--force'
+    )!;
+    assert.deepEqual(sign.args, [
+      '--force',
+      '--sign',
+      '-',
+      '--entitlements',
+      plists[0]!.path,
+      exe(resigned.sys.base),
+    ]);
+    assert.ok(plists[0]!.text.includes(`<key>${HVF_ENTITLEMENT}</key>`));
+    assert.ok(plists[0]!.text.includes('<true/>'));
+    // 권한 파일은 vm 폴더 안 임시 폴더에 두었다가 지운다
+    assert.ok(
+      plists[0]!.path.startsWith(join(resigned.sys.home, 'vm', '.codesign-'))
+    );
+    assert.equal(existsSync(dirname(plists[0]!.path)), false);
+  }
 
   const refused = make(
     {
@@ -434,6 +470,18 @@ it('게스트 이미지: 설정 → 받은 것 → 직접 둔 ~/.iris-box/vm/gue
     empty.driver.prepare(CONFIG),
     isCli(/^게스트 이미지를 받았지만 찾지 못했습니다\.$/)
   );
+
+  // 받은 것으로 기록됐는데 폴더에서 파일이 지워졌으면 쓰지 않고 다시 받는 길을 알려 준다
+  const broken = make({ guest: false }, (base) =>
+    fakeStore(base, [guest], { installed: ['guest-image'], files: false })
+  );
+  await assert.rejects(
+    broken.driver.prepare(CONFIG),
+    isCli(
+      /^받은 게스트 이미지 폴더\(.*guest-image\)에 vmlinuz, initramfs, rootfs\.qcow2 이\(가\) 없습니다\. 그 폴더를 지우고 다시 켜면/
+    )
+  );
+  assert.deepEqual(broken.store.installs, []);
 });
 
 it('켜기 전 확인: QEMU 가 아예 없으면 점검과 같은 안내로 멈춘다', async () => {
@@ -539,7 +587,9 @@ it('WHPX 켜기: UAC 창으로 관리자 PowerShell 을 띄우고, 다시 시작
     /Start-Process -FilePath powershell\.exe -Verb RunAs -Wait -PassThru/
   );
   assert.ok(script.includes(WHPX_ENABLE_COMMAND));
-  assert.match(script, /exit \$p\.ExitCode$/);
+  assert.match(script, /exit \$p\.ExitCode \} catch \{ exit 1 \}$/);
+  assert.ok(script.startsWith("$ErrorActionPreference = 'Stop'; try {"));
+  assert.ok(script.includes("''Stop''"));
 
   const refused = vmSys({
     platform: 'win32',

@@ -373,29 +373,8 @@ export function createVmDriver(
     return { host, arch, tools };
   }
 
-  /** 백업·되돌리기에 쓸 qemu-img (받지 않는다 — 켜 본 적이 있으면 이미 있다) */
-  function requireTools(config: Readonly<EnvValues>): {
-    img: QemuTools['img'];
-    arch: ArchSpec;
-  } {
-    const { arch: a, tools: t } = supported();
-    const qemu = t.locateQemu(config);
-    if (!qemu.tools)
-      fail(
-        qemu.problem ??
-          'QEMU 를 아직 받지 않았습니다. 먼저 `iris-box up` 으로 준비하세요.',
-        'host'
-      );
-    return { img: qemu.tools.img, arch: a };
-  }
-
-  /** 이미 있는 QEMU·게스트 이미지 (켜기 직전 — 받지 않는다. 받기는 prepare 가 한다) */
-  function ready(config: Readonly<EnvValues>): {
-    qemu: QemuTools['qemu'];
-    guest: string;
-    host: HostSpec;
-    arch: ArchSpec;
-  } {
+  /** 이미 받았거나 설치된 QEMU (받지 않는다 — 받기는 prepare 가 한다) */
+  function installedQemu(config: Readonly<EnvValues>) {
     const { host: h, arch: a, tools: t } = supported();
     const qemu = t.locateQemu(config);
     if (!qemu.tools)
@@ -404,6 +383,26 @@ export function createVmDriver(
           'QEMU 를 아직 받지 않았습니다. 먼저 `iris-box up` 으로 준비하세요.',
         'host'
       );
+    return { qemu: qemu.tools, host: h, arch: a, tools: t };
+  }
+
+  /** 백업·되돌리기에 쓸 qemu-img (게스트 이미지는 필요 없다 — 켜 본 적이 있으면 이미 있다) */
+  function requireTools(config: Readonly<EnvValues>): {
+    img: QemuTools['img'];
+    arch: ArchSpec;
+  } {
+    const { qemu, arch: a } = installedQemu(config);
+    return { img: qemu.img, arch: a };
+  }
+
+  /** 켜기 직전: 이미 있는 QEMU·게스트 이미지 */
+  function ready(config: Readonly<EnvValues>): {
+    qemu: QemuTools['qemu'];
+    guest: string;
+    host: HostSpec;
+    arch: ArchSpec;
+  } {
+    const { qemu, host: h, arch: a, tools: t } = installedQemu(config);
     const guest = t.locateGuest(config);
     if (!guest.tools)
       fail(
@@ -411,7 +410,7 @@ export function createVmDriver(
           '게스트 이미지를 아직 받지 않았습니다. 먼저 `iris-box up` 으로 준비하세요.',
         'host'
       );
-    return { qemu: qemu.tools.qemu, guest: guest.tools, host: h, arch: a };
+    return { qemu: qemu.qemu, guest: guest.tools, host: h, arch: a };
   }
 
   const driver = {

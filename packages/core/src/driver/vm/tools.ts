@@ -8,7 +8,7 @@
 //
 // macOS 에서는 받은 QEMU 에 하이퍼바이저 권한(com.apple.security.hypervisor)이 든 서명이 있는지 확인하고, 없으면
 // 그 자리에서 임시 서명(ad-hoc)으로 다시 넣는다 — 이 권한이 없으면 -accel hvf 가 실패한다. `codesign` 은 macOS 기본 도구다.
-import { existsSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import type { ArtifactId } from '../../api/artifacts.ts';
 import type { ProgressListener } from '../../api/driver.ts';
@@ -51,6 +51,10 @@ export interface VmToolsDeps {
 }
 
 export const HVF_ENTITLEMENT = 'com.apple.security.hypervisor';
+/** codesign -d --entitlements - --xml 의 답에서 권한 값이 참인가 */
+const ENTITLED = new RegExp(
+  `<key>${HVF_ENTITLEMENT.replaceAll('.', '\\.')}</key>\\s*<true\\s*/>`
+);
 const ENTITLEMENTS_PLIST = `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
@@ -163,8 +167,16 @@ export function createVmTools({ sys, host, arch, store, vmDir }: VmToolsDeps) {
       return missingIn(explicit).length === 0
         ? { tools: explicit }
         : { problem: problem(explicit) };
-    if (entry && store.stateSync('guest-image').installed)
-      return { tools: store.stateSync('guest-image').path as string };
+    const got = entry ? store.stateSync('guest-image') : undefined;
+    if (got?.installed) {
+      const dir = got.path as string;
+      // 받은 폴더에서 파일이 지워졌으면 쓰지 않는다 — 다시 받게 안내한다
+      return missingIn(dir).length === 0
+        ? { tools: dir }
+        : {
+            problem: `받은 게스트 이미지 폴더(${dir})에 ${missingIn(dir).join(', ')} 이(가) 없습니다. 그 폴더를 지우고 다시 켜면 Iris-Box 가 새로 받습니다.`,
+          };
+    }
     if (missingIn(fallback).length === 0) return { tools: fallback };
     if (entry) return { download: entry };
     return { problem: problem(fallback) };
@@ -200,6 +212,7 @@ export function createVmTools({ sys, host, arch, store, vmDir }: VmToolsDeps) {
    * install_name_tool 같은 것이 서명을 깨뜨렸거나, 압축을 푸는 도중 서명이 떨어진 경우를 위한 것이다.
    */
   function ensureEntitlement(qemu: string): void {
+    // 권한 값이 참(<true/>)이고, 서명이 파일과 맞아야(codesign --verify) 있는 것으로 본다
     const has = () => {
       const r = sys.capture('codesign', [
         '-d',
@@ -208,19 +221,30 @@ export function createVmTools({ sys, host, arch, store, vmDir }: VmToolsDeps) {
         '--xml',
         qemu,
       ]);
-      return r.ok && `${r.out}${r.err}`.includes(HVF_ENTITLEMENT);
+      return (
+        r.ok &&
+        ENTITLED.test(`${r.out}${r.err}`) &&
+        sys.capture('codesign', ['--verify', qemu]).ok
+      );
     };
     if (has()) return;
-    const plist = join(vmDir, 'hvf.entitlements');
-    writeFileSync(plist, ENTITLEMENTS_PLIST);
-    const signed = sys.capture('codesign', [
-      '--force',
-      '--sign',
-      '-',
-      '--entitlements',
-      plist,
-      qemu,
-    ]);
+    // 권한 파일은 나만 들어가는(700) 새 폴더에 두고, 서명이 끝나면 폴더째 지운다
+    const work = mkdtempSync(join(vmDir, '.codesign-'));
+    let signed;
+    try {
+      const plist = join(work, 'hvf.entitlements');
+      writeFileSync(plist, ENTITLEMENTS_PLIST, { mode: 0o600 });
+      signed = sys.capture('codesign', [
+        '--force',
+        '--sign',
+        '-',
+        '--entitlements',
+        plist,
+        qemu,
+      ]);
+    } finally {
+      rmSync(work, { recursive: true, force: true });
+    }
     if (!signed.ok || !has())
       fail(
         `받은 QEMU 에 하이퍼바이저 권한(${HVF_ENTITLEMENT})을 넣지 못했습니다: ${(signed.err || signed.out).trim()}`,
