@@ -20,6 +20,13 @@ const FeatureRef = Type.Object(
   { additionalProperties: false }
 );
 
+const FOLDER_CHAR = '/\\\\:*?"<>|\\u0000-\\u001f';
+const DEVICE_NAMES = ['con', 'prn', 'aux', 'nul', 'com[1-9]', 'lpt[1-9]']
+  .map((name) => name.replace(/[a-z]/g, (c) => `[${c.toUpperCase()}${c}]`))
+  .join('|');
+/** createProject 의 folder: 폴더 이름 하나 (규칙은 그 자리의 주석) */
+export const FOLDER_NAME = `^(?!(?:${DEVICE_NAMES})(?:\\.|$))[^. ${FOLDER_CHAR}](?:[^${FOLDER_CHAR}]*[^. ${FOLDER_CHAR}])?$`;
+
 export const Issue = Type.Object({
   code: Type.String(),
   severity: Type.Enum(['error', 'warning']),
@@ -77,6 +84,9 @@ export const studioMethods = {
   /**
    * 새 봇 프로젝트를 만든다 (create-node-iris-app 의 simple 템플릿 모양 + studio/ 폴더).
    * dir 은 경로가 아니라 main 프로세스의 폴더 고르기 창이 준 표(grant)다.
+   * folder 를 주면 dir 은 "만들 곳"이고, 그 아래에 이 이름의 새 폴더를 만들어 거기에 만든다 (처음 쓰는 사람의 길:
+   * 이름을 적고 → 둘 곳을 고른다). 그 이름의 폴더가 이미 있으면 덮어쓰지 않고 input 오류다.
+   * folder 가 없으면 지금처럼 dir 자체에 만든다 (이미 Studio 프로젝트면 그것을 연다).
    */
   'studio.createProject': method(
     Type.Object(
@@ -84,7 +94,27 @@ export const studioMethods = {
         dir: Type.String({ minLength: 1, maxLength: 500 }),
         name: Type.String({ minLength: 1, maxLength: 40 }),
         connectionProfile: Type.String(),
+        folder: Type.Optional(
+          Type.String({
+            minLength: 1,
+            maxLength: 60,
+            // 폴더 이름 하나: 경로 구분자·Windows 가 막는 글자·제어 글자 없이, 점·빈칸으로 시작하거나 끝나지 않게(.. 도 막힌다),
+            // Windows 의 장치 이름(CON, NUL, COM1 …, 확장자가 붙어도)이 아니게. 정규식 깃발을 못 쓰므로 대소문자를 글자마다 적는다
+            pattern: FOLDER_NAME,
+          })
+        ),
       },
+      { additionalProperties: false }
+    ),
+    Type.Object({ projectId: Type.String() })
+  ),
+  /**
+   * 이미 있는 Studio 프로젝트 폴더를 연다(목록에 더한다). dir 은 폴더 고르기 창이 준 표(grant).
+   * 그 폴더에 studio/project.json 이 없으면 아무것도 쓰지 않고 input 오류 — createProject 와 달리 틀을 만들지 않는다.
+   */
+  'studio.openProject': method(
+    Type.Object(
+      { dir: Type.String({ minLength: 1, maxLength: 500 }) },
       { additionalProperties: false }
     ),
     Type.Object({ projectId: Type.String() })
