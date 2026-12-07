@@ -15,6 +15,7 @@ import type {
 import {
   GUEST_ARTIFACTS,
   QEMU_ARTIFACTS,
+  QEMU_BUILD,
   createArtifactStore,
   type ArtifactEntry,
   type LocalArtifactStore,
@@ -495,7 +496,7 @@ it('게스트 이미지: 설정 → 받은 것 → 직접 둔 ~/.iris-box/vm/gue
   const fresh = make({ guest: false }, (base) => fakeStore(base, [guest]));
   assert.match(
     (await check(fresh.driver, '게스트 이미지')).detail,
-    /^처음 켤 때 Iris-Box 가 받습니다: 게스트 이미지 1 \(90 MB, GPL-2\.0-only, 소스: https:\/\/github\.com\/delivery-junior\/Iris-Box\/releases\/tag\/guest-v1\)$/
+    /^처음 켤 때 Iris-Box 가 받습니다: 게스트 이미지 1 \(90 MB, GPL-2\.0-only, 소스: https:\/\/github\.com\/delivery-junior\/Iris-Box\/releases\/tag\/qemu-v11\.1\.4-irisbox\.1\)$/
   );
   await assert.rejects(
     fresh.driver.start(CONFIG),
@@ -571,12 +572,12 @@ it('RuntimeDriver.prepare 는 내려받기 진행을 넘긴다', async () => {
   assert.deepEqual(steps, ['prepare-vm', ...Array(4).fill('download-qemu')]);
 });
 
-it('기본 저장소는 <home>/artifacts 에 앱의 목록 — 지금 목록의 QEMU 는 "미정"이라 이미 설치된 QEMU 를 쓴다', async () => {
+it('기본 저장소는 <home>/artifacts 에 앱의 목록 — 공개된 릴리스의 QEMU 를 처음 켤 때 받는다 (이미 설치된 QEMU 보다 먼저)', async () => {
   const sys = vmSys();
   const driver = createVmDriver(sys, sys.home);
-  assert.match(
+  assert.equal(
     (await check(driver, 'QEMU')).detail,
-    /qemu-system-x86_64 version 8\.2\.2/
+    `처음 켤 때 Iris-Box 가 받습니다: QEMU ${QEMU_BUILD} (29 MB, GPL-2.0-only, 소스: https://github.com/delivery-junior/Iris-Box/releases/tag/qemu-v${QEMU_BUILD})`
   );
 });
 

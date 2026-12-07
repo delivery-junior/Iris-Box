@@ -1,4 +1,4 @@
-import { it } from 'vitest';
+import { it, vi } from 'vitest';
 // test/vm-commands.test.mjs 를 옮겼다 (단언 그대로).
 // vm 드라이버를 골랐을 때의 명령. 가짜 드라이버로 "무엇을 부르고 무엇을 보여 주는가"를 확인하고,
 // 끝에서 main() 을 거쳐 실제 드라이버(가짜 sys)까지 한 번 이어 본다.
@@ -18,6 +18,14 @@ import {
   vmSys,
   writeConfig,
 } from './helpers.ts';
+
+// main() 을 거친 끝의 시험은 이미 설치된 QEMU(가짜 sys 의 PATH)로 켠다 — 앱 목록의 vm 항목을 비운다.
+// 목록의 QEMU·게스트 이미지를 받아 쓰는 흐름은 core 의 test/driver/vm-tools.test.ts 가 본다.
+vi.mock('../../core/src/artifacts/vm.ts', async (original) => ({
+  ...(await original<object>()),
+  QEMU_ARTIFACTS: [],
+  GUEST_ARTIFACTS: [],
+}));
 
 const ENV: EnvValues = { IRIS_TOKEN: 'secret-token', IRIS_BOX_PORT: '3100' };
 const okChecks: Check[] = [{ level: 'ok', title: 'QEMU', detail: 'v' }];

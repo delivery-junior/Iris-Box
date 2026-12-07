@@ -30,6 +30,7 @@ import {
   ourQmp,
   vmSys,
   writeConfig,
+  systemQemuOnly,
 } from './helpers.ts';
 
 const SPEC: ArtifactSpec = {
@@ -336,12 +337,21 @@ function runningVm(run: Parameters<typeof execAgent>[0], opts = {}) {
   writeConfig(sys, 'IRIS_TOKEN=t\nIRIS_BOX_PORT=3100\n');
   mkdirSync(sys.vmDir, { recursive: true });
   writeFileSync(join(sys.vmDir, 'qemu.pid'), '4242\n');
-  return { sys, v: createVmRuntime(sys, sys.home, { pingTimeoutMs: 5 }) };
+  return {
+    sys,
+    v: createVmRuntime(sys, sys.home, {
+      pingTimeoutMs: 5,
+      artifacts: systemQemuOnly(sys),
+    }),
+  };
 }
 
 it('vm: probe 는 고른 가속 방식을 알려 준다 (모르는 값·지원하지 않는 환경은 없음)', async () => {
   const sys = vmSys();
-  const v = createVmRuntime(sys, sys.home, { pingTimeoutMs: 5 });
+  const v = createVmRuntime(sys, sys.home, {
+    pingTimeoutMs: 5,
+    artifacts: systemQemuOnly(sys),
+  });
   assert.equal(v.id, 'vm');
   const probe = await v.probe();
   assert.equal(probe.usable, true);
@@ -364,7 +374,10 @@ it('vm: prepare · up · down 은 드라이버의 같은 흐름을 쓴다', asyn
     qmp: ourQmp({ quit: () => ({}) }),
   });
   writeConfig(sys, 'IRIS_TOKEN=t\nIRIS_BOX_BIND=0.0.0.0\n');
-  const v = createVmRuntime(sys, sys.home, { pingTimeoutMs: 5 });
+  const v = createVmRuntime(sys, sys.home, {
+    pingTimeoutMs: 5,
+    artifacts: systemQemuOnly(sys),
+  });
   const steps: string[] = [];
   await v.prepare((p) => steps.push(p.step));
   await v.prepare();

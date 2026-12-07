@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { ARTIFACT_IDS, IrisBoxError } from '@iris-box/core';
+import { ARTIFACT_IDS } from '@iris-box/core';
 import {
   DEFAULT_MANIFEST,
   IRIS_EX_ARTIFACT,
@@ -90,10 +90,8 @@ describe('앱에 든 목록', () => {
 
   it('정하지 않은 것은 "미정" 으로 두고, 카카오톡 APK 는 없다', () => {
     expect(PENDING).toBe('미정');
-    // 아직 "미정"인 것: 공개 전 릴리스의 QEMU·게스트 이미지 (artifacts/vm.ts, test/artifacts/vm.test.ts)
-    expect([
-      ...new Set(DEFAULT_MANIFEST.filter(isPending).map((e) => e.id)),
-    ]).toEqual(['qemu', 'guest-image']);
+    // 지금 기본 목록에 "미정"인 것은 없다 (QEMU·게스트 이미지는 공개된 릴리스의 값 — test/artifacts/vm.test.ts)
+    expect(DEFAULT_MANIFEST.filter(isPending)).toEqual([]);
     expect(new Set(DEFAULT_MANIFEST.map((e) => e.id))).toEqual(
       new Set(ARTIFACT_IDS)
     );
@@ -136,20 +134,5 @@ describe('앱에 든 목록', () => {
     expect(store.entry('scrcpy')).toBeUndefined();
     expect(store.entry('qemu')).toBeUndefined();
     expect(store.required().map((e) => e.id)).toEqual(ids);
-  });
-
-  it('기본 목록의 "미정" 항목은 내려받기를 시작하지 않는다', async () => {
-    const fetch = vi.fn<typeof globalThis.fetch>();
-    const store = createArtifactStore({
-      dir: '/nonexistent',
-      platform: 'linux',
-      arch: 'x64',
-      fetch,
-    });
-    for (const id of ['qemu', 'guest-image'] as const) {
-      const spec = store.entry(id)!;
-      await expect(store.install(spec)).rejects.toThrow(IrisBoxError);
-    }
-    expect(fetch).not.toHaveBeenCalled();
   });
 });

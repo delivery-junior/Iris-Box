@@ -69,11 +69,13 @@ QEMU 는 GPL-2.0 이다(일부 LGPL·BSD 등). 우리가 바이너리를 배포�
 1. `qemu.env` 의 판·주소·SHA-256 을 바꾼다. SHA-256 은 받은 묶음을 `gpg --verify` (QEMU 릴리스 키
    `CEACC9E15534EBABB82D3FA03353C9CEF108B584`) 한 뒤 계산한다. 같은 판을 다시 내면 `IRISBOX_REVISION` 만 올린다.
    `packages/core/src/artifacts/vm.ts` 의 `QEMU_VERSION`·`QEMU_REVISION` 도 같이 바꾼다(테스트가 둘이 같은지 본다).
+   이때 QEMU 다섯과 게스트 둘(게스트도 같은 릴리스 주소를 쓴다)의 `sha256` 은 `PENDING`, `bytes` 는 0 으로 되돌린다 —
+   주소는 아직 없는 새 릴리스를 가리키므로, 5번 전까지 앱이 옛 해시로 받으려 하지 않고 "미정"으로 멈추게(이미 설치된 QEMU 가 있으면 그것을 쓴다).
 2. PR 의 `QEMU` 워크플로가 다섯 묶음을 만들고 게스트를 부팅해 본다. 작업 요약에 어느 가속으로 부팅했는지 남는다.
 3. 병합 뒤 `qemu-v<판>-irisbox.<개정>` 태그를 main 에 민다 → **초안** 릴리스(묶음, 소스, `SHA256SUMS`, 출처 증명).
 4. 초안을 확인하고 공개한다.
-5. 공개한 릴리스의 `SHA256SUMS` 값과 파일 크기를 `artifacts/vm.ts` 의 `sha256`·`bytes` 자리에 넣는 PR 을 낸다.
-   그 전까지 목록의 값은 "미정"이라 앱이 받지 않는다(이미 설치된 QEMU 가 있으면 그것을 쓴다).
+5. 공개한 릴리스의 `SHA256SUMS` 값과 파일 크기(QEMU 다섯 묶음, 게스트 두 묶음)를 `artifacts/vm.ts` 의 `sha256`·`bytes` 자리에
+   넣는 PR 을 낸다. 그 PR 이 병합되기 전까지는 1번에서 "미정"으로 둔 항목을 받지 않는다. 지금 값은 `qemu-v11.1.4-irisbox.1` 의 것이다.
 
 확인 방법: `sha256sum -c SHA256SUMS`, `gh attestation verify <파일> -R delivery-junior/Iris-Box`.
 
@@ -92,4 +94,4 @@ QEMU 는 GPL-2.0 이다(일부 LGPL·BSD 등). 우리가 바이너리를 배포�
    (Alpine distfiles 미러를 먼저). 폴더는 `<repo>/<origin>-<판>/` 이다.
 4. 두 구조의 목록을 합쳐 `iris-box-guest-<판>-sources.tar` 하나로 묶는다.
 
-앱의 게스트 이미지 항목(`artifacts/vm.ts`)은 릴리스를 공개하고 해시를 넣기 전까지 "미정"이다.
+앱의 게스트 이미지 항목(`artifacts/vm.ts`)은 QEMU 와 같은 릴리스의 주소·SHA-256 을 쓴다 (게스트용 릴리스를 따로 두지 않는다).

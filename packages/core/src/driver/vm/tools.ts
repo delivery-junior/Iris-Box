@@ -3,7 +3,7 @@
 // QEMU 를 고르는 순서 (사용자가 QEMU 를 손으로 설치하지 않게 하는 것이 원칙 — 소유자 결정, docs/DESIGN.md):
 //   1. 설정 IRIS_BOX_VM_QEMU_DIR — 시험용. 그 폴더(또는 그 아래 bin/)의 QEMU 만 쓴다
 //   2. Iris-Box 가 받은 QEMU (~/.iris-box/artifacts/qemu). 목록에 이 컴퓨터용이 있는데 아직 받지 않았으면 켜기 전에 받는다
-//   3. 목록에 이 컴퓨터용이 아직 없을 때(이 판에서 "미정")만: 이미 설치된 QEMU (PATH, 알려진 폴더) — 최소 판 이상
+//   3. 목록에 이 컴퓨터용이 없을 때(목록의 다섯 운영체제·구조 밖)만: 이미 설치된 QEMU (PATH, 알려진 폴더) — 최소 판 이상
 // 게스트 이미지: 설정·환경변수 IRIS_BOX_VM_GUEST → 받은 것 → ~/.iris-box/vm/guest (직접 만든 것) → 목록에 있으면 받는다.
 //
 // macOS 에서는 받은 QEMU 에 하이퍼바이저 권한(com.apple.security.hypervisor)이 든 서명이 있는지 확인하고, 없으면
