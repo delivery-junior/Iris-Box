@@ -13,7 +13,7 @@
 |---|---|---|---|---|
 | Linux (x86_64) | direct — 호스트 커널의 binder 로 안드로이드 컨테이너를 바로 실행 | **일부** (1~5 통과, 6~8 남음) | 2026-12-07 · Ubuntu 26.04, 커널 7.0.0-44-generic, Docker 29.1.3, redroid 14 `sha256:a3e654caad74faed03cd5ead057a989e06f507778cda678e5d3b9772e0092f1c` | 32 vCPU Hyper-V 게스트(KVM 없음). 같은 날 #10 의 정상 종료·볼륨 라벨·로그 회전·busybox digest 도 확인. 자세한 결과는 [아래](#linux-x86_64--direct-2026-12-07) |
 | Linux (x86_64) | vm — CLI 가 띄운 작은 Linux VM(QEMU + KVM) 안에서 실행 | **일부** (1~5 통과, 6~8 남음) | 2026-12-07 · Ubuntu 24.04.5, 커널 7.0.0-1021-gcp (GCP, 중첩 KVM), QEMU 8.2.2, 게스트 Alpine 3.23.8 / linux-lts 6.18.66 / podman 5.7.0, redroid 14 `sha256:a3e654ca…0092f1c` | 5 의 `backup`→`restore` 는 같은 날 새 CLI 로 확인([아래](#새-cli-로-처음-돌려-본-명령-2026-12-07-core-남은-것)). 자세한 결과는 [아래](#linux-x86_64--vm-2026-12-07) |
-| Linux (ARM64) | direct | 미검증 | — | 카카오톡이 번역기 없이 도는 환경. 확인 항목은 아직 돌리지 않았지만, 2026-12-07 GCP C4A(Neoverse V2, AArch32 없음) Ubuntu 24.04 · 커널 7.0 에서 64비트 전용 이미지로 안드로이드 부팅까지는 확인([아래](#apple-silicon-mac--안드로이드가-부팅을-마치지-못함-2026-12-07-rc3)) |
+| Linux (ARM64) | direct | 미검증 | — | 카카오톡이 번역기 없이 도는 환경. 확인 항목은 아직 돌리지 않았지만, 2026-12-07 GCP C4A(Neoverse V2, AArch32 없음) Ubuntu 24.04 · 커널 7.0 에서 64비트 전용 이미지로 안드로이드 부팅까지는 확인([아래](#apple-silicon-mac--안드로이드가-부팅을-마치지-못함-2026-12-07-rc3)). 2026-12-08 같은 서버에서 실패하는 이미지가 호스트를 재부팅시키지 않는 것도 확인([아래](#특권-컨테이너에서-커널-지키기-2026-12-08)) |
 | macOS (Apple Silicon) | vm — QEMU + Hypervisor.framework | 미검증 | 2026-12-07 · 기종·macOS 버전 모름, rc.2 | 첫 실기에서 두 가지로 멈춤: 포트 3000 을 다른 프로그램이 쓰고 있었음([아래](#macos-apple-silicon--vm-첫-실기-2026-12-07-rc2)), 그 뒤 HVF 로 게스트 부팅까지 됐지만 "게스트가 응답하지 않았습니다"(aarch64 게스트에 RTC 가 없어 시계 맞추기가 실패, [아래](#apple-silicon-mac--게스트-에이전트-응답-없음-2026-12-07-rc2)). 둘 다 고친 판(rc.3)에서는 게스트까지 부팅했지만 안드로이드가 부팅을 마치지 못함: 기본 redroid 이미지의 32비트 ARM 프로그램을 Apple Silicon 이 실행하지 못함([아래](#apple-silicon-mac--안드로이드가-부팅을-마치지-못함-2026-12-07-rc3), rc.4 에서 64비트 전용 이미지로 바꿈, Mac 실기 미확인). 확인 절차: [MACOS-TEST.md](MACOS-TEST.md). 같은 aarch64 게스트 이미지를 x86_64 호스트에서 **가속 없이(TCG)** 띄워 안드로이드 부팅·태블릿 속성까지 본 적은 있음(약 16분) ([아래](#linux-x86_64--vm-2026-12-07)) — 고친 판을 HVF 로는 아무도 돌려 보지 않음 |
 | macOS (Intel) | vm — QEMU + Hypervisor.framework | 미검증 | — | 확인 절차: [MACOS-TEST.md 의 "Intel Mac 에서 할 때"](MACOS-TEST.md#intel-mac-에서-할-때) |
 | macOS | Docker Desktop · OrbStack 에서 direct | **불가** | — | VM 커널에 binder 가 없음 ([HOSTS.md](HOSTS.md#macos)) |
@@ -369,7 +369,7 @@ arm64 이미지에도 같은 줄과 64비트 `binder_alloc` 이 있습니다. �
 (예: `podman run --security-opt mask=/proc/sysrq-trigger`) — 게스트 이미지를 새로 만들어야 하므로 이 판에서는 고치지 않았습니다.
 direct 도 같습니다: 위 C4A 에서 기본 이미지를 direct(`restart: unless-stopped`)로 띄우자 몇 분 뒤 **호스트가 다시 부팅**했고(커널 로그가 갑자기 끊김),
 다시 뜬 Docker 가 컨테이너를 또 띄워 같은 일이 되풀이될 참이었습니다. 64비트 전용 이미지에서는 일어나지 않지만, direct 의 compose 와 vm 의 android-up 에서
-`/proc/sysrq-trigger` 를 가리는 일은 따로 해야 합니다.
+`/proc/sysrq-trigger` 를 가리는 일은 따로 해야 합니다. → 다음 판에서 이미지 쪽에서 고침([아래](#특권-컨테이너에서-커널-지키기-2026-12-08) — 런타임의 가리기는 init 이 `/proc` 를 새로 붙여 소용없었음).
 
 **부팅 실패를 바로 알림 (rc.4 용, 호스트 쪽만)**: 앱의 기다리기가 게스트 상태에서 다른 상태 뒤의 `restarting`, 또는 `starting` 뒤의 `preparing`(VM 이 다시 부팅함)을 보면 부팅 실패로 판단해
 "안드로이드가 부팅을 완료하지 못하고 다시 시작되었습니다. 로그 보기에서 VM 로그의 마지막 부분을 확인하세요." 로 멈추고, 그 뒤 상태도 오류로 둡니다.
@@ -377,6 +377,46 @@ direct 도 같습니다: 위 C4A 에서 기본 이미지를 direct(`restart: unl
 `qemu.log` 는 실행마다 `=== <시각> QEMU 시작: …` 줄로 시작합니다.
 단위 시험으로 확인했습니다. 실제 VM 으로는 TCG(`a64fx`)에서 기본 이미지를 이 판의 앱 코드로 기다리게 했는데, 컨테이너 시작 약 5분 뒤 게스트 커널 패닉으로
 상태가 "게스트 부팅 중"으로 바뀐 데서 시험을 멈췄습니다(`preparing` 을 보고 멈추는 데까지는 보지 못함). Mac(HVF)과 Windows 에서는 아직 아무도 돌려 보지 않았습니다.
+
+### 특권 컨테이너에서 커널 지키기 (2026-12-08)
+
+이미지가 안드로이드 init 보다 먼저 `/proc/sysrq-trigger` 를 가리고 `/proc/sys/kernel`·`/proc/sys/vm` 을 읽기 전용으로 붙이는 판
+([DESIGN.md 의 8](DESIGN.md#8-특권-컨테이너에서-막는-것)). 이 브랜치의 CLI 로 돌렸습니다.
+
+**막기 전에 본 것**
+
+- 런타임 옵션으로는 안 됨: 컨테이너 안의 mountinfo 에 `/proc` 가 두 번(두 번째는 init 이 붙인 `hidepid=invisible`). docker 는
+  `-v /dev/null:/proc/sysrq-trigger:ro` 자체를 거절.
+- 처음 시도처럼 `/proc/sys/vm` 을 `early-init` 에 막으면 init 이 `Cannot open for writing: /proc/sys/vm/mmap_rnd_bits` →
+  `InitFatalReboot` 로 스스로 멈춤. `/proc/sys/kernel` 만 막으면 bpfloader 가 `unprivileged_bpf_disabled` 를 쓰지 못해
+  `reboot,bpfloader-failed`. 둘 다 고친 것이 지금의 rc 입니다(vm 은 `init` 단계, bpf 자리에는 쓰기 가능한 빈 파일).
+
+**x86_64 · direct** — GCP Ubuntu 24.04 · 커널 7.0, Docker 29.1.3, 기본 이미지(`ro.zygote=zygote64_32`)
+
+- `build`·`up` 뒤 약 9초에 "안드로이드 부팅: 완료", `init.svc.iris-ex=running`, `SM-T970`, `1200x1920`. `down` 2.6초(종료 코드 130).
+- 컨테이너 안에서 `/proc/sysrq-trigger`, `/proc/sys/kernel/panic_on_oops`, `/proc/sys/vm/overcommit_memory` 쓰기 → `Read-only file system`.
+  컨테이너의 `pid_max` 는 65535, 호스트는 4194304 그대로(커널 7.0 은 PID 이름공간마다 따로).
+- 켜기 전과 부팅 뒤 호스트 `sysctl -a`(kernel·vm) 차이: `kernel.kptr_restrict` 1→2 하나뿐(이미 2 이면 차이 없음).
+  예전 이미지로는 같은 호스트에서 `kernel.modprobe` 가 비고 `panic_on_oops=1`, `sysrq=0` 이 되어 있었습니다.
+- 재시작 정책(`on-failure:3`): `setprop sys.powerctl reboot` 를 네 번 넣자 1~3번은 다시 켜지고(`RestartCount` 1·2·3) 네 번째에 `Exited (129)` 로 멈춤.
+  `up` 하면 `RestartCount=0` 으로 다시 켜짐. `down` 은 다시 켜지지 않음. `systemctl restart docker` 뒤에는 켜져 있던 컨테이너가 다시 뜸(healthy).
+
+**x86_64 · vm** — 같은 호스트 + KVM, 게스트 이미지 그대로(Alpine 3.23, podman 5.7)
+
+- `up` 뒤 14~18초에 "안드로이드 부팅: 완료", `iris-ex` running, `SM-T970`. 게스트의 mountinfo 에 `/proc/sysrq-trigger ro`, `/proc/sys/kernel ro`, `/proc/sys/vm ro`.
+  게스트의 `kernel.modprobe` 는 `/sbin/modprobe`, `panic_on_oops=0`, `overcommit_memory=0` 그대로. `restart` 뒤 26초에 다시 부팅 완료.
+- 실패하는 이미지로 VM 이 다시 부팅하지 않는지는 vm 에서 돌려 보지 않았습니다(같은 이미지 재료를 쓰므로 아래 direct 결과와 같을 것으로 봄).
+
+**ARM64 · direct** — GCP C4A(Neoverse V2, AArch32 없음) Ubuntu 24.04 · 커널 7.0
+
+- 64비트 전용 이미지: `build`·`up` 뒤 약 9초에 부팅 완료, `arm64-v8a`, `iris-ex` running, `SM-T970`. 호스트 `sysctl` 차이 없음. `down` 2.6초, `restart` 2.7초.
+- **일부러 실패하는 기존 이미지**(`redroid/redroid:14.0.0-latest`, 32비트 자체 시험 실패로 재부팅) — PR #133 조사 때 이 이미지가 **호스트를 재부팅**시킨 서버입니다.
+  - sysrq 만 막은 첫 판: init 이 약 5분 뒤 `Reboot thread timed out` → `Trigger crash at last!` 를 썼지만 **호스트는 그대로**(부팅 시각 변화 없음,
+    커널의 `sysrq:` 줄 없음). 다만 종료 절차가 `vdc volume abort_fuse` 에서 멈춰 컨테이너가 끝나지 않은 채 남음.
+  - 종료 감시(`iris-shutdown-guard`)를 더한 지금 판: 한 번에 약 26초 만에 `Reboot ending` → 129 로 끝나고, 세 번 다시 켠 뒤 `Exited (129)` 로 멈춤
+    (`up` 뒤 약 2분). 그동안 호스트의 부팅 시각은 그대로였고, 커널이 처리한 sysrq 는 없었으며, 호스트 `kernel.modprobe`·`panic_on_oops`·`sysrq`·`overcommit_memory` 도 그대로.
+- 막기가 실패했을 때 멈추는지: rc 에서 `sysrq-trigger` 또는 `/proc/sys/vm` 의 읽기 전용 줄을 뺀 이미지를 만들어 띄우자, 둘 다 `init` 단계의 확인에서
+  멈춰 35초 뒤에도 `sys.boot_completed` 가 비어 있었습니다. 지금 rc 로는 그대로 부팅(x86_64 기본 이미지도 약 10초).
 
 ## 내 환경에서 확인해 주기
 

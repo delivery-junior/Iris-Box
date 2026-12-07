@@ -7,7 +7,9 @@ services:
     image: ${IRIS_BOX_IMAGE:-iris-box:local}
     container_name: ${IRIS_BOX_NAME:-iris-box}
     privileged: true
-    restart: unless-stopped
+    # 안드로이드가 실패로 끝나면(스스로 재부팅 129, 강제 종료 137 등) 3번까지만 다시 켠다. 부팅이 계속 실패할 때 끝없이 되풀이하지 않게.
+    # 횟수는 `iris-box up`·`restart`(docker 의 start)마다 0 으로 돌아간다. 정상 종료(0)나 `iris-box down` 은 다시 켜지 않는다.
+    restart: on-failure:3
     command:
       - androidboot.redroid_width=1200
       - androidboot.redroid_height=1920

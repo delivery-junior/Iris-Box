@@ -14,5 +14,11 @@ FROM ${REDROID_IMAGE}
 COPY --chmod=0644 Iris-EX.apk   /system/etc/iris-ex/Iris.apk
 COPY --chmod=0755 run-iris.sh   /system/etc/iris-ex/run-iris.sh
 COPY --chmod=0755 firstboot.sh  /system/etc/iris-ex/firstboot.sh
-COPY --chmod=0644 iris-ex.rc    /system/etc/init/iris-ex.rc
+# iris-ex.rc 는 init 이 맨 먼저 읽는 파일이다(아래 ENTRYPOINT). /system/etc/init 에 두면 두 번 읽히므로 따로 둔다.
+COPY --chmod=0644 iris-ex.rc    /system/etc/iris-ex/iris-ex.rc
 COPY --chmod=0644 NOTICE        /system/etc/iris-ex/NOTICE
+
+# 바탕 이미지의 ENTRYPOINT(/init qemu=1 androidboot.hardware=redroid)에 init 이 맨 먼저 읽을 rc 를 더한다.
+# 그 rc 가 안드로이드보다 먼저 /proc/sysrq-trigger 와 커널 설정을 막는다 (iris-ex.rc, docs/DESIGN.md 의 "특권 컨테이너에서 막는 것").
+# 기기 속성 등 컨테이너 명령(compose.yaml 의 command, vm 의 android-up)은 이 뒤에 붙는다.
+ENTRYPOINT ["/init", "qemu=1", "androidboot.hardware=redroid", "androidboot.init_rc=/system/etc/iris-ex/iris-ex.rc"]
