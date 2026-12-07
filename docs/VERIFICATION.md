@@ -15,9 +15,9 @@
 | Linux (x86_64) | vm — CLI 가 띄운 작은 Linux VM(QEMU + KVM) 안에서 실행 | **일부** (1~5 통과, 6~8 남음) | 2026-12-07 · Ubuntu 24.04.5, 커널 7.0.0-1021-gcp (GCP, 중첩 KVM), QEMU 8.2.2, 게스트 Alpine 3.23.8 / linux-lts 6.18.66 / podman 5.7.0, redroid 14 `sha256:a3e654ca…0092f1c` | 5 의 `backup`→`restore` 는 같은 날 새 CLI 로 확인([아래](#새-cli-로-처음-돌려-본-명령-2026-12-07-core-남은-것)). 자세한 결과는 [아래](#linux-x86_64--vm-2026-12-07) |
 | Linux (ARM64) | direct | 미검증 | — | 카카오톡이 번역기 없이 도는 환경 |
 | macOS (Apple Silicon) | vm — QEMU + Hypervisor.framework | 미검증 | — | 확인 절차: [MACOS-TEST.md](MACOS-TEST.md). 같은 aarch64 게스트 이미지를 x86_64 호스트에서 **가속 없이(TCG)** 띄워 안드로이드 부팅·태블릿 속성까지 본 적은 있음(약 16분) ([아래](#linux-x86_64--vm-2026-12-07)) — HVF 로는 아무도 돌려 보지 않음 |
-| macOS (Intel) | vm — QEMU + Hypervisor.framework | 미검증 | — | 확인 절차: [MACOS-TEST.md](MACOS-TEST.md) |
+| macOS (Intel) | vm — QEMU + Hypervisor.framework | 미검증 | — | 확인 절차: [MACOS-TEST.md 의 "Intel Mac 에서 할 때"](MACOS-TEST.md#intel-mac-에서-할-때) |
 | macOS | Docker Desktop · OrbStack 에서 direct | **불가** | — | VM 커널에 binder 가 없음 ([HOSTS.md](HOSTS.md#macos)) |
-| Windows 10/11 | vm — QEMU + Windows 하이퍼바이저 플랫폼(WHPX) | 미검증 | — | 메인테이너가 확인 예정. 절차 초안: [WINDOWS-TEST.md](WINDOWS-TEST.md) |
+| Windows 10/11 | vm — QEMU + Windows 하이퍼바이저 플랫폼(WHPX) | 미검증 | — | 소유자가 확인 예정. 확인 절차: [WINDOWS-TEST.md](WINDOWS-TEST.md) |
 | Windows | WSL2 기본 커널의 Docker · Docker Desktop 에서 direct | **불가** | — | WSL2 공식 커널에 binder 가 없음 ([HOSTS.md](HOSTS.md#windows)) |
 | Windows | binder 를 넣어 직접 빌드한 WSL2 커널에서 direct | 미검증 | — | 사용자가 커널을 바꿔야 해서 권하는 방식은 아님 |
 
@@ -262,6 +262,27 @@ scrcpy 가 `127.0.0.1:<빈 포트>` 로 붙어 `[redroid] Samsung SM-T970 (Andro
 그 뒤 리뷰에 따라 잘린 옛 형식을 도우미의 `tar -tf` 로 거르려 했으나, 머리 경계에서 자른 파일을 busybox 의 `tar -tf` · `tar -xOf` 가 모두
 성공으로 끝내 한 번 더 시험 데이터가 지워졌습니다(역시 카카오톡 없음, 바로 앞의 백업으로 되돌림). 그래서 Node 가 tar 머리를 끝까지
 따라가 확인하도록 바꿨고, 표의 "잘린 옛 형식" 줄이 그 결과입니다.
+
+### 공개한 QEMU·게스트 이미지를 vm 이 스스로 받는지 (2026-12-07, main `99e16f0`)
+
+[#107](https://github.com/delivery-junior/Iris-Box/pull/107) 로 목록에 넣은 릴리스
+[`qemu-v11.1.4-irisbox.1`](https://github.com/delivery-junior/Iris-Box/releases/tag/qemu-v11.1.4-irisbox.1) 의 QEMU·게스트 이미지를,
+`IRIS_BOX_VM_GUEST`·`IRIS_BOX_VM_QEMU_DIR` 없이 **빈 설정 폴더**에서 CLI 가 직접 받아 켜는지 메인테이너가 봤습니다.
+환경: GCP 의 Linux x86_64 호스트, KVM(`/dev/kvm`). 카카오톡은 쓰지 않았습니다. **현황표의 상태는 바꾸지 않습니다** — 확인 항목을 새로 통과시킨 것이
+아니라, 처음 켤 때의 자동 받기 경로를 본 것입니다.
+
+- `accel` → "[확인] 가상화 가속: KVM".
+- `doctor`: QEMU 와 게스트 이미지 줄이 모두 "처음 켤 때 Iris-Box 가 받습니다: …" 이고, 각각 GPL 고지와 소스 주소(위 릴리스 페이지)를 보여 줌.
+- `up`: 위 릴리스에서 `qemu-11.1.4-irisbox.1-linux-x64.tar.gz`(29 MB)와 `iris-box-guest-1-x86_64.tar.gz`(84 MB)를, Iris-EX 릴리스에서 Iris-EX 0.1.0 을
+  받아 SHA-256 을 확인한 뒤 켬. QEMU 는 `-accel kvm -cpu host -smp 4 -m 3G` 로 실행.
+- VM 안에서 안드로이드 이미지(redroid)를 받았고, `up` 뒤 약 1분에 `status` 가 "안드로이드 실행 중", "안드로이드 부팅: 완료"
+  (카카오톡 없음, "Iris-EX: 응답 없음" — 카카오톡이 없어 Iris-EX 가 뜨지 않는 정상 상태).
+- 열린 포트는 `127.0.0.1:3000` 하나 (5555 없음).
+- `down` 9초, 종료 코드 0. 뒤의 `status` "VM: 꺼짐", 남은 QEMU 프로세스 없음.
+
+macOS·Windows 에서 같은 받기는 아직 아무도 돌려 보지 않았습니다. 데스크톱 앱으로 확인하는 절차: [MACOS-TEST.md](MACOS-TEST.md), [WINDOWS-TEST.md](WINDOWS-TEST.md).
+그 절차에 든 두 가지도 아직 아무도 실제로 돌려 보지 않았습니다: Windows 에서 앱의 "제어 채널" 체크 칸([#116](https://github.com/delivery-junior/Iris-Box/pull/116))으로 켠
+통로로 VM 을 켜는 것, Studio 에서 새 봇을 만들어([#117](https://github.com/delivery-junior/Iris-Box/pull/117)·[#118](https://github.com/delivery-junior/Iris-Box/pull/118)) 앱에 든 Node 로 켜고 샌드박스로 확인하는 것.
 
 ## 내 환경에서 확인해 주기
 

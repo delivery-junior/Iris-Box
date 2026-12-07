@@ -1,188 +1,369 @@
-# macOS 에서 vm 드라이버 확인하기
+# Mac 에서 Iris-Box 앱 시험하기 (Apple Silicon)
 
-> **미검증 절차입니다.** 2026-12-07 기준으로 vm 드라이버는 Linux x86_64 + KVM 에서만 돌려 봤고
-> ([VERIFICATION.md](VERIFICATION.md#linux-x86_64--vm-2026-12-07)), 이 문서의 명령은 **macOS 에서 아무도 실행해 보지 않았습니다.**
-> QEMU 문서와 Linux 에서의 결과를 바탕으로 쓴 것이라 중간에 막힐 수 있습니다. 막힌 곳의 출력이 곧 결과입니다 — 그대로 보내 주세요.
+> **아직 아무도 Mac 에서 돌려 보지 않은 절차입니다.** 2026-12-07 기준으로 Iris-Box 의 vm 방식은 Linux x86_64 + KVM 에서만
+> 확인했습니다 ([VERIFICATION.md](VERIFICATION.md)). 이 문서는 앱의 코드와 그 Linux 결과를 보고 "이렇게 보일 것"을 적은 것이라,
+> 실제 화면이 다르거나 중간에 막힐 수 있습니다. **막힌 곳이 바로 우리가 알고 싶은 결과입니다** — 그 화면을 찍어 보내 주세요.
 
-Apple Silicon(M1~)과 Intel Mac 의 차이는 **게스트 이미지의 구조와 QEMU 실행 파일 이름**뿐입니다. 아래에서 두 갈래로 나눠 적었습니다.
+이 문서는 **터미널(명령어 창) 없이** 앱 화면만으로 따라 할 수 있게 썼습니다. 터미널이 필요한 곳은 "막혔을 때"의 예비 방법뿐입니다.
+대상은 Apple Silicon Mac(M1 ~ M5, 예: MacBook Pro M5 Pro)입니다.
+Intel Mac 이면 [아래 "Intel Mac 에서 할 때"](#intel-mac-에서-할-때)의 다른 점 세 가지만 바꿔서 같은 순서로 하면 됩니다.
 
-- **QEMU 는 설치하지 않습니다.** `iris-box up` 이 처음 켤 때 Iris-Box 릴리스의 QEMU 를 받아(고정한 SHA-256 확인) `~/iris-box-test/home/artifacts/qemu`
-  에 둡니다 — 이 절차가 확인하려는 것이 바로 그 자동 설치입니다. 이미 Homebrew 로 QEMU 를 깔아 두었어도 지울 필요는 없지만, Iris-Box 는
-  받을 수 있는 판이 있으면 그것을 씁니다.
-- 관리자 권한(`sudo`)은 쓰지 않습니다. Node 22.18 이상과 git 이 필요합니다 (<https://nodejs.org> 설치 파일, 또는 Homebrew 가 있으면 `brew install node git`).
-- 모든 파일은 `~/iris-box-test` 아래에만 둡니다. 설정 폴더도 `IRIS_BOX_HOME` 으로 그 안을 가리키게 해서 `~/.iris-box` 를 건드리지 않습니다.
-- 열리는 포트는 `127.0.0.1:3000`(Iris-EX) 하나뿐입니다. adb 는 열지 않습니다.
-- 카카오톡 계정이 필요한 항목(6~8)은 이 절차에 넣지 않았습니다.
+### Intel Mac 에서 할 때
 
-## 0. 준비
+순서는 같고, 아래 세 가지만 다릅니다. Intel Mac 도 아직 아무도 돌려 보지 않았습니다([VERIFICATION.md](VERIFICATION.md) 의 "macOS (Intel)" 줄).
 
-```sh
-mkdir -p ~/iris-box-test && cd ~/iris-box-test
+| 단계 | Apple Silicon | Intel Mac |
+|---|---|---|
+| 0. 앱 받기 | `Iris-Box-<판>-arm64.dmg` | `Iris-Box-<판>-x64.dmg` |
+| 자동으로 받는 것 | QEMU `darwin-arm64`, 게스트 `aarch64` | QEMU `darwin-x64`, 게스트 `x86_64` (앱이 알아서 고릅니다) |
+| 가상화 가속(HVF) | 처음부터 있음 | 2010년 이후 Intel Mac 은 CPU 에 있음(VT-x). 처음 설정의 가속 칸이 "쓸 수 있음"이 아니면 그 화면을 찍어 보내 주세요 |
 
-# 하드웨어 가속(Hypervisor.framework)을 쓸 수 있는지. 1 이어야 합니다.
-sysctl kern.hv_support
-# 가상 머신 안의 macOS 인지 (1 이면 가상 머신 안 — Iris-Box 는 이때 "중첩 가상화"를 안내합니다). 값이 없다는 오류도 그대로 보내 주세요
-sysctl kern.hv_vmm_present
-uname -m          # arm64 = Apple Silicon, x86_64 = Intel
-sw_vers
 
-node --version                  # 22.18 이상
-which codesign                  # /usr/bin/codesign — macOS 기본 도구 (Iris-Box 가 받은 QEMU 의 권한을 확인할 때 씁니다)
+## 먼저 알아 둘 말
 
-git clone https://github.com/delivery-junior/Iris-Box.git
-cd Iris-Box && git log --oneline -1 && cd ..
+| 말 | 뜻 |
+|---|---|
+| **VM (가상 머신)** | 컴퓨터 안에서 도는 또 하나의 작은 컴퓨터. Iris-Box 는 Mac 안에 작은 Linux VM 을 하나 띄우고, 그 안에서 안드로이드를 돌립니다. |
+| **QEMU** | VM 을 띄우는 무료 프로그램. Iris-Box 가 처음 켤 때 알아서 받습니다. 직접 설치하지 않습니다. |
+| **게스트 이미지** | VM 안에 들어갈 작은 Linux 의 파일 묶음. 이것도 Iris-Box 가 받습니다. |
+| **HVF (Hypervisor.framework)** | macOS 에 들어 있는 "가상화 가속" 기능. VM 이 쓸 만한 속도로 돌게 해 줍니다. Apple Silicon Mac 에는 처음부터 있어서 켜거나 설치할 것이 없습니다. |
+| **redroid** | VM 안에서 도는 안드로이드. 처음 켤 때 VM 이 인터넷에서 받습니다(약 0.87 GB). |
+| **Iris-EX** | 안드로이드 안에서 카카오톡 메시지를 읽어 봇에게 넘겨주는 프로그램. Iris-Box 가 받아 넣습니다. |
+| **scrcpy** | 안드로이드 화면을 Mac 의 창으로 보여 주는 프로그램. 카카오톡 로그인처럼 직접 눌러야 할 때 씁니다. Iris-Box 가 받습니다. |
+| **APK** | 안드로이드 앱 설치 파일. 카카오톡 APK 는 Iris-Box 가 받아 주지 않으므로 직접 준비합니다. |
+| **SHA-256 (지문)** | 파일 내용으로 계산한 긴 글자열. 한 글자만 바뀌어도 달라지므로, 받은 파일이 원본과 같은지 확인하는 데 씁니다. Iris-Box 는 받은 파일마다 이 값을 확인합니다. |
+| **설정 폴더** | Iris-Box 가 받은 파일·VM 디스크·로그·비밀값을 두는 곳: `~/Library/Application Support/Iris-Box` (`~` 는 내 홈 폴더) |
+
+### 왜 M1·M2 도 되나 (중첩 가상화가 필요 없는 까닭)
+
+Iris-Box 는 **VM 을 하나만** 띄우고, 안드로이드는 그 VM 안에서 "컨테이너"(VM 이 아니라 격리된 프로그램 묶음)로 돌립니다.
+VM 안에서 또 VM 을 띄우는 **중첩 가상화**가 필요 없으므로 M1·M2·M3 이후 모두 됩니다.
+중첩 가상화가 문제 되는 것은 Iris-Box 자체를 **macOS 가상 머신 안에서** 돌릴 때뿐이며, 그때는 M3 이상이 필요합니다(이번 시험과 무관).
+
+Apple Silicon 에서는 **64비트 ARM 용 안드로이드 앱만** 돕니다. 카카오톡 APK 도 ARM64(`arm64-v8a`) 용이어야 합니다.
+
+## 준비물
+
+- Apple Silicon Mac, 최신 macOS 권장. (QEMU 를 macOS 15 에서 빌드해서 그보다 오래된 macOS 에서는 안 될 수 있습니다 — 확인 안 함)
+- 저장 공간 **10 GB 이상** 여유 (안드로이드 이미지 약 0.87 GB + VM 디스크 몇 GB)
+- 인터넷 (처음 켤 때 약 1.1 GB 를 받습니다)
+- 휴대폰의 카카오톡 (로그인할 때 인증번호를 받습니다)
+- 카카오톡 APK 파일 (ARM64 용, 5단계 참고)
+
+### 계정에 대해 (꼭 읽어 주세요)
+
+- 앱의 첫 화면은 "잃어도 되는 계정으로 시작하세요"라고 권합니다. 카카오톡을 자동으로 다루는 것은 카카오 약관에 어긋날 수 있고
+  계정이 제한될 수 있기 때문입니다. **이번 시험은 소유자 본인의 판단으로 실제 계정을 씁니다.** 앱의 동의 칸은 그 위험을 이해했다는 뜻으로 체크합니다.
+- 로그인할 때 반드시 **"서브로 사용하기"(보조 기기)** 로 붙입니다. 휴대폰은 그대로 로그인된 채 남습니다. 이 선택지가 안 보이면 멈추세요 — 휴대폰이 로그아웃될 수 있습니다.
+- 이 순서에는 **메시지를 보내는 단계가 없습니다.** 실제 방에 메시지를 보내 볼지는 소유자가 정합니다.
+
+## 0. 앱 받기
+
+> **2026-12-07 현재**: Releases 에 있는 초안 `app-v0.0.1-rc.1` 은 이 문서가 설명하는 기능(가상화 가속 칸, QEMU·게스트 이미지 자동 받기)이
+> 들어가기 **전**에 만든 것입니다. 그 판으로는 이 순서를 따라 할 수 없습니다. **메인테이너가 알려 주는 새 시험판**(예: `app-v0.0.1-rc.2`)을 받으세요.
+
+1. <https://github.com/delivery-junior/Iris-Box/releases> 를 엽니다. 초안(Draft) 판은 저장소 소유자로 로그인해야 보입니다.
+2. 알려 받은 판에서 **`Iris-Box-<판>-arm64.dmg`** 를 받습니다. (`x64.dmg` 는 Intel Mac 용입니다)
+3. (선택) 받은 파일이 진짜인지 확인하려면 [INSTALL.md 의 "받은 파일이 진짜인지 확인하기"](INSTALL.md#받은-파일이-진짜인지-확인하기)를 봅니다.
+
+**성공**: `다운로드` 폴더에 dmg 파일 하나.
+
+## 1. 설치하고 처음 열기 (서명 없는 앱 열기)
+
+Iris-Box 는 아직 Apple 의 코드 서명(누가 만들었는지 macOS 가 확인해 주는 전자 도장)을 받지 않았습니다. 그래서 macOS 의 보호 기능인
+**Gatekeeper** 가 처음 한 번 막습니다. 아래처럼 허용합니다.
+
+1. dmg 를 두 번 눌러 열고, `Iris-Box` 아이콘을 옆의 **응용 프로그램** 폴더로 끌어 넣습니다.
+2. 응용 프로그램 폴더에서 `Iris-Box` 를 두 번 누릅니다.
+   → "'Iris-Box'이(가) 열리지 않았습니다 / Apple 은 … 악성 코드가 없음을 확인할 수 없습니다" 같은 창이 뜹니다.
+   **"완료"** 를 누릅니다. ("휴지통으로 이동"은 누르지 마세요.)
+3. 화면 왼쪽 위 사과 메뉴 → **시스템 설정** → 왼쪽의 **개인정보 보호 및 보안** → 오른쪽을 아래로 내려 **보안** 부분을 봅니다.
+4. "'Iris-Box'이(가) … 차단되었습니다" 옆의 **"그래도 열기"(Open Anyway)** 를 누릅니다.
+   이 단추는 2번에서 열기를 시도한 뒤 **약 1시간 동안만** 보입니다. 안 보이면 2번부터 다시 하세요.
+5. 로그인 암호(또는 Touch ID)를 넣고, 다시 뜨는 창에서 **"그래도 열기"** 또는 **"열기"** 를 누릅니다.
+6. 그 뒤로는 그냥 두 번 눌러 열립니다. 새 판을 설치하면 2~5를 다시 해야 할 수 있습니다.
+
+- macOS 15(Sequoia) 이후에는 우클릭 → "열기"로는 넘어가지지 않습니다. 위의 "그래도 열기"를 쓰세요.
+- "Iris-Box 가 키체인에 접근하려고 합니다" 창이 뜨면 로그인 암호를 넣고 **"항상 허용"** 을 누릅니다. 앱이 접속 토큰(비밀번호 같은 값)을 암호화해 저장하는 데 씁니다.
+
+**성공**: Iris-Box 창이 뜨고, 왼쪽에 **홈 · 화면 보기 · 기능 · 방 · 샌드박스 · 로그 · 설정** 메뉴가 보이며, 위쪽에 "백엔드 실행 중".
+
+### 예비 방법: "그래도 열기"가 끝내 안 보이거나 "손상되었기 때문에 열 수 없습니다"가 뜰 때
+
+이 경고는 **정말로 파일이 망가졌거나 바뀌었을 때도** 뜹니다. 그래서 아래 1~3(지문 확인)을 **반드시 먼저** 하고,
+지문이 같을 때만 4~5로 넘어갑니다. **지문이 다르면 거기서 멈추고** 받은 dmg 와 앱을 휴지통에 버린 뒤 메인테이너에게 알려 주세요.
+
+macOS 는 인터넷에서 받은 파일에 **"격리 표시"**(quarantine — "인터넷에서 받은 파일이니 확인하라"는 꼬리표)를 붙입니다.
+4번은 이 표시를 지워 Gatekeeper 가 더 묻지 않게 하는 것이고, **그만큼 macOS 의 확인을 건너뜁니다.** 그 확인을 대신하는 것이 1~3의 지문 확인입니다.
+이 앱에만, 공식 Releases 에서 받은 파일에만 하세요. (다른 앱에 대해 이런 명령을 붙여 넣으라는 안내는 사기에 흔히 쓰이는 수법입니다.)
+
+1. 같은 릴리스 화면에서 **`SHA256SUMS`** 파일도 받아 텍스트 편집기로 엽니다. 받은 dmg 이름이 있는 줄 맨 앞의 64글자가 원본의 지문입니다.
+2. `⌘ + 스페이스` 를 누르고 "터미널" 을 입력해 엽니다. 아래 한 줄을 복사해 붙여 넣고 Enter 를 누릅니다(Intel Mac 이면 `arm64` 를 `x64` 로).
+
+   ```bash
+   shasum -a 256 ~/Downloads/Iris-Box-*-arm64.dmg
+   ```
+
+3. 나온 64글자가 1번의 것과 **한 글자도 빠짐없이 같은지** 봅니다. 다르면 멈춥니다(위 참고).
+   더 엄격하게 확인하려면 [INSTALL.md 의 "받은 파일이 진짜인지 확인하기"](INSTALL.md#받은-파일이-진짜인지-확인하기)의 빌드 출처 증명도 볼 수 있습니다.
+4. 같을 때만, 아래 한 줄을 붙여 넣고 Enter 를 누릅니다. 아무 글도 나오지 않으면 성공입니다.
+
+   ```bash
+   xattr -dr com.apple.quarantine /Applications/Iris-Box.app
+   ```
+
+5. 터미널을 닫고 Iris-Box 를 다시 엽니다.
+
+## 2. 처음 설정 — "알아 둘 것"
+
+1. 홈에서 **"처음 설정 시작"** 을 누릅니다.
+2. 경고 글을 읽고 맨 아래 **"위 내용을 읽었고, 잃어도 되는 계정으로 시작합니다."** 를 체크합니다 (위 "계정에 대해" 참고).
+3. **"다음"**.
+
+## 3. 처음 설정 — "이 컴퓨터 점검"
+
+앱이 이 Mac 에서 안드로이드를 어떻게 돌릴 수 있는지 봅니다. 아무것도 바꾸지 않습니다.
+
+**성공이면 이렇게 보입니다**:
+
+- 위에 초록 **"쓸 수 있음"** 과 **"이 컴퓨터는 vm 방식으로 실행합니다."**
+- **vm** 칸: "쓸 수 있음", "이 방식으로 실행", "가속 hvf". 그 아래 점검 줄:
+  - ok · QEMU — "처음 켤 때 Iris-Box 가 받습니다: QEMU 11.1.4-irisbox.1 (7 MB, GPL-2.0-only, 소스: https://github.com/delivery-junior/Iris-Box/releases/tag/qemu-v11.1.4-irisbox.1)"
+  - ok · 가상화 가속 — "Hypervisor.framework(HVF) — Apple Silicon 은 따로 설치하거나 켤 것이 없습니다."
+  - ok · 게스트 이미지 — "처음 켤 때 Iris-Box 가 받습니다: 게스트 이미지 1 (75 MB, GPL-2.0-only, 소스: …)"
+  - 주의 · 검증 상태 — "vm 드라이버는 지금까지 Linux x86_64 + KVM 에서만 실제로 돌려 보았습니다. darwin arm64 는 미검증입니다" (정상 — 이번 시험이 그것을 확인하는 일입니다)
+- **direct** 칸: "쓸 수 없음" — **Mac 에서는 정상입니다.** (direct 는 Linux 전용 방식)
+- **가상화 가속** 칸: 초록 "쓸 수 있음", "Hypervisor.framework(HVF)".
+  - "받아 둔 QEMU 에 하이퍼바이저 권한 서명이 없습니다. 안드로이드를 켤 때 Iris-Box 가 자동으로 다시 서명합니다." 가 함께 보여도 정상입니다.
+    QEMU 가 HVF 를 쓰려면 "하이퍼바이저를 써도 된다"는 표시(entitlement)가 서명에 있어야 하는데, 없으면 앱이 켤 때 macOS 기본 도구(`codesign`)로 다시 붙입니다. 따로 할 일은 없습니다.
+
+**"다음"** 을 누릅니다.
+
+**안 되면**: vm 칸이 "쓸 수 없음"이면 빨간 "실패" 줄과 그 설명을 찍어 보내 주세요. 가상화 가속이 "쓸 수 없음"이면 그 아래 까닭 글
+(예: "이 macOS 는 가상 머신 안에서 돌고 있어…")도 함께.
+
+## 4. 처음 설정 — "받을 것" (내려받기와 안드로이드 켜기)
+
+표에 받을 것이 나옵니다. 모두 받은 뒤 SHA-256(지문)을 확인하고, 다르면 버립니다.
+
+| 무엇 | 표에 보일 크기 | 받는 곳 |
+|---|---|---|
+| QEMU 11.1.4-irisbox.1 (macOS arm64) | 7.8MB | Iris-Box 릴리스 `qemu-v11.1.4-irisbox.1` |
+| 게스트 이미지 1 (aarch64) | 78.7MB | 같은 릴리스 |
+| scrcpy 5.0.1 | 12.6MB | scrcpy 공식 릴리스 |
+| Iris-EX APK 0.1.0 | 20.3MB | Iris-EX 릴리스 |
+| 안드로이드 이미지 (redroid) | 약 0.87GB | Docker Hub — VM 안에서 받습니다 |
+
+(점검 화면과 진행 글은 같은 파일을 1024 단위로 세어 "7 MB", "75 MB" 로 보입니다. 같은 파일입니다.)
+
+1. **"위 파일의 라이선스와 받는 곳을 확인했고, 이 컴퓨터에 내려받는 데 동의합니다."** 를 체크합니다.
+2. **"받기 시작"** 을 누릅니다.
+3. 진행 막대와 글이 바뀝니다. 예: "QEMU 11.1.4-irisbox.1 을(를) 받는 중 (7 MB)" → "게스트 이미지 1 을(를) 받는 중 (75 MB)" → VM 이 켜지고
+   안드로이드 이미지를 받는 동안("안드로이드 이미지를 받는 중 … 처음 한 번, 수 분 걸립니다") 몇 분 걸립니다.
+   Linux 에서는 `up` 부터 안드로이드가 켜지기까지 약 1분이었지만, Mac 에서는 인터넷 속도에 따라 더 걸릴 수 있습니다. 창을 닫지 말고 기다려 주세요.
+
+**성공**: "필요한 파일을 받았습니다." → 다음 단계 "안드로이드 켜기" 에서 **"안드로이드가 켜졌습니다."**
+
+**안 되면**: 빨간 오류 글 옆의 **"로그 보기"** 를 눌러 나온 내용을 찍거나 복사해 보내 주세요. 아래 [로그는 어디에](#로그는-어디에) 의 두 파일도.
+
+## 5. 처음 설정 — "카카오톡 설치"
+
+카카오톡 APK 는 앱에 들어 있지 않고 대신 받지도 않습니다. 직접 준비한 파일을 고릅니다.
+
+- **ARM64(`arm64-v8a`) 용**이어야 합니다 (Apple Silicon 은 64비트 ARM 앱만 돕니다).
+- 하나의 `.apk` 면 그 파일 하나, **분할 APK**(`base.apk` 와 `split_….apk` 여러 개)면 그 파일들을 **모두** 고릅니다.
+  `.apks`·`.xapk` 같은 묶음 파일은 바로 고를 수 없습니다. 압축을 풀어 안의 `.apk` 들을 고르세요. (실제 분할 APK 묶음은 아직 시험해 보지 못했습니다)
+
+1. **"APK 파일 고르기"** → 파일을 고르고 "열기".
+2. "파일 N개를 골랐습니다." → "설치하는 중" 을 기다립니다.
+
+**성공**: "카카오톡 <판> 을 설치했습니다." (홈의 카카오톡 칸은 "로그인 전")
+
+**안 되면**: "설치가 끝났지만 카카오톡이 보이지 않습니다…" 나 다른 오류 글을 찍어 보내 주세요. 고른 파일 이름들과 크기도.
+
+## 6. 처음 설정 — "로그인" (화면 보기)
+
+1. **"화면 열기"** 를 누릅니다. 안드로이드 화면이 **따로 떨어진 창**(scrcpy)으로 뜹니다. 태블릿 세로 화면입니다.
+   - 화면을 보는 동안에만 이 Mac 안(127.0.0.1)에서 안드로이드에 붙는 통로(adb)를 엽니다. 창을 닫으면 함께 닫힙니다.
+   - "USB 디버깅을 허용하시겠습니까?" 창이 안드로이드 안에 뜨면 **거부**하세요. Iris-Box 는 이 창을 띄우지 않습니다.
+2. 그 창에서 마우스로 카카오톡을 열고 로그인합니다. **반드시 "서브로 사용하기"** 를 고릅니다.
+   휴대폰 카카오톡에 뜨는 인증번호를 넣습니다. (한글 입력이 잘 안 될 수 있습니다 — 로그인에는 필요 없습니다)
+3. 로그인이 끝나면 Iris-Box 로 돌아와 **"로그인 확인"** 을 누릅니다.
+
+**성공**: "로그인을 확인했습니다." (홈의 카카오톡 칸 "로그인됨")
+
+**안 되면**: 화면 창이 안 뜨면 "화면 창이 열리지 않았습니다." 와 오류 글을 찍어 주세요. 카카오톡 쪽에서 막히면(예: 태블릿 로그인 거부, "서브로 사용하기"가 안 보임)
+그 화면을 찍어 주세요 — **개인정보(전화번호·이름·대화)가 보이면 가린 뒤에**.
+
+## 7. 처음 설정 — "연결 확인" (Iris-EX)
+
+카카오톡 로그인 **전**에는 Iris-EX 가 카카오톡 데이터를 기다리느라 응답하지 않습니다. 홈에서 **"Iris-EX 응답 없음"** 이 보이는 것은 그때까지 정상입니다.
+로그인 뒤 몇 초~수십 초 걸릴 수 있습니다.
+
+**성공**: "Iris-EX 가 응답합니다." 와 함께 버전 `0.1.0`, 실시간 감지 방식(예: `inotify`), 봇 ID. **"홈으로"**.
+
+**안 되면**: "Iris-EX 가 응답하지 않습니다…" 가 계속되면 1분쯤 기다려 **"다시 확인"**, 그래도 안 되면 옆의 **"로그 보기"** 내용을 보내 주세요.
+
+## 8. 홈 확인
+
+홈 위쪽 네 칸이 이렇게 보이면 됩니다.
+
+| 칸 | 기대하는 값 |
+|---|---|
+| 안드로이드 | **켜짐** (아래에 "vm · hvf") |
+| 카카오톡 | **로그인됨** |
+| Iris-EX | **응답함** (아래에 "0.1.0 · 감지 방식 …") |
+| 봇 | 프로젝트 없음 (봇은 9단계에서 만듭니다) |
+
+**설정 → 실행 방식** 에서도 지금 방식 "vm" 과 가상화 가속 칸 "쓸 수 있음" 을 확인합니다.
+
+## 9. Studio — 첫 봇 만들고 켜 보기
+
+Studio 는 클릭으로 봇 기능을 만들고, **앱에 든 Node** 로 봇을 돌리는 곳입니다(Node.js 를 따로 설치할 필요 없음).
+여기서는 **"!핑" 이라고 쓰면 "퐁" 이라고 답하는 봇**을 만들어, 카카오톡으로는 아무것도 보내지 않고 **샌드박스**에서 확인합니다.
+
+> **미검증**: 이 단계 전체(새 봇 만들기 → 기능 만들기 → 코드 만들기 → 봇 켜기 → 샌드박스)는 **아직 아무도 실제로 돌려 보지 않았습니다**.
+> 화면 문구는 앱의 코드에서 옮겼지만, 순서대로 끝까지 되는지는 이번 시험이 처음입니다. 막힌 곳을 찍어 보내 주세요.
+
+**9-1. 봇 실행 방식 확인**
+
+1. **설정 → 봇 실행**: "실행할 Node" 가 **"앱에 든 Node"** 로 되어 있는지 봅니다. "찾은 Node.js" 가 "찾지 못함" 이어도 괜찮습니다.
+2. 이 단계는 처음 설정(앞의 단계들)을 끝내 **"이 컴퓨터"의 Iris 연결**이 저장되어 있어야 합니다. 처음 설정을 건너뛰었다면 먼저 끝내 주세요.
+
+**9-2. 새 봇 만들기**
+
+1. 왼쪽 **기능** 을 누릅니다. "아직 봇 프로젝트가 없습니다" 와 단추 두 개 **"새 봇 만들기"** · **"기존 폴더 열기"** 가 보입니다.
+2. **"새 봇 만들기"** 를 누릅니다. "새 봇 만들기" 창이 뜹니다.
+3. **봇 이름** 에 `시험 봇` 이라고 적습니다. **폴더 이름** 은 저절로 채워집니다(그대로 둡니다).
+   **연결할 Iris** 는 **"이 컴퓨터"** 그대로 둡니다.
+4. **"만들 곳 고르고 만들기"** 를 누릅니다. 폴더 고르기 창이 **문서 › Iris-Box** 에서 열립니다. 그대로 **"열기"** 를 누릅니다.
+   - 처음 한 번 macOS 가 **"Iris-Box"이(가) "문서" 폴더의 파일에 접근하려고 합니다** 같은 창을 띄울 수 있습니다 → **허용**.
+     거부했다면 시스템 설정 → 개인정보 보호 및 보안 → 파일 및 폴더 → Iris-Box 에서 "문서 폴더"를 켭니다. (미검증 — 실제로 이 창이 뜨는지 아직 모릅니다)
+5. "만드는 중…" 이 잠깐 보입니다.
+
+**성공**: 오른쪽 아래에 **"시험 봇" 봇을 만들었습니다** 와 "다음: "기능 만들기"로 첫 기능을 만들고 "코드 만들기"를 누른 뒤 봇을 켜 보세요." 가 뜨고,
+맨 위에 **프로젝트 띠**(프로젝트 "시험 봇", 봇 "꺼짐", **"봇 켜기"** · "새 봇 만들기" · "폴더 열기" 단추)와 그 아래 "아직 기능이 없습니다" 가 보입니다.
+
+**막혔을 때**: "봇을 만들지 못했습니다" 와 빨간 글이 나오면 그 글을 찍어 보내 주세요.
+고르기 창에서 취소하면 "만들 곳을 고르지 않아 아무것도 만들지 않았습니다…" 가 나오는데, 이것은 정상입니다 — 다시 누르면 됩니다.
+같은 이름의 폴더가 이미 있으면 ""시험 봇" 폴더가 이미 있습니다. 다른 이름을 적거나 다른 곳을 골라 주세요." 가 나옵니다 — 봇 이름을 바꿔 다시 합니다.
+
+**9-3. "!핑" 에 "퐁" 하고 답하는 기능 만들기**
+
+1. "아직 기능이 없습니다" 아래의 **"명령 만들기"** 를 누릅니다. "기능 만들기" 창이 뜹니다.
+2. **이름** 에 `핑`, **기능 ID** 에 `ping` 을 적습니다. 시작 틀은 "명령 만들기" 가 골라져 있습니다. **"만들기"** 를 누릅니다.
+3. 오른쪽에 기능 편집 창이 열립니다. 위에 구획 탭 **언제 · 조건 · 동작 · 문구 · 방** 이 있습니다.
+4. **언제** 탭: 명령 이름이 `핑` 인지 봅니다. **접두사** 는 처음에 "프로젝트 기본 (/)" 입니다 — **"직접"** 을 누르고, 나온 **접두사 글자** 칸을 `!` 로 바꿉니다.
+   (접두사를 그대로 두면 `/핑` 에 답합니다. 그래도 시험에는 괜찮습니다)
+5. **문구** 탭: 글 칸에 든 "{nickname}님, {command} 를 받았습니다. {args}" 를 모두 지우고 `퐁` 이라고 적습니다.
+6. **방** 탭: **"새 방에서 켜진 채로 시작"** 을 켭니다. (기본은 꺼짐이라, 체크하지 않으면 어느 방에서도 실행되지 않습니다)
+7. 아래 **"저장"** 을 누릅니다. "저장했습니다" 가 뜨면 편집 창을 닫습니다.
+8. 기능 목록 위의 **"코드 만들기"** 를 누릅니다.
+
+**성공**: 기능 목록에 "핑" 한 줄(언제 "명령"), "코드 N개를 만들었습니다" 알림.
+
+**9-4. 봇 켜기 (앱에 든 Node)**
+
+1. 프로젝트 띠의 **"봇 켜기"** 를 누릅니다.
+   - **"먼저 허용 주소를 확인해 주세요"** 알림이 뜨면 **설정 → 허용 주소** 에서 목록을 확인한 뒤 돌아와 다시 누릅니다. (이 시험의 봇은 HTTP 요청을 쓰지 않으므로 보통은 뜨지 않습니다)
+2. 처음 한 번은 봇 태그가 **"설치 중"** 이 되고 "처음 한 번 필요한 것을 내려받아 설치하는 중입니다. 인터넷이 필요하고 몇 분 걸릴 수 있습니다." 가 보입니다.
+   그 아래 회색 한 줄은 설치 기록의 마지막 줄입니다. 그다음 **"시작 중"**("코드를 빌드하고 봇을 띄우는 중입니다.").
+3. 기다립니다.
+
+**성공**: 봇 태그가 초록 **"실행 중"**. 홈의 "봇" 칸에도 "실행 중" 이 보일 것입니다.
+
+**막혔을 때**: "봇을 켜지 못했습니다" 와 '접속 정보 "local" 를 찾을 수 없습니다. 설정에서 Iris 연결을 먼저 저장해 주세요.' 가 나오면
+"이 컴퓨터"의 Iris 연결이 없는 것입니다 — 처음 설정을 끝냈는지 보고, 그 화면을 찍어 보내 주세요. (미검증 — 처음 설정을 마친 앱에서 이 글이 나오는지 아직 모릅니다)
+빨간 **"멈춤"** 과 한 줄 설명, "설치 중에 멈췄다면 인터넷 연결을 확인한 뒤 다시 켜 보세요…" 가 나오면
+**"로그 보기"** 를 눌러 나온 내용을 찍거나 복사해 보내 주세요. 설치 중이었는지 시작 중이었는지도 알려 주세요.
+
+**9-5. 샌드박스에서 확인 (아무것도 보내지 않음)**
+
+1. 왼쪽 **샌드박스** 를 누릅니다. "아무것도 보내지 않습니다" 가 보입니다.
+2. **방**: 목록에 방이 있으면 아무 방이나 고릅니다. 목록이 비어 있으면 **방 ID** 칸에 `1` 을 적습니다.
+3. **글** 에 `!핑` 을 적고 **"시험"** 을 누릅니다.
+
+**성공**: **맞은 기능** 에 "핑", **보내려던 것** 에 "글 → (방)" 과 `퐁`. 카카오톡으로는 아무것도 가지 않습니다.
+(같은 화면의 "시험 방으로 실제 전송…" 은 누르지 마세요 — 실제 방에 보냅니다)
+
+**막혔을 때**: "맞은 기능이 없습니다. 봇은 아무것도 하지 않습니다." 가 나오면 단계별 기록 표를 찍어 보내 주세요(접두사·방 켜짐 중 어디서 막혔는지 보입니다).
+"봇이 실행 중일 때 시험할 수 있습니다" 가 나오면 9-4 로 돌아갑니다.
+
+**9-6. 끄고 다시 열기**
+
+1. 프로젝트 띠의 **"봇 끄기"** 를 누릅니다. 봇 태그가 "꺼짐" 이 됩니다.
+2. (선택) 앱을 끝냈다가 다시 열고 **기능** 을 누릅니다. 프로젝트 띠에 "시험 봇" 이 그대로 있으면 OK 입니다(앱이 목록을 기억합니다).
+
+시험이 끝나면 만든 봇 폴더(문서 › Iris-Box › 시험 봇)는 지워도 됩니다.
+
+참고: 이 흐름 전체는 개발 쪽 자동 시험(CI, 인터넷·실제 Iris 없이 — `apps/desktop/test/studio-project.e2e.test.ts`)에서 돌아가는 것을 확인했지만, 실제 PC·실제 카카오톡으로는 아무도 돌려 보지 않았습니다.
+
+## 10. 끄기와 지우기
+
+**시험을 마치고 끌 때**
+
+1. 홈에서 **"안드로이드 끄기"** → 안드로이드 칸이 "꺼짐" 이 될 때까지 기다립니다 (Linux 에서 약 10초).
+2. 앱을 끝냅니다: 메뉴 막대에서 Iris-Box → 종료(`⌘Q`) 또는 메뉴 막대 오른쪽의 Iris-Box 아이콘 → **"끝내기"**. 앱은 끝나기 전에 봇 → 화면 보기 → VM 순서로 정리합니다.
+3. (확인) **활성 상태 보기**(⌘+스페이스 → "활성 상태 보기")에서 `qemu` 를 검색해 아무것도 없으면 됩니다.
+
+**완전히 지울 때**
+
+1. 응용 프로그램 폴더의 `Iris-Box` 를 휴지통으로 옮깁니다.
+2. Finder → 메뉴 **이동 → 폴더로 이동…**(`⇧⌘G`) → `~/Library/Application Support/Iris-Box` → 그 폴더를 휴지통으로.
+   VM 디스크(카카오톡 로그인 상태 포함), 받은 QEMU·게스트 이미지·scrcpy, 비밀값이 모두 여기 있습니다.
+3. (선택) **키체인 접근** 앱에서 "Iris-Box Safe Storage" 항목을 지웁니다.
+4. 휴대폰 카카오톡의 설정에서 연결된 기기(태블릿) 목록을 보고, 시험에 쓴 기기를 로그아웃합니다.
+
+## 보내 줄 것
+
+단계마다 **OK / 안 됨** 과, 안 됐으면 그 화면 사진이나 로그를 보내 주세요.
+[실기 확인 결과 이슈](https://github.com/delivery-junior/Iris-Box/issues/new?template=field-report.yml) 로 올리거나 메시지로 보내도 됩니다.
+
+```text
+Mac 모델·칩:        (사과 메뉴 → 이 Mac 에 관하여, 예: MacBook Pro, Apple M5 Pro)
+macOS 버전:         (같은 창, 예: macOS 26.1)
+받은 앱 판:         (예: Iris-Box-0.0.1-rc.2-arm64.dmg)
+0 앱 받기:           OK / 안 됨
+1 설치·처음 열기:    OK / 안 됨  (예비 방법 xattr 을 썼으면 그렇다고)
+2 알아 둘 것:        OK / 안 됨
+3 점검:              OK / 안 됨  (가상화 가속 칸에 "다시 서명" 글이 있었는지)
+4 받기·켜기:         OK / 안 됨  (받기 시작부터 "안드로이드가 켜졌습니다" 까지 대략 몇 분)
+5 카카오톡 설치:     OK / 안 됨  (APK 한 개 / 분할 몇 개)
+6 로그인:            OK / 안 됨
+7 Iris-EX 응답:      OK / 안 됨  (버전, 감지 방식)
+8 홈:                OK / 안 됨
+9 Studio:            만들기 OK/안 됨 · 봇 켜기 OK/안 됨 (설치에 몇 분) · 샌드박스 "퐁" OK/안 됨  (막힌 소단계 번호)
+9 Studio 그 밖:      (폴더 권한 창이 떴는지 · 막힌 글 · 다시 연 뒤 "시험 봇" 이 남았는지)
+10 끄기:             OK / 안 됨  (끈 뒤 qemu 가 남았는지)
 ```
 
-**Apple Silicon** 이면 이후 `ARCH=aarch64`, **Intel** 이면 `ARCH=x86_64` 입니다. 셸에 한 번 정해 둡니다:
+### 로그는 어디에
 
-```sh
-case "$(uname -m)" in arm64) export ARCH=aarch64 QEMU=qemu-system-aarch64 ;; *) export ARCH=x86_64 QEMU=qemu-system-x86_64 ;; esac
-export IRIS_BOX_HOME=~/iris-box-test/home
-alias iris-box="node ~/iris-box-test/Iris-Box/bin/iris-box.mjs"
-```
+- 앱 화면: 오류가 나면 그 옆에 **"로그 보기"** 단추가 있습니다. 내용을 찍거나 복사해 보내 주세요.
+- 파일: `~/Library/Application Support/Iris-Box/vm/` 안의
+  - `qemu.log` — QEMU 자신의 출력
+  - `console.log` — VM 안 Linux 의 부팅 기록
 
-## 1. 게스트 이미지 가져오기
+  Finder 의 "폴더로 이동"(`⇧⌘G`)에 `~/Library/Application Support/Iris-Box/vm` 을 넣으면 열립니다.
 
-아직 배포하는 게스트 이미지가 없습니다 (GPL 소스 제공 방식을 정한 뒤에 배포 여부를 정합니다). 둘 중 하나로 준비합니다.
+### 토큰이 새지 않게 — 보내면 안 되는 것
 
-**가. Linux 에서 만든 것을 복사** (권장 — Linux 에서 만들어 본 방법입니다). 그 Linux 컴퓨터에서
-`ARCH=aarch64 vm/guest/build.sh <폴더>` (Intel Mac 용은 `ARCH=x86_64`) 로 만든 폴더를 가져옵니다:
+**접속 토큰**은 봇이 Iris-EX 에 붙을 때 쓰는 비밀번호 같은 값입니다. 이것이 있으면 남이 내 카카오톡으로 메시지를 읽고 보낼 수 있습니다.
+설정 폴더(`~/Library/Application Support/Iris-Box`, 명령줄을 썼다면 `~/.iris-box`) 안에 있으므로 **폴더째 압축해 보내지 마세요.** 특히:
 
-```sh
-mkdir -p ~/iris-box-test/guest
-scp '<linux-host>:<폴더>/{vmlinuz,initramfs,rootfs.qcow2,manifest.txt,SHA256SUMS}' ~/iris-box-test/guest/
-cd ~/iris-box-test/guest && shasum -a 256 -c SHA256SUMS && cd ~/iris-box-test
-```
+- `.env`, `secrets.json` — 설정과 (암호화된) 비밀값
+- `vm/payload.tar` — VM 에 넘기는 묶음. **토큰이 그대로 들어 있습니다**
+- `adb/` 폴더 — 안드로이드에 붙는 열쇠
+- `vm/data.qcow2`, 백업 파일(`.tar`) — 카카오톡 로그인 정보가 그대로 들어 있습니다
 
-**나. 이 Mac 에서 만들기** — Docker Desktop 이나 OrbStack 이 있을 때만. **Mac 에서는 만들어 본 적이 없습니다.**
-
-```sh
-cd ~/iris-box-test/Iris-Box && vm/guest/build.sh ~/iris-box-test/guest && cd ~/iris-box-test
-```
-
-어느 쪽이든 `~/iris-box-test/guest` 에 `vmlinuz`, `initramfs`, `rootfs.qcow2` 가 있어야 합니다. 셋을 합쳐 약 80~90 MB 입니다.
-
-## 2. QEMU 를 Iris-Box 가 받는지
-
-```sh
-cd ~/iris-box-test
-iris-box init --driver vm
-echo "IRIS_BOX_VM_GUEST=$HOME/iris-box-test/guest" >> "$IRIS_BOX_HOME/.env"
-
-# [1] 판정 — QEMU 줄이 "처음 켤 때 Iris-Box 가 받습니다: QEMU 11.1.4-irisbox.1 (… MB, GPL-2.0-only, 소스: …)" 이어야 합니다
-iris-box doctor; echo "doctor 종료 코드 $?"
-# 가상화 가속만 따로 — Apple Silicon 이면 "[확인] … Apple Silicon 은 따로 설치하거나 켤 것이 없습니다" (종료 코드 0).
-# 쓸 수 없으면 까닭(오래된 Intel Mac · 가상 머신 안)이 나와야 합니다. 켤 것이 없으므로 `iris-box accel enable` 은 쓰지 않습니다
-iris-box accel; echo "accel 종료 코드 $?"
-```
-
-QEMU 줄이 **"이 판의 Iris-Box 에는 macOS 용 QEMU 내려받기가 아직 들어 있지 않습니다"** 이면 QEMU 릴리스를 아직 공개하지 않은 판입니다
-([vm/qemu/README.md 의 "새 판을 내는 순서"](../vm/qemu/README.md)). 그때는 자동 설치 대신 CI 가 만든 같은 묶음으로 나머지를 확인할 수 있습니다
-— GitHub 의 [QEMU 워크플로](https://github.com/delivery-junior/Iris-Box/actions/workflows/qemu.yml) 최근 성공한 실행에서 `qemu-darwin-arm64`
-(Intel 은 `qemu-darwin-x64`) 를 받아:
-
-```sh
-mkdir -p ~/iris-box-test/qemu && cd ~/iris-box-test/qemu
-unzip ~/Downloads/qemu-darwin-arm64.zip && tar -xzf qemu-*-darwin-*.tar.gz
-# 브라우저로 받은 파일에는 격리 표시가 붙어 임시 서명한 QEMU 가 막힙니다. 앱이 직접 받을 때는 붙지 않습니다
-xattr -dr com.apple.quarantine ~/iris-box-test/qemu
-echo "IRIS_BOX_VM_QEMU_DIR=$(ls -d ~/iris-box-test/qemu/qemu-*-darwin-*/)" >> "$IRIS_BOX_HOME/.env"
-cd ~/iris-box-test
-```
-
-## 3. CLI 로 확인 항목 1~5
-
-항목의 뜻은 [VERIFICATION.md 의 확인 항목](VERIFICATION.md#확인-항목)에 있습니다.
-
-```sh
-cd ~/iris-box-test
-# Iris-EX APK 는 VM 을 켤 때 고정한 판(0.1.0)을 받아 SHA-256 으로 확인합니다. 직접 받은 파일을 쓰려면: iris-box build ~/Downloads/Iris-EX.apk
-# [2] 켜기 — 처음에는 QEMU 를 받고("QEMU … 을(를) 받는 중", 10% 마다 한 줄), VM 안에서 안드로이드 이미지(약 1 GB)를 받습니다
-time iris-box up
-
-# 받은 QEMU: 하이퍼바이저 권한(com.apple.security.hypervisor)이 서명에 들어 있는지, 격리 표시가 없는지 (둘 다 출력 그대로 보내 주세요)
-# 앱의 설정 → 실행 방식 → 가상화 가속 칸과 `iris-box accel` 은 받아 둔 QEMU 에 이 권한이 없으면 "켤 때 자동으로 다시 서명합니다"를 덧붙입니다
-Q=$(ls "$IRIS_BOX_HOME"/artifacts/qemu/*/bin/qemu-system-* 2>/dev/null || ls ~/iris-box-test/qemu/qemu-*/bin/qemu-system-*)
-codesign -d --entitlements - --xml "$Q"; echo; codesign --verify --verbose=2 "$Q"
-xattr -l "$Q"
-"$Q" --version | head -1; "$Q" -accel help
-for i in $(seq 1 300); do printf '%s  ' "$(date +%T)"; iris-box status | sed -n 2p; iris-box status | grep -q '실행 중\|오류' && break; sleep 5; done
-iris-box status
-
-# [3] 태블릿 속성 — SM-T970 / Samsung / tablet / 1200x1920 / 240
-echo 'getprop ro.product.model; getprop ro.product.brand; getprop ro.build.characteristics; getprop ro.product.cpu.abi; wm size; wm density' | iris-box shell
-
-# [4] Iris-EX 서비스 — 첫 부팅 설정은 stopped(한 번 실행), iris-ex 는 running
-echo 'getprop init.svc.iris-firstboot; getprop init.svc.iris-ex; tail -n 5 /data/iris-ex/iris.log' | iris-box shell
-curl -s -m 3 -o /dev/null -w 'healthz %{http_code}\n' http://127.0.0.1:3000/healthz
-#   카카오톡 로그인 전에는 Iris-EX 가 카카오톡 DB 를 기다리므로 000 이 정상입니다 (200 이 나오면 그것도 알려 주세요)
-iris-box iris-restart
-
-# 열린 포트 — qemu 는 127.0.0.1:3000 하나만 있어야 합니다
-lsof -nP -iTCP -sTCP:LISTEN | grep -i qemu
-
-# 자원
-ps -o rss=,%cpu= -p "$(cat "$IRIS_BOX_HOME/vm/qemu.pid")"
-du -h "$IRIS_BOX_HOME/vm/"*.qcow2
-
-# [5] 껐다 켜도 남는가
-echo 'echo mark-$(date +%s) > /data/local/tmp/marker; cat /data/local/tmp/marker; settings get secure android_id' | iris-box shell
-time iris-box down
-time iris-box up
-for i in $(seq 1 120); do iris-box status | grep -q '실행 중\|오류' && break; sleep 2; done
-echo 'cat /data/local/tmp/marker; settings get secure android_id' | iris-box shell    # 위와 같아야 합니다
-iris-box down
-```
-
-## 4. 보내 줄 것
-
-[실기 확인 결과 이슈](https://github.com/delivery-junior/Iris-Box/issues/new?template=field-report.yml) 나 메시지로:
-
-1. 0단계의 `sysctl kern.hv_support`, `uname -m`, `sw_vers`, Node 버전, `git log --oneline -1`
-2. 2단계의 `doctor` 출력 (CI 묶음을 썼다면 그렇다고)
-3. 3단계 명령의 출력 전체 — 특히 `time iris-box up`(QEMU 받는 줄 포함), `codesign`·`xattr` 출력, 상태가 바뀐 시각들, `[3]`·`[4]`·`[5]` 의 출력, `lsof` 줄, `ps` 값
-4. 막혔다면 `~/iris-box-test/home/vm/qemu.log` 와 `~/iris-box-test/home/vm/console.log`, 그리고 아래 "막혔을 때" 의 콘솔 출력
-
-**보내지 말 것**: `~/iris-box-test/home/.env` 와 `iris-box token` 출력(접속 토큰), `~/iris-box-test/home/vm/payload.tar`(토큰이 들어 있음).
-
-## 5. 치우기
-
-```sh
-iris-box down                      # 켜져 있으면
-pgrep -fl 'qemu-system.*iris-box'  # 아무것도 없어야 합니다
-rm -rf ~/iris-box-test             # Iris-Box 가 받은 QEMU(home/artifacts)도 여기서 함께 지워집니다
-unalias iris-box; unset IRIS_BOX_HOME ARCH QEMU Q
-```
-
-`~/iris-box-test` 밖에 남는 것은 이 확인을 위해 설치한 Node·git 뿐입니다.
-
-## 막혔을 때: QEMU 만으로 게스트가 켜지는지 (HVF)
-
-`iris-box up` 이 "QEMU 가 바로 끝났습니다" 나 시간 초과로 멈추면, 받은 QEMU 로 게스트 커널만 부팅해 봅니다. `-snapshot` 이라 이미지 파일은 바뀌지 않습니다.
-
-Apple Silicon:
-
-```sh
-cd ~/iris-box-test/guest
-"$Q" -machine virt,gic-version=max -accel hvf -cpu host -smp 2 -m 1G \
-  -nodefaults -display none -serial mon:stdio -snapshot \
-  -kernel vmlinuz -initrd initramfs \
-  -append "root=LABEL=irisbox-root rootfstype=ext4 modules=ext4 console=ttyAMA0 psi=1" \
-  -drive file=rootfs.qcow2,if=none,id=os,format=qcow2 -device virtio-blk-pci,drive=os,serial=irisbox-os
-```
-
-Intel: 위에서 `-machine q35`, `console=ttyS0` 로 바꿉니다.
-
-기대하는 것: 몇 초 안에 `OpenRC … is starting up Linux 6.18.…-lts (aarch64 또는 x86_64)` 와 `[ ok ]` 줄들.
-데이터 디스크를 붙이지 않았으므로 `Mounting Iris-Box data disk … data disk (serial=irisbox-data) not found` 실패는 정상입니다.
-로그인 화면은 없습니다(일부러 막아 둠). **끄기: `Ctrl-a` 를 누른 뒤 `x`.** `hvf` 오류가 나면 `-accel hvf` 를 `-accel tcg -cpu max` 로
-바꿔 한 번 더 해 보고(매우 느림) 두 결과를 모두 보내 주세요.
+보내도 되는 것은 위의 `qemu.log`, `console.log`, 화면 사진뿐입니다. 보내기 전에 텍스트 편집기로 열어 `TOKEN` 이라는 글자가 없는지 한 번 찾아봐 주세요.
+화면 사진에 대화 내용·전화번호가 보이면 가려 주세요.
 
 ## 알려진 위험과 막힐 만한 곳
 
-- **받은 QEMU 의 서명**: 임시 서명(ad-hoc)이라 "확인되지 않은 개발자" 류의 경고가 뜰 수 있습니다. 앱이 직접 받은 파일에는 격리 표시가 붙지 않아 경고 없이 돌 것으로 보지만 **실기에서 확인하지 않았습니다** — `xattr -l` 출력이 필요한 이유입니다.
-- **최소 macOS 판**: CI 가 빌드한 러너(macOS 15)의 Homebrew 라이브러리를 함께 넣어서, 그보다 오래된 macOS 에서는 돌지 않을 수 있습니다(미확인). `sw_vers` 를 꼭 보내 주세요.
-- **Apple Silicon 의 `gic-version=max`**: KVM 에서 쓰는 값을 그대로 썼습니다. HVF 에서 GIC 관련 오류가 나면 그 메시지가 필요합니다.
-- **Intel Mac**: 카카오톡(ARM 전용)은 x86_64 게스트 안에서 번역기를 거쳐 실행됩니다 (Linux x86_64 와 같음).
-- **메모리**: 기본 3 GB 를 VM 에 줍니다. 줄이려면 `.env` 에 `IRIS_BOX_VM_MEMORY=2G`(시험해 본 적 없는 값).
-- **잠자기**: Mac 이 잠들었다 깨면 게스트 시계가 뒤처질 수 있습니다. 게스트의 chrony 가 1초 넘게 차이 나면 한 번에 맞추게 해 두었지만 Mac 에서는 확인하지 않았습니다. 확인해 보려면 깨어난 뒤 `date -u +%s` 와 `echo 'date -u +%s' | iris-box shell` 을 비교해 주세요.
+- **받은 QEMU 의 서명**: 임시(ad-hoc) 서명이라 경고가 뜰 수 있습니다. 앱이 직접 받은 파일에는 격리 표시가 붙지 않아 경고 없이 돌 것으로 보지만 **확인하지 않았습니다.**
+- **최소 macOS 판**: QEMU 를 macOS 15 에서 빌드했습니다. 그보다 오래된 macOS 에서는 안 될 수 있습니다.
+- **Apple Silicon 의 VM 설정**: Linux(KVM)에서 쓰는 값(`gic-version=max`)을 HVF 에 그대로 썼습니다. 여기서 오류가 나면 `qemu.log` 가 꼭 필요합니다.
+- **메모리**: VM 에 3 GB 를 줍니다.
+- **잠자기**: Mac 이 잠들었다 깨면 VM 의 시계가 뒤처질 수 있습니다. 맞추도록 해 두었지만 Mac 에서 확인하지 않았습니다.
+- 개발자가 명령줄(`iris-box`)로 더 자세히 볼 때의 절차는 이 문서의 이전 판(git 기록)에 있습니다.
