@@ -46,7 +46,7 @@ const withAlive = (...alive: number[]): UserDataFs => ({
 });
 
 describe('설정 폴더 고르기·옮기기 (main/user-data.ts)', () => {
-  it('처음 설치: Electron 이 만든 빈 옛 폴더를 치우고 새 폴더를 쓴다', () => {
+  it('처음 설치: Electron이 만든 빈 옛 폴더를 치우고 새 폴더를 쓴다', () => {
     const { dir, old, next } = appData();
     mkdirSync(old, { recursive: true });
     expect(chooseUserData(dir, withAlive())).toEqual({ dir: next });
@@ -75,8 +75,8 @@ describe('설정 폴더 고르기·옮기기 (main/user-data.ts)', () => {
   });
 
   it.each([
-    ['떠 있는 rc.2 의 앱 하나만 잠금', 'host-4242', [4242], '다른 Iris-Box'],
-    ['pid 를 읽을 수 없는 잠금', 'weird', [], '다른 Iris-Box'],
+    ['떠 있는 rc.2의 앱 하나만 잠금', 'host-4242', [4242], '다른 Iris-Box'],
+    ['pid를 읽을 수 없는 잠금', 'weird', [], '다른 Iris-Box'],
     [
       '다른 컴퓨터가 적은 잠금 (공유 홈 폴더)',
       'elsewhere-4242',
@@ -98,7 +98,7 @@ describe('설정 폴더 고르기·옮기기 (main/user-data.ts)', () => {
     expect(existsSync(next)).toBe(false);
   });
 
-  it('남은 잠금(그 pid 가 죽었다)은 막지 않는다', () => {
+  it('남은 잠금(그 pid가 죽었다)은 막지 않는다', () => {
     const { dir, old, next } = appData();
     legacy(old);
     const fs: UserDataFs = { ...withAlive(), readlink: () => 'host-4242' };
@@ -135,7 +135,7 @@ describe('설정 폴더 고르기·옮기기 (main/user-data.ts)', () => {
       const choice = chooseUserData(dir, fs);
       expect(choice.dir).toBe(old);
       expect(choice.note).toContain(`(${code})`);
-      expect(choice.note).toContain('아무것도 지우지 않았고');
+      expect(choice.note).toContain('삭제한 것은 없으며');
       expect(readFileSync(join(old, 'vm', 'disk.qcow2'), 'utf8')).toBe('disk');
       expect(existsSync(next)).toBe(false);
     }
@@ -163,7 +163,7 @@ describe('설정 폴더 고르기·옮기기 (main/user-data.ts)', () => {
     mkdirSync(next);
     const choice = chooseUserData(dir, withAlive());
     expect(choice.dir).toBe(next);
-    expect(choice.note).toContain('둘 다');
+    expect(choice.note).toContain('모두 있어');
     expect(existsSync(join(old, '.env'))).toBe(true);
   });
 });
@@ -177,7 +177,7 @@ describe('settleUserData', () => {
   });
   const now = () => new Date('2026-12-07T00:00:00.000Z');
 
-  it('--user-data-dir 로 준 폴더(e2e)는 그대로 쓰고 옮기지 않는다', () => {
+  it('--user-data-dir로 준 폴더(e2e)는 그대로 쓰고 옮기지 않는다', () => {
     const { dir, old } = appData();
     legacy(old);
     const app = fakeApp(dir, true);
@@ -187,7 +187,7 @@ describe('settleUserData', () => {
     expect(existsSync(join(old, '.env'))).toBe(true);
   });
 
-  it('고른 폴더를 Electron 에 알리고, 한 일을 새 폴더의 로그에 한 줄 남긴다', () => {
+  it('고른 폴더를 Electron에 알리고, 한 일을 새 폴더의 로그에 한 줄 남긴다', () => {
     const { dir, old, next } = appData();
     legacy(old);
     const app = fakeApp(dir);

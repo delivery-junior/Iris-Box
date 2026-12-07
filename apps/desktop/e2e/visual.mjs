@@ -36,7 +36,7 @@ const update = process.argv.includes('--update');
 
 /**
  * 실행 화면(WP-12): 홈(정상·빈), 처음 설정 3단계(받을 것), 화면 보기, 설정. ready 는 그릴 것이 다 왔는지 기다리고,
- * 처음 설정은 홈의 "처음 설정 시작"에서 3단계까지 눌러 간다.
+ * 처음 설정은 홈의 "초기 설정 시작"에서 3단계까지 눌러 간다.
  */
 const RUNTIME_SHOTS = [
   {
@@ -49,23 +49,23 @@ const RUNTIME_SHOTS = [
     name: 'home-empty',
     hash: '#home-empty',
     ready: (page) =>
-      page.getByText('처음 설정이 아직 끝나지 않았습니다').waitFor(),
+      page.getByText('초기 설정이 아직 완료되지 않았습니다').waitFor(),
   },
   {
     name: 'setup-download',
     hash: '#setup',
     fullPage: true,
     ready: async (page) => {
-      await page.getByRole('button', { name: '처음 설정 시작' }).click();
+      await page.getByRole('button', { name: '초기 설정 시작' }).click();
       // 진짜 체크 상자는 모양 상자 아래에 있다 — 이름표를 누른다 (사람이 누르는 곳)
       await page
-        .getByText('위 내용을 읽었고, 잃어도 되는 계정으로 시작합니다.')
+        .getByText('위 내용을 읽었으며, 잃어도 되는 계정으로 시작합니다.')
         .click();
       const next = page.getByRole('button', { name: '다음' });
       await next.click();
-      await page.getByText('이 컴퓨터는 vm 방식으로 실행합니다.').waitFor();
+      await page.getByText('이 컴퓨터에서는 vm 방식으로 실행합니다.').waitFor();
       await next.click();
-      await page.getByRole('table', { name: '받을 것' }).waitFor();
+      await page.getByRole('table', { name: '다운로드할 파일' }).waitFor();
       // 단계가 바뀌면 포커스가 제목으로 간다 — 포커스 테두리 없이 찍는다
       await page.evaluate(() => document.activeElement?.blur());
     },
@@ -80,7 +80,7 @@ const RUNTIME_SHOTS = [
     hash: '#settings',
     fullPage: true,
     ready: (page) =>
-      page.getByRole('radiogroup', { name: '편집기 고르기' }).waitFor(),
+      page.getByRole('radiogroup', { name: '편집기 선택' }).waitFor(),
   },
 ];
 
@@ -224,5 +224,5 @@ try {
 assert.deepEqual(
   failures,
   [],
-  `화면이 기준 그림과 다릅니다. 실제·차이 그림: ${actualDir}\n의도한 변화라면 apps/desktop/e2e/visual/README.md 대로 기준 그림을 고칩니다.`
+  `화면이 기준 그림과 다릅니다. 실제·차이 그림: ${actualDir}\n의도한 변화라면 apps/desktop/e2e/visual/README.md대로 기준 그림을 고칩니다.`
 );

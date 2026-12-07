@@ -381,7 +381,7 @@ export function startMain(electron: ElectronLike, config: MainConfig): boolean {
         ...(latest
           ? [
               {
-                label: `새 버전 ${latest.version} 내려받기…`,
+                label: `새 버전 ${latest.version} 다운로드…`,
                 click: () => {
                   openRelease(latest);
                 },
@@ -404,7 +404,7 @@ export function startMain(electron: ElectronLike, config: MainConfig): boolean {
             ]
           : []),
         { type: 'separator' },
-        { label: '끝내기', click: () => app.quit() },
+        { label: '종료', click: () => app.quit() },
       ])
     );
   };
@@ -424,7 +424,7 @@ export function startMain(electron: ElectronLike, config: MainConfig): boolean {
     if (!electron.Notification.isSupported()) return;
     const notice = new electron.Notification({
       title: `Iris-Box 새 버전 ${release.version}`,
-      body: '눌러서 릴리스 페이지를 엽니다. 받은 설치 파일로 직접 설치합니다.',
+      body: '클릭하면 릴리스 페이지가 열립니다. 설치 파일을 다운로드해 직접 설치해 주세요.',
     });
     notice.on('click', () => {
       openRelease(release);

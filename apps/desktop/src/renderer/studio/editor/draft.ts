@@ -239,7 +239,7 @@ export function newFeature(
           args: 'optional',
         },
         steps: [{ type: 'reply', template: 'reply' }],
-        templates: { reply: '{nickname}님, {command} 를 받았습니다. {args}' },
+        templates: { reply: '{nickname}님, {command}를 받았습니다. {args}' },
       };
     case 'join':
       return {
@@ -260,7 +260,7 @@ export function newFeature(
           { type: 'send', to: { kind: 'scopeRooms' }, template: 'notice' },
         ],
         templates: {
-          notice: '좋은 아침입니다. 오늘은 {now|date:"M월 D일 dddd"} 입니다.',
+          notice: '좋은 아침입니다. 오늘은 {now|date:"M월 D일 dddd"}입니다.',
         },
       };
   }

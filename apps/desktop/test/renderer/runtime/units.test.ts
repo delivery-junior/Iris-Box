@@ -98,16 +98,16 @@ describe('글자 서식', () => {
 });
 
 describe('오류 글', () => {
-  it('not-implemented 는 정해진 안내, 그 밖은 백엔드의 한 줄', () => {
+  it('not-implemented는 정해진 안내, 그 밖은 백엔드의 한 줄', () => {
     const notImplemented = Object.assign(new Error('x'), {
       code: 'not-implemented',
     });
     expect(isNotImplemented(notImplemented)).toBe(true);
     expect(errorText(notImplemented)).toBe(
-      '이 판의 백엔드는 아직 이 기능을 처리하지 않습니다.'
+      '이 버전에서는 아직 지원하지 않는 기능입니다.'
     );
-    expect(errorText(new Error('연결이 끊겼습니다.'))).toBe(
-      '연결이 끊겼습니다.'
+    expect(errorText(new Error('연결이 끊어졌습니다.'))).toBe(
+      '연결이 끊어졌습니다.'
     );
     expect(errorText(new Error(''))).toMatch(/알 수 없는 오류/);
     expect(errorText('문자열')).toMatch(/알 수 없는 오류/);
@@ -134,7 +134,7 @@ describe('상태 태그의 색 — 주황은 상태색이 아니다', () => {
   });
 });
 
-describe('지원 현황은 docs/VERIFICATION.md 의 현황표와 같다', () => {
+describe('지원 현황은 docs/VERIFICATION.md의 현황표와 같다', () => {
   const doc = readFileSync(join(REPO, 'docs/VERIFICATION.md'), 'utf8');
   const rows = doc
     .split('\n')
@@ -183,10 +183,10 @@ describe('처음 설정 — 이어 하기', () => {
   it('받을 것 표: 미정 · 받음 · 받을 것, 안드로이드 이미지 줄', () => {
     const rows = artifactRows(ARTIFACTS.artifacts);
     expect(rows.map((r) => [r.name, r.size, r.tag.text])).toEqual([
-      ['QEMU', '미정', '받을 곳 미정'],
-      ['scrcpy 5.0.1', '17.9MB', '받을 것'],
-      ['Iris-EX APK 0.1.0', '20.0MB', '받음'],
-      ['안드로이드 이미지 (redroid)', '약 0.87GB', '받을 것'],
+      ['QEMU', '미정', '출처 미정'],
+      ['scrcpy 5.0.1', '17.9MB', '대기'],
+      ['Iris-EX APK 0.1.0', '20.0MB', '완료'],
+      ['안드로이드 이미지 (redroid)', '약 0.87GB', '대기'],
     ]);
   });
 });
@@ -194,9 +194,9 @@ describe('처음 설정 — 이어 하기', () => {
 describe('연결 입력 검사', () => {
   it('새 연결은 토큰이 있어야 하고, 고칠 때는 없어도 된다', () => {
     expect(validateDraft({ name: ' ', url: '', token: '' }, true)).toEqual({
-      name: '이름을 넣어 주세요.',
-      url: '주소를 넣어 주세요.',
-      token: '토큰을 넣어 주세요.',
+      name: '이름을 입력해 주세요.',
+      url: '주소를 입력해 주세요.',
+      token: '토큰을 입력해 주세요.',
     });
     expect(
       validateDraft({ name: 'a', url: 'https://h:1', token: '' }, false)
@@ -208,12 +208,12 @@ describe('연결 입력 검사', () => {
 });
 
 describe('오픈 소스 라이선스 목록', () => {
-  it('licenses.data.ts 가 패키지 정보에서 만든 것과 같다 (다르면 licenses.ts 를 다시 돌린다)', async () => {
+  it('licenses.data.ts가 패키지 정보에서 만든 것과 같다 (다르면 licenses.ts를 다시 돌린다)', async () => {
     const committed = readFileSync(join(REPO, DATA_FILE), 'utf8');
     expect(committed).toBe(await render());
   });
 
-  it('Electron 판은 lockfile 의 것', () => {
+  it('Electron 판은 lockfile의 것', () => {
     const lock = JSON.parse(
       readFileSync(join(REPO, 'package-lock.json'), 'utf8')
     );
@@ -377,16 +377,20 @@ describe('활동 기록 — 저장', () => {
 describe('활동 기록 — 되풀이 · 긴 줄 · 저장 실패', () => {
   it('되풀이되는 진행만, 잠깐 사이일 때만 한 줄로 — 상태 변화는 같은 글이어도 따로', () => {
     const log = createActivityLog(memoryStore());
-    log.add({ text: '받는 중', atMs: 0, collapse: true });
-    log.add({ text: '받는 중', atMs: REPEAT_WINDOW_MS - 1, collapse: true });
-    log.add({ text: '받는 중', atMs: REPEAT_WINDOW_MS, collapse: true });
-    log.add({ text: '안드로이드 켜짐', atMs: REPEAT_WINDOW_MS + 1 });
-    log.add({ text: '안드로이드 켜짐', atMs: REPEAT_WINDOW_MS + 2 });
+    log.add({ text: '다운로드 중', atMs: 0, collapse: true });
+    log.add({
+      text: '다운로드 중',
+      atMs: REPEAT_WINDOW_MS - 1,
+      collapse: true,
+    });
+    log.add({ text: '다운로드 중', atMs: REPEAT_WINDOW_MS, collapse: true });
+    log.add({ text: '안드로이드 실행 중', atMs: REPEAT_WINDOW_MS + 1 });
+    log.add({ text: '안드로이드 실행 중', atMs: REPEAT_WINDOW_MS + 2 });
     expect(log.entries().map((e) => [e.atMs, e.text])).toEqual([
-      [REPEAT_WINDOW_MS + 2, '안드로이드 켜짐'],
-      [REPEAT_WINDOW_MS + 1, '안드로이드 켜짐'],
-      [REPEAT_WINDOW_MS, '받는 중'],
-      [0, '받는 중'],
+      [REPEAT_WINDOW_MS + 2, '안드로이드 실행 중'],
+      [REPEAT_WINDOW_MS + 1, '안드로이드 실행 중'],
+      [REPEAT_WINDOW_MS, '다운로드 중'],
+      [0, '다운로드 중'],
     ]);
   });
 
@@ -399,9 +403,9 @@ describe('활동 기록 — 되풀이 · 긴 줄 · 저장 실패', () => {
     };
     const log = createActivityLog(store);
     const heard: string[] = [];
-    log.subscribe(() => heard.push('바뀜'));
+    log.subscribe(() => heard.push('변경됨'));
     log.add({ text: '가'.repeat(ACTIVITY_TEXT_LIMIT + 5), atMs: 1 });
-    expect(heard).toEqual(['바뀜']);
+    expect(heard).toEqual(['변경됨']);
     expect(log.entries()[0]?.text).toBe(`${'가'.repeat(ACTIVITY_TEXT_LIMIT)}…`);
   });
 });

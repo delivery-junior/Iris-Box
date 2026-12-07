@@ -12,7 +12,13 @@ import { EDITOR_STORAGE_KEY } from '../../../src/renderer/runtime/index.ts';
 import { HOSTS_GATE } from '../../../src/renderer/studio/copy.ts';
 import { HandEdited } from '../../../src/renderer/studio/HandEdited.tsx';
 import { fakeStudio, project, rooms } from './fixtures.ts';
-import { renderInStudio, renderStudio, toast } from './render.tsx';
+import {
+  bodyButton,
+  findBodyButton,
+  renderInStudio,
+  renderStudio,
+  toast,
+} from './render.tsx';
 
 afterEach(() => {
   cleanup();
@@ -48,21 +54,18 @@ function denied() {
 }
 
 describe('허용 주소를 확인하기 전에는 봇을 켜지 않는다 (확인 여부는 백엔드가 안다)', () => {
-  it('샌드박스의 봇 시작: 백엔드가 확인 전이라고 하면 알리고 설정 → 허용 주소로, bot.start 는 부르지 않는다', async () => {
+  it('샌드박스의 봇 시작: 백엔드가 확인 전이라고 하면 알리고 설정 → 허용 주소로, bot.start는 부르지 않는다', async () => {
     const rpc = fakeStudio({
       'studio.project': withHosts(false),
       'bot.status': stopped,
       'bot.start': started,
     });
     const { openHosts } = renderStudio('sandbox', rpc);
-    fireEvent.click(await screen.findByRole('button', { name: '봇 시작' }));
+    fireEvent.click(await findBodyButton('봇 시작'));
     await toast(HOSTS_GATE.title);
     expect(openHosts).toHaveBeenCalledTimes(1);
     expect(rpc.paramsOf('bot.start')).toEqual([]);
-    expect(
-      (screen.getByRole('button', { name: '봇 시작' }) as HTMLButtonElement)
-        .disabled
-    ).toBe(false);
+    expect(bodyButton('봇 시작').disabled).toBe(false);
   });
 
   it('로그의 봇 시작: 확인했으면(또는 백엔드가 알려 주지 않으면) 켠다', async () => {
@@ -73,7 +76,7 @@ describe('허용 주소를 확인하기 전에는 봇을 켜지 않는다 (확�
         'bot.start': started,
       });
       const { openHosts } = renderStudio('logs', rpc);
-      fireEvent.click(await screen.findByRole('button', { name: '봇 시작' }));
+      fireEvent.click(await findBodyButton('봇 시작'));
       await waitFor(() =>
         expect(rpc.paramsOf('bot.start')).toEqual([{ projectId: 'p1' }])
       );
@@ -82,7 +85,7 @@ describe('허용 주소를 확인하기 전에는 봇을 켜지 않는다 (확�
     }
   });
 
-  it('봇을 켤 때마다 프로젝트를 다시 읽는다 — Studio 를 연 뒤 생긴 허용 주소도 막는다', async () => {
+  it('봇을 켤 때마다 프로젝트를 다시 읽는다 — Studio를 연 뒤 생긴 허용 주소도 막는다', async () => {
     let reads = 0;
     const rpc = fakeStudio({
       'studio.project': () => {
@@ -95,13 +98,13 @@ describe('허용 주소를 확인하기 전에는 봇을 켜지 않는다 (확�
       'bot.start': started,
     });
     const { openHosts } = renderStudio('sandbox', rpc);
-    fireEvent.click(await screen.findByRole('button', { name: '봇 시작' }));
+    fireEvent.click(await findBodyButton('봇 시작'));
     await toast(HOSTS_GATE.title);
     expect(openHosts).toHaveBeenCalledTimes(1);
     expect(rpc.paramsOf('bot.start')).toEqual([]);
   });
 
-  it('읽은 뒤 바뀌어 bot.start 가 denied 로 거절하면 백엔드의 문장으로 같은 안내', async () => {
+  it('읽은 뒤 바뀌어 bot.start가 denied로 거절하면 백엔드의 문장으로 같은 안내', async () => {
     const rpc = fakeStudio({
       'studio.project': withHosts(true),
       'bot.status': stopped,
@@ -110,7 +113,7 @@ describe('허용 주소를 확인하기 전에는 봇을 켜지 않는다 (확�
       },
     });
     const { openHosts } = renderStudio('sandbox', rpc);
-    fireEvent.click(await screen.findByRole('button', { name: '봇 시작' }));
+    fireEvent.click(await findBodyButton('봇 시작'));
     await toast('허용 주소를 이 컴퓨터에서 확인하기 전에는');
     expect(openHosts).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole('alert')).toBeNull();
@@ -148,7 +151,7 @@ describe('허용 주소를 확인하기 전에는 봇을 켜지 않는다 (확�
       'bot.start': started,
     });
     renderStudio('logs', rpc);
-    fireEvent.click(await screen.findByRole('button', { name: '봇 시작' }));
+    fireEvent.click(await findBodyButton('봇 시작'));
     await toast('봇을 시작하지 못했습니다');
     expect(rpc.paramsOf('bot.start')).toEqual([]);
   });
@@ -203,7 +206,7 @@ describe('편집기로 열기는 설정에서 고른 편집기를 넘긴다', ()
     return rpc;
   }
 
-  it('고른 편집기가 있으면 editor 로', async () => {
+  it('고른 편집기가 있으면 editor로', async () => {
     window.localStorage.setItem(EDITOR_STORAGE_KEY, 'cursor');
     const rpc = open();
     await waitFor(() =>

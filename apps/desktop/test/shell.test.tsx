@@ -35,7 +35,7 @@ function emptyClient(): RpcClient {
   };
 }
 
-const WAITING = '백엔드와 연결하는 중입니다.';
+const WAITING = '백엔드에 연결하는 중입니다.';
 
 // ── Root: 포트를 받아 연결한다 ───────────────────────────────────────────
 function fakeWindow() {
@@ -157,7 +157,7 @@ describe('Root', () => {
     expect(screen.queryByTestId('backend-version')).toBeNull();
   });
 
-  it('main 이 백엔드를 다시 띄운다고 알리면 포트의 close 를 기다리지 않고 끊고, 새 포트로 다시 잇는다', async () => {
+  it('main이 백엔드를 다시 띄운다고 알리면 포트의 close를 기다리지 않고 끊고, 새 포트로 다시 잇는다', async () => {
     const fake = fakeWindow();
     render(<Root target={fake.target} />);
     const first = fake.arrive();
@@ -181,7 +181,7 @@ describe('Root', () => {
     );
   });
 
-  it('main 이 백엔드를 포기하면(failed) 끊고 기다리는 상태로 둔다', async () => {
+  it('main이 백엔드를 포기하면(failed) 끊고 기다리는 상태로 둔다', async () => {
     const fake = fakeWindow();
     render(<Root target={fake.target} />);
     const port = fake.arrive();
@@ -219,7 +219,7 @@ describe('Root', () => {
     expect(port.sent).toHaveLength(0);
   });
 
-  it('target 이 바뀐 뒤에 늦게 처리된 옛 인사로 연결된 것처럼 되지 않는다', async () => {
+  it('target이 바뀐 뒤에 늦게 처리된 옛 인사로 연결된 것처럼 되지 않는다', async () => {
     const first = fakeWindow();
     const second = fakeWindow();
     const view = render(<Root target={first.target} />);
@@ -277,20 +277,20 @@ describe('Root', () => {
     expect(fake.listeners.size).toBe(0);
   });
 
-  it('preload 가 없으면 "앱 밖에서 열림"을 보여 준다', () => {
+  it('preload가 없으면 "앱 밖에서 열림"을 보여 준다', () => {
     const target: BridgedWindow = {
       addEventListener: vi.fn(),
       removeEventListener: vi.fn(),
     };
     render(<Root target={target} />);
     expect(
-      screen.getByText('이 화면은 Iris-Box 앱 안에서만 백엔드와 연결됩니다.')
+      screen.getByText('이 화면은 Iris-Box 앱에서 열어야 백엔드에 연결됩니다.')
     ).toBeTruthy();
   });
 });
 
-describe('Root 의 백엔드 상태 · 테마', () => {
-  it('main 이 알려 준 상태를 위 막대와 띠에 보여 준다', () => {
+describe('Root의 백엔드 상태 · 테마', () => {
+  it('main이 알려 준 상태를 위 막대와 띠에 보여 준다', () => {
     const fake = fakeWindow();
     render(<Root target={fake.target} />);
     const topbar = () => screen.getByTestId('topbar-status').textContent;
@@ -301,11 +301,11 @@ describe('Root 의 백엔드 상태 · 테마', () => {
     fake.status({ state: 'restarting', secretProtection: 'os' });
     expect(topbar()).toBe('백엔드 다시 시작 중');
     expect(screen.getByRole('alert').textContent).toContain(
-      '백엔드가 멈췄습니다'
+      '백엔드가 중지되어'
     );
   });
 
-  it('테마를 바꾸면 main 에도 알린다 (거절돼도 화면은 그대로)', async () => {
+  it('테마를 바꾸면 main에도 알린다 (거절돼도 화면은 그대로)', async () => {
     const fake = fakeWindow();
     fake.windowControl.mockRejectedValueOnce(new Error('refused'));
     render(<Root target={fake.target} />);
@@ -359,7 +359,7 @@ describe('Shell (화면 틀)', () => {
       screen.getByRole('button', { name: '홈' }).getAttribute('aria-current')
     ).toBeNull();
     expect(screen.getByRole('main', { name: '방' })).toBeTruthy();
-    expect(screen.getByText('아직 만들지 않은 화면입니다')).toBeTruthy();
+    expect(screen.getByText('준비 중인 화면입니다')).toBeTruthy();
     expect(screen.queryByRole('heading', { name: '홈' })).toBeNull();
   });
 
@@ -400,7 +400,7 @@ describe('Shell (화면 틀)', () => {
     expect(screen.getByRole('heading', { name: '화면 보기' })).toBeTruthy();
     act(() => screen.getByRole('button', { name: '설정' }).click());
     expect(screen.getByTestId('secret-protection').textContent).toBe(
-      '파일 권한만'
+      '파일 권한'
     );
     // 설정의 테마와 위 막대의 테마가 같은 값이다
     fireEvent.click(screen.getByRole('radio', { name: '어둡게' }));
@@ -411,7 +411,7 @@ describe('Shell (화면 틀)', () => {
     await waitFor(() => expect(client.call).toHaveBeenCalled());
   });
 
-  it('처음 화면을 고를 수 있고, 앱 밖에서는 테마를 main 에 알리지 않는다', () => {
+  it('처음 화면을 고를 수 있고, 앱 밖에서는 테마를 main에 알리지 않는다', () => {
     render(
       <Shell connection={waiting} status={undefined} initialRoute="settings" />
     );
@@ -420,7 +420,7 @@ describe('Shell (화면 틀)', () => {
     expect(document.documentElement.dataset.theme).toBe('light');
   });
 
-  it('저장해 둔 테마를 처음 그릴 때 main 에 알린다', () => {
+  it('저장해 둔 테마를 처음 그릴 때 main에 알린다', () => {
     window.localStorage.setItem(THEME_STORAGE_KEY, 'dark');
     const onTheme = vi.fn();
     render(<Shell connection={waiting} status={undefined} onTheme={onTheme} />);
@@ -466,7 +466,7 @@ describe('BackendBand', () => {
       <BackendBand status={{ state: 'failed', secretProtection: 'weak' }} />
     );
     const alert = screen.getByRole('alert');
-    expect(alert.textContent).toContain('앱을 끝내고 다시 열어 주세요');
+    expect(alert.textContent).toContain('앱을 종료한 뒤 다시 실행해 주세요');
     expect(alert.querySelector('.dj-tag')!.className).toBe('dj-tag dj-tag-bad');
     const status = screen.getByRole('status');
     expect(status.textContent).toContain('파일 권한(0600)');
@@ -488,7 +488,7 @@ describe('BackendBand', () => {
 });
 
 describe('진입 파일 (renderer/main.tsx)', () => {
-  it('#root 에 화면을 그린다', async () => {
+  it('#root에 화면을 그린다', async () => {
     const root = document.createElement('div');
     root.id = 'root';
     document.body.append(root);
@@ -498,7 +498,7 @@ describe('진입 파일 (renderer/main.tsx)', () => {
     expect(screen.getByRole('heading', { name: '홈' })).toBeTruthy();
     // jsdom 에는 preload 가 없다
     expect(
-      screen.getByText('이 화면은 Iris-Box 앱 안에서만 백엔드와 연결됩니다.')
+      screen.getByText('이 화면은 Iris-Box 앱에서 열어야 백엔드에 연결됩니다.')
     ).toBeTruthy();
   });
 });

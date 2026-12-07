@@ -75,7 +75,7 @@ function add(host: string, ports = '', note = '') {
 }
 
 describe('허용 주소', () => {
-  it('"설정 → 허용 주소" 로 왔으면 그 자리로 옮기고 포커스를 둔다', async () => {
+  it('"설정 → 허용 주소"로 왔으면 그 자리로 옮기고 포커스를 둔다', async () => {
     const scroll = vi.fn();
     Element.prototype.scrollIntoView = scroll;
     try {
@@ -92,13 +92,13 @@ describe('허용 주소', () => {
     await screen.findByText(ALLOWED.noProject);
   });
 
-  it('2.6 의 설명을 위에 두고, 비었으면 공개 주소로만 요청한다고 적는다', async () => {
+  it('2.6의 설명을 위에 두고, 비었으면 공개 주소로만 요청한다고 적는다', async () => {
     section({});
     expect(await table()).toBeTruthy();
     for (const line of ALLOWED.explain)
       expect(screen.getByText(line)).toBeTruthy();
     expect(
-      screen.getByText(/HTTP 단계는 공개 주소로만 요청합니다/)
+      screen.getByText(/HTTP 요청 동작은 공개 주소로만 요청을 보냅니다/)
     ).toBeTruthy();
     expect(document.getElementById(ALLOWED_HOSTS_ANCHOR)).toBeTruthy();
     expect(button('저장').disabled).toBe(true);
@@ -112,7 +112,7 @@ describe('허용 주소', () => {
             code: 'P001',
             severity: 'warning',
             path: '/network/allowedHosts/1/host',
-            message: '`8.8.8.8` 는 공개 주소라 적지 않아도 요청할 수 있습니다.',
+            message: '`8.8.8.8`는 공개 주소라 적지 않아도 요청할 수 있습니다.',
           },
           {
             code: 'F001',
@@ -128,14 +128,16 @@ describe('허용 주소', () => {
     add('8.8.8.8');
     const rows = within(await table()).getAllByRole('row');
     expect(rows.map((r) => r.textContent)).toEqual([
-      '호스트포트메모지우기',
-      'nas.home.arpa5000집 NAS지우기',
-      '8.8.8.880, 443 (기본)—지우기',
+      '호스트포트메모삭제',
+      'nas.home.arpa5000집 NAS삭제',
+      '8.8.8.880, 443 (기본값)—삭제',
     ]);
-    expect(screen.getByText('저장하지 않은 변경이 있습니다.')).toBeTruthy();
+    expect(
+      screen.getByText('저장하지 않은 변경 사항이 있습니다.')
+    ).toBeTruthy();
     fireEvent.click(button('저장'));
     const dialog = await screen.findByRole('dialog', {
-      name: '이 주소들을 허용할까요?',
+      name: '이 주소를 허용할까요?',
     });
     expect(document.activeElement?.textContent).toBe('취소');
     expect(within(dialog).getByText('nas.home.arpa')).toBeTruthy();
@@ -208,7 +210,7 @@ describe('허용 주소', () => {
     await table();
     expect(screen.getByText('오류').className).toBe('dj-tag dj-tag-bad');
     expect(screen.queryByTestId('allowed-ack')).toBeNull();
-    fireEvent.click(button('nas.home.arpa 지우기'));
+    fireEvent.click(button('nas.home.arpa 삭제'));
     fireEvent.click(button('저장'));
     expect(screen.queryByRole('dialog')).toBeNull();
     expect((await screen.findByRole('alert')).textContent).toContain(
@@ -234,11 +236,11 @@ describe('허용 주소', () => {
     const ack = await screen.findByTestId('allowed-ack');
     expect(ack.getAttribute('role')).toBe('alert');
     expect(within(ack).getByText('192.168.0.20')).toBeTruthy();
-    expect(within(ack).getByText('꼭 확인').className).toBe(
+    expect(within(ack).getByText('필수 확인').className).toBe(
       'dj-tag dj-tag-warn'
     );
     fireEvent.click(
-      within(ack).getByRole('button', { name: '이 주소들을 허용합니다' })
+      within(ack).getByRole('button', { name: '이 주소를 허용합니다' })
     );
     await waitFor(() => expect(screen.queryByTestId('allowed-ack')).toBeNull());
     expect(acks(client)).toEqual([
@@ -257,12 +259,12 @@ describe('허용 주소', () => {
     section({});
     await table();
     add('*.home.arpa');
-    expect(screen.getByText(/별표\(\*\)는 받지 않습니다/)).toBeTruthy();
+    expect(screen.getByText(/별표\(\*\)는 사용할 수 없습니다/)).toBeTruthy();
     add('nas', 'x');
-    expect(screen.getByText(/1~65535 의 숫자/)).toBeTruthy();
+    expect(screen.getByText(/1~65535 범위의 숫자/)).toBeTruthy();
     add('nas', '80');
     add('nas');
-    expect(screen.getByText(/이미 있는 호스트입니다/)).toBeTruthy();
+    expect(screen.getByText(/이미 추가된 호스트입니다/)).toBeTruthy();
     // 같은 호스트를 지우고 메모만 다르게 다시 넣으면 바뀐 것으로 본다
     cleanup();
     section({
@@ -274,7 +276,7 @@ describe('허용 주소', () => {
       }),
     });
     await table();
-    fireEvent.click(button('nas.home.arpa 지우기'));
+    fireEvent.click(button('nas.home.arpa 삭제'));
     add('nas.home.arpa', '5000', '다른 메모');
     expect(button('저장').disabled).toBe(false);
     cleanup();
@@ -288,7 +290,7 @@ describe('허용 주소', () => {
     });
     await table();
     expect(
-      screen.getByText('허용 주소는 20개까지 적을 수 있습니다.')
+      screen.getByText('허용 주소는 최대 20개까지 추가할 수 있습니다.')
     ).toBeTruthy();
     expect(button('추가').disabled).toBe(true);
   });
@@ -347,7 +349,7 @@ describe('허용 주소', () => {
 });
 
 describe('허용 주소 — 저장의 안전', () => {
-  it('저장 직전에 프로젝트를 다시 읽어 network 만 바꾼다 (그 사이 다른 곳의 변경을 덮지 않는다)', async () => {
+  it('저장 직전에 프로젝트를 다시 읽어 network만 바꾼다 (그 사이 다른 곳의 변경을 덮지 않는다)', async () => {
     let reads = 0;
     const { client } = section({
       'studio.project': () => {
@@ -364,7 +366,7 @@ describe('허용 주소 — 저장의 안전', () => {
       },
     });
     await table();
-    fireEvent.click(button('nas.home.arpa 지우기'));
+    fireEvent.click(button('nas.home.arpa 삭제'));
     fireEvent.click(button('저장'));
     expect(await screen.findByText('저장했습니다.')).toBeTruthy();
     const call = client.calls.find((c) => c.method === 'studio.saveProject')
@@ -385,7 +387,7 @@ describe('허용 주소 — 저장의 안전', () => {
       }),
     });
     await screen.findByTestId('allowed-ack');
-    fireEvent.click(button('nas.home.arpa 지우기'));
+    fireEvent.click(button('nas.home.arpa 삭제'));
     fireEvent.click(button('저장'));
     expect(await screen.findByText('저장했습니다.')).toBeTruthy();
     const ack = screen.getByTestId('allowed-ack');
@@ -411,7 +413,7 @@ describe('허용 주소 — 저장의 안전', () => {
     });
     const ack = await screen.findByTestId('allowed-ack');
     fireEvent.click(
-      within(ack).getByRole('button', { name: '이 주소들을 허용합니다' })
+      within(ack).getByRole('button', { name: '이 주소를 허용합니다' })
     );
     await waitFor(() => expect(screen.queryByTestId('allowed-ack')).toBeNull());
     const call = client.calls.find(
@@ -424,7 +426,7 @@ describe('허용 주소 — 저장의 안전', () => {
     });
   });
 
-  it('이미 확인했으면 확인 카드가 없고, 이 앱의 localStorage 는 보지 않는다', async () => {
+  it('이미 확인했으면 확인 카드가 없고, 이 앱의 localStorage는 보지 않는다', async () => {
     window.localStorage.setItem('iris-box.allowedHosts.ack.p1', 'x');
     section({ 'studio.project': () => withHosts(false) });
     expect(await screen.findByTestId('allowed-ack')).toBeTruthy();
@@ -458,7 +460,7 @@ describe('허용 주소 — 저장의 안전', () => {
     expect(within(ack).getByText('10.0.0.9')).toBeTruthy();
     fail = false;
     fireEvent.click(
-      within(ack).getByRole('button', { name: '이 주소들을 허용합니다' })
+      within(ack).getByRole('button', { name: '이 주소를 허용합니다' })
     );
     await waitFor(() => expect(screen.queryByTestId('allowed-ack')).toBeNull());
     const [first, second] = acks(client);
@@ -484,7 +486,7 @@ describe('허용 주소 — 저장의 안전', () => {
     });
     fireEvent.click(
       within(await screen.findByTestId('allowed-ack')).getByRole('button', {
-        name: '이 주소들을 허용합니다',
+        name: '이 주소를 허용합니다',
       })
     );
     expect(await screen.findByText(ALLOWED.ackStale)).toBeTruthy();
@@ -497,7 +499,7 @@ describe('허용 주소 — 저장의 안전', () => {
     answer = true;
     fireEvent.click(
       within(screen.getByTestId('allowed-ack')).getByRole('button', {
-        name: '이 주소들을 허용합니다',
+        name: '이 주소를 허용합니다',
       })
     );
     await waitFor(() => expect(screen.queryByTestId('allowed-ack')).toBeNull());

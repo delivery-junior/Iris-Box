@@ -72,15 +72,15 @@ describe('빈 화면', () => {
     renderStudio('features', withProjects([]).rpc);
     expect(await screen.findByText('아직 봇 프로젝트가 없습니다')).toBeTruthy();
     expect(
-      screen.getByText('폴더 고르기 창은 앱에서만 열립니다.')
+      screen.getByText('폴더 선택 창은 앱에서만 열 수 있습니다.')
     ).toBeTruthy();
     expect(button('새 봇 만들기').disabled).toBe(true);
     expect(button('기존 폴더 열기').disabled).toBe(true);
   });
 
-  it('"새 봇 만들기" 는 주황 채움 하나, "기존 폴더 열기" 는 선 단추', async () => {
+  it('"새 봇 만들기"는 주황 채움 하나, "기존 폴더 열기"는 선 단추', async () => {
     renderStudio('features', withProjects([]).rpc, grant('g'));
-    await screen.findByText(/새 봇을 만들거나, 전에 만든 봇 폴더를 열어/);
+    await screen.findByText(/새 봇을 만들거나 기존 봇 폴더를 열어/);
     expect(button('새 봇 만들기').className).toContain('dj-btn-accent');
     expect(button('기존 폴더 열기').className).toContain('dj-btn-line');
   });
@@ -106,11 +106,11 @@ describe('새 봇 만들기', () => {
       ).toBe('local')
     );
     expect(
-      within(dialog).getByText(/문서 › Iris-Box 에서 열립니다/)
+      within(dialog).getByText(/문서 › Iris-Box 위치에서 열립니다/)
     ).toBeTruthy();
-    expect(within(dialog).getByText(/인터넷에서 내려받습니다/)).toBeTruthy();
+    expect(within(dialog).getByText(/인터넷에서 다운로드합니다/)).toBeTruthy();
     fireEvent.click(
-      within(dialog).getByRole('button', { name: '만들 곳 고르고 만들기' })
+      within(dialog).getByRole('button', { name: '위치 선택 후 만들기' })
     );
     await toast('"핑 봇" 봇을 만들었습니다');
     expect(pick).toHaveBeenCalledWith('project-dir');
@@ -135,9 +135,9 @@ describe('새 봇 만들기', () => {
     renderStudio('features', withProjects([]).rpc, pick);
     const dialog = await openCreate();
     fireEvent.submit(dialog.querySelector('form') as HTMLFormElement);
-    expect(within(dialog).getByText('봇 이름을 적어 주세요.')).toBeTruthy();
+    expect(within(dialog).getByText('봇 이름을 입력해 주세요.')).toBeTruthy();
     expect(
-      within(dialog).getByText(/폴더 이름으로 쓸 수 없습니다/)
+      within(dialog).getByText(/폴더 이름으로 사용할 수 없습니다/)
     ).toBeTruthy();
     expect(pick).not.toHaveBeenCalled();
     fireEvent.change(within(dialog).getByLabelText('봇 이름'), {
@@ -147,10 +147,10 @@ describe('새 봇 만들기', () => {
       target: { value: 'a/b' },
     });
     expect(
-      within(dialog).getByText(/폴더 이름으로 쓸 수 없습니다/)
+      within(dialog).getByText(/폴더 이름으로 사용할 수 없습니다/)
     ).toBeTruthy();
     fireEvent.click(
-      within(dialog).getByRole('button', { name: '만들 곳 고르고 만들기' })
+      within(dialog).getByRole('button', { name: '위치 선택 후 만들기' })
     );
     expect(pick).not.toHaveBeenCalled();
     // 고친 폴더 이름은 이름을 바꿔도 그대로
@@ -164,7 +164,7 @@ describe('새 봇 만들기', () => {
       (within(dialog).getByLabelText('폴더 이름') as HTMLInputElement).value
     ).toBe('my-bot');
     expect(
-      within(dialog).queryByText(/폴더 이름으로 쓸 수 없습니다/)
+      within(dialog).queryByText(/폴더 이름으로 사용할 수 없습니다/)
     ).toBeNull();
     fireEvent.click(within(dialog).getByRole('button', { name: '취소' }));
     expect(screen.queryByRole('dialog')).toBeNull();
@@ -182,7 +182,7 @@ describe('새 봇 만들기', () => {
       target: { value: '봇' },
     });
     const submit = within(dialog).getByRole('button', {
-      name: '만들 곳 고르고 만들기',
+      name: '위치 선택 후 만들기',
     });
     fireEvent.click(submit);
     await waitFor(() => expect(pick).toHaveBeenCalledTimes(1));
@@ -197,7 +197,7 @@ describe('새 봇 만들기', () => {
     expect(rpc.paramsOf('studio.createProject')).toEqual([]);
     expect(screen.getByRole('dialog')).toBeTruthy();
     expect(within(dialog).getByRole('status').textContent).toContain(
-      '만들 곳을 고르지 않아 아무것도 만들지 않았습니다'
+      '위치를 선택하지 않아 아무것도 만들지 않았습니다'
     );
   });
 
@@ -212,7 +212,7 @@ describe('새 봇 만들기', () => {
       target: { value: '봇' },
     });
     fireEvent.click(
-      within(dialog).getByRole('button', { name: '만들 곳 고르고 만들기' })
+      within(dialog).getByRole('button', { name: '위치 선택 후 만들기' })
     );
     const busy = await within(dialog).findByRole('button', {
       name: '만드는 중…',
@@ -271,7 +271,7 @@ describe('새 봇 만들기', () => {
       target: { value: '봇' },
     });
     fireEvent.click(
-      within(dialog).getByRole('button', { name: '만들 곳 고르고 만들기' })
+      within(dialog).getByRole('button', { name: '위치 선택 후 만들기' })
     );
     await toast('"봇" 봇을 만들었습니다');
     expect(rpc.paramsOf('studio.createProject')[0]?.connectionProfile).toBe(
@@ -311,13 +311,13 @@ describe('새 봇 만들기', () => {
       target: { value: '봇' },
     });
     fireEvent.click(
-      within(dialog).getByRole('button', { name: '만들 곳 고르고 만들기' })
+      within(dialog).getByRole('button', { name: '위치 선택 후 만들기' })
     );
     await waitFor(() =>
       expect(
         (
           within(dialog).getByRole('button', {
-            name: '만들 곳 고르고 만들기',
+            name: '위치 선택 후 만들기',
           }) as HTMLButtonElement
         ).disabled
       ).toBe(false)
@@ -443,23 +443,23 @@ describe('프로젝트 띠', () => {
     ).toBeTruthy();
   });
 
-  it('꺼져 있으면 "봇 켜기"(허용 주소 문을 지나) → 켜짐, 켜져 있으면 "봇 끄기"', async () => {
+  it('꺼져 있으면 "봇 시작"(허용 주소 문을 지나) → 켜짐, 켜져 있으면 "봇 중지"', async () => {
     const { rpc } = withProjects(rows.slice(0, 1), {
       'bot.status': () => ({ state: 'stopped', restartPending: false }),
     });
     renderStudio('features', rpc);
     const bar = await screen.findByRole('region', { name: '봇 프로젝트' });
-    await within(bar).findByText('꺼짐');
-    fireEvent.click(within(bar).getByRole('button', { name: '봇 켜기' }));
+    await within(bar).findByText('중지됨');
+    fireEvent.click(within(bar).getByRole('button', { name: '봇 시작' }));
     await within(bar).findByText('실행 중');
     expect(rpc.paramsOf('bot.start')).toEqual([{ projectId: 'p1' }]);
-    fireEvent.click(within(bar).getByRole('button', { name: '봇 끄기' }));
-    await within(bar).findByText('끄는 중');
+    fireEvent.click(within(bar).getByRole('button', { name: '봇 중지' }));
+    await within(bar).findByText('중지 중');
     expect(rpc.paramsOf('bot.stop')).toEqual([{ projectId: 'p1' }]);
     expect(
       (
         within(bar).getByRole('button', {
-          name: '봇 끄기',
+          name: '봇 중지',
         }) as HTMLButtonElement
       ).disabled
     ).toBe(true);
@@ -477,25 +477,25 @@ describe('프로젝트 띠', () => {
     });
     renderStudio('features', rpc);
     const bar = await screen.findByRole('region', { name: '봇 프로젝트' });
-    await within(bar).findByText('꺼짐');
-    fireEvent.click(within(bar).getByRole('button', { name: '봇 켜기' }));
+    await within(bar).findByText('중지됨');
+    fireEvent.click(within(bar).getByRole('button', { name: '봇 시작' }));
     await toast(/허용 주소/);
     expect(rpc.paramsOf('bot.start')).toEqual([]);
-    expect(within(bar).getByText('꺼짐')).toBeTruthy();
+    expect(within(bar).getByText('중지됨')).toBeTruthy();
   });
 
   it('켜기·끄기에 실패하면 알림', async () => {
     const { rpc } = withProjects(rows.slice(0, 1), {
       'bot.status': () => ({ state: 'stopped', restartPending: false }),
       'bot.start': () => {
-        throw new Error('접속 정보 "local" 를 찾을 수 없습니다.');
+        throw new Error('접속 정보 "local"를 찾을 수 없습니다.');
       },
     });
     renderStudio('features', rpc);
     const bar = await screen.findByRole('region', { name: '봇 프로젝트' });
-    await within(bar).findByText('꺼짐');
-    fireEvent.click(within(bar).getByRole('button', { name: '봇 켜기' }));
-    await toast('봇을 켜지 못했습니다');
+    await within(bar).findByText('중지됨');
+    fireEvent.click(within(bar).getByRole('button', { name: '봇 시작' }));
+    await toast('봇을 시작하지 못했습니다');
     await toast(/접속 정보 "local"/);
     cleanup();
 
@@ -507,8 +507,8 @@ describe('프로젝트 띠', () => {
     renderStudio('features', stopFails.rpc);
     const bar2 = await screen.findByRole('region', { name: '봇 프로젝트' });
     await within(bar2).findByText('실행 중');
-    fireEvent.click(within(bar2).getByRole('button', { name: '봇 끄기' }));
-    await toast('봇을 끄지 못했습니다');
+    fireEvent.click(within(bar2).getByRole('button', { name: '봇 중지' }));
+    await toast('봇을 중지하지 못했습니다');
   });
 
   it('처음 켤 때: 설치 중이면 무엇을 하는지 + 로그의 마지막 줄, 빌드 중이면 그 안내 (기능 화면에서만)', async () => {
@@ -519,7 +519,7 @@ describe('프로젝트 띠', () => {
     const bar = await screen.findByRole('region', { name: '봇 프로젝트' });
     const status = await within(bar).findByRole('status');
     expect(status.textContent).toContain(
-      '처음 한 번 필요한 것을 내려받아 설치하는 중입니다'
+      '처음 한 번, 필요한 구성 요소를 다운로드해 설치하는 중입니다'
     );
     expect(within(bar).getByText('설치 중')).toBeTruthy();
     await waitFor(() => expect(rpc.listeners('bot.log')).toBe(1));
@@ -530,7 +530,7 @@ describe('프로젝트 띠', () => {
         line: 'added 194 packages in 4s',
       })
     );
-    expect(within(bar).getByLabelText('마지막 줄').textContent).toBe(
+    expect(within(bar).getByLabelText('마지막 로그').textContent).toBe(
       'added 194 packages in 4s'
     );
     act(() =>
@@ -540,7 +540,7 @@ describe('프로젝트 띠', () => {
       })
     );
     expect(within(bar).getByRole('status').textContent).toContain(
-      '코드를 빌드하고 봇을 띄우는 중입니다'
+      '코드를 빌드하고 봇을 시작하는 중입니다'
     );
     cleanup();
 
@@ -573,7 +573,7 @@ describe('프로젝트 띠', () => {
     expect(alert.textContent).toContain('인터넷 연결을 확인한 뒤');
     fireEvent.click(within(alert).getByRole('button', { name: '로그 보기' }));
     expect(navigate).toHaveBeenCalledWith('logs');
-    expect(within(bar).getByRole('button', { name: '봇 켜기' })).toBeTruthy();
+    expect(within(bar).getByRole('button', { name: '봇 시작' })).toBeTruthy();
     cleanup();
 
     renderStudio(
@@ -584,11 +584,11 @@ describe('프로젝트 띠', () => {
     );
     const quiet = await screen.findByRole('region', { name: '봇 프로젝트' });
     expect((await within(quiet).findByRole('alert')).textContent).toContain(
-      '멈춤'
+      '비정상 종료'
     );
   });
 
-  it('봇 상태를 아직 모르면 태그 없이 "봇 끄기" 를 끈다', async () => {
+  it('봇 상태를 아직 모르면 태그 없이 "봇 중지"를 끈다', async () => {
     const wait = deferred<never>();
     const { rpc } = withProjects(rows.slice(0, 1), {
       'bot.status': () => wait.promise,
@@ -598,7 +598,7 @@ describe('프로젝트 띠', () => {
     expect(
       (
         within(bar).getByRole('button', {
-          name: '봇 끄기',
+          name: '봇 중지',
         }) as HTMLButtonElement
       ).disabled
     ).toBe(true);
@@ -618,7 +618,7 @@ describe('다른 화면에서 만들기·열기, 늦은 응답', () => {
       target: { value: '핑 봇' },
     });
     fireEvent.click(
-      within(dialog).getByRole('button', { name: '만들 곳 고르고 만들기' })
+      within(dialog).getByRole('button', { name: '위치 선택 후 만들기' })
     );
     await waitFor(() => expect(navigate).toHaveBeenCalledWith('features'));
     cleanup();
@@ -653,8 +653,8 @@ describe('다른 화면에서 만들기·열기, 늦은 응답', () => {
     );
     renderStudio('features', rpc);
     const bar = await screen.findByRole('region', { name: '봇 프로젝트' });
-    await within(bar).findByText('꺼짐');
-    fireEvent.click(within(bar).getByRole('button', { name: '봇 켜기' }));
+    await within(bar).findByText('중지됨');
+    fireEvent.click(within(bar).getByRole('button', { name: '봇 시작' }));
     await waitFor(() =>
       expect(rpc.paramsOf('bot.start')).toEqual([{ projectId: 'p1' }])
     );
@@ -665,12 +665,12 @@ describe('다른 화면에서 만들기·열기, 늦은 응답', () => {
       expect(rpc.paramsOf('bot.status').at(-1)).toEqual({ projectId: 'p2' })
     );
     const bar2 = await screen.findByRole('region', { name: '봇 프로젝트' });
-    await within(bar2).findByText('꺼짐');
+    await within(bar2).findByText('중지됨');
     await act(async () =>
       start.resolve({ state: 'running', restartPending: false })
     );
     expect(within(bar2).queryByText('실행 중')).toBeNull();
-    expect(within(bar2).getByText('꺼짐')).toBeTruthy();
+    expect(within(bar2).getByText('중지됨')).toBeTruthy();
   });
 });
 

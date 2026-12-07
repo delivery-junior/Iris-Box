@@ -33,11 +33,11 @@ describe('홈 — 정상', () => {
   it('네 칸의 상태 태그가 표의 색과 같다 (주황 없음)', async () => {
     const client = fakeClient(happyHandlers());
     render(<Home client={client} />);
-    await waitFor(() => expect(tag('kpi-android').textContent).toBe('켜짐'));
+    await waitFor(() => expect(tag('kpi-android').textContent).toBe('실행 중'));
     expect(tag('kpi-android').className).toBe('dj-tag dj-tag-good');
     expect(tag('kpi-kakao').textContent).toBe('로그인됨');
     expect(tag('kpi-kakao').className).toBe('dj-tag dj-tag-good');
-    expect(tag('kpi-iris').textContent).toBe('응답함');
+    expect(tag('kpi-iris').textContent).toBe('연결됨');
     await waitFor(() => expect(tag('kpi-bot').textContent).toBe('실행 중'));
     expect(tag('kpi-bot').className).toBe('dj-tag dj-tag-good');
     expect(document.querySelector('[class*="accent"]')).toBeNull();
@@ -47,7 +47,7 @@ describe('홈 — 정상', () => {
     expect(screen.getByText('0.1.0 · 감지 방식 inotify')).toBeTruthy();
     expect(screen.getByText('프로젝트 막내봇')).toBeTruthy();
     expect(
-      screen.getByText('설계 단계의 앱입니다. 운영에 쓰지 마세요.')
+      screen.getByText('개발 중인 시제품입니다. 실제 운영에는 사용하지 마세요.')
     ).toBeTruthy();
     expect((await screen.findByTestId('backend-version')).textContent).toBe(
       '0.0.1'
@@ -68,10 +68,10 @@ describe('홈 — 정상', () => {
     );
     expect(within(rows[1] as HTMLElement).getByText('400000001')).toBeTruthy();
     expect(
-      within(rows[2] as HTMLElement).getByText('인증서 다름').className
+      within(rows[2] as HTMLElement).getByText('인증서 불일치').className
     ).toBe('dj-tag dj-tag-bad');
     expect(within(rows[2] as HTMLElement).getByText('—')).toBeTruthy();
-    const checks = await screen.findByRole('list', { name: '점검' });
+    const checks = await screen.findByRole('list', { name: '점검 결과' });
     // 고른 방식(vm)의 줄만
     expect(within(checks).getAllByRole('listitem')).toHaveLength(2);
     expect(within(checks).getByText('주의').className).toBe(
@@ -97,7 +97,7 @@ describe('홈 — 정상', () => {
       })
     );
     render(<Home client={client} />);
-    const checks = await screen.findByRole('list', { name: '점검' });
+    const checks = await screen.findByRole('list', { name: '점검 결과' });
     expect(within(checks).getByText('direct ·')).toBeTruthy();
     // 고른 방식이 없으므로 가속도 없다
     expect(await screen.findByText('vm')).toBeTruthy();
@@ -180,14 +180,14 @@ describe('홈 — 정상', () => {
         exitCode: 1,
       });
     });
-    expect(tag('kpi-android').textContent).toBe('끄는 중');
+    expect(tag('kpi-android').textContent).toBe('중지 중');
     expect(tag('kpi-bot').className).toBe('dj-tag dj-tag-bad');
   });
 
   it('"다시 점검"은 상태·연결·점검·왕복을 다시 부른다', async () => {
     const client = fakeClient(happyHandlers());
     render(<Home client={client} />);
-    await waitFor(() => expect(tag('kpi-android').textContent).toBe('켜짐'));
+    await waitFor(() => expect(tag('kpi-android').textContent).toBe('실행 중'));
     fireEvent.click(screen.getByRole('button', { name: '다시 점검' }));
     await waitFor(() => expect(client.count('runtime.status')).toBe(2));
     expect(client.count('iris.connections')).toBe(2);
@@ -196,8 +196,8 @@ describe('홈 — 정상', () => {
   });
 });
 
-describe('홈 — 처음 설정 이어 하기', () => {
-  it('안드로이드는 준비됐지만 카카오톡 로그인이 남았으면 "처음 설정 이어 하기"', async () => {
+describe('홈 — 초기 설정 계속', () => {
+  it('안드로이드는 준비됐지만 카카오톡 로그인이 남았으면 "초기 설정 계속"', async () => {
     render(
       <Home
         client={fakeClient(
@@ -210,10 +210,10 @@ describe('홈 — 처음 설정 이어 하기', () => {
       />
     );
     fireEvent.click(
-      await screen.findByRole('button', { name: '처음 설정 이어 하기' })
+      await screen.findByRole('button', { name: '초기 설정 계속' })
     );
     expect(
-      await screen.findByRole('heading', { name: '처음 설정' })
+      await screen.findByRole('heading', { name: '초기 설정' })
     ).toBeTruthy();
     expect(
       await screen.findByRole('heading', { name: '카카오톡 설치' })
@@ -222,10 +222,8 @@ describe('홈 — 처음 설정 이어 하기', () => {
 
   it('로그인까지 끝났으면 보이지 않는다', async () => {
     render(<Home client={fakeClient(happyHandlers())} />);
-    await waitFor(() => expect(tag('kpi-android').textContent).toBe('켜짐'));
-    expect(
-      screen.queryByRole('button', { name: '처음 설정 이어 하기' })
-    ).toBeNull();
+    await waitFor(() => expect(tag('kpi-android').textContent).toBe('실행 중'));
+    expect(screen.queryByRole('button', { name: '초기 설정 계속' })).toBeNull();
   });
 
   it('이벤트로 받은 새 상태를 늦게 온 옛 답이 덮지 않는다', async () => {
@@ -245,12 +243,12 @@ describe('홈 — 처음 설정 이어 하기', () => {
       late.resolve(status());
       await late.promise;
     });
-    expect(tag('kpi-android').textContent).toBe('끄는 중');
+    expect(tag('kpi-android').textContent).toBe('중지 중');
   });
 });
 
 describe('홈 — 켜기·끄기', () => {
-  it('켜져 있으면 "안드로이드 끄기"가 runtime.down 을 부른다', async () => {
+  it('켜져 있으면 "안드로이드 중지"가 runtime.down을 부른다', async () => {
     const client = fakeClient(
       happyHandlers({
         'runtime.down': () =>
@@ -258,14 +256,14 @@ describe('홈 — 켜기·끄기', () => {
       })
     );
     render(<Home client={client} />);
-    await waitFor(() => expect(tag('kpi-android').textContent).toBe('켜짐'));
-    fireEvent.click(screen.getByRole('button', { name: '안드로이드 끄기' }));
-    await waitFor(() => expect(tag('kpi-android').textContent).toBe('꺼짐'));
-    const up = screen.getByRole('button', { name: '안드로이드 켜기' });
+    await waitFor(() => expect(tag('kpi-android').textContent).toBe('실행 중'));
+    fireEvent.click(screen.getByRole('button', { name: '안드로이드 중지' }));
+    await waitFor(() => expect(tag('kpi-android').textContent).toBe('중지됨'));
+    const up = screen.getByRole('button', { name: '안드로이드 시작' });
     expect((up as HTMLButtonElement).disabled).toBe(false);
   });
 
-  it('꺼져 있으면 "안드로이드 켜기"가 runtime.up, 실패하면 그 자리에 오류', async () => {
+  it('꺼져 있으면 "안드로이드 시작"이 runtime.up, 실패하면 그 자리에 오류', async () => {
     const client = fakeClient(
       happyHandlers({
         'runtime.status': () =>
@@ -283,7 +281,7 @@ describe('홈 — 켜기·끄기', () => {
     await waitFor(() => expect(tag('kpi-android').textContent).toBe('오류'));
     expect(tag('kpi-android').className).toBe('dj-tag dj-tag-bad');
     expect(screen.getByText('부팅 시간 초과')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: '안드로이드 켜기' }));
+    fireEvent.click(screen.getByRole('button', { name: '안드로이드 시작' }));
     expect((await screen.findByRole('alert')).textContent).toContain(
       '켜지 못했습니다.'
     );
@@ -304,7 +302,7 @@ describe('홈 — 켜기·끄기', () => {
     expect(
       (
         screen.getByRole('button', {
-          name: '안드로이드 켜기',
+          name: '안드로이드 시작',
         }) as HTMLButtonElement
       ).disabled
     ).toBe(true);
@@ -312,7 +310,7 @@ describe('홈 — 켜기·끄기', () => {
 });
 
 describe('홈 — 빈 · 불러오는 중 · 오류', () => {
-  it('아직 준비 전이면 빈 상태와 "처음 설정 시작" 하나, 누르면 설정 마법사', async () => {
+  it('아직 준비 전이면 빈 상태와 "초기 설정 시작" 하나, 누르면 설정 마법사', async () => {
     const client = fakeClient(
       happyHandlers({
         'runtime.status': () => absentStatus(),
@@ -321,29 +319,29 @@ describe('홈 — 빈 · 불러오는 중 · 오류', () => {
     );
     render(<Home client={client} />);
     const empty = await screen.findByRole('region', {
-      name: '아직 안드로이드가 준비되지 않았습니다',
+      name: '안드로이드가 아직 준비되지 않았습니다',
     });
     expect(screen.queryByTestId('kpi-android')).toBeNull();
     fireEvent.click(
-      within(empty).getByRole('button', { name: '처음 설정 시작' })
+      within(empty).getByRole('button', { name: '초기 설정 시작' })
     );
     expect(
-      await screen.findByRole('heading', { name: '처음 설정' })
+      await screen.findByRole('heading', { name: '초기 설정' })
     ).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: '나중에 하기' }));
     expect(await screen.findByRole('heading', { name: '홈' })).toBeTruthy();
     // 위 막대의 단추로도 연다
     await screen.findByRole('region', {
-      name: '아직 안드로이드가 준비되지 않았습니다',
+      name: '안드로이드가 아직 준비되지 않았습니다',
     });
-    const [top] = screen.getAllByRole('button', { name: '처음 설정 시작' });
+    const [top] = screen.getAllByRole('button', { name: '초기 설정 시작' });
     fireEvent.click(top as HTMLElement);
     expect(
-      await screen.findByRole('heading', { name: '처음 설정' })
+      await screen.findByRole('heading', { name: '초기 설정' })
     ).toBeTruthy();
   });
 
-  it('준비 전이어도 다른 곳의 Iris 에 연결되어 있으면 빈 상태가 아니다', async () => {
+  it('준비 전이어도 다른 곳의 Iris에 연결되어 있으면 빈 상태가 아니다', async () => {
     render(
       <Home
         client={fakeClient(
@@ -354,7 +352,7 @@ describe('홈 — 빈 · 불러오는 중 · 오류', () => {
     await waitFor(() =>
       expect(tag('kpi-android').textContent).toBe('준비 안 됨')
     );
-    expect(tag('kpi-kakao').textContent).toBe('설치 안 됨');
+    expect(tag('kpi-kakao').textContent).toBe('미설치');
     expect(tag('kpi-iris').textContent).toBe('응답 없음');
   });
 
@@ -369,7 +367,9 @@ describe('홈 — 빈 · 불러오는 중 · 오류', () => {
       })
     );
     render(<Home client={client} />);
-    await waitFor(() => expect(tag('kpi-kakao').textContent).toBe('로그인 전'));
+    await waitFor(() =>
+      expect(tag('kpi-kakao').textContent).toBe('로그인 필요')
+    );
     expect(tag('kpi-kakao').className).toBe('dj-tag dj-tag-warn');
     expect(screen.getByText('0.2.0')).toBeTruthy();
     act(() =>
@@ -381,11 +381,11 @@ describe('홈 — 빈 · 불러오는 중 · 오류', () => {
         })
       )
     );
-    expect(tag('kpi-kakao').textContent).toBe('확인 못 함');
+    expect(tag('kpi-kakao').textContent).toBe('확인 불가');
     expect(tag('kpi-kakao').className).toBe('dj-tag');
   });
 
-  it('불러오는 중에는 실제 배치와 같은 자리 표시 (0.3초 늦게 나타나는 것은 SkelGroup 의 몫)', async () => {
+  it('불러오는 중에는 실제 배치와 같은 자리 표시 (0.3초 늦게 나타나는 것은 SkelGroup의 몫)', async () => {
     const slow = deferred<ReturnType<typeof status>>();
     render(
       <Home
@@ -403,7 +403,7 @@ describe('홈 — 빈 · 불러오는 중 · 오류', () => {
       slow.resolve(status());
       await slow.promise;
     });
-    expect(tag('kpi-android').textContent).toBe('켜짐');
+    expect(tag('kpi-android').textContent).toBe('실행 중');
     expect(document.querySelector('[aria-busy="true"]')).toBeNull();
   });
 
@@ -438,21 +438,21 @@ describe('홈 — 빈 · 불러오는 중 · 오류', () => {
     fireEvent.click(
       within(statusAlert).getByRole('button', { name: '다시 시도' })
     );
-    await waitFor(() => expect(tag('kpi-android').textContent).toBe('켜짐'));
+    await waitFor(() => expect(tag('kpi-android').textContent).toBe('실행 중'));
   });
 
   it('이 판의 백엔드에 아직 없는 기능은 오류가 아니라 안내로 (백엔드 자리 표시 영역)', async () => {
     // 처리기가 하나도 없는 백엔드 — 지금의 main
     render(<Home client={fakeClient({})} />);
     const notes = await screen.findAllByText(
-      '이 판의 백엔드는 아직 이 기능을 처리하지 않습니다.'
+      '이 버전에서는 아직 지원하지 않는 기능입니다.'
     );
     expect(notes.length).toBeGreaterThan(0);
     expect(screen.queryByRole('alert')).toBeNull();
     expect(
       (
         screen.getByRole('button', {
-          name: '처음 설정 시작',
+          name: '초기 설정 시작',
         }) as HTMLButtonElement
       ).disabled
     ).toBe(true);
@@ -475,7 +475,7 @@ describe('홈 — 빈 · 불러오는 중 · 오류', () => {
       })
     );
     const second = render(<Home client={failing} />);
-    expect(await screen.findByText('알 수 없음')).toBeTruthy();
+    expect(await screen.findByText('확인 불가')).toBeTruthy();
     second.unmount();
 
     const botFails = fakeClient(
@@ -486,13 +486,13 @@ describe('홈 — 빈 · 불러오는 중 · 오류', () => {
       })
     );
     render(<Home client={botFails} />);
-    expect(await screen.findByText('알 수 없음')).toBeTruthy();
+    expect(await screen.findByText('확인 불가')).toBeTruthy();
   });
 
   it('백엔드와 이어지기 전에는 기다린다는 안내만, 앱 밖이면 그렇게', () => {
     const first = render(<Home client={undefined} />);
     expect(screen.getByRole('status').textContent).toBe(
-      '백엔드와 연결하는 중입니다.'
+      '백엔드에 연결하는 중입니다.'
     );
     expect(
       (screen.getByRole('button', { name: '다시 점검' }) as HTMLButtonElement)
@@ -501,7 +501,7 @@ describe('홈 — 빈 · 불러오는 중 · 오류', () => {
     first.unmount();
     render(<Home client={undefined} unavailable />);
     expect(screen.getByRole('status').textContent).toBe(
-      '이 화면은 Iris-Box 앱 안에서만 백엔드와 연결됩니다.'
+      '이 화면은 Iris-Box 앱에서 열어야 백엔드에 연결됩니다.'
     );
   });
 
@@ -512,12 +512,12 @@ describe('홈 — 빈 · 불러오는 중 · 오류', () => {
     );
     render(<Home client={undefined} />);
     const region = screen.getByRole('region', {
-      name: '처음 설정이 아직 끝나지 않았습니다',
+      name: '초기 설정이 아직 완료되지 않았습니다',
     });
     expect(
       (
         within(region).getByRole('button', {
-          name: '03 받을 것부터 이어 하기',
+          name: '03 파일 다운로드부터 계속',
         }) as HTMLButtonElement
       ).disabled
     ).toBe(true);
@@ -572,7 +572,7 @@ describe('홈 — 활동 기록', () => {
     expect(rows()).toEqual([
       ['14:00:09', '<b>경고</b>'],
       ['14:00:02', '부팅 기다리는 중'],
-      ['14:00:01', '안드로이드 끄는 중'],
+      ['14:00:01', '안드로이드 중지 중'],
       ['2026-12-06 23:59:58', '어제의 오류'],
     ]);
     // HTML 로 해석하지 않는다
@@ -581,7 +581,7 @@ describe('홈 — 활동 기록', () => {
     ).toBeNull();
     expect(
       screen.getByText(
-        '새 기록이 위에 옵니다. 최근 100줄까지 이 컴퓨터에 남깁니다.'
+        '최신 기록이 맨 위에 표시됩니다. 최근 100줄까지 이 컴퓨터에 보관합니다.'
       )
     ).toBeTruthy();
   });
@@ -589,7 +589,7 @@ describe('홈 — 활동 기록', () => {
   it('길면 칸 안에서 넘기고(키보드로도 닿게), 100줄까지만 남긴다, 잇달아 같은 진행은 한 줄', async () => {
     const client = fakeClient(happyHandlers());
     render(<Home client={client} />);
-    await waitFor(() => expect(tag('kpi-android').textContent).toBe('켜짐'));
+    await waitFor(() => expect(tag('kpi-android').textContent).toBe('실행 중'));
     act(() => {
       for (let i = 0; i < 120; i += 1) {
         vi.setSystemTime(at(7, 14, 0, 0) + i * 1000);
@@ -615,7 +615,7 @@ describe('홈 — 활동 기록', () => {
       message: '부팅 시간 초과',
     };
     const view = render(<Home client={first} />);
-    await waitFor(() => expect(tag('kpi-android').textContent).toBe('켜짐'));
+    await waitFor(() => expect(tag('kpi-android').textContent).toBe('실행 중'));
     act(() => first.emit('app.log', line));
     expect(rows()).toEqual([['14:30:00', '부팅 시간 초과']]);
 
@@ -634,7 +634,7 @@ describe('홈 — 활동 기록', () => {
       second.emit('runtime.statusChanged', status());
     });
     expect(rows()).toEqual([
-      ['14:31:00', '안드로이드 켜짐'],
+      ['14:31:00', '안드로이드 실행 중'],
       ['14:30:00', '부팅 시간 초과'],
     ]);
 
@@ -642,7 +642,7 @@ describe('홈 — 활동 기록', () => {
     view.unmount();
     render(<Home client={fakeClient(happyHandlers())} />);
     expect(rows()).toEqual([
-      ['14:31:00', '안드로이드 켜짐'],
+      ['14:31:00', '안드로이드 실행 중'],
       ['14:30:00', '부팅 시간 초과'],
     ]);
   });
@@ -664,13 +664,15 @@ describe('홈 — 처음 설정 진행', () => {
   beforeEach(() => window.localStorage.clear());
 
   const progress = () =>
-    screen.findByRole('region', { name: '처음 설정이 아직 끝나지 않았습니다' });
+    screen.findByRole('region', {
+      name: '초기 설정이 아직 완료되지 않았습니다',
+    });
   const stepRows = (region: HTMLElement) =>
     within(within(region).getByRole('list', { name: '설정 단계' }))
       .getAllByRole('listitem')
       .map((li) => li.textContent);
 
-  it('아무것도 하지 않았으면 7단계와 "처음 설정 시작" 하나, "나중에 하기" 뒤에도 그대로', async () => {
+  it('아무것도 하지 않았으면 7단계와 "초기 설정 시작" 하나, "나중에 하기" 뒤에도 그대로', async () => {
     render(
       <Home
         client={fakeClient(
@@ -683,22 +685,22 @@ describe('홈 — 처음 설정 진행', () => {
     );
     const region = await progress();
     expect(stepRows(region)).toEqual([
-      '01알아 둘 것지금',
-      '02이 컴퓨터 점검',
-      '03받을 것',
-      '04안드로이드 켜기',
+      '01시작 전 안내진행 중',
+      '02시스템 점검',
+      '03파일 다운로드',
+      '04안드로이드 시작',
       '05카카오톡 설치',
       '06로그인',
       '07연결 확인',
     ]);
     expect(
       within(region).getByText(
-        '7단계 중 0단계를 마쳤습니다. 마지막 단계까지 마치면 홈에 실행 상태가 보입니다.'
+        '7단계 중 0단계를 완료했습니다. 모든 단계를 완료하면 홈에 실행 상태가 표시됩니다.'
       )
     ).toBeTruthy();
     // 다음에 할 일 하나: 위 막대에 켜기·끄기 단추가 없다
     expect(
-      screen.getAllByRole('button', { name: '처음 설정 시작' })
+      screen.getAllByRole('button', { name: '초기 설정 시작' })
     ).toHaveLength(1);
     expect(
       screen.queryByRole('button', { name: /안드로이드 (켜기|끄기)/ })
@@ -708,9 +710,9 @@ describe('홈 — 처음 설정 진행', () => {
     expect(screen.getByRole('region', { name: '활동 기록' })).toBeTruthy();
 
     fireEvent.click(
-      within(region).getByRole('button', { name: '처음 설정 시작' })
+      within(region).getByRole('button', { name: '초기 설정 시작' })
     );
-    await screen.findByRole('heading', { name: '알아 둘 것' });
+    await screen.findByRole('heading', { name: '시작 전 안내' });
     fireEvent.click(
       screen.getByRole('checkbox', { name: /잃어도 되는 계정으로 시작합니다/ })
     );
@@ -718,12 +720,12 @@ describe('홈 — 처음 설정 진행', () => {
     // 끝났다고 보지 않는다 — 동의한 1단계만 끝남, 2단계부터 이어 한다
     const again = await progress();
     expect(stepRows(again).slice(0, 2)).toEqual([
-      '01알아 둘 것끝남',
-      '02이 컴퓨터 점검지금',
+      '01시작 전 안내완료',
+      '02시스템 점검진행 중',
     ]);
     expect(
       within(again).getByRole('button', {
-        name: '02 이 컴퓨터 점검부터 이어 하기',
+        name: '02 시스템 점검부터 계속',
       })
     ).toBeTruthy();
     expect(screen.queryByTestId('kpi-android')).toBeNull();
@@ -733,31 +735,31 @@ describe('홈 — 처음 설정 진행', () => {
     // 예전에는 연결이 하나 있거나 안드로이드가 준비 전(absent)이 아니면 곧바로 실행 상태 홈을 보였다
     render(<Home client={fakeClient(happyHandlers())} />);
     const region = await progress();
-    expect(stepRows(region).at(-1)).toBe('07연결 확인지금');
-    expect(within(region).getAllByText('끝남')).toHaveLength(6);
+    expect(stepRows(region).at(-1)).toBe('07연결 확인진행 중');
+    expect(within(region).getAllByText('완료')).toHaveLength(6);
     expect(screen.queryByTestId('kpi-android')).toBeNull();
     expect(screen.queryByRole('region', { name: '연결' })).toBeNull();
     fireEvent.click(
-      within(region).getByRole('button', { name: '07 연결 확인부터 이어 하기' })
+      within(region).getByRole('button', { name: '07 연결 확인부터 계속' })
     );
     expect(
       await screen.findByRole('heading', { name: '연결 확인' })
     ).toBeTruthy();
     // Iris-EX 가 응답하면 7단계가 끝나고, 홈으로 가면 실행 상태
     const finish = (await screen.findByRole('button', {
-      name: '홈으로',
+      name: '홈으로 이동',
     })) as HTMLButtonElement;
     await waitFor(() => expect(finish.disabled).toBe(false));
     fireEvent.click(finish);
-    await waitFor(() => expect(tag('kpi-android').textContent).toBe('켜짐'));
+    await waitFor(() => expect(tag('kpi-android').textContent).toBe('실행 중'));
     expect(
       screen.queryByRole('region', {
-        name: '처음 설정이 아직 끝나지 않았습니다',
+        name: '초기 설정이 아직 완료되지 않았습니다',
       })
     ).toBeNull();
   });
 
-  it('앱을 다시 열면 저장해 둔 단계에서 이어 한다 (받을 것부터)', async () => {
+  it('앱을 다시 열면 저장해 둔 단계에서 이어 한다 (파일 다운로드부터)', async () => {
     window.localStorage.setItem(
       'iris-box.setup',
       JSON.stringify({ path: 'local', done: ['notice', 'check'] })
@@ -771,14 +773,14 @@ describe('홈 — 처음 설정 진행', () => {
     );
     const region = await progress();
     fireEvent.click(
-      within(region).getByRole('button', { name: '03 받을 것부터 이어 하기' })
+      within(region).getByRole('button', { name: '03 파일 다운로드부터 계속' })
     );
     expect(
-      await screen.findByRole('heading', { name: '받을 것' })
+      await screen.findByRole('heading', { name: '파일 다운로드' })
     ).toBeTruthy();
   });
 
-  it('이미 있는 Iris 에 연결하는 길이면 그 세 단계', async () => {
+  it('기존 Iris에 연결하는 길이면 그 세 단계', async () => {
     window.localStorage.setItem(
       'iris-box.setup',
       JSON.stringify({ path: 'remote', done: ['notice', 'check'] })
@@ -792,9 +794,9 @@ describe('홈 — 처음 설정 진행', () => {
     );
     const region = await progress();
     expect(stepRows(region)).toEqual([
-      '01알아 둘 것끝남',
-      '02이 컴퓨터 점검끝남',
-      '07이미 있는 Iris 에 연결지금',
+      '01시작 전 안내완료',
+      '02시스템 점검완료',
+      '07기존 Iris에 연결진행 중',
     ]);
   });
 
@@ -813,7 +815,7 @@ describe('홈 — 처음 설정 진행', () => {
     ).toBeNull();
     expect(
       screen.queryByRole('region', {
-        name: '처음 설정이 아직 끝나지 않았습니다',
+        name: '초기 설정이 아직 완료되지 않았습니다',
       })
     ).toBeNull();
     view.unmount();
@@ -834,11 +836,11 @@ describe('홈 — 처음 설정 진행', () => {
       />
     );
     const region = await progress();
-    expect(stepRows(region)[0]).toBe('01알아 둘 것끝남');
+    expect(stepRows(region)[0]).toBe('01시작 전 안내완료');
     expect(
       (
         within(region).getByRole('button', {
-          name: '02 이 컴퓨터 점검부터 이어 하기',
+          name: '02 시스템 점검부터 계속',
         }) as HTMLButtonElement
       ).disabled
     ).toBe(true);

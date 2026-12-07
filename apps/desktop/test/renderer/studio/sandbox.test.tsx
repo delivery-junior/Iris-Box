@@ -19,7 +19,13 @@ import {
   rooms,
   sandboxResult,
 } from './fixtures.ts';
-import { deferred, renderStudio, toast } from './render.tsx';
+import {
+  bodyButton,
+  deferred,
+  findBodyButton,
+  renderStudio,
+  toast,
+} from './render.tsx';
 
 afterEach(() => {
   cleanup();
@@ -28,7 +34,7 @@ afterEach(() => {
 
 async function ready(rpc: FakeRpc = fakeStudio()) {
   const view = renderStudio('sandbox', rpc);
-  const run = await screen.findByRole('button', { name: '시험' });
+  const run = await screen.findByRole('button', { name: '테스트' });
   await waitFor(() => expect((run as HTMLButtonElement).disabled).toBe(false));
   return { ...view, run };
 }
@@ -42,9 +48,9 @@ describe('샌드박스 — 보내지 않고 시험', () => {
       'dj-tag'
     );
     expect(
-      screen.getByText('왼쪽에서 수신을 꾸미고 "시험"을 누르세요.')
+      screen.getByText('왼쪽에서 입력을 설정하고 "테스트"를 누르세요.')
     ).toBeTruthy();
-    fireEvent.change(screen.getByLabelText('글'), {
+    fireEvent.change(screen.getByLabelText('메시지'), {
       target: { value: '/점수 홍길동' },
     });
     fireEvent.click(run);
@@ -55,13 +61,13 @@ describe('샌드박스 — 보내지 않고 시험', () => {
       .map((r) => r.textContent);
     expect(rows[0]).toBe('언제통과—/점수');
     expect(rows[2]).toBe('역할통과—일반');
-    expect(rows[4]).toBe('1 HTTP 요청실행120ms가짜 응답');
-    expect(rows[5]).toBe('2 나누기건너뜀—');
+    expect(rows[4]).toBe('1 HTTP 요청실행됨120ms가짜 응답');
+    expect(rows[5]).toBe('2 조건 분기건너뜀—');
     expect(screen.getByText('점수 조회', { selector: '.dj-tag' })).toBeTruthy();
     expect(screen.getByText('카드 #12345 → 본방')).toBeTruthy();
     expect(screen.getByText('NICKNAME 홍*동 · SCORE 1,234')).toBeTruthy();
     expect(
-      screen.getByText('손으로 쓴 코드는 이 시험에 포함되지 않습니다.')
+      screen.getByText('직접 작성한 코드는 이 테스트에 포함되지 않습니다.')
     ).toBeTruthy();
     expect(rpc.paramsOf('studio.sandbox')).toEqual([
       {
@@ -117,14 +123,14 @@ describe('샌드박스 — 보내지 않고 시험', () => {
     );
     expect(screen.getByText('오류').className).toBe('dj-tag dj-tag-bad');
     expect(
-      screen.getByText('이 기능은 직접 쓴 코드를 실행합니다').className
+      screen.getByText('이 기능은 직접 작성한 코드를 실행합니다').className
     ).toBe('dj-tag dj-tag-warn');
     expect(screen.getByText('인사', { selector: '.dj-tag' })).toBeTruthy();
-    expect(screen.getByText('글 → 운영진')).toBeTruthy();
+    expect(screen.getByText('텍스트 → 운영진')).toBeTruthy();
     expect(screen.getByText('이미지 → 방 999')).toBeTruthy();
     expect(screen.getByText('카드 #0 → 본방')).toBeTruthy();
     expect(
-      screen.queryByText('손으로 쓴 코드는 이 시험에 포함되지 않습니다.')
+      screen.queryByText('직접 작성한 코드는 이 테스트에 포함되지 않습니다.')
     ).toBeNull();
   });
 
@@ -142,7 +148,7 @@ describe('샌드박스 — 보내지 않고 시험', () => {
     expect(
       await screen.findByText('gone', { selector: '.dj-tag' })
     ).toBeTruthy();
-    expect(screen.getByText('보내려던 것이 없습니다.')).toBeTruthy();
+    expect(screen.getByText('전송할 메시지가 없습니다.')).toBeTruthy();
     rpc.handlers['studio.sandbox'] = () => ({
       matched: [],
       trace: [],
@@ -152,12 +158,12 @@ describe('샌드박스 — 보내지 않고 시험', () => {
     fireEvent.click(run);
     expect(
       await screen.findByText(
-        '맞은 기능이 없습니다. 봇은 아무것도 하지 않습니다.'
+        '일치한 기능이 없습니다. 봇은 아무 동작도 하지 않습니다.'
       )
     ).toBeTruthy();
   });
 
-  it('대화 내용 · 닉네임의 HTML 은 글자로만', async () => {
+  it('대화 내용 · 닉네임의 HTML은 글자로만', async () => {
     const rpc = fakeStudio({
       'iris.recentMessages': ({ roomId }) => ({
         messages: [
@@ -183,10 +189,10 @@ describe('샌드박스 — 보내지 않고 시험', () => {
     });
     const { run } = await ready(rpc);
     fireEvent.click(
-      screen.getByRole('button', { name: '최근 메시지에서 고르기' })
+      screen.getByRole('button', { name: '최근 메시지에서 선택' })
     );
     fireEvent.click(
-      await screen.findByRole('button', { name: `${XSS} 의 메시지로 채우기` })
+      await screen.findByRole('button', { name: `${XSS}의 메시지로 채우기` })
     );
     fireEvent.click(run);
     await screen.findByRole('table', { name: '단계별 기록' });
@@ -195,7 +201,7 @@ describe('샌드박스 — 보내지 않고 시험', () => {
     expect(screen.getAllByText(XSS, { exact: false }).length).toBeGreaterThan(
       2
     );
-    expect(screen.getByText(`글 → ${XSS}`)).toBeTruthy();
+    expect(screen.getByText(`텍스트 → ${XSS}`)).toBeTruthy();
   });
 
   it('수신 꾸미기: 방 · 보낸 이(멤버) · 역할 · 종류(글은 메시지일 때만) · 최근 메시지 · 정해진 때 기능', async () => {
@@ -208,7 +214,7 @@ describe('샌드박스 — 보내지 않고 시험', () => {
         roomId: ROOM_ADMIN,
       })
     );
-    fireEvent.change(await screen.findByLabelText('보낸 이'), {
+    fireEvent.change(await screen.findByLabelText('보낸 사람'), {
       target: { value: '400000003' },
     });
     fireEvent.click(screen.getByRole('radio', { name: '부방장' }));
@@ -227,18 +233,18 @@ describe('샌드박스 — 보내지 않고 시험', () => {
     // 최근 메시지로 채우면 종류는 메시지로 돌아온다
     fireEvent.click(screen.getByRole('radio', { name: '메시지' }));
     fireEvent.click(
-      screen.getByRole('button', { name: '최근 메시지에서 고르기' })
+      screen.getByRole('button', { name: '최근 메시지에서 선택' })
     );
     fireEvent.click(
-      await screen.findByRole('button', { name: '김철수 의 메시지로 채우기' })
+      await screen.findByRole('button', { name: '김철수의 메시지로 채우기' })
     );
-    expect((screen.getByLabelText('글') as HTMLTextAreaElement).value).toBe(
+    expect((screen.getByLabelText('메시지') as HTMLTextAreaElement).value).toBe(
       '/점수 홍길동'
     );
-    fireEvent.change(screen.getByLabelText('보낸 이 이름'), {
+    fireEvent.change(screen.getByLabelText('보낸 사람 이름'), {
       target: { value: '다른 이름' },
     });
-    fireEvent.change(screen.getByLabelText('정해진 때 기능을 지금 실행'), {
+    fireEvent.change(screen.getByLabelText('정해진 때 기능 바로 실행'), {
       target: { value: 'morning-notice' },
     });
     fireEvent.keyDown(document, { key: 'Enter', ctrlKey: true });
@@ -248,11 +254,13 @@ describe('샌드박스 — 보내지 않고 시험', () => {
       runScheduleOf: 'morning-notice',
       text: '/점수 홍길동',
     });
-    fireEvent.change(screen.getByLabelText('정해진 때 기능을 지금 실행'), {
+    fireEvent.change(screen.getByLabelText('정해진 때 기능 바로 실행'), {
       target: { value: '' },
     });
     fireEvent.keyDown(document, { key: 'Enter' });
-    fireEvent.change(screen.getByLabelText('글'), { target: { value: '' } });
+    fireEvent.change(screen.getByLabelText('메시지'), {
+      target: { value: '' },
+    });
     fireEvent.keyDown(document, { key: 'Enter', metaKey: true });
     await waitFor(() => expect(rpc.paramsOf('studio.sandbox')).toHaveLength(3));
     expect(rpc.paramsOf('studio.sandbox').at(-1)?.input).not.toHaveProperty(
@@ -278,7 +286,7 @@ describe('샌드박스 — 보내지 않고 시험', () => {
     });
     await ready(rpc);
     fireEvent.click(
-      screen.getByRole('button', { name: '최근 메시지에서 고르기' })
+      screen.getByRole('button', { name: '최근 메시지에서 선택' })
     );
     expect(
       screen
@@ -291,7 +299,7 @@ describe('샌드박스 — 보내지 않고 시험', () => {
     ).toBeTruthy();
     mode = 'fail';
     fireEvent.click(
-      screen.getByRole('button', { name: '최근 메시지에서 고르기' })
+      screen.getByRole('button', { name: '최근 메시지에서 선택' })
     );
     expect(
       await screen.findByText('최근 메시지를 불러오지 못했습니다.')
@@ -301,15 +309,15 @@ describe('샌드박스 — 보내지 않고 시험', () => {
     });
     expect(screen.queryByText('최근 메시지를 불러오지 못했습니다.')).toBeNull();
     // 멤버를 못 읽으면 이름만 적는다
-    expect(screen.queryByLabelText('보낸 이')).toBeNull();
+    expect(screen.queryByLabelText('보낸 사람')).toBeNull();
   });
 
-  it('Iris 에 연결되지 않았으면 방 ID 를 직접 넣는다 (숫자만), 비어 있으면 시험할 수 없다', async () => {
+  it('Iris에 연결되지 않았으면 방 ID를 직접 넣는다 (숫자만), 비어 있으면 시험할 수 없다', async () => {
     const rpc = fakeStudio({ 'iris.connections': () => ({ connections: [] }) });
     renderStudio('sandbox', rpc);
     const field = await screen.findByLabelText('방 ID');
     const run = screen.getByRole('button', {
-      name: '시험',
+      name: '테스트',
     }) as HTMLButtonElement;
     expect(run.disabled).toBe(true);
     fireEvent.keyDown(document, { key: 'Enter', ctrlKey: true });
@@ -317,7 +325,7 @@ describe('샌드박스 — 보내지 않고 시험', () => {
     expect(
       (
         screen.getByRole('button', {
-          name: '최근 메시지에서 고르기',
+          name: '최근 메시지에서 선택',
         }) as HTMLButtonElement
       ).disabled
     ).toBe(true);
@@ -332,7 +340,7 @@ describe('샌드박스 — 보내지 않고 시험', () => {
     );
   });
 
-  it('시험 중에는 "시험 중", 실패하면 그 자리에 오류', async () => {
+  it('시험 중에는 "테스트 중", 실패하면 그 자리에 오류', async () => {
     const wait = deferred<void>();
     const rpc = fakeStudio({
       'studio.sandbox': async () => {
@@ -342,7 +350,7 @@ describe('샌드박스 — 보내지 않고 시험', () => {
     });
     const { run } = await ready(rpc);
     fireEvent.click(run);
-    expect(screen.getAllByText('시험 중').length).toBe(2);
+    expect(screen.getAllByText('테스트 중').length).toBe(2);
     fireEvent.keyDown(document, { key: 'Enter', ctrlKey: true });
     expect(rpc.paramsOf('studio.sandbox')).toHaveLength(1);
     await act(async () => wait.resolve());
@@ -353,7 +361,7 @@ describe('샌드박스 — 보내지 않고 시험', () => {
 
   it('시험한 입력은 문구 미리보기에 쓰인다', async () => {
     const { run } = await ready();
-    fireEvent.change(screen.getByLabelText('보낸 이 이름'), {
+    fireEvent.change(screen.getByLabelText('보낸 사람 이름'), {
       target: { value: '김영희' },
     });
     fireEvent.click(run);
@@ -374,15 +382,12 @@ describe('봇이 실행 중이 아닐 때', () => {
     });
     renderStudio('sandbox', rpc);
     expect(
-      await screen.findByText('봇이 실행 중일 때 시험할 수 있습니다')
+      await screen.findByText('봇이 실행 중일 때 테스트할 수 있습니다')
     ).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: '봇 시작' }));
-    expect(
-      (screen.getByRole('button', { name: '봇 시작' }) as HTMLButtonElement)
-        .disabled
-    ).toBe(true);
+    fireEvent.click(bodyButton('봇 시작'));
+    expect(bodyButton('봇 시작').disabled).toBe(true);
     await act(async () => wait.resolve());
-    expect(await screen.findByRole('button', { name: '시험' })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: '테스트' })).toBeTruthy();
   });
 
   it('봇 시작이 실패하면 오류', async () => {
@@ -393,7 +398,7 @@ describe('봇이 실행 중이 아닐 때', () => {
       },
     });
     renderStudio('sandbox', rpc);
-    fireEvent.click(await screen.findByRole('button', { name: '봇 시작' }));
+    fireEvent.click(await findBodyButton('봇 시작'));
     expect((await screen.findByRole('alert')).textContent).toContain(
       '빌드에 실패했습니다.'
     );
@@ -411,9 +416,9 @@ describe('봇이 실행 중이 아닐 때', () => {
     const { navigate } = renderStudio('sandbox', rpc);
     const alert = await screen.findByRole('alert');
     expect(alert.textContent).toContain('TS2322: Type error');
-    expect(within(alert).getByText(/봇이 멈췄습니다/).className).toBe(
-      'dj-tag dj-tag-bad'
-    );
+    expect(
+      within(alert).getByText(/봇이 비정상 종료되었습니다/).className
+    ).toBe('dj-tag dj-tag-bad');
     fireEvent.click(within(alert).getByRole('button', { name: '로그 보기' }));
     expect(navigate).toHaveBeenCalledWith('logs');
   });
@@ -424,7 +429,7 @@ describe('봇이 실행 중이 아닐 때', () => {
     });
     renderStudio('sandbox', rpc);
     expect((await screen.findByRole('alert')).textContent).toContain(
-      '봇이 멈췄습니다'
+      '봇이 비정상 종료되었습니다'
     );
   });
 
@@ -454,10 +459,12 @@ describe('시험 전송 — 실제로 보내기', () => {
     });
     await ready(rpc);
     expect(
-      screen.getByText('설정에서 시험 방을 정하면 실제로 보내 볼 수 있습니다.')
+      screen.getByText(
+        '설정에서 테스트 방을 지정하면 실제로 보내 볼 수 있습니다.'
+      )
     ).toBeTruthy();
     expect(
-      screen.queryByRole('button', { name: '시험 방으로 실제 전송…' })
+      screen.queryByRole('button', { name: '테스트 방으로 실제 전송…' })
     ).toBeNull();
   });
 
@@ -466,15 +473,15 @@ describe('시험 전송 — 실제로 보내기', () => {
     fireEvent.click(run);
     await screen.findByRole('table', { name: '단계별 기록' });
     fireEvent.click(
-      screen.getByRole('button', { name: '시험 방으로 실제 전송…' })
+      screen.getByRole('button', { name: '테스트 방으로 실제 전송…' })
     );
     const dialog = within(
-      screen.getByRole('dialog', { name: '시험 방으로 실제 전송' })
+      screen.getByRole('dialog', { name: '테스트 방으로 실제 전송' })
     );
     expect(document.activeElement).toBe(
       dialog.getByRole('button', { name: '취소' })
     );
-    expect(dialog.getByText('실제 카카오톡 방에 보냅니다.').className).toBe(
+    expect(dialog.getByText('실제 카카오톡 방으로 전송됩니다.').className).toBe(
       'dj-tag dj-tag-warn'
     );
     expect(
@@ -485,7 +492,7 @@ describe('시험 전송 — 실제로 보내기', () => {
       (dialog.getByRole('button', { name: '보내기' }) as HTMLButtonElement)
         .disabled
     ).toBe(true);
-    fireEvent.change(dialog.getByLabelText('보낼 글'), {
+    fireEvent.change(dialog.getByLabelText('보낼 메시지'), {
       target: { value: 'x'.repeat(2001) },
     });
     expect(dialog.getByText('2,000자 이하로 줄여 주세요.')).toBeTruthy();
@@ -493,23 +500,23 @@ describe('시험 전송 — 실제로 보내기', () => {
       (dialog.getByRole('button', { name: '보내기' }) as HTMLButtonElement)
         .disabled
     ).toBe(true);
-    fireEvent.change(dialog.getByLabelText('보낼 글'), {
+    fireEvent.change(dialog.getByLabelText('보낼 메시지'), {
       target: { value: '시험 글' },
     });
-    fireEvent.change(dialog.getByLabelText('시험 방'), {
+    fireEvent.change(dialog.getByLabelText('테스트 방'), {
       target: { value: ROOM_TEST },
     });
     expect(dialog.getByText(/4 \/ 2,000자/)).toBeTruthy();
     expect(rpc.paramsOf('studio.testSend')).toEqual([]);
     fireEvent.click(dialog.getByRole('button', { name: '보내기' }));
-    await toast('보냄 확인');
+    await toast('전송 확인됨');
     expect(rpc.paramsOf('studio.testSend')).toEqual([
       { projectId: 'p1', roomId: ROOM_TEST, text: '시험 글', confirm: true },
     ]);
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
-  it('취소하면 보내지 않는다, 글 결과는 미리 채운다, 확인하지 못함 · 실패', async () => {
+  it('취소하면 보내지 않는다, 글 결과는 미리 채운다, 전송 미확인 · 실패', async () => {
     let result: 'unconfirmed' | 'fail' = 'unconfirmed';
     const rpc = fakeStudio({
       'studio.sandbox': () => ({
@@ -523,7 +530,7 @@ describe('시험 전송 — 실제로 보내기', () => {
     });
     const { run } = await ready(rpc);
     fireEvent.click(
-      screen.getByRole('button', { name: '시험 방으로 실제 전송…' })
+      screen.getByRole('button', { name: '테스트 방으로 실제 전송…' })
     );
     fireEvent.click(
       within(screen.getByRole('dialog')).getByRole('button', { name: '취소' })
@@ -532,17 +539,17 @@ describe('시험 전송 — 실제로 보내기', () => {
     fireEvent.click(run);
     await screen.findByRole('table', { name: '단계별 기록' });
     fireEvent.click(
-      screen.getByRole('button', { name: '시험 방으로 실제 전송…' })
+      screen.getByRole('button', { name: '테스트 방으로 실제 전송…' })
     );
     let dialog = within(screen.getByRole('dialog'));
     expect(
-      (dialog.getByLabelText('보낼 글') as HTMLTextAreaElement).value
+      (dialog.getByLabelText('보낼 메시지') as HTMLTextAreaElement).value
     ).toBe('안녕하세요!');
     fireEvent.click(dialog.getByRole('button', { name: '보내기' }));
-    await toast('확인하지 못함');
+    await toast('전송 미확인');
     result = 'fail';
     fireEvent.click(
-      screen.getByRole('button', { name: '시험 방으로 실제 전송…' })
+      screen.getByRole('button', { name: '테스트 방으로 실제 전송…' })
     );
     dialog = within(screen.getByRole('dialog'));
     fireEvent.click(dialog.getByRole('button', { name: '보내기' }));
@@ -555,10 +562,10 @@ describe('시험 전송 — 실제로 보내기', () => {
     const rpc = fakeStudio({ 'studio.testSend': () => wait.promise });
     await ready(rpc);
     fireEvent.click(
-      screen.getByRole('button', { name: '시험 방으로 실제 전송…' })
+      screen.getByRole('button', { name: '테스트 방으로 실제 전송…' })
     );
     const dialog = within(screen.getByRole('dialog'));
-    fireEvent.change(dialog.getByLabelText('보낼 글'), {
+    fireEvent.change(dialog.getByLabelText('보낼 메시지'), {
       target: { value: 'a' },
     });
     fireEvent.click(dialog.getByRole('button', { name: '보내기' }));
@@ -568,7 +575,7 @@ describe('시험 전송 — 실제로 보내기', () => {
 });
 
 describe('그 밖의 경우', () => {
-  it('기능 목록을 못 읽어도 시험할 수 있다 (정해진 때 고르기는 "하지 않음" 만)', async () => {
+  it('기능 목록을 못 읽어도 시험할 수 있다 (정해진 때 고르기는 "하지 않음"만)', async () => {
     const rpc = fakeStudio({
       'studio.features': () => {
         throw new Error('x');
@@ -576,7 +583,7 @@ describe('그 밖의 경우', () => {
     });
     await ready(rpc);
     const select = screen.getByLabelText(
-      '정해진 때 기능을 지금 실행'
+      '정해진 때 기능 바로 실행'
     ) as HTMLSelectElement;
     expect(select.options).toHaveLength(1);
   });

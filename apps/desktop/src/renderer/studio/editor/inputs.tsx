@@ -41,7 +41,7 @@ export function ChipsInput({
               type="button"
               className="dj-chip"
               disabled={disabled}
-              aria-label={`${value} 빼기`}
+              aria-label={`${value} 삭제`}
               onClick={() => onChange(values.filter((v) => v !== value))}
             >
               {value} ×

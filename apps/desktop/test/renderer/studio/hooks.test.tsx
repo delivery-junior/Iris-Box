@@ -9,7 +9,7 @@ import { deferred } from './render.tsx';
 afterEach(cleanup);
 
 describe('useLoad', () => {
-  it('key 가 바뀐 뒤 옛 응답(성공 · 실패)은 버리고, 그동안은 "불러오는 중"', async () => {
+  it('key가 바뀐 뒤 옛 응답(성공 · 실패)은 버리고, 그동안은 "불러오는 중"', async () => {
     const calls: ReturnType<typeof deferred<string>>[] = [];
     const { result, rerender } = renderHook(
       ({ key }) =>
@@ -33,7 +33,7 @@ describe('useLoad', () => {
     expect(result.current.loaded).toEqual({ state: 'ok', data: '새 값' });
   });
 
-  it('load 가 null 이면 부르지 않는다', () => {
+  it('load가 null이면 부르지 않는다', () => {
     const { result } = renderHook(() => useLoad<string>(null, 'a', '기본'));
     expect(result.current.loaded).toEqual({ state: 'loading' });
   });

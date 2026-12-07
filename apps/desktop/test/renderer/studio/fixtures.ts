@@ -171,7 +171,7 @@ export const featureRows: Row[] = [
         severity: 'error',
         path: '/steps/0/template',
         message:
-          '문구 `welcome` 이 없습니다. 문구를 추가하거나 다른 문구를 골라 주세요.',
+          '문구 `welcome`이 없습니다. 문구를 추가하거나 다른 문구를 골라 주세요.',
       },
     ],
   },

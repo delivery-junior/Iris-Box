@@ -159,10 +159,10 @@ describe('SafeStorageSecrets', () => {
     );
     const secrets = new SafeStorageSecrets('/home', fakeStorage(), files);
     await expect(secrets.answer({ op: 'get', name: '' })).rejects.toThrow(
-      '비밀값 요청의 모양이 올바르지 않습니다.'
+      '비밀값 요청 형식이 올바르지 않습니다.'
     );
     await expect(secrets.answer({ op: 'get', name: 'a' })).rejects.toThrow(
-      '저장된 비밀값을 풀 수 없습니다.'
+      '저장된 비밀값을 복호화할 수 없습니다.'
     );
 
     const locked = new SafeStorageSecrets(
@@ -220,7 +220,7 @@ describe('nodeFiles', () => {
     return dir;
   };
 
-  it('없는 파일은 undefined, 쓴 파일은 0600 으로 폴더까지 만든다', async () => {
+  it('없는 파일은 undefined, 쓴 파일은 0600으로 폴더까지 만든다', async () => {
     const dir = temp();
     const file = join(dir, 'nested', 'a.json');
     await expect(nodeFiles.read(file)).resolves.toBeUndefined();

@@ -48,7 +48,7 @@ describe('SettingSection', () => {
     expect(container.querySelector('button')).toBeNull();
   });
 
-  it('접을 수 있는 묶음: aria-expanded 와 aria-controls', () => {
+  it('접을 수 있는 묶음: aria-expanded와 aria-controls', () => {
     render(
       <SettingSection title="방" collapsible defaultOpen={false}>
         <p>행</p>
@@ -164,7 +164,7 @@ function Choices({ initial }: { initial: string }) {
   const [value, setValue] = useState(initial);
   return (
     <SettingChoiceList
-      label="시험 방"
+      label="테스트 방"
       value={value}
       onChange={setValue}
       className="x"
@@ -179,9 +179,9 @@ function Choices({ initial }: { initial: string }) {
 describe('SettingChoiceList', () => {
   it('줄 목록 radiogroup — 고른 줄에 체크, 흐린 줄, 모노 메타', () => {
     render(<Choices initial="main" />);
-    expect(screen.getByRole('radiogroup', { name: '시험 방' }).className).toBe(
-      'dj-choices x'
-    );
+    expect(
+      screen.getByRole('radiogroup', { name: '테스트 방' }).className
+    ).toBe('dj-choices x');
     const radios = screen.getAllByRole('radio');
     expect(radios[0]?.getAttribute('aria-checked')).toBe('true');
     expect(radios[1]?.className).toBe('dj-choice dj-choice-muted');
@@ -216,7 +216,7 @@ describe('SettingSearchInput', () => {
         className="x"
       />
     );
-    const input = screen.getByRole('searchbox', { name: '찾기' });
+    const input = screen.getByRole('searchbox', { name: '검색' });
     expect(input.parentElement?.className).toBe('dj-search x');
     fireEvent.change(input, { target: { value: '본' } });
     expect(onChange).toHaveBeenCalledWith('본');
@@ -264,7 +264,7 @@ describe('SettingHelp', () => {
     expect(screen.queryByRole('tooltip')).toBeNull();
   });
 
-  it('Esc 는 말풍선만 닫고 위로 퍼지지 않는다, 다른 키는 그대로', () => {
+  it('Esc는 말풍선만 닫고 위로 퍼지지 않는다, 다른 키는 그대로', () => {
     const outer = vi.fn();
     window.addEventListener('keydown', outer);
     render(<SettingHelp>안내</SettingHelp>);

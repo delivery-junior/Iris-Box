@@ -61,7 +61,7 @@ const KOCHAT_DARK = {
 };
 
 describe('토큰 값', () => {
-  it('kochat-web 의 값 그대로다 (밝은 · 어두운)', () => {
+  it('kochat-web의 값 그대로다 (밝은 · 어두운)', () => {
     expect(light).toMatchObject(KOCHAT_LIGHT);
     expect(darkSystem).toMatchObject(KOCHAT_DARK);
   });
@@ -127,7 +127,7 @@ describe('글자 대비 (WCAG AA: 글자 4.5:1, 글자 아닌 표시 3:1)', () =
     });
   }
 
-  it('어두운 테마에서 주황 위 흰 글자는 모자라서 잉크색을 쓴다 (kochat-web 과 다른 한 곳)', () => {
+  it('어두운 테마에서 주황 위 흰 글자는 모자라서 잉크색을 쓴다 (kochat-web과 다른 한 곳)', () => {
     expect(contrastRatio('#ffffff', KOCHAT_DARK['--app-accent'])).toBeLessThan(
       4.5
     );
