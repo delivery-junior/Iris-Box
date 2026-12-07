@@ -100,10 +100,30 @@ try {
   console.error(output.split('\n').slice(-40).join('\n'));
 } finally {
   await browser?.close().catch(() => {});
+  // 끝날 때까지 기다린 뒤 지운다 (macOS 에서는 끝나는 동안 앱이 설정 폴더에 쓰고 있어 바로 지우면 ENOTEMPTY)
+  const exited =
+    child.exitCode !== null || child.signalCode !== null
+      ? Promise.resolve()
+      : new Promise((r) => child.once('exit', r));
   child.kill('SIGTERM');
-  await new Promise((r) => setTimeout(r, 2000));
-  if (child.exitCode === null) child.kill('SIGKILL');
-  rmSync(userData, { recursive: true, force: true });
+  const timeout = new Promise((r) => setTimeout(r, 10_000, 'timeout'));
+  if ((await Promise.race([exited, timeout])) === 'timeout') {
+    child.kill('SIGKILL');
+    await exited;
+  }
+  try {
+    rmSync(userData, {
+      recursive: true,
+      force: true,
+      maxRetries: 5,
+      retryDelay: 500,
+    });
+  } catch (error) {
+    // 확인 결과와 상관없는 정리 실패 — 알리기만 한다
+    console.error(
+      `임시 설정 폴더를 지우지 못했습니다: ${userData} (${error.message})`
+    );
+  }
 }
 console.log(passed ? '포장한 앱 확인 통과' : '포장한 앱 확인 실패');
 process.exit(passed ? 0 : 1);
