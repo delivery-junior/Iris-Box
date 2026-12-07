@@ -198,6 +198,7 @@ function HostsEditor({
 }: {
   client: RpcClient;
   projectId: string;
+  /** 처음 읽은 프로젝트 (허용 주소 목록의 출발점) */
   project: Project;
   initialIssues: Issue[];
   store: AckStore;
@@ -224,18 +225,21 @@ function HostsEditor({
 
   const write = async () => {
     setConfirm(null);
-    const next: Project = {
-      ...project,
-      network: { allowedHosts: hosts },
-    };
-    const result = await action.run(() =>
-      client.call('studio.saveProject', { projectId, project: next })
-    );
+    const result = await action.run(async () => {
+      // 화면을 연 뒤에 다른 곳(Studio 등)이 프로젝트의 다른 항목을 고쳤을 수 있다 — 저장 직전에 다시 읽어 network 만 바꾼다
+      const latest = await client.call('studio.project', { projectId });
+      const next: Project = {
+        ...latest.project,
+        network: { allowedHosts: hosts },
+      };
+      return client.call('studio.saveProject', { projectId, project: next });
+    });
     if (!result) return;
     setIssues(result.issues);
     setSaved(hosts);
-    // 사람이 방금 확인하고 저장한 목록이다
-    acknowledge(hosts);
+    // 이미 확인한 목록에서 더한 것은 방금 확인 창을 거쳤다. 확인하지 않은 목록에서 몇 줄 지운 것은 확인이 아니다 —
+    // 남은 줄을 아직 아무도 보지 않았으므로 확인 카드를 그대로 둔다
+    if (acked) acknowledge(hosts);
     setDone(true);
   };
 

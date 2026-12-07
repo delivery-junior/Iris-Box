@@ -328,6 +328,61 @@ describe('허용 주소', () => {
   });
 });
 
+describe('허용 주소 — 저장의 안전', () => {
+  it('저장 직전에 프로젝트를 다시 읽어 network 만 바꾼다 (그 사이 다른 곳의 변경을 덮지 않는다)', async () => {
+    let reads = 0;
+    const store = memoryStore({ [ackKey('p1')]: signature([NAS]) });
+    const { client } = section(
+      {
+        'studio.project': () => {
+          reads += 1;
+          return {
+            project: project({
+              name: reads === 1 ? '우리 방 봇' : '이름을 바꾼 봇',
+              network: { allowedHosts: [NAS] },
+            }),
+            rooms: { schemaVersion: 1, rooms: {} },
+            issues: [],
+          };
+        },
+      },
+      store
+    );
+    await table();
+    fireEvent.click(button('nas.home.arpa 지우기'));
+    fireEvent.click(button('저장'));
+    expect(await screen.findByText('저장했습니다.')).toBeTruthy();
+    const call = client.calls.find((c) => c.method === 'studio.saveProject')
+      ?.params as MethodInput<'studio.saveProject'>;
+    expect(call.project.name).toBe('이름을 바꾼 봇');
+    expect(call.project.network).toEqual({ allowedHosts: [] });
+  });
+
+  it('확인하지 않은 목록에서 몇 줄 지우고 저장해도 남은 줄은 확인한 것이 아니다', async () => {
+    const store = memoryStore();
+    section(
+      {
+        'studio.project': () => ({
+          project: project({
+            network: { allowedHosts: [NAS, { host: '192.168.0.20' }] },
+          }),
+          rooms: { schemaVersion: 1, rooms: {} },
+          issues: [],
+        }),
+      },
+      store
+    );
+    await screen.findByTestId('allowed-ack');
+    fireEvent.click(button('nas.home.arpa 지우기'));
+    fireEvent.click(button('저장'));
+    expect(await screen.findByText('저장했습니다.')).toBeTruthy();
+    const ack = screen.getByTestId('allowed-ack');
+    expect(within(ack).getByText('192.168.0.20')).toBeTruthy();
+    expect(within(ack).queryByText('nas.home.arpa')).toBeNull();
+    expect(store.setItem).not.toHaveBeenCalled();
+  });
+});
+
 describe('허용 주소 — 판정 도우미', () => {
   it('포트 칸 읽기', () => {
     expect(parsePorts('')).toBeUndefined();
