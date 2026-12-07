@@ -225,6 +225,24 @@ scrcpy 가 `127.0.0.1:<빈 포트>` 로 붙어 `[redroid] Samsung SM-T970 (Andro
 
 끝난 뒤 vm 은 `down`(8.8초), direct 는 `down` 뒤 호스트를 재부팅했습니다(남은 열린 포트·컨테이너 없음 확인).
 
+### adb 를 화면 보기 동안만, 이 설치의 키로만 (2026-12-07, core 후속)
+
+[SECURITY.md 의 adb](SECURITY.md#adb) 변경을 같은 두 호스트에서 봤습니다. direct 는 `iris-box build` 로 새 `iris-ex.rc` 를 넣은 이미지를 만들고
+`up`(컨테이너가 `ro.adb.secure=1` 로 다시 만들어짐), vm 은 이 브랜치의 `vm/guest/build.sh` 로 게스트를 새로 만들고 기존 데이터 디스크의 복사본으로 `up`.
+화면 보기는 저장소에 넣지 않은 스크립트로 `createScreenViewer` + `createProcessHost` 에 각 드라이버를 넘겨, 목록에 고정한 scrcpy v5.0.1 을
+화면 없이(`SDL_VIDEODRIVER=offscreen`) 띄웠습니다. 다른 adb 는 같은 묶음의 adb 37.0.1 을 새 HOME(다른 키)으로 썼습니다.
+
+| 확인 | direct (컨테이너 `172.18.0.2`) | vm |
+|---|---|---|
+| 부팅 중 5555 | `up` 직후부터 부팅 완료까지 0.2초마다 `nc -z 172.18.0.2 5555` 28번 — 한 번도 열리지 않음. adbd 는 켜졌다가(0.2초 안) 꺼짐 | `down` → `up` 하며 게스트 안 `netstat -ltn` 을 1초마다 — 한 번도 없음 |
+| 부팅 뒤 속성 | `init.svc.adbd=stopped` · `iris.adb.session=0` · `ro.adb.secure=1` | 같음 |
+| 화면 보기 전 | 호스트 `nc` · 기본 브리지의 다른 컨테이너 · `iris-box_default` 에 붙인 컨테이너 · `--network host` 컨테이너 모두 `closed` | 호스트에는 `127.0.0.1:3100`(QEMU) 만 |
+| 화면 보기 중 | scrcpy 의 adb 서버에 `127.0.0.1:<포트> device`, 안드로이드에 scrcpy-server 가 돎. 호스트·`iris-box_default`·host 네트워크 컨테이너는 5555 에 닿지만(기본 브리지 컨테이너는 못 닿음) 다른 키의 adb 는 중계로도 컨테이너 주소로도 `unauthorized`. 이 설치의 키(`ADB_VENDOR_KEYS`)로는 `SM-T970` | 호스트에 `127.0.0.1:<포트>`(QEMU) 와 이 화면의 adb 서버. 다른 키의 adb 는 `unauthorized`, 이 설치의 키로는 `SM-T970`, scrcpy 연결됨 |
+| 화면 보기 뒤 | 다시 모두 `closed`, `init.svc.adbd=stopped` | 포트 전달 사라짐, 게스트 5555 없음, `init.svc.adbd=stopped` |
+
+그 밖에 본 것: `service.adb.listen_addrs=tcp:127.0.0.1:5555` 로 주소를 좁히면 redroid 14 의 adbd 는 떠 있지만 아무 데서도 듣지 않았습니다(그래서 쓰지 않음).
+키가 없는 adb 가 붙으면 `dumpsys adb` 의 `last_key_received` 에 그 키가 남습니다 — 안드로이드가 확인 창을 띄울 수 있다는 뜻이라 문서에 적었습니다.
+
 ### 작업 잠금 · `iris-box screen` · direct 백업 메타데이터 · EPIPE (2026-12-07, core 후속)
 
 이 묶음의 PR 들(잠금 · `screen` · direct 백업 메타데이터 · EPIPE, 그리고 adb 변경)을 합친 작업 사본을 두 호스트에서 새 CLI(Node 26.14)로 돌렸습니다.

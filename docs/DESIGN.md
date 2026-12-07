@@ -44,7 +44,7 @@ redroid 는 가상 머신이 아니라 호스트 커널을 그대로 쓰는 컨�
   피할 수 없음), 앱이 사용자의 동의를 받아 UAC 창으로 대신 켠다. **릴리스를 아직 공개하지 않아** 지금 목록의 해시는 "미정"이다.
 - **넘기는 파일**: 설정·토큰·`image/`·Iris-EX APK 를 tar 하나로 묶어 읽기 전용 디스크로 붙인다. 안드로이드 이미지는 게스트가 받고, Iris-EX 를 얹은 이미지는 VM 안에서만 만든다.
 - **데이터와 포트**: `~/.iris-box/vm/data.qcow2` 하나에 안드로이드 `/data` 와 받은 이미지가 들어간다. 호스트로 늘 넘기는 포트는 `127.0.0.1` 의 Iris-EX 포트 하나.
-  adb 는 화면을 보는 동안만 QMP 로 `127.0.0.1` 포트 전달(`hostfwd_add`)을 더했다가 뺀다 (아래 2).
+  adb 는 화면을 보는 동안만 adbd 를 켜고 QMP 로 `127.0.0.1` 포트 전달(`hostfwd_add`)을 더했다가 뺀다 (아래 2).
   `backup` 은 VM 을 게스트 안에서 정상 종료한 뒤 `qemu-img convert` 로 디스크를 복사해 메타데이터(CPU 구조, 안드로이드 바탕 이미지, 기기 속성,
   SHA-256)와 함께 tar 하나로 묶고, `restore` 는 메타데이터가 지금 환경과 다르면 거절한다
   ([`backup.ts`](../packages/core/src/driver/vm/backup.ts)). 되돌릴 디스크가 다른 파일(backing file·data-file)을 가리키면 쓰지 않는다.
@@ -99,17 +99,25 @@ redroid 는 SELinux 를 무력화해 두어서
 카카오톡 설치는 APK 를 표준 입력으로 흘려 넣는다(`pm install -S <크기>`, 분할 APK 는
 `install-create`/`install-write`/`install-commit`). 파일을 마운트하거나 복사하지 않는다.
 
-adb 포트(5555)는 인증 없는 root 셸이므로 **바깥에 열지 않는다**. 다만 scrcpy 는 adb 로 연결하므로(아래 6),
-"열지 않는다"는 "기본으로, 그리고 `127.0.0.1` 밖으로는 열지 않는다"로 바뀐다. 화면을 보는 동안만 연다(`RuntimeDriver.openAdb`):
+adb(5555)는 안드로이드의 root 셸로 가는 길이다(redroid 는 `ro.debuggable=1` 이라 `adb root` 가 된다). 그래서 **기본으로 꺼 두고,
+화면을 보는 동안만, `127.0.0.1` 에만, 이 설치의 키로만** 연다(`RuntimeDriver.openAdb`). 왜 이렇게 정했는지와 무엇을 막는지는
+[SECURITY.md](SECURITY.md#adb) 에 있다.
 
+- **adbd 는 화면 보기 동안만 켠다**: 이미지의 [`iris-ex.rc`](../image/iris-ex.rc) 가 `iris.adb.session` 이 `0` 이면 adbd 가 켜지자마자 끈다
+  (부팅 때 `sys.usb.config=adb` 가 켜도). `openAdb` 가 lease 의 표시(`s` + 무작위 12자)로 바꾸고 `ctl.start adbd`, lease 를 닫으면 `0` 으로 돌리고 `ctl.stop adbd`.
+  `service.adb.listen_addrs=tcp:127.0.0.1:5555` 로 주소를 좁히는 방법은 쓰지 않았다 — redroid 14 에서 adbd 가 떴지만 아무 데서도 듣지 않았다(2026-12-07).
+- **인증**: redroid 기본은 `ro.adb.secure=0`(인증 없음)이다. 부팅 인자로 `ro.adb.secure=1` 을 준다(direct 는 `compose.yaml`, vm 은 게스트의
+  `android-up`). 키는 설치마다 하나(`~/.iris-box/adb/adbkey`, 600, RSA 2048 — [`adb-key.ts`](../packages/core/src/driver/adb-key.ts)),
+  `openAdb` 때마다 `/data/misc/adb/adb_keys` 를 그 공개 키 한 줄로 덮어쓴다. 화면 보기는 그 키를 scrcpy 의 adb 에 `ADB_VENDOR_KEYS` 로 넘긴다.
 - direct: 켜진 컨테이너에는 포트를 더할 수 없고, 늘 내보내 두면 화면을 보지 않을 때도 열려 있게 된다. 그래서 포트를 내보내지 않고,
   화면을 여는 프로세스가 `127.0.0.1` 의 빈 포트에 작은 중계를 열어 컨테이너 주소의 5555 로 잇는다
   ([`loopback.ts`](../packages/core/src/driver/loopback.ts)). 화면을 닫거나 그 프로세스가 끝나면 함께 닫힌다.
-  컨테이너 안의 adbd 는 원래부터 컨테이너 네트워크(같은 Docker 네트워크의 다른 컨테이너, 이 호스트의 프로세스)에서는 닿는다 — 이번에 생긴 일은 아니다.
 - vm: QMP 로 `hostfwd_add net0 tcp:127.0.0.1:<빈 포트>-:5555` 를 더하고 닫을 때 `hostfwd_remove` 한다. 게스트의 컨테이너는
-  `--network host` 라 게스트의 5555 가 곧 adbd 다. VM 을 끄면 전달도 사라진다.
+  `--network host` 라 게스트의 5555 가 곧 adbd 다. VM 을 끄면 전달도 사라진다. adbd 켜기·끄기는 게스트 에이전트로 한다.
 - 화면 보기(scrcpy)는 이 화면만 쓰는 adb 서버를 `127.0.0.1` 의 빈 포트에 띄우고(`ANDROID_ADB_SERVER_PORT`), 끝나면
-  `adb disconnect` → `adb kill-server` 뒤 위의 포트를 닫는다 — 끝난 뒤에는 adb 가 아무 포트도 듣지 않는다.
+  `adb disconnect` → `adb kill-server` 뒤 위의 포트를 닫고 adbd 를 끈다 — 끝난 뒤에는 adb 가 아무 포트도 듣지 않는다.
+- adbd 는 하나라 화면 보기도 한 번에 하나다. `openAdb` 는 `iris.adb.session` 에 lease 마다 다른 표시를 적고, 닫을 때 그 표시가 그대로일 때만 끈다 —
+  먼저 연 화면을 닫아도 나중 화면은 그대로지만, 나중 화면을 닫으면 먼저 연 화면도 끊긴다(vm 은 새 화면이 열 때 남은 포트 전달을 빼므로 바로 끊긴다).
 
 ### 3. 베이스는 redroid 14
 
@@ -196,7 +204,8 @@ redroid 는 속성을 컨테이너 실행 인자로 받으므로 시스템 이�
 - 화면 인코더는 호스트의 `/dev/dma_heap/system` 이 없으면 동작하지 않을 수 있다 (`doctor` 가 주의로 알림).
   소프트웨어 렌더링(`redroid_gpu_mode=guest`)에서 scrcpy 가 실제로 되는지는 미확인.
 - scrcpy 를 사용자가 설치하게 할지, CLI 가 받아 올지 미정.
-- 그 전까지는 `iris-box shell` 과 수동 `screencap` 뿐이라, 사실상 로그인 단계가 아직 비어 있다.
+- 명령줄에서는 `iris-box screen` 이 연다(PATH 의 scrcpy — 없으면 설치 방법을 안내). 화면 보기([`viewer.ts`](../packages/core/src/screen/viewer.ts))에
+  드라이버의 `openAdb` 와 실제 자식 프로세스(`createProcessHost`)를 넘기고, 창을 닫거나 Ctrl+C 를 누르면 scrcpy → adb 서버 → adb 순으로 닫고 끝난다.
 
 ### 7. MCP 서버
 
@@ -241,6 +250,14 @@ SDK 를 쓰지 않은 이유, 확인한 것과 못 한 것은 [MCP.md](MCP.md) �
 | [`packages/cli/src/mcp.ts`](../packages/cli/src/mcp.ts) | `iris-box mcp` 인자·접속 정보. 서버는 [`packages/core/src/mcp`](../packages/core/src/mcp) ([MCP.md](MCP.md#코드-구조)) |
 | [`packages/core/src/driver/`](../packages/core/src/driver) | direct · vm 드라이버(설정 단위 함수)와 `RuntimeDriver` 로 감싼 것(데스크톱용), 드라이버 고르기 |
 | [`packages/core/src/host/`](../packages/core/src/host) | 실제 자식 프로세스·네트워크·표준 출력(`createSystem` — `sys` 의 실제 구현), 호스트 점검(`probeHost`·`evaluateHost`), `.env` 읽기·쓰기, 로그 가림 |
+
+상태를 바꾸는 명령(`build` · `up` · `down` · `restart` · `iris-restart` · `install-kakao` · `backup` · `restore`)과 데스크톱의 같은 동작(`RuntimeDriver` 의
+`prepare` · `up` · `down` · `installApk` · `backup` · `restore`)은 설정 폴더의 `driver.lock` 하나로 **한 번에 하나만** 돈다
+([`lock.ts`](../packages/core/src/driver/lock.ts)). 다른 작업이 하고 있으면 기다리지 않고 무엇을 하는지 알려 주며 거절한다.
+잠금에는 pid 를 적고, 그 프로세스가 없으면(강제 종료·전원 끊김) 남은 잠금으로 보고 치운다. pid 가 다른 프로세스에 다시 쓰인 드문 경우에는
+안내에 적힌 파일을 지우면 된다. 잠금은 임시 파일에 다 쓴 뒤 하드 링크로 내놓아 반쯤 쓴 잠금이 보이지 않고, 남은 잠금 치우기는
+`driver.lock.reclaim` 안에서 "본 그 내용일 때만" 지워 둘이 동시에 치우다 새 잠금을 지우는 일이 없다. 남는 틈: 치우던 프로세스가
+그 몇 밀리초 사이에 죽고, 그 순간 두 프로세스가 함께 그 reclaim 을 치우는 경우.
 
 명령 로직은 바깥을 주입받은 `sys`([`HostSystem`](../packages/core/src/api/system.ts))로만 건드린다.
 테스트는 `sys` 를 가짜([`@iris-box/testkit`](../packages/testkit/src/system))로 바꿔 실행하므로 실제 docker 를 부르지 않고, 아무것도 내려받지 않고, 진짜 홈 폴더를 건드리지 않는다.

@@ -1,4 +1,4 @@
-import { it } from 'vitest';
+import { describe, it, vi } from 'vitest';
 // test/cli.test.mjs 를 옮겼다 (단언 그대로).
 // lib/cli.mjs: 모든 명령을 가짜 sys 로 실행한다 (docker·네트워크·진짜 홈 폴더 없음).
 import assert from 'node:assert/strict';
@@ -17,8 +17,12 @@ import type { ArtifactSpec } from '@iris-box/core';
 import { HELPER_IMAGE, tarEntry } from '@iris-box/core/driver';
 import { irisEndpoint as endpoint, resolveHome } from '@iris-box/core/host';
 import { HELP, main } from '../src/main.ts';
-import { printFollow } from '../src/commands.ts';
-import type { CaptureResult } from '@iris-box/core';
+import {
+  printFollow,
+  processInterrupts,
+  type CommandDeps,
+} from '../src/commands.ts';
+import type { CaptureResult, RuntimeDriver } from '@iris-box/core';
 import type { FakeSystem, FakeSystemOptions } from '@iris-box/testkit';
 import { bad, dockerArgs, fakeSys, ok, writeConfig } from './helpers.ts';
 
@@ -1116,4 +1120,237 @@ it('오류 글에 접속 토큰이 섞여 있으면 가린다 (설정 파일·�
   Object.assign(fromEnv.env, { IRIS_TOKEN: 'env-token-1234' });
   assert.equal(await main(['up'], fromEnv), 1);
   assert.doesNotMatch(lastErr(fromEnv), /env-token-1234/);
+});
+
+it('상태를 바꾸는 명령은 한 번에 하나 — 다른 작업이 잠금을 가지면 아무것도 하지 않고 거절, 끝나면 잠금을 푼다', async () => {
+  const { acquireDriverLock, LOCK_FILE } =
+    await import('@iris-box/core/driver');
+  const { LOCKED_COMMANDS } = await import('../src/main.ts');
+  assert.deepEqual([...LOCKED_COMMANDS].sort(), [
+    'backup',
+    'build',
+    'down',
+    'install-kakao',
+    'iris-restart',
+    'restart',
+    'restore',
+    'up',
+  ]);
+  for (const driver of ['direct', 'vm']) {
+    for (const name of LOCKED_COMMANDS) {
+      const sys = fakeSys();
+      writeConfig(sys);
+      const home = resolveHome(sys.env);
+      const lock = acquireDriverLock(home, 'backup');
+      assert.equal(await main([name, '--driver', driver], sys), 1, name);
+      assert.match(lastErr(sys), /^오류: 다른 작업\(백업, pid \d+, /);
+      assert.deepEqual(
+        sys.calls.filter((c) => c.kind === 'run'),
+        [],
+        name
+      );
+      lock.release();
+    }
+  }
+  // 잠금이 필요 없는 명령은 그대로 돈다
+  const sys = fakeSys({ capture: stopped });
+  writeConfig(sys);
+  const lock = acquireDriverLock(resolveHome(sys.env), 'backup');
+  assert.equal(await main(['status'], sys), 0);
+  lock.release();
+  // 끝난 명령은 잠금을 남기지 않는다 (실패해도)
+  assert.equal(await main(['down'], sys), 0);
+  assert.equal(await main(['restore'], sys), 1);
+  assert.equal(existsSync(join(resolveHome(sys.env), LOCK_FILE)), false);
+});
+
+describe('screen', () => {
+  /** 가짜 화면 보기: 받은 옵션과 드라이버를 적고, 세션을 손으로 끝낸다 */
+  function fakeViewer(available = true) {
+    const seen: {
+      options?: Parameters<NonNullable<CommandDeps['screenViewer']>>[0];
+      driver?: RuntimeDriver;
+    } = {};
+    let finish!: () => void;
+    const closed = new Promise<void>((done) => (finish = done));
+    const close = vi.fn(async () => finish());
+    const screenViewer = (options: NonNullable<typeof seen.options>) => {
+      seen.options = options;
+      return {
+        available: async () => available,
+        open: async (driver: RuntimeDriver) => {
+          seen.driver = driver;
+          return { pid: 1, closed, close };
+        },
+      };
+    };
+    return { seen, screenViewer, finish, close };
+  }
+
+  it('scrcpy 가 없으면 설치를 안내하고 adb 를 열지 않는다', async () => {
+    const sys = fakeSys();
+    writeConfig(sys);
+    const v = fakeViewer(false);
+    assert.equal(
+      await main(['screen'], sys, { screenViewer: v.screenViewer }),
+      1
+    );
+    assert.match(lastErr(sys), /scrcpy 를 찾지 못했습니다\. 설치하세요/);
+    assert.equal(v.seen.driver, undefined);
+    // 기본 ProcessHost 는 진짜 createProcessHost (띄우지는 않는다)
+    assert.equal(typeof v.seen.options?.processes.spawn, 'function');
+    assert.equal(v.seen.options?.system, sys);
+  });
+
+  it('고른 드라이버로 화면을 열고, 창이 닫히면 0', async () => {
+    for (const [argv, id] of [
+      [['screen'], 'direct'],
+      [['screen', '--driver', 'vm'], 'vm'],
+    ] as const) {
+      const sys = fakeSys();
+      writeConfig(sys);
+      const v = fakeViewer();
+      const stops: number[] = [];
+      const processes = { spawn: vi.fn() };
+      const running = main([...argv], sys, {
+        screenViewer: v.screenViewer,
+        processes,
+        interrupts: () => () => void stops.push(1),
+      });
+      await vi.waitFor(() => assert.ok(v.seen.driver));
+      assert.equal(v.seen.driver?.id, id);
+      assert.equal(v.seen.options?.processes, processes);
+      v.finish();
+      assert.equal(await running, 0);
+      assert.deepEqual(sys.lines.out, [
+        '화면을 열었습니다. 창을 닫거나 Ctrl+C 로 끝냅니다.',
+        '화면 보기를 닫았습니다.',
+      ]);
+      assert.deepEqual(stops, [1]);
+    }
+  });
+
+  it('Ctrl+C 를 받으면 scrcpy 와 adb 를 닫고 끝난다. 끝난 뒤의 신호는 아무 일도 하지 않는다', async () => {
+    const sys = fakeSys();
+    writeConfig(sys);
+    const v = fakeViewer();
+    let interrupt!: () => void;
+    const running = main(['screen'], sys, {
+      screenViewer: v.screenViewer,
+      interrupts: (handler) => {
+        interrupt = handler;
+        return () => {};
+      },
+    });
+    await vi.waitFor(() => assert.ok(v.seen.driver));
+    interrupt();
+    assert.equal(await running, 0);
+    assert.equal(v.close.mock.calls.length, 1);
+    // 이미 끝난 뒤 다시 와서 닫기가 실패해도 처리되지 않은 reject 로 남지 않는다
+    v.close.mockRejectedValueOnce(new Error('gone'));
+    interrupt();
+    await Promise.resolve();
+  });
+
+  it('여는 중에 Ctrl+C 를 받으면 열리자마자 닫는다', async () => {
+    const sys = fakeSys();
+    writeConfig(sys);
+    const v = fakeViewer();
+    let interrupt!: () => void;
+    let opening!: () => void;
+    const gate = new Promise<void>((r) => (opening = r));
+    const viewer = (options: Parameters<typeof v.screenViewer>[0]) => {
+      const inner = v.screenViewer(options);
+      return {
+        ...inner,
+        open: async (driver: RuntimeDriver) => {
+          await gate;
+          return inner.open(driver);
+        },
+      };
+    };
+    const running = main(['screen'], sys, {
+      screenViewer: viewer,
+      interrupts: (handler) => {
+        interrupt = handler;
+        return () => {};
+      },
+    });
+    await vi.waitFor(() => assert.ok(interrupt));
+    interrupt();
+    opening();
+    assert.equal(await running, 0);
+    assert.equal(v.close.mock.calls.length, 1);
+    assert.deepEqual(sys.lines.out, ['화면 보기를 닫았습니다.']);
+  });
+
+  it('닫다 실패하면 기다리지 않고 알린다', async () => {
+    const sys = fakeSys();
+    writeConfig(sys);
+    const v = fakeViewer();
+    v.close.mockRejectedValueOnce(new Error('adb gone'));
+    let interrupt!: () => void;
+    const running = main(['screen'], sys, {
+      screenViewer: v.screenViewer,
+      interrupts: (handler) => {
+        interrupt = handler;
+        return () => {};
+      },
+    });
+    await vi.waitFor(() => assert.ok(v.seen.driver));
+    interrupt();
+    assert.equal(await running, 1);
+    assert.match(
+      lastErr(sys),
+      /화면 보기를 닫지 못했습니다: adb gone — adb 가 켜진 채 남았을 수 있습니다/
+    );
+  });
+
+  it('기본 부품: 진짜 화면 보기는 PATH 의 scrcpy 를 찾고, 진짜 신호 듣기는 끝나면 그만 듣는다', async () => {
+    const sys = fakeSys({
+      capture: (cmd) => (cmd === 'scrcpy' ? { ...bad(), missing: true } : null),
+    });
+    writeConfig(sys);
+    assert.equal(await main(['screen'], sys), 1);
+    assert.match(lastErr(sys), /scrcpy 를 찾지 못했습니다/);
+
+    const before = process.listenerCount('SIGINT');
+    const v = fakeViewer();
+    const ok2 = fakeSys();
+    writeConfig(ok2);
+    const running = main(['screen'], ok2, { screenViewer: v.screenViewer });
+    await vi.waitFor(() =>
+      assert.equal(process.listenerCount('SIGINT'), before + 1)
+    );
+    v.finish();
+    assert.equal(await running, 0);
+    assert.equal(process.listenerCount('SIGINT'), before);
+  });
+
+  it('설정이 없으면 화면을 찾기 전에 init 을 안내한다', async () => {
+    const sys = fakeSys();
+    const v = fakeViewer();
+    assert.equal(
+      await main(['screen'], sys, { screenViewer: v.screenViewer }),
+      1
+    );
+    assert.equal(v.seen.options, undefined);
+  });
+
+  it('processInterrupts: SIGINT·SIGTERM 을 듣고, 돌려준 함수로 그만 듣는다', () => {
+    const before = [
+      process.listenerCount('SIGINT'),
+      process.listenerCount('SIGTERM'),
+    ];
+    const handler = vi.fn();
+    const stop = processInterrupts(handler);
+    process.emit('SIGINT');
+    process.emit('SIGTERM');
+    assert.equal(handler.mock.calls.length, 2);
+    stop();
+    assert.deepEqual(
+      [process.listenerCount('SIGINT'), process.listenerCount('SIGTERM')],
+      before
+    );
+  });
 });

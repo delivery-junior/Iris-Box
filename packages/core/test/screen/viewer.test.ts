@@ -178,6 +178,24 @@ describe('ScreenViewer.open', () => {
     ).toBeLessThan(close.mock.invocationCallOrder[0] as number);
   });
 
+  it('드라이버가 이 설치의 adb 키를 주면 그 키로만 인증한다 (ADB_VENDOR_KEYS)', async () => {
+    const { system } = fakeSystem();
+    (system.env as Record<string, string>).ADB_VENDOR_KEYS = '/elsewhere';
+    const { processes, specs } = fakeProcesses(fakeChild().child);
+    for (const keyFile of ['/home/test/.iris-box/adb/adbkey', 42]) {
+      const { driver } = fakeDriver({ keyFile });
+      await createScreenViewer({
+        system,
+        processes,
+        freePort: async () => 41001,
+      }).open(driver);
+    }
+    expect(specs.map((s) => s.env?.ADB_VENDOR_KEYS)).toEqual([
+      '/home/test/.iris-box/adb/adbkey',
+      '/elsewhere', // 문자열이 아니면 쓰지 않는다
+    ]);
+  });
+
   it('adb 서버 포트를 고르지 못하면 adb 를 닫고 scrcpy 를 띄우지 않는다', async () => {
     const { driver, close } = fakeDriver();
     const { processes, spawn } = fakeProcesses(fakeChild().child);

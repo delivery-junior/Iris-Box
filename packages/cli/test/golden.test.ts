@@ -34,6 +34,10 @@ const OLD_BACKUP_LINE =
   '  iris-box backup <파일.tar>     로그인 상태 포함 전체 백업 (컨테이너를 잠시 끕니다)';
 const NEW_BACKUP_LINE =
   '  iris-box backup <파일.tar>     로그인 상태 포함 전체 백업 (컨테이너·VM 을 잠시 끕니다)';
+// 화면 보기 명령이 생겼다
+const SHELL_LINE = '  iris-box shell                 안드로이드 root 셸';
+const SCREEN_LINE =
+  '  iris-box screen                안드로이드 화면 보기 (scrcpy 창 — 보는 동안만 adb 를 127.0.0.1 에, Ctrl+C 로 끝)';
 const helpChanged = (o: Outcome): Outcome => ({
   ...o,
   out: o.out.map((l) =>
@@ -41,6 +45,7 @@ const helpChanged = (o: Outcome): Outcome => ({
       .replace(OLD_BUILD_LINE, NEW_BUILD_LINE)
       .replace(OLD_LOGS_LINE, NEW_LOGS_LINE)
       .replace(OLD_BACKUP_LINE, NEW_BACKUP_LINE)
+      .replace(SHELL_LINE, `${SHELL_LINE}\n${SCREEN_LINE}`)
   ),
 });
 
@@ -170,7 +175,12 @@ it('기록: 모든 시나리오가 있고, 일부러 바꾼 것은 정말 달라
     assert.ok(recorded, name);
     assert.notDeepEqual(change(recorded), recorded, name);
   }
-  for (const line of [NEW_BUILD_LINE, NEW_LOGS_LINE, NEW_BACKUP_LINE])
+  for (const line of [
+    NEW_BUILD_LINE,
+    NEW_LOGS_LINE,
+    NEW_BACKUP_LINE,
+    SCREEN_LINE,
+  ])
     assert.ok(HELP.includes(line), line);
   assert.ok(golden.outcomes[0]!.out[0]!.includes(OLD_BUILD_LINE));
 });

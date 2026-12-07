@@ -24,6 +24,7 @@ import {
   type LongRunner,
 } from './direct.ts';
 import { irisInfo } from './iris-info.ts';
+import { withDriverLock } from './lock.ts';
 import { LOOPBACK } from './loopback.ts';
 import { createDriverSelector, toProbe } from './select.ts';
 import { createVmDriver, type VmDriverOptions } from './vm/driver.ts';
@@ -81,9 +82,14 @@ async function* linesOf(
   }
 }
 
-const lease = (f: { port: number; close(): Promise<void> }): AdbLease => ({
+const lease = (f: {
+  port: number;
+  keyFile: string;
+  close(): Promise<void>;
+}): AdbLease => ({
   host: LOOPBACK,
   port: f.port,
+  keyFile: f.keyFile,
   close: () => f.close(),
 });
 
@@ -149,37 +155,40 @@ export function createDirectRuntime(
   return {
     id: 'direct',
     probe: async () => toProbe('direct', await d.detect(peekConfig(home))),
-    async prepare(onProgress?: ProgressListener) {
-      const config = await load();
-      const building = {
-        step: 'build-image',
-        message: 'Iris-EX 를 얹은 안드로이드 이미지를 만드는 중',
-      };
-      onProgress?.(building);
-      // docker 의 출력 줄은 화면에 싣지 않는다 (진행 중이라는 것만 다시 알린다)
-      const code = await d.build(config, undefined, () =>
-        onProgress?.(building)
-      );
-      if (code !== 0)
-        fail(`이미지를 만들지 못했습니다 (docker build 종료 코드 ${code}).`);
-    },
-    async up(onProgress?: ProgressListener) {
-      const config = await load();
-      if (d.isRunning(config)) return;
-      const starting = {
-        step: 'start-container',
-        message: '안드로이드 컨테이너를 켜는 중',
-      };
-      onProgress?.(starting);
-      if ((await d.up(config, () => onProgress?.(starting))) !== 0)
-        fail('안드로이드 컨테이너를 켜지 못했습니다 (docker compose up).');
-    },
-    async down() {
-      // 끄기에는 토큰이 필요 없다 — 토큰 출처(SecretStore)를 쓸 수 없어도 끌 수 있게 설정 파일만 읽는다
-      const code = await d.stopCleanlyLong(loadConfig(home));
-      if (code !== 0)
-        fail(`끄지 못했습니다 (docker compose stop 종료 코드 ${code}).`);
-    },
+    prepare: (onProgress?: ProgressListener) =>
+      withDriverLock(home, 'prepare', async () => {
+        const config = await load();
+        const building = {
+          step: 'build-image',
+          message: 'Iris-EX 를 얹은 안드로이드 이미지를 만드는 중',
+        };
+        onProgress?.(building);
+        // docker 의 출력 줄은 화면에 싣지 않는다 (진행 중이라는 것만 다시 알린다)
+        const code = await d.build(config, undefined, () =>
+          onProgress?.(building)
+        );
+        if (code !== 0)
+          fail(`이미지를 만들지 못했습니다 (docker build 종료 코드 ${code}).`);
+      }),
+    up: (onProgress?: ProgressListener) =>
+      withDriverLock(home, 'up', async () => {
+        const config = await load();
+        if (d.isRunning(config)) return;
+        const starting = {
+          step: 'start-container',
+          message: '안드로이드 컨테이너를 켜는 중',
+        };
+        onProgress?.(starting);
+        if ((await d.up(config, () => onProgress?.(starting))) !== 0)
+          fail('안드로이드 컨테이너를 켜지 못했습니다 (docker compose up).');
+      }),
+    down: () =>
+      withDriverLock(home, 'down', async () => {
+        // 끄기에는 토큰이 필요 없다 — 토큰 출처(SecretStore)를 쓸 수 없어도 끌 수 있게 설정 파일만 읽는다
+        const code = await d.stopCleanlyLong(loadConfig(home));
+        if (code !== 0)
+          fail(`끄지 못했습니다 (docker compose stop 종료 코드 ${code}).`);
+      }),
     async status() {
       // 켜져 있는지는 토큰 없이 본다 — 상태를 묻는 것만으로 설정 파일·토큰을 만들지 않게.
       // 켜져 있으면(이미 켠 적이 있으면) 토큰도 이미 있다. Iris-EX 에 물을 때만 읽는다
@@ -197,7 +206,10 @@ export function createDirectRuntime(
     },
     endpoints: async () => endpoints(home),
     android: async (shellCommand) => d.android(await load(), shellCommand),
-    installApk: async (files) => d.installKakao(await load(), files),
+    installApk: (files) =>
+      withDriverLock(home, 'install-kakao', async () =>
+        d.installKakao(await load(), files)
+      ),
     async *logs(
       source: LogSource,
       signal: AbortSignal,
@@ -219,16 +231,18 @@ export function createDirectRuntime(
       const r = d.logText(config, source === 'android');
       yield* linesOf(r.out, signal);
     },
-    async backup(file, onProgress) {
-      onProgress?.({ step: 'backup', message: '데이터를 백업하는 중' });
-      await d.backup(await load(), file);
-    },
-    async restore(file, onProgress) {
-      const config = await load();
-      onProgress?.({ step: 'restore', message: '백업을 되돌리는 중' });
-      // 데스크톱은 화면에서 한 번 더 묻고 부른다 (CLI 의 --yes)
-      await d.restore(config, file, true);
-    },
+    backup: (file, onProgress) =>
+      withDriverLock(home, 'backup', async () => {
+        onProgress?.({ step: 'backup', message: '데이터를 백업하는 중' });
+        await d.backup(await load(), file);
+      }),
+    restore: (file, onProgress) =>
+      withDriverLock(home, 'restore', async () => {
+        const config = await load();
+        onProgress?.({ step: 'restore', message: '백업을 되돌리는 중' });
+        // 데스크톱은 화면에서 한 번 더 묻고 부른다 (CLI 의 --yes)
+        await d.restore(config, file, true);
+      }),
     openAdb: async () => lease(await d.openAdb(loadConfig(home))),
   };
 }
@@ -261,21 +275,24 @@ export function createVmRuntime(
           : undefined
       );
     },
-    async prepare(onProgress?: ProgressListener) {
-      onProgress?.({
-        step: 'prepare-vm',
-        message: 'VM 디스크와 넘길 파일을 준비하는 중',
-      });
-      await v.prepare(await load(), onProgress);
-    },
-    async up(onProgress?: ProgressListener) {
-      onProgress?.({ step: 'boot-vm', message: 'VM 을 켜는 중' });
-      await v.up(await load());
-    },
-    async down() {
-      // 끄기에는 토큰이 필요 없다 (위와 같은 이유)
-      await v.stop(loadConfig(home));
-    },
+    prepare: (onProgress?: ProgressListener) =>
+      withDriverLock(home, 'prepare', async () => {
+        onProgress?.({
+          step: 'prepare-vm',
+          message: 'VM 디스크와 넘길 파일을 준비하는 중',
+        });
+        await v.prepare(await load(), onProgress);
+      }),
+    up: (onProgress?: ProgressListener) =>
+      withDriverLock(home, 'up', async () => {
+        onProgress?.({ step: 'boot-vm', message: 'VM 을 켜는 중' });
+        await v.up(await load());
+      }),
+    down: () =>
+      withDriverLock(home, 'down', async () => {
+        // 끄기에는 토큰이 필요 없다 (위와 같은 이유)
+        await v.stop(loadConfig(home));
+      }),
     async status() {
       // direct 와 같이: 켜져 있는지는 토큰 없이 본다
       const s = await v.status(peekConfig(home));
@@ -305,7 +322,10 @@ export function createVmRuntime(
       const r = await v.exec(await load(), sh(shellCommand));
       return { ok: r.ok, out: r.out, err: r.err, missing: false };
     },
-    installApk: async (files) => v.installKakao(await load(), files),
+    installApk: (files) =>
+      withDriverLock(home, 'install-kakao', async () =>
+        v.installKakao(await load(), files)
+      ),
     async *logs(
       source: LogSource,
       signal: AbortSignal,
@@ -343,18 +363,20 @@ export function createVmRuntime(
       );
       yield* linesOf(r.out, signal);
     },
-    async backup(file, onProgress) {
-      onProgress?.({
-        step: 'backup',
-        message: 'VM 데이터 디스크를 백업하는 중',
-      });
-      await v.backup(await load(), file);
-    },
-    async restore(file, onProgress) {
-      onProgress?.({ step: 'restore', message: '백업을 되돌리는 중' });
-      // 데스크톱은 화면에서 한 번 더 묻고 부른다 (CLI 의 --yes)
-      await v.restore(await load(), file, true);
-    },
+    backup: (file, onProgress) =>
+      withDriverLock(home, 'backup', async () => {
+        onProgress?.({
+          step: 'backup',
+          message: 'VM 데이터 디스크를 백업하는 중',
+        });
+        await v.backup(await load(), file);
+      }),
+    restore: (file, onProgress) =>
+      withDriverLock(home, 'restore', async () => {
+        onProgress?.({ step: 'restore', message: '백업을 되돌리는 중' });
+        // 데스크톱은 화면에서 한 번 더 묻고 부른다 (CLI 의 --yes)
+        await v.restore(await load(), file, true);
+      }),
     openAdb: async () => lease(await v.openAdb(loadConfig(home))),
   };
 }

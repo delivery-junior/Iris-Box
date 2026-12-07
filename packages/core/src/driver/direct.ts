@@ -23,7 +23,13 @@ import {
 } from './direct-backup.ts';
 import { fetchIrisApk, irisApkSpec } from './iris-apk.ts';
 import { backupMismatches, META_NAME } from './vm/backup.ts';
-import { forwardLoopback, type LoopbackForward } from './loopback.ts';
+import {
+  adbSessionOff,
+  adbSessionOn,
+  ensureAdbKey,
+  sessionId,
+} from './adb-key.ts';
+import { forwardLoopback } from './loopback.ts';
 
 const VOLUME = 'iris-box_android-data';
 // backup/restore 의 도우미 컨테이너. 태그가 아니라 digest(여러 CPU 구조를 담은 목록의 digest)로 고정한다.
@@ -47,7 +53,8 @@ const logCommand = (android: boolean) =>
     ? 'logcat -d -t 300'
     : `if [ -f ${IRIS_LOG} ]; then tail -n 200 ${IRIS_LOG}; else echo "아직 Iris-EX 로그가 없습니다 (카카오톡 설치·로그인 뒤에 Iris-EX 가 뜹니다)."; fi`;
 
-// 컨테이너 안의 adbd 가 듣는 포트. 호스트로 내보내지 않고(compose.yaml), 화면 보기 동안만 127.0.0.1 중계로 잇는다.
+// 컨테이너 안의 adbd 가 듣는 포트. 호스트로 내보내지 않고(compose.yaml), adbd 는 화면 보기 동안만 켜며
+// 그동안만 127.0.0.1 중계로 잇는다. 이 설치의 키로만 붙는다(ro.adb.secure=1, adb-key.ts).
 export const ADB_PORT = 5555;
 const IPV4 = /^\d{1,3}(\.\d{1,3}){3}$/;
 
@@ -79,6 +86,14 @@ export interface DirectDriverOptions {
 }
 
 /** 안드로이드 쪽에서 본 상태 (켜져 있을 때만 채운다) */
+/** 화면 보기 동안만 열린 adb (127.0.0.1 중계 + 이 설치의 키) */
+export interface DirectAdbLease {
+  readonly port: number;
+  readonly keyFile: string;
+  /** 중계를 닫고 안드로이드의 adbd 를 끈다. 여러 번 불러도 된다 */
+  close(): Promise<void>;
+}
+
 export interface DirectStatus {
   running: boolean;
   booted?: boolean;
@@ -408,12 +423,15 @@ export function createDirectDriver(
     },
 
     /**
-     * 컨테이너의 adbd 로 이어지는 중계를 127.0.0.1 의 빈 포트에 연다 (화면 보기 동안만). close 하면 닫힌다.
-     * 포트를 docker 로 내보내지 않는 이유: 켜진 컨테이너에는 포트를 더할 수 없고, 늘 열어 두면 adb(인증 없는 root 셸)가
-     * 화면을 보지 않을 때도 열려 있게 된다. 중계는 이 프로세스 안에 있어 프로세스가 끝나면 함께 사라진다.
+     * 컨테이너의 adbd 를 켜고, 그리로 이어지는 중계를 127.0.0.1 의 빈 포트에 연다 (화면 보기 동안만). close 하면 둘 다 닫는다.
+     * adbd 는 이 설치의 키로만 붙게 한다 (adb_keys 를 이 키 한 줄로 덮어쓴다 — adb-key.ts).
+     * 포트를 docker 로 내보내지 않는 이유: 켜진 컨테이너에는 포트를 더할 수 없고, 늘 열어 두면 화면을 보지 않을 때도
+     * 열려 있게 된다. 중계는 이 프로세스 안에 있어 프로세스가 끝나면 함께 사라진다.
      */
-    async openAdb(config: Readonly<EnvValues>): Promise<LoopbackForward> {
+    async openAdb(config: Readonly<EnvValues>): Promise<DirectAdbLease> {
       requireRunning(config);
+      const key = ensureAdbKey(home);
+      const id = sessionId();
       const r = sys.capture('docker', [
         'inspect',
         '-f',
@@ -422,7 +440,47 @@ export function createDirectDriver(
       ]);
       const ip = r.out.split(/\s+/).find((a) => IPV4.test(a));
       if (!ip) fail('컨테이너의 내부 주소를 찾지 못해 adb 를 열 수 없습니다.');
-      return (options.forward ?? forwardLoopback)({ host: ip, port: ADB_PORT });
+      const on = sys.capture(
+        'docker',
+        [
+          'exec',
+          '-i',
+          containerName(config),
+          '/system/bin/sh',
+          '-c',
+          adbSessionOn(id),
+        ],
+        { input: `${key.publicKey}\n` }
+      );
+      // 키를 넣다 실패했어도 adbd 가 켜졌을 수 있으니 끄고 멈춘다
+      const adbdOff = () => android(config, adbSessionOff(id));
+      if (!on.ok) {
+        adbdOff();
+        fail(
+          `안드로이드의 adb 를 켜지 못했습니다${on.err ? `: ${on.err.split('\n')[0]}` : '.'}`
+        );
+      }
+      let forward;
+      try {
+        forward = await (options.forward ?? forwardLoopback)({
+          host: ip,
+          port: ADB_PORT,
+        });
+      } catch (error) {
+        adbdOff();
+        throw error;
+      }
+      const relay = forward;
+      let closed: Promise<void> | undefined;
+      return {
+        port: relay.port,
+        keyFile: key.keyFile,
+        close: () =>
+          // 중계를 닫다 실패해도 adbd 는 끈다. 그 사이 컨테이너를 껐으면 adbd 도 이미 없다 (다음 부팅은 꺼진 채로 뜬다)
+          (closed ??= relay.close().finally(() => {
+            adbdOff();
+          })),
+      };
     },
 
     /**

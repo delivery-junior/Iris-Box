@@ -17,6 +17,8 @@ services:
       - ro.product.model=SM-T970
       - ro.product.brand=Samsung
       - ro.build.characteristics=tablet
+      # adb 는 이 설치의 키로만 (redroid 기본은 인증 없음). adbd 는 화면 보기 동안만 켠다 — image/iris-ex.rc
+      - ro.adb.secure=1
     volumes:
       - android-data:/data
     ports:
