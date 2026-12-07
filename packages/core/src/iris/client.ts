@@ -85,12 +85,16 @@ export interface IrisClient {
   health(signal?: AbortSignal): Promise<boolean>;
   /**
    * /ws 를 계속 듣는다. JSON 텍스트 프레임마다 onFrame. close() 나 signal 로 닫으면 closed 가 resolve,
-   * 연결하지 못하거나 끊기거나 onFrame 이 던지면 reject.
+   * 연결하지 못하거나 끊기거나 onFrame 이 던지면 reject. opened 는 연결이 열리면 resolve, 그 전에 끝나면 reject.
    */
   subscribe(
     onFrame: (frame: unknown) => void,
     signal?: AbortSignal
-  ): { readonly closed: Promise<void>; close(): void };
+  ): {
+    readonly opened: Promise<void>;
+    readonly closed: Promise<void>;
+    close(): void;
+  };
 }
 
 const errorName = (e: unknown): string | undefined =>
@@ -263,6 +267,14 @@ export function createIrisClient({
       const closed = new Promise<void>((resolve, reject) => {
         settle = (err) => (err === undefined ? resolve() : reject(err));
       });
+      let markOpen!: () => void;
+      let notOpen!: (err: unknown) => void;
+      const opened = new Promise<void>((resolve, reject) => {
+        markOpen = resolve;
+        notOpen = reject;
+      });
+      // 기다리는 쪽이 없어도 처리되지 않은 reject 로 남지 않게
+      opened.catch(() => {});
       const ws = openWs();
       const finish = (err?: unknown): void => {
         if (done) return;
@@ -270,7 +282,13 @@ export function createIrisClient({
         signal?.removeEventListener('abort', onAbort);
         ws.close();
         settle(err);
+        // 이미 열렸으면 아무 일도 없다
+        notOpen(
+          err ??
+            new IrisError('Iris-EX WebSocket(/ws) 이 열리기 전에 닫았습니다')
+        );
       };
+      ws.onopen = () => markOpen();
       const onAbort = (): void => finish();
       signal?.addEventListener('abort', onAbort);
       if (signal?.aborted) onAbort();
@@ -297,7 +315,7 @@ export function createIrisClient({
         );
       ws.onclose = () =>
         finish(new IrisError('Iris-EX WebSocket(/ws) 연결이 끊겼습니다'));
-      return { closed, close: () => finish() };
+      return { opened, closed, close: () => finish() };
     },
   };
 }

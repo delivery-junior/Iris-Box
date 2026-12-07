@@ -98,11 +98,14 @@ export function createScreenViewer(options: ScreenViewerOptions): ScreenViewer {
       });
     }
     const adb = scrcpy.adb ?? `adb${exe}`;
-    const env = {
+    // 드라이버가 이 설치의 adb 키를 주면 그 키로 인증한다 (사용자가 따로 둔 ADB_VENDOR_KEYS 대신)
+    const { keyFile } = lease as { keyFile?: unknown };
+    const env: Record<string, string | undefined> = {
       ...system.env,
       ...(scrcpy.adb ? { ADB: scrcpy.adb } : {}),
       ANDROID_ADB_SERVER_PORT: String(serverPort),
     };
+    if (typeof keyFile === 'string') env.ADB_VENDOR_KEYS = keyFile;
     // 연결을 끊고(adb disconnect) 이 화면의 adb 서버를 끝낸 뒤 드라이버의 adb 를 닫는다. 앞의 둘은 실패해도 넘어간다
     const finish = async (): Promise<void> => {
       system.capture(adb, ['disconnect', `127.0.0.1:${port}`], { env });
