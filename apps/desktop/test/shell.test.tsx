@@ -218,6 +218,24 @@ describe('Root', () => {
     expect(port.sent).toHaveLength(0);
   });
 
+  it('target 이 바뀐 뒤에 늦게 처리된 옛 인사로 연결된 것처럼 되지 않는다', async () => {
+    const first = fakeWindow();
+    const second = fakeWindow();
+    const view = render(<Root target={first.target} />);
+    const port = first.arrive();
+    // 인사를 받은 직후, 그 처리(then)가 돌기 전에 target 이 바뀌어 옛 effect 가 정리된다
+    act(() => {
+      port.port.onmessage?.({
+        data: { t: 'hello', protocol: 1, backendVersion: '0.0.1' },
+      });
+      view.rerender(<Root target={second.target} />);
+    });
+    await act(async () => {});
+    expect(port.port.close).toHaveBeenCalledTimes(1);
+    expect(screen.getByText(WAITING)).toBeTruthy();
+    expect(port.sent).toHaveLength(0);
+  });
+
   it('인사 전에 새 포트가 와도 옛 연결을 닫고 새 포트로 잇는다', async () => {
     const fake = fakeWindow();
     render(<Root target={fake.target} />);
