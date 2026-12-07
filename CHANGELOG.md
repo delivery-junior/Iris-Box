@@ -24,6 +24,10 @@
 한 번 다시 만듭니다(몇 초). CLI로 direct를 쓰고 있었다면 `iris-box build` 뒤 `iris-box up` 을 하세요.
 x86_64 Linux(direct·vm)와 ARM64 Linux(direct)에서 확인했고, Mac·Windows 실기는 아직입니다 ([VERIFICATION.md](docs/VERIFICATION.md#특권-컨테이너에서-커널-지키기-2026-12-08)).
 
+### 바뀐 것
+
+- **사이드바 머리에 앱 아이콘과 앱 버전** — 왼쪽 위에 앱 아이콘을 넣고 이름을 `Iris-Box` 로 대소문자 그대로 적습니다. 그 아래에 이 앱의 버전(예: `v0.0.1-rc.5`)을 작고 흐리게 적습니다(홈의 백엔드 버전과 다른 값).
+
 ## 0.0.1-rc.4 — 시험판 (태그 `app-v0.0.1-rc.4`, rc.3 이후 #131–#133)
 
 ### 고친 것

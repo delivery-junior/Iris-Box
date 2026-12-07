@@ -231,6 +231,8 @@ createRoot(document.getElementById('root') as HTMLElement).render(
   <Shell
     connection={{ state: 'connected', client: client(scenario) }}
     status={{ state: 'ready', secretProtection: 'os' }}
+    // 앱 판은 고정 값 — 판이 바뀌어도 기준 그림이 그대로다
+    version="0.0.1-rc.5"
     initialRoute={
       scenario === 'screen'
         ? 'screen'
