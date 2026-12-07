@@ -151,7 +151,7 @@ export const vmCommands: Readonly<Record<string, VmCommand>> = {
     } else {
       rmSync(driver.paths.apk, { force: true });
       sys.out(
-        '받아 둔 Iris-EX APK 를 지웠습니다. 다음에 켤 때 고정한 판을 받습니다 (고정 값이 아직 없으면 APK 를 직접 지정해야 합니다).'
+        '받아 둔 Iris-EX APK 를 지웠습니다. 다음에 켤 때 고정한 판을 받습니다.'
       );
     }
     sys.out(
