@@ -15,6 +15,7 @@ import {
 } from '../api/driver.ts';
 import { IrisBoxError } from '../api/errors.ts';
 import type { HostSystem, ProcessHost } from '../api/system.ts';
+import { processCapture } from '../host/capture.ts';
 import { irisEndpoint } from '../host/paths.ts';
 import { fail, loadConfig, peekConfig } from './config.ts';
 import {
@@ -147,7 +148,7 @@ export function createDirectRuntime(
   const load = configReader(home, options.token);
   return {
     id: 'direct',
-    probe: async () => toProbe('direct', d.detect(peekConfig(home))),
+    probe: async () => toProbe('direct', await d.detect(peekConfig(home))),
     async prepare(onProgress?: ProgressListener) {
       const config = await load();
       const building = {
@@ -180,9 +181,11 @@ export function createDirectRuntime(
         fail(`끄지 못했습니다 (docker compose stop 종료 코드 ${code}).`);
     },
     async status() {
-      const config = await load();
-      const s = d.status(config);
+      // 켜져 있는지는 토큰 없이 본다 — 상태를 묻는 것만으로 설정 파일·토큰을 만들지 않게.
+      // 켜져 있으면(이미 켠 적이 있으면) 토큰도 이미 있다. Iris-EX 에 물을 때만 읽는다
+      const s = await d.status(peekConfig(home));
       if (!s.running) return stopped('direct');
+      const config = await load();
       const booted = s.booted as boolean;
       return {
         driver: 'direct',
@@ -252,7 +255,7 @@ export function createVmRuntime(
       const accel = v.accelerator(config);
       return toProbe(
         'vm',
-        v.detect(config),
+        await v.detect(config),
         (ACCELERATORS as readonly string[]).includes(accel as string)
           ? (accel as Accelerator)
           : undefined
@@ -274,8 +277,8 @@ export function createVmRuntime(
       await v.stop(loadConfig(home));
     },
     async status() {
-      const config = await load();
-      const s = await v.status(config);
+      // direct 와 같이: 켜져 있는지는 토큰 없이 본다
+      const s = await v.status(peekConfig(home));
       if (!s.running) return stopped('vm');
       const state = s.state as string;
       if (state !== 'running') {
@@ -287,6 +290,7 @@ export function createVmRuntime(
         if (phase === 'error') out.message = state.slice('error: '.length);
         return out;
       }
+      const config = await load();
       const a = await v.androidStatus(config);
       return {
         driver: 'vm',
@@ -358,7 +362,10 @@ export function createVmRuntime(
 export interface RuntimeDriversOptions extends RuntimeExtras {
   direct?: DirectDriverOptions;
   vm?: VmDriverOptions;
-  /** 주면 오래 걸리는 docker 명령을 이것으로 띄운다 (이벤트 루프를 막지 않음). 기본은 sys.run */
+  /**
+   * 주면 오래 걸리는 docker 명령과 점검·상태의 짧은 명령(docker, qemu --version, PowerShell)을 이것으로 띄운다
+   * (이벤트 루프를 막지 않음 — 데스크톱 백엔드). 기본은 sys.run · sys.capture
+   */
   processes?: ProcessHost;
 }
 
@@ -369,11 +376,16 @@ export function createRuntimeDrivers(
   options: RuntimeDriversOptions = {}
 ) {
   const { token, processes } = options;
+  const capture = processes ? processCapture(processes) : undefined;
   const direct = createDirectRuntime(sys, home, {
-    ...(processes ? { runLong: processRunner(processes) } : {}),
+    ...(processes ? { runLong: processRunner(processes), capture } : {}),
     ...options.direct,
     token,
   });
-  const vm = createVmRuntime(sys, home, { ...options.vm, token });
+  const vm = createVmRuntime(sys, home, {
+    ...(capture ? { capture } : {}),
+    ...options.vm,
+    token,
+  });
   return { direct, vm, selector: createDriverSelector({ direct, vm }) };
 }

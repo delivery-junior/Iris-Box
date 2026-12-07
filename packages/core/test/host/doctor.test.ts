@@ -203,7 +203,7 @@ const sysWith = (over: Record<string, unknown>): ProbeSystem => ({
   ...over,
 });
 
-it('probe: Linux 에서 모으는 사실', () => {
+it('probe: Linux 에서 모으는 사실', async () => {
   const config = gzipSync('CONFIG_ANDROID_BINDER_IPC=y\n');
   const fs = fakeHostFs(
     {
@@ -216,7 +216,7 @@ it('probe: Linux 에서 모으는 사실', () => {
     },
     ['/dev/binderfs']
   );
-  assert.deepEqual(probe(sysWith({ fs })), {
+  assert.deepEqual(await probe(sysWith({ fs })), {
     platform: 'linux',
     arch: 'x64',
     dockerInstalled: true,
@@ -236,7 +236,7 @@ it('probe: Linux 에서 모으는 사실', () => {
     natModuleLoaded: true,
   });
   // 보통의 호스트: 자동 적재가 켜져 있고(/sbin/modprobe) xt_nat 은 아직 올라오지 않음
-  const usual = probe(
+  const usual = await probe(
     sysWith({
       fs: fakeHostFs({
         '/proc/sys/kernel/modprobe': '/sbin/modprobe\n',
@@ -248,13 +248,13 @@ it('probe: Linux 에서 모으는 사실', () => {
   assert.equal(usual.natModuleLoaded, false);
 });
 
-it('probe: 읽을 수 없는 것은 null, docker 가 없거나 접속하지 못할 때', () => {
+it('probe: 읽을 수 없는 것은 null, docker 가 없거나 접속하지 못할 때', async () => {
   const none = {
     platform: 'linux',
     arch: 'x64',
     fs: fakeHostFs({}, ['/dev/binder']),
   };
-  const missing = probe({
+  const missing = await probe({
     ...none,
     capture: () => ({ ...bad(), missing: true }),
   });
@@ -274,7 +274,7 @@ it('probe: 읽을 수 없는 것은 null, docker 가 없거나 접속하지 못�
     moduleAutoloadOff: false,
     natModuleLoaded: false,
   });
-  const denied = probe({
+  const denied = await probe({
     ...none,
     capture: () => bad('permission denied while trying to connect\nmore'),
   });
@@ -282,12 +282,12 @@ it('probe: 읽을 수 없는 것은 null, docker 가 없거나 접속하지 못�
   assert.equal(denied.dockerError, 'permission denied while trying to connect');
 });
 
-it('probe: Linux 가 아니면 /proc 을 보지 않는다', () => {
+it('probe: Linux 가 아니면 /proc 을 보지 않는다', async () => {
   const fs = {
     existsSync: () => assert.fail('보면 안 됨'),
     readFileSync: () => assert.fail('보면 안 됨'),
   };
-  const facts = probe(
+  const facts = await probe(
     sysWith({
       platform: 'darwin',
       arch: 'arm64',
@@ -308,7 +308,7 @@ it('probe: Linux 가 아니면 /proc 을 보지 않는다', () => {
     composeAvailable: true,
   });
   assert.deepEqual(
-    checkHost(sysWith({})).map((c) => c.level),
+    (await checkHost(sysWith({}))).map((c) => c.level),
     ['ok', 'ok', 'ok']
   );
 });
