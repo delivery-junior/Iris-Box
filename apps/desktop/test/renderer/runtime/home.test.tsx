@@ -886,7 +886,7 @@ describe('홈 — 처음 설정 진행', () => {
     ]);
   });
 
-  it('상태를 읽는 동안은 자리 표시, 읽지 못하면 저장한 것만 보이고 단추는 끈다', async () => {
+  it('상태를 읽는 동안은 자리 표시, 읽지 못하면 저장한 것만 보이고 그래도 이어 할 수 있다', async () => {
     const slow = deferred<ReturnType<typeof status>>();
     const view = render(
       <Home
@@ -925,12 +925,14 @@ describe('홈 — 처음 설정 진행', () => {
     );
     const region = await progress();
     expect(stepRows(region)[0]).toBe('완료01시작 전 안내');
+    // 상태를 읽지 못해도 이어 할 수 있다 (예: 쓸 수 있는 실행 방식이 없음 — 2단계 점검이 해결 방법을 알려 준다)
+    const resume = within(region).getByRole('button', {
+      name: '02 시스템 점검부터 계속',
+    }) as HTMLButtonElement;
+    expect(resume.disabled).toBe(false);
+    fireEvent.click(resume);
     expect(
-      (
-        within(region).getByRole('button', {
-          name: '02 시스템 점검부터 계속',
-        }) as HTMLButtonElement
-      ).disabled
-    ).toBe(true);
+      await screen.findByRole('heading', { name: '시스템 점검' })
+    ).toBeTruthy();
   });
 });

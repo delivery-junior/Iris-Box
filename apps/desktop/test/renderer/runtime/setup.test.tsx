@@ -342,28 +342,72 @@ describe('처음 설정 — 흐름', () => {
 });
 
 describe('처음 설정 — 오류와 진행 중', () => {
-  it('상태를 읽지 못하면 오류 + 다시 시도, 읽는 동안은 자리 표시', async () => {
+  it('상태를 읽지 못해도 단계는 보인다 (오류 + 다시 시도), 다시 읽으면 상태로 다시 그린다, 읽는 동안은 자리 표시', async () => {
+    // 예: 이 컴퓨터에서 쓸 수 있는 실행 방식이 없으면 runtime.status 가 거절된다 — 2단계 점검에서 해결 방법을 봐야 한다
+    window.localStorage.setItem(
+      'iris-box.setup',
+      JSON.stringify({ path: 'local', done: ['notice'] })
+    );
     let fail = true;
     const slow = deferred<Status>();
     const { client } = wizard({
       'runtime.status': () => {
-        if (fail) throw new FakeRpcError('runtime', '상태를 읽지 못했습니다.');
+        if (fail)
+          throw new FakeRpcError(
+            'runtime',
+            '이 컴퓨터에서 안드로이드를 실행할 방법을 찾지 못했습니다. 점검 결과를 확인해 주세요.'
+          );
         return slow.promise;
       },
     });
     const alert = await screen.findByRole('alert');
-    expect(alert.textContent).toContain('상태를 읽지 못했습니다.');
+    expect(alert.textContent).toContain('실행할 방법을 찾지 못했습니다');
+    // 저장한 진행만으로: 1단계 완료, 2단계 점검부터
+    await screen.findByRole('heading', { name: '시스템 점검' });
+    expect(
+      await screen.findByText('이 컴퓨터에서는 vm 방식으로 실행합니다.')
+    ).toBeTruthy();
     fail = false;
     fireEvent.click(within(alert).getByRole('button', { name: '다시 시도' }));
     await waitFor(() => expect(client.count('runtime.status')).toBe(2));
     expect(document.querySelector('[aria-busy="true"]')).toBeTruthy();
+    expect(screen.queryByRole('heading', { level: 2 })).toBeNull();
     await act(async () => {
-      slow.resolve(absentStatus());
+      slow.resolve(status({ kakaoTalk: { installed: true, loggedIn: false } }));
       await slow.promise;
     });
-    expect(
-      await screen.findByRole('heading', { name: '시작 전 안내' })
-    ).toBeTruthy();
+    // 상태로 다시 그려 3~5단계도 끝난 것으로
+    expect(await screen.findByRole('heading', { name: '로그인' })).toBeTruthy();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('상태를 읽지 못한 채 안드로이드 시작이 실패하면 로그 보기는 안드로이드 로그', async () => {
+    window.localStorage.setItem(
+      'iris-box.setup',
+      JSON.stringify({ path: 'local', done: ['notice', 'check'] })
+    );
+    wizard({
+      'runtime.status': () => {
+        throw new FakeRpcError('runtime', '상태를 읽지 못했습니다.');
+      },
+      'runtime.up': () => {
+        throw new FakeRpcError('runtime', '켜지 못했습니다.');
+      },
+    });
+    await screen.findByRole('heading', { name: '파일 다운로드' });
+    const consent = await screen.findByRole('checkbox', {
+      name: /다운로드하는 데 동의합니다/,
+    });
+    fireEvent.click(consent);
+    fireEvent.click(button('다운로드 시작'));
+    await screen.findByText('켜지 못했습니다.');
+    const failed = screen
+      .getAllByRole('alert')
+      .find((el) =>
+        el.textContent?.includes('켜지 못했습니다.')
+      ) as HTMLElement;
+    fireEvent.click(within(failed).getByRole('button', { name: '로그 보기' }));
+    await screen.findByRole('dialog');
   });
 
   it('백엔드와 이어지기 전', () => {

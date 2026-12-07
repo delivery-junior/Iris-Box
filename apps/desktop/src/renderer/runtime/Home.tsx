@@ -308,6 +308,7 @@ function HomeView({
       {showProgress ? (
         <SetupProgress
           status={current}
+          connected={client !== undefined}
           saved={saved}
           onSetup={onSetup}
           // 설정 중에 켜 둔(예: 첫 부팅 도중 앱을 닫아 남은) 안드로이드를 설정을 마치지 않고도 중지할 수 있게
@@ -408,13 +409,16 @@ const RUNNING_PHASES: ReadonlySet<Status['phase']> = new Set([
 
 function SetupProgress({
   status,
+  connected,
   saved,
   onSetup,
   onStop,
   stopping,
 }: {
-  /** 상태를 읽지 못했으면 undefined — 저장한 것만 보이고 단추는 끈다 */
+  /** 상태를 읽지 못했으면 undefined — 저장한 것만 보인다 */
   status: Status | undefined;
+  /** 백엔드와 이어졌는지. 끊겨 있으면 단추를 끈다 (상태를 읽지 못해도 마법사는 열 수 있다 — 2단계 점검이 까닭을 알려 준다) */
+  connected: boolean;
   saved: SavedSetup;
   onSetup: () => void;
   /** 안드로이드가 실행 중일 때만 — "안드로이드 중지" */
@@ -444,7 +448,7 @@ function SetupProgress({
         ))}
       </ol>
       <div className="dj-row">
-        <Button variant="ink" onClick={onSetup} disabled={!status}>
+        <Button variant="ink" onClick={onSetup} disabled={!connected}>
           {finished === 0
             ? HOME.startSetup
             : HOME.resumeAt(

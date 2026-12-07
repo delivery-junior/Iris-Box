@@ -77,11 +77,15 @@ export function SetupWizard({
           <SkelCard lines={4} />
         </SkelGroup>
       ) : null}
-      {status.load.state === 'ok' ? (
+      {/* 상태를 읽지 못해도(예: 이 컴퓨터에서 쓸 수 있는 실행 방식이 없음) 단계는 보인다 — 2단계 점검이 해결 방법을 알려 준다.
+          그때는 저장한 진행만 믿고, 다시 시도해 읽으면 상태로 다시 그린다 */}
+      {client &&
+      (status.load.state === 'ok' || status.load.state === 'error') ? (
         <Wizard
-          client={client as RpcClient}
+          key={status.load.state}
+          client={client}
           pick={pick}
-          initial={status.load.data}
+          initial={status.load.state === 'ok' ? status.load.data : undefined}
           fromStart={fromStart}
           onOpened={onOpened}
           onExit={onExit}
@@ -101,7 +105,8 @@ function Wizard({
 }: {
   client: RpcClient;
   pick?: PickApk;
-  initial: Status;
+  /** 상태를 읽지 못했으면 undefined — 저장한 진행만으로 끝난 단계를 정한다 */
+  initial: Status | undefined;
   fromStart: boolean;
   onOpened?: () => void;
   onExit: () => void;
@@ -191,11 +196,11 @@ function Wizard({
         setUp({
           state: 'error',
           message: (error as Error).message || COMMON.unknownError,
-          driver: initial.driver,
+          driver: initial?.driver,
         });
       }
     );
-  }, [client, initial.driver, mark]);
+  }, [client, initial?.driver, mark]);
 
   const goRemote = () => {
     mark('check');
