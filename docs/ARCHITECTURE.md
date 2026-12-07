@@ -229,9 +229,22 @@ Electron main ── 창·메뉴·트레이, 파일 고르기 창, safeStorage(�
 
 - 사용자 코드가 백엔드를 죽이지 못한다. 사용자가 편집기에서 `npm run dev` 로 직접 돌릴 때와 같은 구조다.
 - **무엇으로 실행하나**: 기본은 앱에 든 Electron 을 Node 로 실행한다(`ELECTRON_RUN_AS_NODE=1`). 개발자가 아닌 사람이 Node.js 를
-  따로 설치하지 않아도 되게 하려는 것이다. 설정에서 "이 컴퓨터의 Node.js 사용"으로 바꿀 수 있다(22.12 이상을 찾았을 때만).
-  의존성 설치도 같은 방식으로 앱에 든 npm 을 실행한다. → **미확인 가정**: 이 방식으로 node-iris 프로젝트의 설치·빌드·실행이
-  세 운영체제에서 되는지는 [WP-09](WORK-BREAKDOWN.md#wp-09) 에서 확인한다. 안 되면 "Node.js 설치 안내"로 물러난다.
+  따로 설치하지 않아도 되게 하려는 것이다(소유자 결정, 2026-12-07). 설정에서 "이 컴퓨터의 Node.js 사용"으로 바꿀 수 있게
+  하는 것은 계획이다(22.12 이상을 찾았을 때만 — 아직 설정 화면에 없다).
+  - **npm**: 설치 파일의 `resources/npm` 에 npm 을 넣고(`apps/desktop/package.json` 에 판을 고정, lockfile 의 무결성 값으로 받은
+    그대로 — 고지문은 그 안의 `LICENSE` 와 각 의존성의 것, 설정 > 오픈 소스 라이선스 목록에도 나온다) `npm-cli.js` 를 앱에 든
+    Electron 으로 직접 실행한다. 포장 전 실행(`npm start`)에서는 그 npm(`npm_execpath`)을 쓴다.
+  - **스크립트가 찾는 `node`**: `npm run build` 가 부르는 `node_modules/.bin/tsc`(`#!/usr/bin/env node`, Windows 는 `tsc.cmd`)나
+    의존성의 설치 스크립트는 PATH 에서 `node` 를 찾는다. 그래서 설정 폴더의 `node-shim/<실행 파일 경로의 해시>/` 에 Electron 을
+    `ELECTRON_RUN_AS_NODE=1` 로 실행하는 작은 대리 스크립트(POSIX `node`, Windows `node.cmd`, 권한 0700, 실행 파일 경로만
+    들어간다)를 만들고 봇의 모든 자식(설치·빌드·실행)의 PATH 맨 앞에 둔다 (`packages/backend/src/bot/node-runner.ts`).
+    이 컴퓨터의 Node.js 를 쓸 때는 그 실행 파일이 있는 폴더를 PATH 맨 앞에 둔다.
+  - **확인하는 곳**: Release 워크플로(포장에 닿는 PR 과 태그)의 "Bot without system Node" 단계가 Linux · macOS(arm64 · x64) ·
+    Windows 의 포장한 앱으로, PATH 에서 node 를 모두 뺀 채 작은 TypeScript 프로젝트를 `npm install` → `npm ci` →
+    `npm run build` → 실행한다(`apps/desktop/build/packaged-bot-smoke.mjs`). 의존성은 저장소에서 묶은 파일이고, npm 저장소에서
+    작은 패키지 하나를 더 받는다(CI 에서만). Studio 가 만드는 실제 프로젝트(node-iris · ts-node · nodemon 등을 npm 저장소에서
+    받는 것)의 설치는 이 확인에 들어 있지 않다. 네이티브 모듈(node-gyp)이 필요한 의존성은 Electron 의 Node ABI 와 맞지 않을 수
+    있다 — 그런 패키지가 필요하면 "이 컴퓨터의 Node.js 사용"을 쓴다.
 - **시작**: `npm run build`(프로젝트의 `tsc`) → `node dist/index.js`. 환경 변수로 접속 정보와 비밀값을 넘긴다
   (`IRIS_URL`, `IRIS_TOKEN`, `IRIS_TLS_FINGERPRINT`, 프로젝트가 쓰는 비밀값 이름들, `TZ`, `IRIS_BOX_STUDIO=1`).
   비밀값은 파일로 쓰지 않는다.
@@ -681,12 +694,13 @@ Node 는 22 · 24 · 26 (지금과 같음). 데스크톱 빌드는 Electron 이 
 | `@types/node` `@types/react` `@types/react-dom` | 전체 | 개발 | 형 | 없음 |
 | `electron-builder` (26.18.0 고정) | desktop | 개발 | 설치 파일(dmg · NSIS · deb · AppImage)과 fuse 고정, macOS 임시 서명([7장](#7-포장과-배포), [RELEASING.md](RELEASING.md)). 딸린 의존성에 npm audit 의 moderate 경고(glob · minimatch, 포장할 때만 씀)가 있다 | `electron-winstaller` 에 있음(Squirrel.Windows 용, 쓰지 않음) — `.npmrc` 로 막혀 실행되지 않는다 |
 | `@electron/fuses` (1.8.0 고정) | desktop | 개발 | 포장한 앱의 fuse 를 읽어 문서의 표와 같은지 확인(`apps/desktop/build/check-fuses.mjs`). electron-builder 가 이미 쓰는 판과 같다 | 없음 |
+| `npm` (11.21.3 고정 — Electron 45 의 Node 24.23 과 함께 나오는 판) | desktop | 런타임(파일 — `resources/npm`) | 봇 의존성 설치·빌드. 앱에 묶지 않고 `apps/desktop/build/stage.mjs` 가 설치 파일의 `resources/npm` 으로 옮긴다. Artistic-2.0, 함께 든 의존성은 각자의 고지문과 함께. 저장소의 `node_modules/.bin/npm` 이 생겨 저장소 안의 `npm run` 스크립트가 부르는 `npm` 도 이 판이 된다 | 없음 (함께 든 의존성 포함) |
 | `playwright-core` | desktop | 개발 | e2e 에서 Electron 을 띄워 조작. 브라우저를 받지 않는 `-core` 만 쓴다 | 없음 |
 | `@delivery-junior/node-iris` (1.8.3 고정) | studio-core | 개발 | 테스트에서만: 생성 코드를 실제 node-iris 의 형에 대고 형 검사한다(WP-05). 소스는 import 하지 않는다(의존 방향 규칙) | 없음 (딸린 의존성 포함) |
 | 글꼴 파일 Pretendard 1.3.9 (가변 woff2) · JetBrains Mono (가변 woff2, latin · latin-ext) | ui | 런타임(파일) | 화면 글꼴을 앱에 넣고 CDN 을 쓰지 않는다. npm 패키지가 아니라 `pretendard@1.3.9` · `@fontsource-variable/jetbrains-mono@5.3.1` 에서 고치지 않고 꺼낸 파일과 SIL OFL 1.1 고지문(`packages/ui/src/fonts/`). sha256 은 `fonts.css` 에 적었다 | 해당 없음 |
 
 나중에 그 작업에서 더할 것(뼈대에는 없다): `electron-updater`(서명을 붙이고 자동 갱신을 켜기로 할 때 — 지금은 알림만이라 넣지 않았다, WP-14),
-`npm`(WP-09, 봇 의존성 설치용), `@delivery-junior/node-iris` 를 studio-runtime 의 peer·개발 의존성으로(WP-06).
+`@delivery-junior/node-iris` 를 studio-runtime 의 peer·개발 의존성으로(WP-06).
 
 쓰지 않기로 한 것: `express` 계열(포트를 열지 않음), `class-validator` · `class-transformer`(계약의 스키마가 대신함),
 상태 관리·UI 프레임워크·차트 라이브러리("가볍게"), `ts-morph` 같은 AST 도구(손코드를 해석하지 않음), `electron-vite` 같은
