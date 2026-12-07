@@ -182,6 +182,7 @@ describe('listenForPort', () => {
               connect,
               onBackendState: () => () => {},
               windowControl: async () => {},
+              pick: async () => ({ canceled: true }) as const,
             },
           }
         : {}),

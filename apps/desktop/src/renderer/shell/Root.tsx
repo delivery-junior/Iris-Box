@@ -52,5 +52,12 @@ export function Root({ target }: { target: BridgedWindow }) {
     };
   }, [target, bridge]);
 
-  return <Shell connection={connection} status={status} onTheme={onTheme} />;
+  return (
+    <Shell
+      connection={connection}
+      status={status}
+      onTheme={onTheme}
+      pick={bridge?.pick}
+    />
+  );
 }

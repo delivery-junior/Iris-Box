@@ -6,6 +6,7 @@ import { Button, Card, Kicker, Tag } from '@iris-box/ui';
 import { SkelCard, SkelGroup } from '@iris-box/ui/components';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { COMMON, SETUP } from './copy.ts';
+import { readDriverChoice, upParams } from './driver-choice.ts';
 import { LoadError, WaitingNote } from './parts.tsx';
 import { useCall } from './rpc.ts';
 import {
@@ -156,7 +157,7 @@ function Wizard({
         setStep((old) => (old === 'download' ? 'android' : old));
       }
     });
-    client.call('runtime.up', {}).then(
+    client.call('runtime.up', upParams(readDriverChoice())).then(
       (result) => {
         stop();
         if (result.phase === 'ready' && result.android.booted) {
