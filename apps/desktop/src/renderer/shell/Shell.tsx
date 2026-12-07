@@ -150,7 +150,9 @@ export function Shell({
                 connection.state === 'connected' ? connection.client : null
               }
               onNavigate={setRoute}
-              onOpenAllowedHosts={() => setRoute('settings')}
+              onOpenAllowedHosts={() => {
+                setRoute('settings');
+              }}
             />
           ) : (
             <Placeholder route={route} />
