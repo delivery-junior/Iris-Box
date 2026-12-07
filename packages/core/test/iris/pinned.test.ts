@@ -446,13 +446,21 @@ test('wss: 연결된 소켓의 오류는 삼키고(프로세스를 죽이지 않
     return s;
   }) as typeof tls.connect);
   onTestFinished(() => spy.mockRestore());
+  // fake.waitWs() 는 서버가 101 을 쓴 순간 풀려서, 클라이언트가 아직 upgrade 를 처리하지 않았을 수 있다
+  // (그러면 오류는 http 의 핸드셰이크 전 처리기로 가서 삼키는 처리기를 거치지 않는다). onOpen 은 upgrade
+  // 처리기가 오류 처리기를 붙인 뒤에만 불리므로 순서가 항상 같다.
+  let emitted = false;
   const p = pinnedClient(fake.url).waitFor(() => false, {
     timeoutMs: 5000,
     signal: never(),
+    onOpen: async () => {
+      const socket = sockets.at(-1)!;
+      // 업그레이드 뒤 http 는 자기 오류 처리기를 뗀다. 우리 처리기가 없으면 emit 이 던진다
+      socket.emit('error', new Error('reset'));
+      emitted = true;
+      socket.destroy();
+    },
   });
-  await fake.waitWs();
-  const socket = sockets.at(-1)!;
-  socket.emit('error', new Error('reset'));
-  socket.destroy();
   await assert.rejects(p, IrisError);
+  assert.equal(emitted, true);
 });
