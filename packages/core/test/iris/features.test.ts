@@ -58,11 +58,11 @@ test('이상인가: 앞자리부터 비교하고, 읽지 못하면 false', () =>
   assert.equal(irisExAtLeast('0.3.0', '모름'), false);
 });
 
-test('기능: 0.1 은 없음, 0.2 는 보낸 결과·보내는 길, 0.3 은 전부. 이름이 Iris-EX 가 아니면 없음', () => {
+test('기능: 0.1 은 없음, 0.2 는 보낸 결과·보내는 길·데몬 로그, 0.3 은 전부. 이름이 Iris-EX 가 아니면 없음', () => {
   const at = (version: string, name = IRIS_EX_NAME) =>
     irisExFeatures({ name, version });
   assert.deepEqual(at('0.1.0'), []);
-  assert.deepEqual(at('0.2.0'), ['replyStatus', 'sendHealth']);
+  assert.deepEqual(at('0.2.0'), ['replyStatus', 'sendHealth', 'daemonLogs']);
   assert.deepEqual(at('0.3.0'), [...IRIS_EX_FEATURES]);
   assert.deepEqual(at('0.4.2'), [...IRIS_EX_FEATURES]);
   assert.deepEqual(at('0.3.0', 'Iris'), []);
