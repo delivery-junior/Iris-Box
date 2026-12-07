@@ -147,7 +147,7 @@ node bin/iris-box.mjs help            # 아직 npm 에 배포하지 않았습니
 
 iris-box doctor                       # 이 컴퓨터에서 direct 드라이버로 돌릴 수 있는지 확인
 iris-box init                         # 설정과 접속 토큰 만들기 (~/.iris-box)
-iris-box build                        # redroid + Iris-EX 이미지 만들기 (Iris-EX 0.2.0 APK 를 받아 고정한 SHA-256 으로 확인. 직접 받은 APK 를 줄 수도 있음: build Iris-EX.apk)
+iris-box build                        # redroid + Iris-EX 이미지 만들기 (Iris-EX 0.3.0 APK 를 받아 고정한 SHA-256 으로 확인. 직접 받은 APK 를 줄 수도 있음: build Iris-EX.apk)
 iris-box up                           # 안드로이드 켜기 (Iris-EX 는 부팅 때 자동 실행)
 iris-box install-kakao KakaoTalk.apk  # 내가 받은 카카오톡 APK 설치
 iris-box open                         # 대시보드 주소
@@ -283,7 +283,7 @@ Iris-Box가 바탕으로 삼거나 함께 쓰거나 참고한 프로젝트입니
 | 프로젝트 | 관계 |
 |---|---|
 | [dolidolih/Iris](https://github.com/dolidolih/Iris) | 카카오톡 봇 데몬 Iris의 원본(upstream). 태블릿 속성(`SM-T970` · `Samsung`)은 Iris의 `iris_control`(`install_redroid`)이 쓰는 값과 같습니다 |
-| [delivery-junior/Iris-EX](https://github.com/delivery-junior/Iris-EX) | Iris의 fork. Iris-Box가 안드로이드 안에서 자동 실행하는 데몬입니다(고정한 0.2.0 APK) |
+| [delivery-junior/Iris-EX](https://github.com/delivery-junior/Iris-EX) | Iris의 fork. Iris-Box가 안드로이드 안에서 자동 실행하는 데몬입니다(고정한 0.3.0 APK) |
 | [delivery-junior/node-iris](https://github.com/delivery-junior/node-iris) | Studio가 만드는 봇 프로젝트의 Node.js 라이브러리 |
 | [redroid](https://github.com/remote-android/redroid-doc) (`redroid/redroid:14.0.0`) | 안드로이드 컨테이너 이미지(Apache-2.0). Iris-Box 이미지의 바탕 |
 | [QEMU](https://www.qemu.org) | vm 드라이버의 가상 머신(GPL-2.0). Iris-Box가 빌드한 판을 [`qemu-v11.1.4-irisbox.1`](https://github.com/delivery-junior/Iris-Box/releases/tag/qemu-v11.1.4-irisbox.1) 릴리스로 소스와 함께 배포합니다 |
