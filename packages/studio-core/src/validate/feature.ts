@@ -12,6 +12,7 @@ import {
 } from './messages.ts';
 import { regexProblem } from './regex.ts';
 import { itemLabel, toPointer } from './schema.ts';
+import { allowRules } from './network.ts';
 import { urlProblem } from './url.ts';
 
 type Path = string[];
@@ -273,6 +274,10 @@ export function featureIssues(
 
   // F004 · F010 · F011 · F012 · F014 — 단계마다
   const secrets = new Set(project.secrets ?? []);
+  const policy = {
+    rules: allowRules(project.network),
+    irisHosts: context.irisHosts ?? [],
+  };
   for (const { step, path } of steps) {
     if (schedule && step.type === 'reply')
       error('F004', path, MESSAGES.F004reply);
@@ -288,7 +293,7 @@ export function featureIssues(
             [...path, 'headers', name],
             MESSAGES.F011(value.secret)
           );
-      const problem = urlProblem(step.url, config);
+      const problem = urlProblem(step.url, config, policy);
       if (problem !== null)
         error('F012', [...path, 'url'], MESSAGES.F012(problem));
     }
