@@ -32,7 +32,7 @@ Intel Mac 이면 [아래 "Intel Mac 에서 할 때"](#intel-mac-에서-할-때)�
 | **scrcpy** | 안드로이드 화면을 Mac 의 창으로 보여 주는 프로그램. 카카오톡 로그인처럼 직접 눌러야 할 때 씁니다. Iris-Box 가 받습니다. |
 | **APK** | 안드로이드 앱 설치 파일. 카카오톡 APK 는 Iris-Box 가 받아 주지 않으므로 직접 준비합니다. |
 | **SHA-256 (지문)** | 파일 내용으로 계산한 긴 글자열. 한 글자만 바뀌어도 달라지므로, 받은 파일이 원본과 같은지 확인하는 데 씁니다. Iris-Box 는 받은 파일마다 이 값을 확인합니다. |
-| **설정 폴더** | Iris-Box 가 받은 파일·VM 디스크·로그·비밀값을 두는 곳: `~/Library/Application Support/@iris-box/desktop` (`~` 는 내 홈 폴더) |
+| **설정 폴더** | Iris-Box 가 받은 파일·VM 디스크·로그·비밀값을 두는 곳: `~/Library/Application Support/Iris-Box` (`~` 는 내 홈 폴더). rc.2 까지는 `~/Library/Application Support/@iris-box/desktop` 였고(rc.2 실기에서 확인), rc.3 이 처음 뜰 때 그 폴더를 새 이름으로 옮깁니다 — 옛 앱이나 그 폴더의 VM 이 아직 돌고 있으면 그번에는 옮기지 않고 옛 폴더를 씁니다. 한 일은 `logs/user-data.log` 에 남습니다. 새 이름은 코드에서 정한 것이고 Mac 실기에서는 아직 눈으로 확인하지 않았습니다 |
 
 ### 왜 M1·M2 도 되나 (중첩 가상화가 필요 없는 까닭)
 
@@ -314,9 +314,9 @@ Studio 는 클릭으로 봇 기능을 만들고, **앱에 든 Node** 로 봇을 
 **완전히 지울 때**
 
 1. 응용 프로그램 폴더의 `Iris-Box` 를 휴지통으로 옮깁니다.
-2. Finder → 메뉴 **이동 → 폴더로 이동…**(`⇧⌘G`) → `~/Library/Application Support/@iris-box/desktop` → 그 폴더를 휴지통으로.
+2. Finder → 메뉴 **이동 → 폴더로 이동…**(`⇧⌘G`) → `~/Library/Application Support/Iris-Box` → 그 폴더를 휴지통으로. rc.2 의 옛 폴더(`~/Library/Application Support/@iris-box/desktop`)가 남아 있으면 그것도.
    VM 디스크(카카오톡 로그인 상태 포함), 받은 QEMU·게스트 이미지·scrcpy, 비밀값이 모두 여기 있습니다.
-3. (선택) **키체인 접근** 앱에서 "Iris-Box Safe Storage" 항목을 지웁니다.
+3. (선택) **키체인 접근** 앱에서 "@iris-box/desktop Safe Storage" 항목을 지웁니다. 키체인 항목 이름은 폴더와 달리 바꾸지 않았습니다 — 바꾸면 rc.2 에 저장한 비밀값을 풀 수 없게 됩니다(코드에서 정해지는 이름이고, 실기에서는 아직 확인하지 않았습니다).
 4. 휴대폰 카카오톡의 설정에서 연결된 기기(태블릿) 목록을 보고, 시험에 쓴 기기를 로그아웃합니다.
 
 ## 보내 줄 것
@@ -345,16 +345,16 @@ macOS 버전:         (같은 창, 예: macOS 26.1)
 ### 로그는 어디에
 
 - 앱 화면: 오류가 나면 그 옆에 **"로그 보기"** 단추가 있습니다. 내용을 찍거나 복사해 보내 주세요.
-- 파일: `~/Library/Application Support/@iris-box/desktop/vm/` 안의
+- 파일: `~/Library/Application Support/Iris-Box/vm/` 안의
   - `qemu.log` — QEMU 자신의 출력
   - `console.log` — VM 안 Linux 의 부팅 기록
 
-  Finder 의 "폴더로 이동"(`⇧⌘G`)에 `~/Library/Application Support/@iris-box/desktop/vm` 을 넣으면 열립니다.
+  Finder 의 "폴더로 이동"(`⇧⌘G`)에 `~/Library/Application Support/Iris-Box/vm` 을 넣으면 열립니다.
 
 ### 토큰이 새지 않게 — 보내면 안 되는 것
 
 **접속 토큰**은 봇이 Iris-EX 에 붙을 때 쓰는 비밀번호 같은 값입니다. 이것이 있으면 남이 내 카카오톡으로 메시지를 읽고 보낼 수 있습니다.
-설정 폴더(`~/Library/Application Support/@iris-box/desktop`, 명령줄을 썼다면 `~/.iris-box`) 안에 있으므로 **폴더째 압축해 보내지 마세요.** 특히:
+설정 폴더(`~/Library/Application Support/Iris-Box`, 명령줄을 썼다면 `~/.iris-box`) 안에 있으므로 **폴더째 압축해 보내지 마세요.** 특히:
 
 - `.env`, `secrets.json` — 설정과 (암호화된) 비밀값
 - `vm/payload.tar` — VM 에 넘기는 묶음. **토큰이 그대로 들어 있습니다**

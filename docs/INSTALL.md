@@ -80,7 +80,8 @@ sudo apt install ./iris-box_<판>_amd64.deb
 
 - 앱 목록(런처)에서 `Iris-Box` 를 찾아 엽니다. 터미널에서는 `iris-box`.
 - deb 는 Ubuntu 24.04 이상에서 화면 보호(Chromium 샌드박스)가 켜진 채로 뜨도록 AppArmor 프로필(`/etc/apparmor.d/iris-box`)을 함께 설치합니다.
-- 지우기: `sudo apt remove iris-box`. 설정 폴더 `~/.config/@iris-box/desktop` 는 남습니다 (접속 정보·창 위치 등).
+- 지우기: `sudo apt remove iris-box`. 설정 폴더 `~/.config/Iris-Box` 는 남습니다 (접속 정보·창 위치 등). rc.2 까지는 `~/.config/@iris-box/desktop` 였고 rc.3 이 처음 뜰 때 새 이름으로 옮깁니다
+  (코드에서 정한 위치 — Linux 개발 환경의 Electron 45 로 옮겨지는 것까지 확인했고, deb·AppImage 설치본에서는 아직 확인하지 않았습니다).
 
 ## 그 밖의 Linux (AppImage)
 

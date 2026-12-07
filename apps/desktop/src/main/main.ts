@@ -3,6 +3,10 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as electron from 'electron';
 import { startMain, type ElectronLike } from './app.ts';
+import { settleUserData } from './user-data.ts';
+
+// 설정 폴더(userData)를 "Iris-Box" 로 정하고 옛 폴더(@iris-box/desktop)를 옮긴다 — 앱이 준비되기 전, 앱 하나만 잠금보다 먼저 (user-data.ts)
+const userData = settleUserData(electron.app);
 
 const at = (relative: string) =>
   fileURLToPath(new URL(relative, import.meta.url));
@@ -19,7 +23,7 @@ startMain(electron as unknown as ElectronLike, {
   projectsDir: join(electron.app.getPath('documents'), 'Iris-Box'),
   environment: {
     version: electron.app.getVersion(),
-    homeDir: electron.app.getPath('userData'),
+    homeDir: userData,
     resourcesDir: process.resourcesPath,
     platform: process.platform,
     arch: process.arch,
