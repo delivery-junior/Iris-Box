@@ -565,6 +565,12 @@ export const BUNDLED_PACKAGES: readonly BundledPackage[] = [
     source: 'https://github.com/isaacs/node-lru-cache',
   },
   {
+    name: 'lucide-react',
+    version: '1.88.0',
+    license: 'ISC',
+    source: 'https://github.com/lucide-icons/lucide',
+  },
+  {
     name: 'make-fetch-happen',
     version: '15.0.6',
     license: 'ISC',

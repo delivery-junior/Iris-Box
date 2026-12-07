@@ -1,6 +1,7 @@
 // 오류 자리 — 그 자리에 dj-tag-bad + 무슨 일인지 한 문장 + 할 수 있는 일. 화면 전체를 오류로 바꾸지 않는다.
-import { Button, Tag } from '@iris-box/ui';
+import { Button } from '@iris-box/ui';
 import type { ReactNode } from 'react';
+import { ToneTag } from '../icons.tsx';
 import { COMMON } from './copy.ts';
 
 export function ErrorBlock({
@@ -18,7 +19,7 @@ export function ErrorBlock({
   return (
     <div className="dj-card dj-pad" role="alert">
       <p className="dj-inline">
-        <Tag tone="bad">{title}</Tag>
+        <ToneTag tone="bad" text={title} />
         <span className="dj-note">{message}</span>
       </p>
       {onRetry || extra ? (

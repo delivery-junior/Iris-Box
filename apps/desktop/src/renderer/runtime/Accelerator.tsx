@@ -3,9 +3,10 @@
 // 단추로 켜지 못했거나(UAC 거절·실패) 앱이 켤 수 없는 일이면, 그대로 붙여 넣을 명령과 복사 단추, 어디서 실행하는지를 보인다.
 // 컴퓨터를 다시 시작하는 단추는 두지 않는다: 다른 프로그램의 저장하지 않은 작업까지 닫게 되므로 사용자가 직접 한다.
 import type { MethodOutput, RpcClient } from '@iris-box/contract';
-import { Button, Card, Kicker, Tag } from '@iris-box/ui';
+import { Button, Card, Kicker } from '@iris-box/ui';
 import { SkelCard, SkelGroup } from '@iris-box/ui/components';
 import { useState } from 'react';
+import { ToneTag } from '../icons.tsx';
 import { ACCEL } from './copy.ts';
 import { ErrorLine, LoadError, StateTag } from './parts.tsx';
 import { useAction, useCall } from './rpc.ts';
@@ -144,7 +145,7 @@ export function AcceleratorPanel({
         {s.resign ? <p className="dj-note">{ACCEL.resign}</p> : null}
         {rebootPending ? (
           <div role="status" className="dj-row" data-testid="accel-reboot">
-            <Tag tone="warn">{ACCEL.rebootTitle}</Tag>
+            <ToneTag tone="warn" text={ACCEL.rebootTitle} />
             <span>{ACCEL.reboot}</span>
           </div>
         ) : null}

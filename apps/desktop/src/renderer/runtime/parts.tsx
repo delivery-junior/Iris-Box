@@ -1,6 +1,6 @@
 // 실행 화면들이 함께 쓰는 작은 조각: 상태 태그, 오류 한 줄, 로그 창, 지원 현황 표.
 import type { RpcClient } from '@iris-box/contract';
-import { Button, Tag } from '@iris-box/ui';
+import { Button } from '@iris-box/ui';
 import { Modal, Table } from '@iris-box/ui/components';
 import { useState, type ReactNode } from 'react';
 import {
@@ -10,9 +10,10 @@ import {
   SUPPORT_TONE,
   type TagText,
 } from './copy.ts';
+import { StatusIcon, ToneTag } from '../icons.tsx';
 import { useEvent } from './rpc.ts';
 
-/** 표의 값 하나를 태그로. 색만으로 알리지 않도록 글자가 늘 함께 있다 */
+/** 표의 값 하나를 태그로. 색만으로 알리지 않도록 글자가 늘 함께 있다 (상태색이면 앞에 아이콘) */
 export function StateTag({
   value,
   ...rest
@@ -20,11 +21,19 @@ export function StateTag({
   value: TagText;
   'data-testid'?: string;
 }) {
-  return (
-    <Tag tone={value.tone} {...rest}>
-      {value.text}
-    </Tag>
-  );
+  return <ToneTag tone={value.tone} text={value.text} {...rest} />;
+}
+
+/** 글자 없이 아이콘만 두는 상태 (점검 결과 · 완료 표시). 뜻은 화면 낭독기 이름과 툴팁으로 */
+export function StateIcon({ value }: { value: TagText }) {
+  return <StatusIcon tone={value.tone} label={value.text} />;
+}
+
+/** 설정 단계 앞의 표시: 끝난 단계는 체크, 지금 단계는 점, 남은 단계는 같은 너비의 빈 칸 (줄이 같은 자리에서 시작하게) */
+export function StepMark({ done, now }: { done: boolean; now: boolean }) {
+  if (done) return <StatusIcon tone="good" label={SETUP.stepDone} />;
+  if (now) return <StatusIcon tone="neutral" label={SETUP.stepNow} />;
+  return <span className="dj-icon-slot" aria-hidden="true" />;
 }
 
 /** 그 자리의 오류: 빨간 태그 + 한 줄 + 할 수 있는 일. 화면 전체를 바꾸지 않는다 */
@@ -41,7 +50,7 @@ export function ErrorLine({
 }) {
   return (
     <div role="alert" className="dj-row">
-      <Tag tone="bad">오류</Tag>
+      <StatusIcon tone="bad" label={COMMON.error} />
       <span className="dj-note">{message}</span>
       {onRetry ? (
         <Button size="sm" onClick={onRetry}>
@@ -170,7 +179,7 @@ export function SupportMatrix() {
             header: SETUP.check.colStatus,
             render: (row) => (
               <span className="dj-row">
-                <Tag tone={SUPPORT_TONE[row.status]}>{row.status}</Tag>
+                <ToneTag tone={SUPPORT_TONE[row.status]} text={row.status} />
                 <span className="dj-note">{row.note}</span>
               </span>
             ),

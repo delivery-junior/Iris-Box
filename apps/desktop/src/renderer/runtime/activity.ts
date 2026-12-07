@@ -3,6 +3,7 @@
 // ACTIVITY_LIMIT 줄을 남긴다 — 화면을 다시 그리거나 백엔드가 다시 떠도, 앱을 다시 열어도 그대로다.
 // 줄은 늘 시각의 역순(새 것이 위)이다. 백엔드 로그(app.log)는 구독할 때 최근 줄을 다시 보내므로 같은 줄은 한 번만 남긴다.
 import type { EventPayload, RpcClient } from '@iris-box/contract';
+import type { Tone } from '@iris-box/ui';
 import { useState, useSyncExternalStore } from 'react';
 import { HOME, PHASE } from './copy.ts';
 import type { ChoiceStore } from './driver-choice.ts';
@@ -15,7 +16,12 @@ export interface ActivityEntry {
   text: string;
   /** 같은 줄을 두 번 남기지 않기 위한 표 (백엔드 로그 줄) */
   key?: string;
+  /** 줄 앞의 상태 아이콘 (정상 · 주의 · 오류). 진행 알림처럼 상태가 없는 줄은 없음 */
+  tone?: ActivityTone;
 }
+
+export type ActivityTone = Exclude<Tone, 'neutral'>;
+const ACTIVITY_TONES: readonly unknown[] = ['good', 'warn', 'bad'];
 
 export interface ActivityLog {
   /** 새 것이 위. 바뀌지 않았으면 같은 배열을 돌려준다 */
@@ -24,6 +30,7 @@ export interface ActivityLog {
     text: string;
     atMs: number;
     key?: string;
+    tone?: ActivityTone;
     /** 진행 알림처럼 되풀이되는 줄: 바로 앞 줄과 글이 같고 REPEAT_WINDOW_MS 안이면 남기지 않는다 */
     collapse?: boolean;
   }) => void;
@@ -39,13 +46,26 @@ export const ACTIVITY_TEXT_LIMIT = 300;
 
 function isEntry(value: unknown): value is ActivityEntry {
   if (typeof value !== 'object' || value === null) return false;
-  const { id, atMs, text, key } = value as Record<string, unknown>;
+  const { id, atMs, text, key, tone } = value as Record<string, unknown>;
   return (
     typeof id === 'number' &&
     typeof atMs === 'number' &&
     typeof text === 'string' &&
-    (key === undefined || typeof key === 'string')
+    (key === undefined || typeof key === 'string') &&
+    (tone === undefined || ACTIVITY_TONES.includes(tone))
   );
+}
+
+/**
+ * 아이콘(tone)이 생기기 전에 저장한 백엔드 로그 줄은 표(key)의 수준으로 아이콘을 되살린다 —
+ * 같은 줄이 다시 와도 표가 같아 새로 남지 않으므로, 여기서 채우지 않으면 아이콘 없이 남는다
+ */
+function withTone(entry: ActivityEntry): ActivityEntry {
+  if (entry.tone !== undefined || entry.key === undefined) return entry;
+  const level = entry.key.split('|')[1];
+  if (level === 'error') return { ...entry, tone: 'bad' };
+  if (level === 'warn') return { ...entry, tone: 'warn' };
+  return entry;
 }
 
 function load(store: ChoiceStore): ActivityEntry[] {
@@ -53,7 +73,7 @@ function load(store: ChoiceStore): ActivityEntry[] {
   if (raw === null) return [];
   try {
     const value: unknown = JSON.parse(raw);
-    return Array.isArray(value) ? value.filter(isEntry) : [];
+    return Array.isArray(value) ? value.filter(isEntry).map(withTone) : [];
   } catch {
     return [];
   }
@@ -74,7 +94,7 @@ export function createActivityLog(
   const listeners = new Set<() => void>();
   return {
     entries: () => entries,
-    add: ({ text: full, atMs, key, collapse = false }) => {
+    add: ({ text: full, atMs, key, tone, collapse = false }) => {
       if (key !== undefined && entries.some((e) => e.key === key)) return;
       const text =
         full.length > ACTIVITY_TEXT_LIMIT
@@ -90,8 +110,9 @@ export function createActivityLog(
       ) {
         return;
       }
-      const entry: ActivityEntry =
-        key === undefined ? { id, atMs, text } : { id, atMs, text, key };
+      const entry: ActivityEntry = { id, atMs, text };
+      if (key !== undefined) entry.key = key;
+      if (tone !== undefined) entry.tone = tone;
       entries = [entry, ...entries].sort(newestFirst).slice(0, limit);
       try {
         store.setItem(ACTIVITY_STORAGE_KEY, JSON.stringify(entries));
@@ -116,9 +137,11 @@ export function createActivityLog(
 export function useActivityLog(client: RpcClient | undefined): ActivityLog {
   const [log] = useState(() => createActivityLog());
   useEvent(client, 'runtime.statusChanged', {}, (next) => {
+    const { text, tone } = PHASE[next.phase];
     log.add({
-      text: `${HOME.android} ${PHASE[next.phase].text}`,
+      text: `${HOME.android} ${text}`,
       atMs: Date.now(),
+      ...(tone === 'neutral' ? {} : { tone }),
     });
   });
   useEvent(client, 'runtime.progress', {}, (progress) => {
@@ -130,6 +153,7 @@ export function useActivityLog(client: RpcClient | undefined): ActivityLog {
         text: entry.message,
         atMs: entry.timeMs,
         key: `${entry.timeMs}|${entry.level}|${entry.source}|${entry.message}`,
+        tone: entry.level === 'error' ? 'bad' : 'warn',
       });
     }
   });

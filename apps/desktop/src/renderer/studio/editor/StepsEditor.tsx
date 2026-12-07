@@ -10,7 +10,7 @@ import {
   type Step,
   type StepType,
 } from '@iris-box/studio-core';
-import { Button, Kicker, Tag } from '@iris-box/ui';
+import { Button, Kicker } from '@iris-box/ui';
 import {
   BlockRow,
   SelectField,
@@ -19,6 +19,7 @@ import {
   TextField,
 } from '@iris-box/ui/components';
 import { useState } from 'react';
+import { ToneTag } from '../../icons.tsx';
 import { HOSTS, OP_LABEL, ROOMS, SECTION, STEP, STEP_LABEL } from '../copy.ts';
 import { issuesUnder, moveItem, newStep, type Issue, omit } from './draft.ts';
 import { HttpBodyField } from './HttpBody.tsx';
@@ -297,7 +298,7 @@ function StepFields({
         return (
           <>
             <p className="dj-inline">
-              <Tag tone="warn">{STEP_LABEL.code}</Tag>
+              <ToneTag tone="warn" text={STEP_LABEL.code} />
               <span className="dj-note">{STEP.codeWarn}</span>
             </p>
             <div className="dj-row">
