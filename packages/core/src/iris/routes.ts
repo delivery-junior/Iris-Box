@@ -28,13 +28,16 @@ export const MCP_ROUTES: readonly IrisRoute[] = [
 ];
 
 /**
- * 데스크톱 Studio: MCP 의 경로 + 삭제된 메시지 원문, 설정 읽기.
- * 설정 쓰기(POST /config/*)는 아직 부르는 메서드가 없어 넣지 않았다 — 필요해지면 그 메서드와 함께 이름별로 더한다.
+ * 데스크톱 Studio: MCP 의 경로 + 삭제된 메시지 원문, 설정 읽기, 데몬 로그(/ex/logs, 읽기 전용),
+ * 닉네임 변경 이벤트 켜기·끄기(POST /config/memberevents). 다른 설정 쓰기(POST /config/*)는 넣지 않는다 —
+ * 필요해지면 그 메서드와 함께 이름별로 더한다.
  */
 export const STUDIO_ROUTES: readonly IrisRoute[] = [
   ...MCP_ROUTES,
   ['GET', /^\/chat\/-?\d{1,20}\/deleted$/],
   ['GET', /^\/config$/],
+  ['GET', /^\/ex\/logs$/],
+  ['POST', /^\/config\/memberevents$/],
 ];
 
 const POLICIES: Record<IrisRoutePolicy, readonly IrisRoute[]> = {

@@ -9,6 +9,7 @@ import { isIP, type LookupFunction } from 'node:net';
 import { basename, dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { KakaoLink } from '@delivery-junior/node-iris';
+import WebSocket from 'ws';
 import { BOT_ENV, type FromBot } from '@iris-box/studio-core';
 import type {
   CardOptions,
@@ -17,6 +18,9 @@ import type {
   HttpRequest,
   HttpResponse,
   Ipc,
+  IrisListenHandlers,
+  IrisListenOptions,
+  IrisListener,
 } from './environment.ts';
 import { nodeResolveAll } from './http-allow.ts';
 
@@ -242,6 +246,76 @@ export function kakaoLinkCards(
   };
 }
 
+/** IRIS_URL (`host:port` 또는 http(s)://host:port) → /ws 주소 */
+export function irisWsUrl(raw: string): URL {
+  const url = new URL(raw.includes('://') ? raw : `http://${raw}`);
+  if (url.protocol !== 'http:' && url.protocol !== 'https:')
+    throw new Error('IRIS_URL은 http:// 또는 https:// 주소여야 합니다');
+  const ws = new URL('/ws', url);
+  ws.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
+  return ws;
+}
+
+/**
+ * Iris 의 /ws 를 ws 로 듣는다. 토큰은 Authorization 헤더로만. https 는 인증 기관 검사를 그대로 한다
+ * (지문 고정 연결은 런타임이 부르기 전에 거른다).
+ */
+export function listenIris(
+  options: IrisListenOptions,
+  handlers: IrisListenHandlers
+): IrisListener {
+  let closed = false;
+  const fail = (reason: string) => {
+    if (closed) return;
+    closed = true;
+    handlers.onClose(reason);
+  };
+  let socket: WebSocket;
+  try {
+    const url = irisWsUrl(options.url);
+    socket = new WebSocket(url, {
+      headers: options.token
+        ? { Authorization: `Bearer ${options.token}` }
+        : {},
+      handshakeTimeout: 10_000,
+      followRedirects: false,
+    });
+  } catch (error) {
+    // 부르는 쪽이 listener 를 받은 뒤에 알리도록 다음 차례로 미룬다
+    queueMicrotask(() => {
+      fail((error as Error).message);
+    });
+    return {
+      close() {
+        closed = true;
+      },
+    };
+  }
+  // close() 는 terminate 로 끊으므로 그 뒤에 open·message 가 오지 않는다
+  socket.on('open', () => {
+    handlers.onOpen();
+  });
+  socket.on('message', (data, isBinary) => {
+    if (!isBinary) handlers.onText(data.toString('utf8'));
+  });
+  socket.on('unexpected-response', (_request, response) => {
+    fail(`HTTP ${response.statusCode}`);
+    socket.terminate();
+  });
+  socket.on('error', (error) => {
+    fail(error.message);
+  });
+  socket.on('close', (code) => {
+    fail(`닫힘 ${code}`);
+  });
+  return {
+    close() {
+      closed = true;
+      socket.terminate();
+    },
+  };
+}
+
 export function processIpc(proc: ProcessLike): Ipc | null {
   if (!proc.env[BOT_ENV.managed] || typeof proc.send !== 'function') {
     return null;
@@ -274,6 +348,7 @@ export function nodeEnvironment(proc: ProcessLike): Environment {
     request: (request, checkAddress) => sendRequest(request, checkAddress),
     resolveAll: nodeResolveAll,
     cards: (options) => kakaoLinkCards(options),
+    listenIris,
     importModule: (path) => import(pathToFileURL(path).href),
     ipc: processIpc(proc),
     exit: (code) => proc.exit(code),

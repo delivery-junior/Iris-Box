@@ -919,10 +919,13 @@ describe('처음 설정 — 기존 Iris에 연결', () => {
     expect(client.count('runtime.up')).toBe(0);
     fireEvent.click(button('홈으로 이동'));
     expect(onExit).toHaveBeenCalled();
-    expect(readSetup()).toEqual({
-      path: 'remote',
-      done: ['notice', 'check', 'remote'],
-    });
+    // 남기는 것은 effect 라, 느린 CI 에서는 한 차례 늦을 수 있다
+    await waitFor(() =>
+      expect(readSetup()).toEqual({
+        path: 'remote',
+        done: ['notice', 'check', 'remote'],
+      })
+    );
     expect(isSetupComplete(readSetup())).toBe(true);
   });
 

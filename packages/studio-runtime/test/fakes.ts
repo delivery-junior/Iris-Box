@@ -13,8 +13,17 @@ import type {
   Environment,
   HttpRequest,
   HttpResponse,
+  IrisListenHandlers,
+  IrisListenOptions,
   LogLevel,
 } from '../src/environment.ts';
+
+/** listenIris 로 연 가짜 /ws 하나 */
+export interface FakeIrisListen {
+  options: IrisListenOptions;
+  handlers: IrisListenHandlers;
+  closed: boolean;
+}
 
 export interface FakeTimer {
   callback: () => void;
@@ -38,6 +47,8 @@ export interface FakeEnv extends Environment {
     args: Record<string, string>;
   }>;
   cardsMade: CardOptions[];
+  /** listenIris 로 연 것들 (닫힌 것도 남는다) */
+  listens: FakeIrisListen[];
   watched: Map<string, () => void>;
   exits: number[];
   writes: string[];
@@ -90,6 +101,7 @@ export function fakeEnv(
     requests: [],
     cardCalls: [],
     cardsMade: [],
+    listens: [],
     watched: new Map(),
     exits: [],
     writes: [],
@@ -171,6 +183,19 @@ export function fakeEnv(
         send: async (room, templateId, args) => {
           env.cardCalls.push({ options: cardOptions, room, templateId, args });
           await env.cardResult();
+        },
+      };
+    },
+    listenIris(listenOptions, handlers) {
+      const listen: FakeIrisListen = {
+        options: listenOptions,
+        handlers,
+        closed: false,
+      };
+      env.listens.push(listen);
+      return {
+        close: () => {
+          listen.closed = true;
         },
       };
     },

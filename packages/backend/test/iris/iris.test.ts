@@ -2,7 +2,11 @@
 // 진짜 카카오톡·Iris 에는 연결하지 않는다.
 import { afterEach, describe, expect, it } from 'vitest';
 import { join } from 'node:path';
-import { IRIS_EX_FEATURE_NAMES, MEMBER_ROLES } from '@iris-box/contract';
+import {
+  IRIS_EX_FEATURE_NAMES,
+  MEMBER_ROLES,
+  type MethodOutput,
+} from '@iris-box/contract';
 import {
   IRIS_EX_FEATURES,
   IRIS_MEMBER_ROLES,
@@ -150,6 +154,7 @@ describe('iris.saveConnection — http', () => {
         serverVersion: '0.1.0',
         botId: BOT_ID,
         realtimeMode: 'inotify',
+        features: [],
         systemEvents: false,
       },
     });
@@ -662,39 +667,262 @@ describe('iris.rooms · iris.members', () => {
   });
 });
 
-describe('iris.allRooms · iris.setMemberEvents · iris.daemonLogs — 자리 표시', () => {
-  it('처리기는 있지만 아직 not-implemented 이고 Iris-EX를 부르지 않는다', async () => {
-    const { h, server } = await connected();
-    const before = server.requests.length;
-    expect(
-      errorOf(await h.call('iris.allRooms', { profileId: 'p1' })).code
-    ).toBe('not-implemented');
-    expect(
-      errorOf(
-        await h.call('iris.setMemberEvents', { profileId: 'p1', enable: true })
-      ).code
-    ).toBe('not-implemented');
-    expect(
-      errorOf(await h.call('iris.daemonLogs', { profileId: 'p1' })).code
-    ).toBe('not-implemented');
-    expect(server.requests.length).toBe(before);
+/** /ex/info 가 이 버전을 알리는 Iris-EX (send·member_events 는 0.2·0.3 에만) */
+function infoOf(
+  version: string,
+  extra: Record<string, unknown> = {}
+): RouteHandler {
+  return () => ({
+    json: {
+      name: 'Iris-EX',
+      version,
+      auth: { enabled: true, source: 'file' },
+      tls: { enabled: false },
+      bot_id: BOT_ID,
+      realtime: { mode: 'inotify', active: true },
+      ...extra,
+    },
+  });
+}
+
+describe('Iris-EX 0.2·0.3 기능 — 버전으로 판단', () => {
+  it('연결 상태에 기능·텍스트 답장 상태·닉네임 변경 이벤트 여부를 싣는다', async () => {
+    const { h } = await connected({
+      'GET /ex/info': infoOf('0.3.0', {
+        send: {
+          text: { status: 'degraded' },
+          media: { status: 'ok' },
+          queue_length: 0,
+        },
+        member_events: { enabled: false, running: false, events: 0 },
+      }),
+    });
+    const { connections } = resultOf(
+      await h.call('iris.connections', {})
+    ) as MethodOutput<'iris.connections'>;
+    expect(connections[0]).toMatchObject({
+      serverVersion: '0.3.0',
+      features: [...IRIS_EX_FEATURES],
+      textReply: 'degraded',
+      memberEvents: false,
+    });
   });
 
-  it('iris.members 의 roles:true 는 조용히 무시하지 않고 not-implemented 로 거절한다', async () => {
+  it('기능이 없는 판이면 input 오류로 필요한 판을 알리고 Iris-EX 의 새 경로를 부르지 않는다', async () => {
     const { h, server } = await connected();
-    const before = server.requests.length;
-    const error = errorOf(
+    const calls: [string, Record<string, unknown>, string][] = [
+      ['iris.allRooms', { profileId: 'p1' }, '0.3.0'],
+      ['iris.setMemberEvents', { profileId: 'p1', enable: true }, '0.3.0'],
+      ['iris.members', { profileId: 'p1', roomId: ROOM, roles: true }, '0.3.0'],
+      ['iris.daemonLogs', { profileId: 'p1' }, '0.2.0'],
+    ];
+    for (const [name, params, since] of calls) {
+      const error = errorOf(
+        await h.call(name as 'iris.allRooms', params as never)
+      );
+      expect(error.code).toBe('input');
+      expect(error.message).toBe(IRIS_MESSAGES.needsVersion(since));
+    }
+    expect(
+      server.requests.filter(
+        (r) =>
+          r.path.startsWith('/ex/logs') ||
+          r.path.startsWith('/config/') ||
+          r.path.startsWith('/room/') ||
+          'all' in r.query
+      )
+    ).toEqual([]);
+  });
+
+  it('판은 맞아도 클라이언트에 그 메서드가 없으면(선택 메서드) 같은 input 오류로 거절한다', async () => {
+    const server = await fake({ 'GET /ex/info': infoOf('0.3.0') });
+    const real = createIrisExClientFactory();
+    const h = await start({
+      clients: {
+        create: (connection, policy) => ({
+          ...real.create(connection, policy),
+          allRooms: undefined,
+          setMemberEvents: undefined,
+          exLogs: undefined,
+        }),
+      },
+    });
+    await h.call('iris.saveConnection', {
+      name: 'a',
+      url: server.url,
+      token: TOKEN,
+    });
+    const calls: [string, Record<string, unknown>, string][] = [
+      ['iris.allRooms', { profileId: 'p1' }, '0.3.0'],
+      ['iris.setMemberEvents', { profileId: 'p1', enable: true }, '0.3.0'],
+      ['iris.daemonLogs', { profileId: 'p1' }, '0.2.0'],
+    ];
+    for (const [name, params, since] of calls) {
+      const error = errorOf(
+        await h.call(name as 'iris.allRooms', params as never)
+      );
+      expect(error.code).toBe('input');
+      expect(error.message).toBe(IRIS_MESSAGES.needsVersion(since));
+    }
+  });
+
+  it('전체 방 목록: ?all=true 한 페이지, type·memberCount·nextCursor', async () => {
+    const { h, server } = await connected({
+      'GET /ex/info': infoOf('0.3.0'),
+      'GET /rooms': () => ({
+        raw: `{"rooms":[{"id":${ROOM},"name":"팀","updated_at":"1796551234","type":"OM","member_count":12},{"id":"x","name":"bad"},{"id":"18400000000000002","name":"조용한 방","updated_at":null,"type":"${'T'.repeat(60)}","member_count":null}],"next_cursor":"18400000000000002","has_more":true}`,
+      }),
+    });
+    const page = resultOf(
+      await h.call('iris.allRooms', {
+        profileId: 'p1',
+        cursor: '100',
+        limit: 50,
+      })
+    );
+    expect(server.requests.at(-1)?.query).toEqual({
+      all: 'true',
+      limit: '50',
+      cursor: '100',
+    });
+    // 마지막 페이지(next_cursor null)와 첫 페이지(cursor 없음, limit 기본 100)
+    server.state.routes['GET /rooms'] = () => ({
+      json: { rooms: [], next_cursor: null, has_more: false },
+    });
+    expect(
+      resultOf(await h.call('iris.allRooms', { profileId: 'p1' }))
+    ).toEqual({ rooms: [], hasMore: false });
+    expect(server.requests.at(-1)?.query).toEqual({
+      all: 'true',
+      limit: '100',
+    });
+    expect(page).toEqual({
+      rooms: [
+        {
+          id: ROOM,
+          name: '팀',
+          updatedAt: '1796551234',
+          type: 'OM',
+          memberCount: 12,
+        },
+        { id: '18400000000000002', name: '조용한 방', type: 'T'.repeat(40) },
+      ],
+      nextCursor: '18400000000000002',
+      hasMore: true,
+    });
+  });
+
+  it('멤버 역할: roles:true 면 ?roles=true 로 묻고 role 을 싣는다 (없으면 빼고)', async () => {
+    const { h, server } = await connected({
+      'GET /ex/info': infoOf('0.3.0'),
+      [`GET /room/${ROOM}/members`]: () => ({
+        json: {
+          payload: {
+            members: [
+              {
+                user_id: '1',
+                nickname: '방장',
+                role: 'HOST',
+                profile_image_url: 'https://x',
+              },
+              { user_id: '2', nickname: '일반', role: 'NORMAL' },
+              { user_id: '3', nickname: '모름', role: null },
+            ],
+          },
+        },
+      }),
+    });
+    const result = resultOf(
       await h.call('iris.members', {
         profileId: 'p1',
-        roomId: '1',
+        roomId: ROOM,
         roles: true,
       })
     );
-    expect(error.code).toBe('not-implemented');
-    expect(error.message).toContain('roles');
-    expect(server.requests.length).toBe(before);
+    expect(server.requests.at(-1)?.query).toEqual({ roles: 'true' });
+    expect(result).toEqual({
+      members: [
+        { userId: '1', nickname: '방장', role: 'HOST' },
+        { userId: '2', nickname: '일반', role: 'NORMAL' },
+        { userId: '3', nickname: '모름' },
+      ],
+    });
   });
 
+  it('닉네임 변경 이벤트 켜기·끄기: POST /config/memberevents, 저장하지 못했으면 saved:false', async () => {
+    let message = 'success';
+    const { h, server } = await connected({
+      'GET /ex/info': infoOf('0.3.0'),
+      'POST /config/memberevents': () => ({ json: { success: true, message } }),
+    });
+    expect(
+      resultOf(
+        await h.call('iris.setMemberEvents', { profileId: 'p1', enable: true })
+      )
+    ).toEqual({ enabled: true, saved: true });
+    expect(JSON.parse(server.requests.at(-1)?.body ?? '')).toEqual({
+      enable: true,
+    });
+    message = 'applied (not saved)';
+    expect(
+      resultOf(
+        await h.call('iris.setMemberEvents', { profileId: 'p1', enable: false })
+      )
+    ).toEqual({ enabled: false, saved: false });
+  });
+
+  it('데몬 로그: since·limit 로 읽고, 줄은 2,000자로 자른다', async () => {
+    const { h, server } = await connected({
+      'GET /ex/info': infoOf('0.2.0'),
+      'GET /ex/logs': () => ({
+        json: {
+          entries: [
+            { seq: 5, time_ms: 1796551234567, level: 'INFO', message: '시작' },
+            {
+              seq: 6,
+              time_ms: 1796551234568,
+              level: 'ERROR',
+              message: '가'.repeat(2500),
+            },
+          ],
+          next: 6,
+          more: false,
+          gap: true,
+        },
+      }),
+    });
+    const logs = resultOf(
+      await h.call('iris.daemonLogs', { profileId: 'p1', since: 4 })
+    ) as MethodOutput<'iris.daemonLogs'>;
+    expect(server.requests.at(-1)?.query).toEqual({ since: '4', limit: '200' });
+    expect(logs.entries[0]).toEqual({
+      seq: 5,
+      atMs: 1796551234567,
+      level: 'INFO',
+      message: '시작',
+    });
+    expect(Array.from(logs.entries[1]?.message ?? '').length).toBe(2000);
+    expect(logs).toMatchObject({ next: 6, more: false, gap: true });
+    // since 없이 처음부터. 숫자가 아닌·음수 seq 는 0 으로
+    server.state.routes['GET /ex/logs'] = () => ({
+      json: {
+        entries: [{ seq: -1, time_ms: 1.5, level: 'INFO', message: '' }],
+        next: 'x',
+      },
+    });
+    expect(
+      resultOf(await h.call('iris.daemonLogs', { profileId: 'p1' }))
+    ).toEqual({
+      entries: [{ seq: 0, atMs: 0, level: 'INFO', message: '' }],
+      next: 0,
+      more: false,
+      gap: false,
+    });
+    expect(server.requests.at(-1)?.query).toEqual({ limit: '200' });
+  });
+});
+
+describe('계약과 core 의 이름', () => {
   it('계약의 기능 이름·역할은 core 의 것과 같다 (화면이 받는 이름과 판단하는 이름이 어긋나지 않게)', () => {
     expect([...IRIS_EX_FEATURE_NAMES]).toEqual([...IRIS_EX_FEATURES]);
     expect([...MEMBER_ROLES]).toEqual([...IRIS_MEMBER_ROLES]);

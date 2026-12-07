@@ -120,7 +120,7 @@ packages/<이름>/
 | `core` | Node 내장 모듈 | Electron, NestJS, React, node-iris, 다른 `@iris-box/*` |
 | `studio-core` | `typebox`, `js-tokens` | **Node 내장 모듈**, Electron, NestJS, React, node-iris, 다른 `@iris-box/*` |
 | `contract` | `typebox`, `core`(형과 상수), `studio-core` | Node 내장 모듈, Electron, NestJS, React |
-| `studio-runtime` | `studio-core`, node-iris(peer), Node 내장 모듈 | core, contract, backend, Electron, NestJS, React |
+| `studio-runtime` | `studio-core`, node-iris(peer), `ws`, Node 내장 모듈 | core, contract, backend, Electron, NestJS, React |
 | `backend` | `core`, `studio-core`, `contract`, NestJS, rxjs | **Electron**, React, node-iris, studio-runtime, ui |
 | `ui` | React | 그 밖의 모든 것 |
 | `cli` | `core` | NestJS, Electron, React, studio-*, backend |
@@ -714,6 +714,7 @@ Node 는 22 · 24 · 26 (지금과 같음). 데스크톱 빌드는 Electron 이 
 | `npm` (11.21.3 고정 — Electron 45 의 Node 24.23 과 함께 나오는 판) | desktop | 런타임(파일 — `resources/npm`) | 봇 의존성 설치·빌드. 앱에 묶지 않고 `apps/desktop/build/stage.mjs` 가 설치 파일의 `resources/npm` 으로 옮긴다. Artistic-2.0, 함께 든 의존성은 각자의 고지문과 함께. 저장소의 `node_modules/.bin/npm` 이 생겨 저장소 안의 `npm run` 스크립트가 부르는 `npm` 도 이 판이 된다 | 없음 (함께 든 의존성 포함) |
 | `playwright-core` | desktop | 개발 | e2e 에서 Electron 을 띄워 조작. 브라우저를 받지 않는 `-core` 만 쓴다 | 없음 |
 | `@delivery-junior/node-iris` (1.9.0 고정) | studio-core | 개발 | 테스트에서만: 생성 코드를 실제 node-iris 의 형에 대고 형 검사한다(WP-05). 소스는 import 하지 않는다(의존 방향 규칙) | 없음 — 딸린 의존성 포함, 잠금 파일의 `hasInstallScript` 로 확인 |
+| `ws` (^8.23.1) | studio-runtime | 런타임 (봇 프로젝트에 설치됨) | `studio.onNicknameChange` 가 Iris-EX 의 `/ws` 에 따로 붙는다. 토큰을 `Authorization` 헤더로 보내고 연결 실패의 HTTP 상태를 읽으려고 쓴다(Node 의 전역 WebSocket 은 둘 다 표준 API 가 없다). node-iris 가 이미 같은 판을 의존성으로 가지므로 봇 프로젝트에 새로 생기는 패키지는 없다. MIT, 의존성 없음 | 없음 |
 | 글꼴 파일 Pretendard 1.3.9 (가변 woff2) · JetBrains Mono (가변 woff2, latin · latin-ext) | ui | 런타임(파일) | 화면 글꼴을 앱에 넣고 CDN 을 쓰지 않는다. npm 패키지가 아니라 `pretendard@1.3.9` · `@fontsource-variable/jetbrains-mono@5.3.1` 에서 고치지 않고 꺼낸 파일과 SIL OFL 1.1 고지문(`packages/ui/src/fonts/`). sha256 은 `fonts.css` 에 적었다 | 해당 없음 |
 
 나중에 그 작업에서 더할 것(뼈대에는 없다): `electron-updater`(서명을 붙이고 자동 갱신을 켜기로 할 때 — 지금은 알림만이라 넣지 않았다, WP-14),

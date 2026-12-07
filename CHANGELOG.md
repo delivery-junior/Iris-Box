@@ -54,6 +54,13 @@ x86_64 Linux(direct·vm)와 ARM64 Linux(direct)에서 확인했고, Mac·Windows
   0.2.0 이상이면 보내는 길 상태를 보는 `get_send_health` 가 생기고, `send_message` 의 전송 확인이 `/ws` 메아리 대신 Iris-EX 가 알려 준 결과
   (`GET /ex/reply/{id}`)로 바뀌어 `state`(`delivered`·`timeout`·`failed`·`pending`)와 `confirmed_by` 를 돌려줍니다. 그 전 판·upstream Iris 는 예전과 같습니다
   ([docs/MCP.md](docs/MCP.md)). 가짜 Iris-EX 로 판마다 시험했고, 진짜 Iris-EX 0.3.0 으로는 아직 확인하지 않았습니다.
+- **Studio 시험 전송이 Iris-EX 가 확인한 결과를 알려 줍니다** — 연결한 Iris-EX 가 0.2.0 이상이면 시험 전송을 `/ws` 메아리 대신 Iris-EX 의
+  보낸 결과(`GET /ex/reply/{id}`)로 최대 15초 확인하고 `delivered`·`timeout`·`failed`·`pending` 을 함께 돌려줍니다(보낸 기록 `logs/sent.log` 에도 `state`).
+  Iris-EX 가 그 요청을 모르면(다시 시작함) 예전처럼 최근 메시지에서 찾습니다. 그 전 판은 예전과 같습니다.
+- **봇 코드에서 닉네임 변경을 받을 수 있습니다** — 런타임에 `studio.onNicknameChange(handler)` 가 생겼습니다(Iris-EX 0.3.0 이상, 이벤트를 켜 두어야 옴).
+  처리기가 있는 동안 런타임이 Iris-EX 의 `/ws` 에 따로 붙고(토큰은 헤더로), 끊기면 1초부터 30초까지 늘려 가며 다시 붙습니다.
+  인증서 지문을 고정한 https 연결(`IRIS_TLS_FINGERPRINT`)에서는 아직 받지 못하며, 그때는 경고를 한 번 남깁니다.
+  이 때문에 `@iris-box/studio-runtime` 이 `ws` 패키지를 함께 설치합니다. 기능 편집기의 트리거는 아직 없습니다.
 
 ### 알려진 문제
 

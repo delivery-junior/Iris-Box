@@ -376,3 +376,201 @@ describe('테스트 전송 — 보내기', () => {
     });
   });
 });
+
+describe('테스트 전송 — Iris-EX 0.2.0 이상의 보낸 결과', () => {
+  const INFO_02: RouteHandler = () => ({
+    json: {
+      name: 'Iris-EX',
+      version: '0.2.0',
+      bot_id: BOT_ID,
+      auth: { enabled: true },
+      tls: { enabled: false },
+      realtime: { mode: 'inotify', active: true },
+    },
+  });
+
+  async function setupEx(
+    routes: Record<string, RouteHandler>,
+    waitMs = 2000,
+    pollMs = 5
+  ) {
+    const s = await setup({ 'GET /ex/info': INFO_02, ...routes }, 20);
+    const service = new IrisService({
+      ...s.options,
+      deps: { ...s.options.deps, replyPollMs: pollMs, replyWaitMs: waitMs },
+    });
+    return { ...s, service };
+  }
+
+  /** 처음 몇 번은 pending, 그 뒤로는 state */
+  function settles(state: string, pendingTimes = 2): RouteHandler {
+    let calls = 0;
+    return () => ({
+      json:
+        ++calls <= pendingTimes
+          ? { id: 'r1', state: 'pending' }
+          : { id: 'r1', state, error: state === 'delivered' ? undefined : 'x' },
+    });
+  }
+
+  it.each([
+    ['delivered', true],
+    ['timeout', false],
+    ['failed', false],
+  ] as const)(
+    '%s: /ws 에 붙지 않고 ex_request_id 로 결과를 묻는다',
+    async (state, delivered) => {
+      const s = await setupEx({
+        'POST /reply': () => ({
+          json: { success: true, message: 'Enqueued', ex_request_id: 'r1' },
+        }),
+        'GET /ex/reply/r1': settles(state),
+      });
+      expect(await s.service.sendTest(request())).toEqual({
+        delivered,
+        result: state,
+      });
+      const paths = s.server.requests.map((r) => `${r.method} ${r.path}`);
+      expect(paths).not.toContain('WS /ws');
+      expect(paths.filter((p) => p === 'GET /ex/reply/r1').length).toBe(3);
+      expect(JSON.parse(s.written.get(SENT_LOG) as string)).toMatchObject({
+        result: 'sent',
+        delivered,
+        state,
+      });
+    }
+  );
+
+  it('기다리는 동안 결과가 나지 않으면 pending (늦게 나갈 수 있음)', async () => {
+    const s = await setupEx(
+      {
+        'POST /reply': () => ({
+          json: { success: true, ex_request_id: 'r1' },
+        }),
+        'GET /ex/reply/r1': () => ({ json: { id: 'r1', state: 'pending' } }),
+      },
+      // 다음에 물을 때(5초 뒤)는 기다리는 시간(1초)이 끝나 있다
+      1000,
+      5000
+    );
+    expect(await s.service.sendTest(request())).toEqual({
+      delivered: false,
+      result: 'pending',
+    });
+  });
+
+  it('결과를 묻는 요청이 기다리는 시간을 넘기면 끊고 pending (요청 시간도 기다리는 시간에 든다)', async () => {
+    const s = await setupEx(
+      {
+        'POST /reply': () => ({
+          json: { success: true, ex_request_id: 'r1' },
+        }),
+        'GET /ex/reply/r1': () =>
+          new Promise((resolve) =>
+            setTimeout(
+              () => resolve({ json: { id: 'r1', state: 'delivered' } }),
+              500
+            )
+          ),
+      },
+      50
+    );
+    expect(await s.service.sendTest(request())).toEqual({
+      delivered: false,
+      result: 'pending',
+    });
+    expect(s.records).toEqual([]);
+  });
+
+  it('기다리는 시간·간격을 주지 않으면 기본값으로 묻는다 (바로 결과가 나면 한 번)', async () => {
+    const s = await setup(
+      {
+        'GET /ex/info': INFO_02,
+        'POST /reply': () => ({ json: { success: true, ex_request_id: 'r1' } }),
+        'GET /ex/reply/r1': () => ({ json: { id: 'r1', state: 'delivered' } }),
+      },
+      20
+    );
+    expect(await s.service.sendTest(request())).toEqual({
+      delivered: true,
+      result: 'delivered',
+    });
+  });
+
+  it('보낸 결과를 읽지 못하면(500) 경고를 남기고 최근 메시지로 확인한다', async () => {
+    const s = await setupEx({
+      'POST /reply': () => ({ json: { success: true, ex_request_id: 'r1' } }),
+      'GET /ex/reply/r1': () => ({ status: 500 }),
+      [`GET /chat/${ROOM}/messages`]: afterSend([]),
+    });
+    expect(await s.service.sendTest(request())).toEqual({ delivered: false });
+    expect(s.records.map((r) => r.message)).toContain(
+      'Iris-EX의 보낸 결과를 읽지 못했습니다'
+    );
+  });
+
+  it('Iris-EX가 전송을 받지 않으면 iris 오류이고 기록은 error', async () => {
+    const s = await setupEx({ 'POST /reply': () => ({ status: 500 }) });
+    await expect(s.service.sendTest(request())).rejects.toMatchObject({
+      code: 'iris',
+    });
+    expect(JSON.parse(s.written.get(SENT_LOG) as string)).toMatchObject({
+      result: 'error',
+      delivered: false,
+    });
+  });
+
+  it('판은 맞아도 클라이언트에 replyStatus 가 없으면 예전처럼 /ws 메아리로 확인한다', async () => {
+    const ref: { server?: FakeIrisServer } = {};
+    const s = await setup({
+      'GET /ex/info': INFO_02,
+      'POST /reply': echoing(() => ref.server as FakeIrisServer),
+    });
+    ref.server = s.server;
+    const real = createIrisExClientFactory();
+    const service = new IrisService({
+      ...s.options,
+      deps: {
+        ...s.options.deps,
+        clients: {
+          create: (connection, policy) => ({
+            ...real.create(connection, policy),
+            replyStatus: undefined,
+          }),
+        },
+      },
+    });
+    await service.connections();
+    expect(await service.sendTest(request())).toEqual({ delivered: true });
+    const paths = s.server.requests.map((r) => `${r.method} ${r.path}`);
+    expect(paths).toContain('WS /ws');
+    expect(paths.some((p) => p.startsWith('GET /ex/reply'))).toBe(false);
+  });
+
+  it('연결 상태를 읽기 전에 부른 기능도 /ex/info 로 판단한다', async () => {
+    const s = await setupEx({
+      'GET /ex/info': () => ({
+        json: { name: 'Iris-EX', version: '0.3.0', bot_id: BOT_ID },
+      }),
+      'GET /rooms': () => ({ json: { rooms: [], has_more: false } }),
+    });
+    expect(await s.service.allRooms({ profileId: 'p1' })).toEqual({
+      rooms: [],
+      hasMore: false,
+    });
+  });
+
+  it('ID 를 받지 못했거나 Iris-EX 가 그 ID 를 모르면 최근 메시지로 확인한다 (result 없음)', async () => {
+    const mine = frame({ id: '9', room: ROOM, user: BOT_ID, msg: TEXT });
+    for (const reply of [
+      { success: true },
+      { success: true, ex_request_id: 'gone' },
+    ]) {
+      const s = await setupEx({
+        'POST /reply': () => ({ json: reply }),
+        [`GET /chat/${ROOM}/messages`]: afterSend([mine]),
+      });
+      expect(await s.service.sendTest(request())).toEqual({ delivered: true });
+    }
+  });
+});

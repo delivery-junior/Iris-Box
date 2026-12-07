@@ -118,12 +118,9 @@ export interface StudioRuntime {
    * node-iris 는 이 프레임을 넘겨주지 않으므로, 받는 사람이 있는 동안 런타임이 Iris-EX 의 /ws 에 따로 붙는다
    * (IRIS_URL · IRIS_TOKEN 환경 변수). Iris-EX 에서 이벤트를 켜 두어야 온다 — 기본은 꺼짐이고, Studio 의 방 화면이나
    * POST /config/memberevents 로 켠다. 처리기가 던진 오류는 로그에만 남기고 다음 이벤트를 계속 받는다.
-   *
-   * **아직 지원하지 않는다**: 이번 판은 모양(계약)만 있고 /ws 에 붙는 구현이 없다. 부르면 곧바로
-   * `아직 지원하지 않는 기능입니다: studio.onNicknameChange` 오류를 던진다 — 조용히 아무 일도 하지 않는 것보다
-   * 처리기가 불리지 않는다는 것을 바로 알 수 있게. 구현이 들어오면 이 문단을 지운다.
-   *
-   * @throws Error 구현이 들어오기 전까지 늘
+   * 연결이 끊기면 1초부터 30초까지 늘려 가며 다시 붙는다. 끊긴 동안의 변경은 받지 못한다. IRIS_URL 이 없으면
+   * 붙지 않고 경고만 남긴다. 인증서 지문을 고정한 https 연결(IRIS_TLS_FINGERPRINT)도 아직 붙지 않고 경고만 남긴다.
+   * stop() 은 연결을 닫고 등록한 처리기를 모두 지운다.
    */
   onNicknameChange(handler: NicknameChangeHandler): () => void;
 }
