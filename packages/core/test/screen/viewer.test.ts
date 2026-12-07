@@ -18,13 +18,19 @@ import { createScreenViewer } from '@iris-box/core/screen';
 function fakeSystem(
   over: { platform?: NodeJS.Platform; onPath?: Partial<CaptureResult> } = {}
 ) {
-  const capture = vi.fn((): CaptureResult => ({
-    ok: true,
-    out: 'scrcpy 5.0.1',
-    err: '',
-    missing: false,
-    ...over.onPath,
-  }));
+  const capture = vi.fn(
+    (
+      _cmd: string,
+      _args: readonly string[],
+      _options?: unknown
+    ): CaptureResult => ({
+      ok: true,
+      out: 'scrcpy 5.0.1',
+      err: '',
+      missing: false,
+      ...over.onPath,
+    })
+  );
   const system = {
     env: { PATH: '/usr/bin', HOME: '/home/test' },
     platform: over.platform ?? 'linux',
@@ -124,7 +130,7 @@ describe('ScreenViewer.available', () => {
 
 describe('ScreenViewer.open', () => {
   it('adb 를 127.0.0.1 로 열고 받아 둔 scrcpy 를 그 묶음의 adb 로 띄운다', async () => {
-    const { system } = fakeSystem();
+    const { system, capture } = fakeSystem();
     const { child, finish } = fakeChild();
     const { processes, specs } = fakeProcesses(child);
     const { driver, openAdb, close } = fakeDriver({ port: 40123 });
@@ -133,6 +139,7 @@ describe('ScreenViewer.open', () => {
       system,
       processes,
       store: fakeStore({ installed: true, path }),
+      freePort: async () => 41000,
     });
     const session = await viewer.open(driver);
     expect(openAdb).toHaveBeenCalledTimes(1);
@@ -145,17 +152,52 @@ describe('ScreenViewer.open', () => {
           '--window-title=Iris-Box 안드로이드 화면',
           '--no-audio',
         ],
-        env: { PATH: '/usr/bin', HOME: '/home/test', ADB: join(path, 'adb') },
+        env: {
+          PATH: '/usr/bin',
+          HOME: '/home/test',
+          ADB: join(path, 'adb'),
+          ANDROID_ADB_SERVER_PORT: '41000',
+        },
       },
     ]);
     expect(close).not.toHaveBeenCalled();
-    // 사용자가 scrcpy 창을 닫음 (정상 종료)
+    const adbCalls = () =>
+      capture.mock.calls.filter(([cmd]) => cmd === join(path, 'adb'));
+    expect(adbCalls()).toEqual([]);
+    // 사용자가 scrcpy 창을 닫음 (정상 종료) → 연결을 끊고 이 화면의 adb 서버를 끝낸 뒤 드라이버의 adb 를 닫는다
     finish({ code: 0, signal: null });
     await session.closed;
     expect(close).toHaveBeenCalledTimes(1);
+    const env = specs[0]?.env;
+    expect(adbCalls()).toEqual([
+      [join(path, 'adb'), ['disconnect', '127.0.0.1:40123'], { env }],
+      [join(path, 'adb'), ['kill-server'], { env }],
+    ]);
+    expect(
+      Math.max(...capture.mock.invocationCallOrder.slice(-2), 0)
+    ).toBeLessThan(close.mock.invocationCallOrder[0] as number);
   });
 
-  it('Windows 에서는 .exe 를 쓰고, PATH 의 scrcpy 는 환경을 바꾸지 않는다', async () => {
+  it('adb 서버 포트를 고르지 못하면 adb 를 닫고 scrcpy 를 띄우지 않는다', async () => {
+    const { driver, close } = fakeDriver();
+    const { processes, spawn } = fakeProcesses(fakeChild().child);
+    const cause = new Error('EADDRINUSE');
+    const error = await failure(
+      createScreenViewer({
+        system: fakeSystem().system,
+        processes,
+        freePort: async () => {
+          throw cause;
+        },
+      }).open(driver)
+    );
+    expect(error.code).toBe('runtime');
+    expect(error.cause).toBe(cause);
+    expect(close).toHaveBeenCalledTimes(1);
+    expect(spawn).not.toHaveBeenCalled();
+  });
+
+  it('Windows 에서는 .exe 를 쓰고, PATH 의 scrcpy 는 adb 도 PATH 의 것을 쓴다', async () => {
     const win = fakeSystem({ platform: 'win32' });
     const a = fakeProcesses(fakeChild().child);
     await createScreenViewer({
@@ -168,13 +210,34 @@ describe('ScreenViewer.open', () => {
     expect(a.specs[0]?.env?.ADB).toBe(join('C:\\scrcpy', 'adb.exe'));
     expect(a.specs[0]?.args).toContain('--window-title=화면');
 
-    const b = fakeProcesses(fakeChild().child);
-    await createScreenViewer({
-      system: fakeSystem().system,
-      processes: b.processes,
+    // freePort 를 주지 않으면 실제로 127.0.0.1 의 빈 포트를 고른다
+    const plain = fakeSystem();
+    const bChild = fakeChild();
+    const session = await createScreenViewer({
+      system: plain.system,
+      processes: fakeProcesses(bChild.child).processes,
     }).open(fakeDriver().driver);
-    expect(b.specs[0]?.cmd).toBe('scrcpy');
-    expect(b.specs[0]?.env).toBeUndefined();
+    bChild.finish({ code: 0, signal: null });
+    await session.closed;
+    const disconnect = plain.capture.mock.calls.find(
+      ([, args]) => args[0] === 'disconnect'
+    ) as unknown as [string, string[], { env: Record<string, string> }];
+    expect(disconnect[0]).toBe('adb');
+    expect(disconnect[2].env.ADB).toBeUndefined();
+    expect(Number(disconnect[2].env.ANDROID_ADB_SERVER_PORT)).toBeGreaterThan(
+      0
+    );
+
+    const w = fakeSystem({ platform: 'win32' });
+    const wChild = fakeChild();
+    const wSession = await createScreenViewer({
+      system: w.system,
+      processes: fakeProcesses(wChild.child).processes,
+      freePort: async () => 41001,
+    }).open(fakeDriver().driver);
+    wChild.finish({ code: 0, signal: null });
+    await wSession.closed;
+    expect(w.capture.mock.calls.at(-1)?.[0]).toBe('adb.exe');
   });
 
   it('scrcpy 가 비정상으로 끝나거나 시작하지 못해도 adb 를 닫는다', async () => {
