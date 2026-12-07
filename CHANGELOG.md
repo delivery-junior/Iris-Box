@@ -3,6 +3,17 @@
 판마다 사용자에게 보이는 변화를 적습니다. 릴리스 초안의 "바뀐 것"은 여기서 옮깁니다([docs/RELEASING.md](docs/RELEASING.md)).
 아무 판도 실제 카카오톡으로는 확인하지 않았습니다. 실기에서 확인한 범위는 [docs/VERIFICATION.md](docs/VERIFICATION.md) 에 있습니다.
 
+## 0.0.1-rc.3 — 준비 중 (아직 태그 없음)
+
+### 주의 — 동작이 바뀐 것
+
+- **rc.3 에서 설정 폴더 이름 변경** — 앱의 설정 폴더(받은 파일·VM 디스크·로그·비밀값)가 패키지 이름 `@iris-box/desktop` 대신
+  제품 이름 `Iris-Box` 를 씁니다: macOS `~/Library/Application Support/Iris-Box`, Windows `%APPDATA%\Iris-Box`, Linux `~/.config/Iris-Box`.
+  rc.3 이 처음 뜰 때 옛 폴더를 새 이름으로 옮깁니다(이름 바꾸기 한 번 — 복사·지우기 없음). 옛 앱(rc.2)이나 그 폴더의 VM(QEMU)이
+  아직 돌고 있거나 옮기기가 실패하면 아무것도 지우지 않고 그번에는 옛 폴더를 쓰며, 다음 실행에 다시 옮겨 봅니다.
+  한 일은 `<설정 폴더>/logs/user-data.log` 에 남습니다. macOS 키체인 항목 이름("@iris-box/desktop Safe Storage")은 그대로입니다 —
+  바꾸면 rc.2 에 저장한 비밀값을 풀 수 없습니다. 새 위치는 코드에서 정한 것이고 Linux 개발 환경에서만 옮겨 보았습니다(macOS·Windows 실기 미확인).
+
 ## 0.0.1-rc.2 — 시험판 (태그 `app-v0.0.1-rc.2`, rc.1 이후 #55–#118)
 
 ### 주의 — 동작이 바뀐 것

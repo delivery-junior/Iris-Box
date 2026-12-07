@@ -1082,6 +1082,7 @@ describe('진입 파일 (main/main.ts)', () => {
     const fake = fakeElectron();
     (process as { resourcesPath?: string }).resourcesPath =
       '/opt/app/resources';
+    const setPath = vi.fn();
     vi.doMock('electron', () => ({
       ...fake.raw,
       app: {
@@ -1089,6 +1090,8 @@ describe('진입 파일 (main/main.ts)', () => {
         getVersion: () => '4.5.6',
         isPackaged: false,
         getPath: (name: string) => `/nonexistent/.config/${name}`,
+        setPath,
+        commandLine: { hasSwitch: () => false },
       },
     }));
     await import('../src/main/main.ts');
@@ -1101,12 +1104,17 @@ describe('진입 파일 (main/main.ts)', () => {
       type: 'init',
       environment: {
         version: '4.5.6',
-        homeDir: '/nonexistent/.config/userData',
+        // 설정 폴더는 <appData>/Iris-Box (user-data.ts) — 앱이 준비되기 전에 Electron 에도 알린다
+        homeDir: join('/nonexistent/.config/appData', 'Iris-Box'),
         resourcesDir: '/opt/app/resources',
         platform: process.platform,
         arch: process.arch,
       },
     });
+    expect(setPath).toHaveBeenCalledWith(
+      'userData',
+      join('/nonexistent/.config/appData', 'Iris-Box')
+    );
     // 창 위치 파일을 진짜 파일 시스템에서 찾아본 뒤에 창을 만든다
     await vi.waitFor(() => expect(fake.windowOptions).toHaveLength(1));
     const [options] = fake.windowOptions;
