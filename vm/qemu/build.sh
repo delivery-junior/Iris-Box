@@ -111,12 +111,17 @@ make -C "$WORK/build" install DESTDIR="$WORK/destdir"
 
 # ── 묶음에 넣을 것만 고르기 ───────────────────────────────────────────────────
 # 설치 위치는 운영체제마다 조금 다르게 풀린다 (MSYS2 는 /opt 를 C:/msys64/opt 로 바꾼다). 파일 이름으로 찾는다.
-# 묶음 모양은 모든 운영체제가 같다: bin/ (실행 파일, Windows 는 DLL 도), lib/ (Linux·macOS 의 공유 라이브러리), share/qemu/ (펌웨어).
-# QEMU 는 relocatable 빌드(기본값)라 bin/ 에서 ../share/qemu 를 찾는다 — 묶음을 어디에 풀어도 된다.
+# 묶음 모양: bin/ (실행 파일, Windows 는 DLL 도), lib/ (Linux·macOS 의 공유 라이브러리), 펌웨어 폴더.
+# QEMU 는 relocatable 빌드(기본값)라 실행 파일 폴더에서 설치 때와 같은 상대 경로로 펌웨어를 찾는다 — 묶음을 어디에 풀어도 된다.
+# 그 상대 경로는 운영체제마다 다르다: Linux·macOS 는 ../share/qemu, Windows 는 실행 파일 옆 share (QEMU 의 Windows 설치 모양).
+# 그래서 펌웨어 폴더는 설치 결과의 상대 경로를 그대로 따른다 (Windows 묶음은 bin/share/).
 BIN_IN=$(dirname "$(find "$WORK/destdir" -name "qemu-img$EXE" -type f | head -n1)")
 DATA_IN=$(dirname "$(find "$WORK/destdir" -name efi-virtio.rom -type f | head -n1)")
+DATA_REL=$(python3 -I -c 'import os, sys; print(os.path.relpath(sys.argv[2], sys.argv[1]).replace(os.sep, "/"))' "$BIN_IN" "$DATA_IN")
 PKG_BIN="$WORK/pkg/$NAME/bin"
-PKG_DATA="$WORK/pkg/$NAME/share/qemu"
+PKG_DATA=$(python3 -I -c 'import os, sys; print(os.path.normpath(os.path.join(sys.argv[1], sys.argv[2])).replace(os.sep, "/"))' "$PKG_BIN" "$DATA_REL")
+case "$PKG_DATA" in "$WORK/pkg/$NAME/"*) ;; *) echo "펌웨어 폴더가 묶음 밖을 가리킨다: $DATA_REL" >&2; exit 1 ;; esac
+echo "펌웨어 폴더: bin/$DATA_REL"
 mkdir -p "$PKG_BIN" "$PKG_DATA" "$WORK/pkg/$NAME/lib"
 cp "$BIN_IN/qemu-system-$TARGET$EXE" "$BIN_IN/qemu-img$EXE" "$PKG_BIN/"
 

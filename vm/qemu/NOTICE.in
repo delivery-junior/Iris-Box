@@ -13,6 +13,6 @@ Iris-Box guest, and the shared libraries listed in THIRD-PARTY.txt are included.
 Corresponding source: the exact QEMU source tarball, our build scripts, and the source of every
 library in THIRD-PARTY.txt are published as assets of the same GitHub release this file came from
 (qemu-@QEMU_VERSION@-source.tar.xz, iris-box-qemu-build-scripts.tar.gz, third-party-sources-*.tar).
-The firmware files in share/qemu/ are built from the sources in roms/ of the QEMU source tarball.
+The firmware files in share/qemu/ (bin/share/ on Windows) are built from the sources in roms/ of the QEMU source tarball.
 
 Iris-Box는 이 묶음을 vm 드라이버(작은 Linux VM)를 띄우는 데만 씁니다. 딜리버리 막내 · Iris-Box 는 QEMU 프로젝트와 관계가 없습니다.

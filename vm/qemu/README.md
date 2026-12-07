@@ -24,7 +24,7 @@ Homebrew·설치 프로그램·PATH 를 손으로 다루게 하면 처음 쓰는
 ```
 bin/qemu-system-<x86_64|aarch64>   bin/qemu-img      (Windows 는 .exe 와 DLL 도 bin/ 에)
 lib/*.so.* 또는 lib/*.dylib         함께 넣은 라이브러리 (glib, libslirp, libfdt, pcre, zlib …)
-share/qemu/                        게스트를 커널 직접 부팅으로 켤 때 읽는 펌웨어만 (efi-virtio.rom, x86_64 는 SeaBIOS 등)
+share/qemu/                        게스트를 커널 직접 부팅으로 켤 때 읽는 펌웨어만 (efi-virtio.rom, x86_64 는 SeaBIOS 등). Windows 묶음은 bin/share/ — QEMU 가 Windows 에서 찾는 자리
 COPYING  COPYING.LIB  LICENSE  NOTICE  THIRD-PARTY.txt
 ```
 
@@ -54,12 +54,12 @@ COPYING  COPYING.LIB  LICENSE  NOTICE  THIRD-PARTY.txt
 QEMU 는 GPL-2.0 이다(일부 LGPL·BSD 등). 우리가 바이너리를 배포하므로 **같은 릴리스에** 아래를 함께 올린다
 (GPL-2.0 3조: 같은 곳에서 소스를 받을 수 있게 하면 소스를 함께 배포한 것으로 본다).
 
-| 릴리스 파일                                                            | 내용                                                                                                                        |
-| ---------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| `qemu-<판>-source.tar.xz` (+ `.sig`)                                   | 빌드에 쓴 **바로 그** 공식 소스 묶음. `qemu.env` 의 SHA-256 과 같다. 펌웨어(`share/qemu/`)의 소스도 이 안의 `roms/` 에 있다 |
-| `iris-box-qemu-build-scripts.tar.gz`                                   | 이 폴더, `vm/guest/`, 워크플로 — 빌드를 다시 하는 데 필요한 스크립트 전부                                                   |
-| `third-party-sources-<os>-<arch>.tar`                                  | 함께 넣은 라이브러리(glib 은 LGPL-2.1+)의 그 판 소스와 목록(`-bom.txt`)                                                     |
-| 묶음 안의 `COPYING` `COPYING.LIB` `LICENSE` `NOTICE` `THIRD-PARTY.txt` | 라이선스 전문, 출처, 함께 넣은 것의 목록                                                                                    |
+| 릴리스 파일                                                            | 내용                                                                                                                                                 |
+| ---------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `qemu-<판>-source.tar.xz` (+ `.sig`)                                   | 빌드에 쓴 **바로 그** 공식 소스 묶음. `qemu.env` 의 SHA-256 과 같다. 펌웨어(`share/qemu/`, Windows 는 `bin/share/`)의 소스도 이 안의 `roms/` 에 있다 |
+| `iris-box-qemu-build-scripts.tar.gz`                                   | 이 폴더, `vm/guest/`, 워크플로 — 빌드를 다시 하는 데 필요한 스크립트 전부                                                                            |
+| `third-party-sources-<os>-<arch>.tar`                                  | 함께 넣은 라이브러리(glib 은 LGPL-2.1+)의 그 판 소스와 목록(`-bom.txt`)                                                                              |
+| 묶음 안의 `COPYING` `COPYING.LIB` `LICENSE` `NOTICE` `THIRD-PARTY.txt` | 라이선스 전문, 출처, 함께 넣은 것의 목록                                                                                                             |
 
 앱의 "받을 것" 화면과 라이선스 표시는 목록의 `license`·`sourceUrl`(이 릴리스 주소)·`notice` 를 그대로 보여 준다.
 
