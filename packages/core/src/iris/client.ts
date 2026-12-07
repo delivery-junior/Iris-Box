@@ -84,6 +84,11 @@ export interface IrisClient {
   /** GET /healthz (토큰을 보내지 않는다). 2xx 면 true, 그 밖의 답이나 연결 실패는 false */
   health(signal?: AbortSignal): Promise<boolean>;
   /**
+   * GET /healthz?deep=1 (토큰을 보내지 않는다, Iris-EX 0.2.0 이상): 보내는 길까지 본 상태.
+   * 2xx 면 ok, 503 이면 degraded, 그 밖의 답이나 연결 실패는 unreachable. 던지지 않는다(정책에 없는 경로만 던진다).
+   */
+  deepHealth(signal?: AbortSignal): Promise<'ok' | 'degraded' | 'unreachable'>;
+  /**
    * /ws 를 계속 듣는다. JSON 텍스트 프레임마다 onFrame. close() 나 signal 로 닫으면 closed 가 resolve,
    * 연결하지 못하거나 끊기거나 onFrame 이 던지면 reject. opened 는 연결이 열리면 resolve, 그 전에 끝나면 reject.
    */
@@ -169,11 +174,35 @@ export function createIrisClient({
       );
     const text = await res.text();
     if (!res.ok)
-      throw new IrisError(`Iris-EX 가 HTTP ${res.status} 로 답했습니다`);
+      throw new IrisError(`Iris-EX 가 HTTP ${res.status} 로 답했습니다`, {
+        status: res.status,
+      });
     try {
       return parseJsonLossless(text);
     } catch {
       throw new IrisError('Iris-EX 응답이 JSON이 아닙니다');
+    }
+  }
+
+  /** GET /healthz (토큰 없이). 2xx 면 200, 503 이면 503, 그 밖의 답·연결 실패는 0 */
+  async function probe(deep: boolean, signal?: AbortSignal): Promise<number> {
+    checkRoute('GET', '/healthz');
+    const signals = [AbortSignal.timeout(timeoutMs)];
+    if (signal) signals.push(signal);
+    const u = target('/healthz');
+    if (deep) u.searchParams.set('deep', '1');
+    try {
+      const res = await doFetch(u, {
+        method: 'GET',
+        headers: {},
+        signal: AbortSignal.any(signals),
+        redirect: 'manual',
+      });
+      await res.text();
+      if (res.ok) return 200;
+      return res.status === 503 ? 503 : 0;
+    } catch {
+      return 0;
     }
   }
 
@@ -243,21 +272,13 @@ export function createIrisClient({
     },
 
     async health(signal) {
-      checkRoute('GET', '/healthz');
-      const signals = [AbortSignal.timeout(timeoutMs)];
-      if (signal) signals.push(signal);
-      try {
-        const res = await doFetch(target('/healthz'), {
-          method: 'GET',
-          headers: {},
-          signal: AbortSignal.any(signals),
-          redirect: 'manual',
-        });
-        await res.text();
-        return res.ok;
-      } catch {
-        return false;
-      }
+      return (await probe(false, signal)) === 200;
+    },
+
+    async deepHealth(signal) {
+      const status = await probe(true, signal);
+      if (status === 200) return 'ok';
+      return status === 503 ? 'degraded' : 'unreachable';
     },
 
     subscribe(onFrame, signal) {

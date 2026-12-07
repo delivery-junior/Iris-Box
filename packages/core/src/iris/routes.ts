@@ -8,7 +8,8 @@ export type IrisRouteMethod = 'GET' | 'POST' | 'WS';
 export type IrisRoute = readonly [IrisRouteMethod, RegExp];
 
 /**
- * MCP 서버가 부를 수 있는 경로. lib/mcp/iris.mjs 의 ALLOWED_ROUTES 와 글자 그대로 같다 (옮기는 동안 바꾸지 않는다).
+ * MCP 서버가 부를 수 있는 경로. lib/mcp/iris.mjs 의 ALLOWED_ROUTES 에 Iris-EX 0.2.0 의 읽기 경로 둘을 더했다
+ * (보낸 결과, /healthz). 설정 쓰기(POST /config/*)·데몬 로그(/ex/logs)는 넣지 않는다.
  */
 export const MCP_ROUTES: readonly IrisRoute[] = [
   ['GET', /^\/process-status$/],
@@ -21,15 +22,17 @@ export const MCP_ROUTES: readonly IrisRoute[] = [
   ['POST', /^\/search$/],
   ['POST', /^\/reply$/],
   ['WS', /^\/ws$/],
+  // Iris-EX 0.2.0: 살아 있는지·보내는 길 상태(/healthz?deep=1, 인증 없음), 보낸 결과(ex_request_id 는 영문·숫자·._-)
+  ['GET', /^\/healthz$/],
+  ['GET', /^\/ex\/reply\/[A-Za-z0-9._-]{1,64}$/],
 ];
 
 /**
- * 데스크톱 Studio: MCP 의 경로 + 살아 있는지(/healthz, 인증 없음), 삭제된 메시지 원문, 설정 읽기.
+ * 데스크톱 Studio: MCP 의 경로 + 삭제된 메시지 원문, 설정 읽기.
  * 설정 쓰기(POST /config/*)는 아직 부르는 메서드가 없어 넣지 않았다 — 필요해지면 그 메서드와 함께 이름별로 더한다.
  */
 export const STUDIO_ROUTES: readonly IrisRoute[] = [
   ...MCP_ROUTES,
-  ['GET', /^\/healthz$/],
   ['GET', /^\/chat\/-?\d{1,20}\/deleted$/],
   ['GET', /^\/config$/],
 ];

@@ -149,6 +149,7 @@ test('전송 성공: /ws 에 먼저 붙고 보내고, 메아리를 보면 delive
   );
   assert.deepEqual(r, {
     enqueued: true,
+    confirmed_by: 'ws_echo',
     delivered: true,
     room_id: ROOM,
     request_id: 'r1',
@@ -513,6 +514,7 @@ test('send_message 도구: --allow-send 일 때만, 허용 방 enum, 결과·거
   );
   assert.deepEqual(ok.structuredContent, {
     enqueued: true,
+    confirmed_by: 'ws_echo',
     delivered: true,
     room_id: ROOM,
     request_id: 'x1',

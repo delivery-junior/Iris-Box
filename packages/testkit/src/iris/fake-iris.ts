@@ -124,9 +124,15 @@ export async function startFakeIris(
         body,
         auth: req.headers.authorization,
       });
-      // Iris-EX 와 같이 /healthz 만 토큰 없이 답한다
+      // Iris-EX 와 같이 /healthz 만 토큰 없이 답한다. 'GET /healthz' 처리기가 있으면 그 답(예: ?deep=1 의 503 degraded)
       if (method === 'GET' && url.pathname === '/healthz') {
-        res.writeHead(200, { 'content-type': 'text/plain' }).end('ok');
+        const health = state.routes['GET /healthz'];
+        const r = health
+          ? await health({ url, body, headers: req.headers })
+          : {};
+        res
+          .writeHead(r.status ?? 200, { 'content-type': 'text/plain' })
+          .end(r.raw ?? 'ok');
         return;
       }
       if (!authorized(req)) {

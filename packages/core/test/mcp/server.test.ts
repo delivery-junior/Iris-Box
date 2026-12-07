@@ -150,6 +150,7 @@ test('factory: SendPolicy 를 옮긴다 — 허용 방, 분당 한도, 최대 �
   });
   assert.deepEqual(ok.result.structuredContent, {
     enqueued: true,
+    confirmed_by: 'ws_echo',
     delivered: true,
     room_id: ROOM,
     request_id: 'a',

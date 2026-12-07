@@ -4,7 +4,9 @@
 > **stdio** that lets AI tools (Claude Code, Claude Desktop, …) read a KakaoTalk bot environment through the
 > [Iris-EX](https://github.com/delivery-junior/Iris-EX) HTTP/WebSocket API. It is **read-only by default**; a
 > `send_message` tool exists only when started with `--allow-send` plus an explicit room allow-list, and is rate
-> limited, idempotent (request_id), audited and delivery-checked. Chat content is treated as untrusted third-party data.
+> limited, idempotent (request_id), audited and delivery-checked (via Iris-EX's `GET /ex/reply/{id}` on 0.2.0+, `/ws` echo
+> on older versions). With Iris-EX 0.3.0+ it can also list every room (`list_all_rooms`) and member roles; with 0.2.0+ it
+> reports reply-path health (`get_send_health`). Chat content is treated as untrusted third-party data.
 > It is hand-written (no SDK dependency) and serves both the stateless 2026-07-28 protocol and the older
 > `initialize`-based revisions (2025-11-25 … 2024-11-05). Verified with unit tests against an in-process fake Iris-EX and
 > with a real Claude Code 2.1.337 client against that fake; **not yet verified against a live Iris-EX with a logged-in
@@ -15,7 +17,7 @@
 AI 도구가 이 환경의 카카오톡 봇 데몬(Iris-EX)을 **도구 호출**로 다룰 수 있게 하는 MCP 서버입니다.
 Iris-Box CLI 의 한 명령이고, AI 도구가 자식 프로세스로 실행해 표준 입출력(stdio)으로 이야기합니다.
 
-- 기본은 **읽기 전용**: 상태, 방 목록, 메시지 읽기·검색, 새 메시지 기다리기.
+- 기본은 **읽기 전용**: 상태, 방 목록(조용한 방까지 전체 목록 포함), 멤버와 역할, 메시지 읽기·검색, 새 메시지 기다리기, 답장이 실제로 나가는지.
 - **전송**은 `--allow-send` 와 허용 방 목록(`--send-room`)이 있을 때만 도구가 생깁니다.
 - Iris-EX 의 위험한 경로(`/aot` 세션 토큰, `/query`, `/decrypt`, `DELETE /chat/logs`, `/config/*`, `/process-command`)는
   **어떤 도구로도 부를 수 없습니다** — 클라이언트가 허용 목록에 없는 경로는 요청을 만들기 전에 거절하고, 테스트가 이를 확인합니다.
@@ -24,10 +26,11 @@ Iris-Box CLI 의 한 명령이고, AI 도구가 자식 프로세스로 실행해
 
 | 항목 | 상태 |
 |---|---|
-| JSON-RPC·MCP 수명 주기(2026-07-28 과 2025-11-25 이하), 도구 8+1개 | 단위 테스트(가짜 Iris-EX, 127.0.0.1)로 확인. 커버리지 100% |
+| JSON-RPC·MCP 수명 주기(2026-07-28 과 2025-11-25 이하), 도구 10+1개 | 단위 테스트(가짜 Iris-EX, 127.0.0.1)로 확인. 커버리지 100% |
+| Iris-EX 0.2·0.3 기능(`list_all_rooms`, 멤버 역할, `get_send_health`, `/ex/reply/{id}` 전송 확인)과 버전 판단 | 가짜 Iris-EX 의 버전을 0.1·0.2·0.3·`/ex/info` 없음(upstream)으로 바꿔 가며 단위 테스트로 확인 (2026-12-08). 진짜 Iris-EX 0.3.0 으로는 **미확인** |
 | Claude Code 2.1.337 과의 실제 연결 | 확인 (2026-12-07, Linux). `claude mcp list` 가 `✔ Connected`, `claude -p` 에서 `get_status` 도구 호출까지 — 상대는 **가짜 Iris-EX** |
 | Claude Desktop | **미확인**. 예전 방식(`initialize`)도 받으므로 동작할 것으로 보지만 실제로 돌려 보지 않았습니다 |
-| 실제 Iris-EX + 로그인한 카카오톡 | **미확인**. API 문서([Iris-EX docs/API.md](https://github.com/delivery-junior/Iris-EX/blob/main/docs/API.md))에 맞춰 만들었을 뿐입니다. 특히 `/ws` 메아리로 전송을 확인하는 부분, `/search` 의 결과 모양은 실기에서 확인해야 합니다 |
+| 실제 Iris-EX + 로그인한 카카오톡 | **미확인**. API 문서([Iris-EX docs/API.md](https://github.com/delivery-junior/Iris-EX/blob/main/docs/API.md))에 맞춰 만들었을 뿐입니다. 특히 전송 확인(`/ex/reply/{id}` 와 예전 `/ws` 메아리), `/search` 의 결과 모양, 전체 방 목록의 `type`·`member_count`, 멤버 역할 값은 실기에서 확인해야 합니다 |
 | Streamable HTTP 전송 | 없음 (stdio 만). [ROADMAP](ROADMAP.md) |
 
 ## 등록하기
@@ -81,7 +84,7 @@ Windows 에서는 경로를 `C:\\Users\\…\\Iris-Box\\bin\\iris-box.mjs` 처럼
 | `--allow-send` | `send_message` 도구를 켬. `--send-room` 이 하나도 없으면 **시작하지 않습니다** |
 | `--send-room <방 ID>` | 보낼 수 있는 방 (여러 번). `--allow-send` 없이 쓰면 시작하지 않습니다 |
 | `--send-rate <n>` | 분당 전송 한도. 기본 10, 최대 20 (그 이상은 거절) |
-| `--confirm-timeout <초>` | 전송 확인(메아리)을 기다리는 시간. 기본 5, 1~15 |
+| `--confirm-timeout <초>` | 전송 확인을 기다리는 시간. 기본 5, 1~15. Iris-EX 0.2.0 이상이면 이 시간 동안 `/ex/reply/{id}` 를 0.5초마다 묻고, 그 전 판이면 `/ws` 메아리를 기다립니다 |
 | `--audit-text` | 감사 로그에 보낸 본문도 남김 (기본은 길이만) |
 | `--help` | 도움말 (표준 출력은 MCP 전용이라 stderr 로 나옵니다) |
 
@@ -90,20 +93,27 @@ Windows 에서는 경로를 `C:\\Users\\…\\Iris-Box\\bin\\iris-box.mjs` 처럼
 
 ## 도구
 
+**버전에 따라 달라지는 도구.** 서버는 처음 필요할 때 `GET /ex/info` 의 `name`·`version` 을 한 번 읽어 기억합니다(`get_status`·`send_message` 가
+읽은 것도 씁니다). 이름이 `Iris-EX` 가 아니거나 `/ex/info` 가 없으면(upstream Iris) 새 기능을 쓰지 않습니다. 기능이 없는 도구를 부르면
+"Iris-EX 0.3.0 이상이 필요합니다 (연결된 버전: Iris-EX 0.2.0)" 같은 도구 오류로 답하고 그 경로는 부르지 않습니다. Iris-EX 를 올렸다면 MCP
+서버를 다시 시작하세요(클라이언트에서 서버 다시 시작).
+
 모든 ID(방·메시지·사용자)는 64비트 정수이고 **입력과 출력 모두 문자열**입니다. 숫자로 넣으면 거절합니다(정밀도 손실 방지).
 Iris-EX 가 JSON 숫자로 보내는 64비트 값(`/search` 의 `id`, 멤버의 `user_id` 등)도 정밀도를 잃지 않게 원문 그대로 문자열로 바꿉니다.
 
 | 도구 | 입력 | Iris-EX | 돌려주는 것 |
 |---|---|---|---|
-| `get_status` | — | `GET /process-status`, `GET /ex/info` | 서버·DB 감시 상태, 실시간 방식, 버전, bot_id, 이 MCP 서버의 범위·전송 설정. **`logs`·`last_logs`(메시지 본문)·webhook 주소·토큰은 빼고** webhook 은 설정 여부만 |
-| `list_rooms` | `limit` 1~100 | `GET /rooms` (`--room` 범위가 있으면 최근 100개에 없는 방은 `GET /room/{id}`) | `id`, `name`, `updated_at`(ISO) |
+| `get_status` | — | `GET /process-status`, `GET /ex/info` | 서버·DB 감시 상태, 실시간 방식, 버전, bot_id, 이 버전으로 쓸 수 있는 기능(`features`), 이 MCP 서버의 범위·전송 설정. **`logs`·`last_logs`(메시지 본문)·webhook 주소·토큰은 빼고** webhook 은 설정 여부만 |
+| `list_rooms` | `limit` 1~100 | `GET /rooms` (`--room` 범위가 있으면 최근 100개에 없는 방은 `GET /room/{id}`) | 최근 대화가 있던 방의 `id`, `name`, `updated_at`(ISO) |
+| `list_all_rooms` | `limit` 1~100, `cursor`(앞 페이지의 `next_cursor`) | `GET /rooms?all=true` — **Iris-EX 0.3.0 이상** | 조용한 방까지 모든 방을 방 ID 순으로: `id`, `name`, `updated_at`(ISO 또는 null), `type`(`DirectChat` 1:1, `MultiChat` 그룹, `MemoChat` 나와의 채팅, `OM` 오픈채팅, `OD` 오픈채팅 1:1, 그 밖의 값은 그대로), `member_count`(참고값), `next_cursor`, `has_more`. `--room` 범위 밖 방은 뺍니다(페이지가 비어도 `has_more` 면 다음 페이지가 있음) |
 | `get_room` | `room_id` | `GET /room/{id}` | `name` 과 `type`·멤버 수 등 몇 개의 단순 값만 (나머지 키는 버림) |
-| `get_room_members` | `room_id`, `limit` 1~200 | `GET /room/{id}/members` | `user_id`, `nickname`, `total`. **프로필 사진 주소는 버림** |
+| `get_room_members` | `room_id`, `limit` 1~200 | `GET /room/{id}/members` (0.3.0 이상이면 `?roles=true`) | `user_id`, `nickname`, `total`, 오픈채팅이면 `role`(`HOST` 방장, `MANAGER` 부방장, `NORMAL` 일반, `BOT` 오픈채팅 봇, `UNKNOWN`). 오픈채팅이 아니거나 0.3.0 미만이면 `role` 이 없습니다. **프로필 사진 주소는 버림** |
 | `read_messages` | `room_id`, `limit` 1~50, `before`/`after`(메시지 ID 커서), `user_id`, `types`, `from`/`to`(ISO) | `GET /chat/{room}/messages` | 메시지 목록, `next_cursor`, `has_more`. 크기 한도 때문에 뒤를 뺐으면 `next_cursor` 는 마지막으로 돌려준 메시지, `has_more: true` |
 | `get_message_context` | `message_id`, `before`/`after` 0~10 | `GET /chat/{id}`, `GET /chat/{room}/messages` | 그 메시지와 앞뒤 메시지(시간 순) |
 | `search_messages` | `query`, `limit` 1~50, `room_id`, `user_id`, `from`/`to` | `POST /search` | `id`, `room_id`, `room`, `sender`, `sender_id`, `preview`, `type_name`, `created_at` |
+| `get_send_health` | — | `GET /healthz?deep=1`(토큰 없이), `GET /ex/info` 의 `send` — **Iris-EX 0.2.0 이상** | `health`: `ok` / `degraded`(텍스트·미디어 중 한 길이라도 확인되지 않은 전송이 이어짐) / `unreachable`. `text`·`media` 마다 `status`, `pending`, `last_delivered_at`, 연속 시간 초과·실패 수, 누적 수, `last_error`(200자까지), `last_error_at`, 그리고 `queue_length`. 메시지 본문은 없습니다 |
 | `wait_for_message` | `room_id`(필수), `timeout_s` 1~60, `contains`, `sender` | `WS /ws` | 처음 맞는 **새** 메시지, 또는 `{matched:false, timed_out:true}`. 봇 자신의 메시지는 건너뜀 |
-| `send_message` | `room_id`(허용 목록 enum), `text` ≤2000자, `request_id` | `WS /ws` → `POST /reply` | `{enqueued, delivered: true\|false\|"unknown", note?}` — `--allow-send` 일 때만 있음 |
+| `send_message` | `room_id`(허용 목록 enum), `text` ≤2000자, `request_id` | `POST /reply` → `GET /ex/reply/{id}` (0.2.0 이상), 그 전 판은 `WS /ws` → `POST /reply` | `{enqueued, delivered: true\|false\|"unknown", confirmed_by, state?, ex_request_id?, note?}` — `--allow-send` 일 때만 있음 |
 
 메시지 항목의 모양: `id`, `room_id`, `room`, `sender`, `sender_id`, `text`, `type_name`, `created_at`(ISO 8601),
 `has_attachment`(첨부 내용·키는 내보내지 않음), 본문을 잘랐으면 `text_truncated: true`.
@@ -126,17 +136,27 @@ Iris-EX 가 JSON 숫자로 보내는 64비트 값(`/search` 의 `id`, 멤버의 
    `ts`, `room_id`, `length`, `request_id`, `result`(`attempt` / `enqueued` / `duplicate` / `rate_limited` / `rejected:<이유>` / `error`), `delivered`.
    이미 있던 폴더·파일도 쓸 때마다 0700/0600 으로 맞춥니다.
    본문은 `--audit-text` 일 때만.
-6. **전송 확인**: Iris-EX 의 `/reply` 는 "Enqueued"(큐에 넣음)만 알려 줍니다. 그래서 먼저 `/ws` 에 붙은 뒤 보내고,
-   `--confirm-timeout` 동안 **봇 자신이 같은 방에 같은 내용**을 보낸 메시지(`bot_id` 일치, `is_mine`, 또는 `origin=WRITE`)가
-   돌아오는지 봅니다. 보이면 `delivered: true`, 안 보이면 `false`(늦게 나갈 수도 있음), `/ws` 를 쓸 수 없었으면 `"unknown"`.
-   `enqueued: true` 는 `/reply` 가 성공한 뒤에만 돌려줍니다 (`/reply` 가 확인 시간보다 오래 걸려도 끝까지 기다림).
-   Iris-Box 가 고정해 설치하는 Iris-EX 는 [ex-v0.3.0](https://github.com/delivery-junior/Iris-EX/releases/tag/ex-v0.3.0) 입니다. 0.2.0 부터
-   보낸 결과 확인(`/reply` 응답의 `ex_request_id`, `GET /ex/reply/{id}`, `WS /ex/ws`), 보내는 길의 상태(`/ex/info` 의 `send`,
-   `/healthz?deep=1`), 파일 로그와 `GET /ex/logs` 가 들어 있고, 0.3.0 에서 전체 방 목록(`GET /rooms?all=true`), 오픈채팅 멤버 역할
-   (`GET /room/{id}/members?roles=true`), 닉네임 변경 이벤트(`member_profile_changed`, 기본 꺼짐 — `POST /config/memberevents`)가
-   늘었습니다(모두 Iris-EX 쪽에서도 아직 실제 카카오톡으로는 확인하지 않은 기능).
-   이 MCP 서버는 아직 그 경로·매개변수를 쓰지 않고(경로 허용 목록에 없음, `list_rooms`·`get_room_members` 는 쿼리 없이 부름) 위의 `/ws` 메아리로만 확인합니다. `/reply` 응답에 붙는
-   `ex_request_id` 는 읽지 않고 넘깁니다. `get_status` 도 `/ex/info` 의 새 필드(`send`, `member_events` 등)는 내보내지 않습니다.
+6. **전송 확인**: Iris-EX 의 `/reply` 는 "Enqueued"(큐에 넣음)만 알려 줍니다. 그래서 따로 확인하고, 어떻게 확인했는지를 `confirmed_by` 로 알립니다.
+   - **Iris-EX 0.2.0 이상**(`confirmed_by: "ex_reply"`): `/reply` 응답의 `ex_request_id` 로 `GET /ex/reply/{id}` 를 `--confirm-timeout` 동안
+     0.5초마다 묻습니다. `/ws` 에는 붙지 않습니다. Iris-EX 가 DB 에서 봇 자신의 메시지를 확인한 결과를 `state` 로 그대로 돌려줍니다.
+
+     | `state` | `delivered` | 뜻 |
+     |---|---|---|
+     | `delivered` | `true` | 방에 나감 (`late` 면 시간 초과로 처리된 뒤에 나갔다는 `note`) |
+     | `timeout` | `false` | Iris-EX 가 시간 안에 확인하지 못함(기본 10초). 늦게 나갈 수 있음. 이유가 있으면 `note` 에 |
+     | `failed` | `false` | 보내다 실패하거나 안드로이드가 답장 서비스를 거절함 |
+     | `pending` | `false` | `--confirm-timeout` 이 지나도록 결과가 나지 않음. Iris-EX 는 전송을 시작하고 10초(큐에서 기다리면 최대 60초) 뒤에 판정하므로, 기본 5초에서는 큐가 밀려 있으면 이렇게 끝날 수 있습니다. 늦게 나갈 수 있음 |
+
+     `ex_request_id` 가 없거나 모양이 이상하면, Iris-EX 가 그 ID 를 모르면(404: 데몬이 다시 시작했거나 결과가 난 지 10분이 지남), 결과를 읽지
+     못하면 `delivered: "unknown"` 입니다(`state` 없음).
+   - **그 전 판·upstream**(`confirmed_by: "ws_echo"`): 예전 방식 그대로입니다. 먼저 `/ws` 에 붙은 뒤 보내고, `--confirm-timeout` 동안
+     **봇 자신이 같은 방에 같은 내용**을 보낸 메시지(`bot_id` 일치, `is_mine`, 또는 `origin=WRITE`)가 돌아오는지 봅니다. 보이면
+     `delivered: true`, 안 보이면 `false`(늦게 나갈 수도 있음), `/ws` 를 쓸 수 없었으면 `"unknown"`.
+
+   어느 쪽이든 `enqueued: true` 는 `/reply` 가 성공한 뒤에만 돌려줍니다 (`/reply` 가 확인 시간보다 오래 걸려도 끝까지 기다림).
+   감사 로그의 `enqueued` 줄에는 `state` 도 남고, 같은 `request_id` 로 다시 부르면 그 결과를 돌려줍니다.
+   Iris-Box 가 고정해 설치하는 Iris-EX 는 [ex-v0.3.0](https://github.com/delivery-junior/Iris-EX/releases/tag/ex-v0.3.0) 입니다
+   (Iris-EX 쪽에서도 보낸 결과 확인은 아직 실제 카카오톡으로 확인하지 않은 기능).
 
 ## 안전 모델
 
@@ -216,6 +236,8 @@ WebSocket 은 Node 22 부터 기본으로 있는 전역 `WebSocket`(undici)을 �
 - 실제 Iris-EX·카카오톡으로는 아직 확인하지 않았습니다 (위 표).
 - stdio 만. 여러 클라이언트가 원격으로 붙는 Streamable HTTP 는 없습니다.
 - 도구 목록은 시작할 때 정해집니다 (`listChanged: false`). 옵션을 바꾸면 클라이언트에서 서버를 다시 시작하세요.
+- 연결한 Iris-EX 의 버전은 처음 읽은 것을 기억합니다. Iris-EX 를 올리거나 내렸으면 서버를 다시 시작하세요.
+- 닉네임 변경 이벤트 켜기(`POST /config/memberevents`)·데몬 로그(`/ex/logs`)는 도구로 내놓지 않습니다(설정 쓰기와 데몬 로그는 이 서버가 다루지 않는 범위).
 - 속도 제한과 멱등성 기억은 서버 프로세스마다 따로입니다. 같은 설정으로 서버를 여러 개 띄우면 한도가 그만큼 늘어납니다.
 - 전화번호·이메일 가림은 흔한 형식만 잡는 정규식입니다. 주민등록번호·주소·계좌번호 등은 가리지 않습니다.
 - `wait_for_message` 는 기다리는 동안 생긴 새 메시지만 봅니다(놓친 것은 `read_messages` 로).
