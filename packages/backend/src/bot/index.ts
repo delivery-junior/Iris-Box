@@ -43,6 +43,11 @@ export {
 } from './bot-manager.ts';
 export { BotController } from './bot.controller.ts';
 export {
+  ACKS_FILE,
+  AllowedHostsAcks,
+  allowedHostsHash,
+} from './allowed-hosts.ts';
+export {
   bundledNode,
   npmCliBeside,
   systemNode,

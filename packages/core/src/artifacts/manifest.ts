@@ -10,13 +10,15 @@
 // 가져왔다: 주소·크기는 릴리스 자산 목록, SHA-256 은 릴리스의 Iris-EX.apk.SHA256 과 같고, 실제로 받아 sha256sum 으로
 // 다시 계산해도 같았다. GitHub 빌드 출처 증명(release.yml, 커밋 8cd4c76)의 subject digest 도 같은 값이다 (2026-12-07).
 //
-// 정해지지 않은 것(QEMU, 게스트 이미지)은 비워 두지 않고 PENDING 으로 둔다. 설치하려 하면 실패한다
+// QEMU·게스트 이미지는 vm.ts 에 있다. 릴리스를 공개하기 전이라 해시를 비워 두지 않고 PENDING 으로 둔다. 설치하려 하면 실패한다
 // (검증된 값이 생길 때까지 내려받기가 실수로 돌지 않게 — docs/WORK-BREAKDOWN.md WP-03).
 import type { ArtifactSpec } from '../api/artifacts.ts';
 import type { ArchiveFormat } from './extract.ts';
+import { PENDING } from './pending.ts';
+import { GUEST_ARTIFACTS, QEMU_ARTIFACTS } from './vm.ts';
 
 /** 아직 정하지 않은 주소·해시 자리. 이 값이 있는 항목은 설치하지 않는다 */
-export const PENDING = '미정';
+export { PENDING };
 
 export interface ArtifactEntry extends ArtifactSpec {
   /** 받은 파일의 형식. 'file' 은 풀지 않고 그대로 둔다 */
@@ -138,47 +140,10 @@ export const IRIS_EX_ARTIFACT: ArtifactEntry = Object.freeze({
     'Iris-EX(MIT) 공식 릴리스를 고치지 않고 그대로 씁니다. 원본 Iris(dolidolih/Iris, MIT)를 바탕으로 합니다.',
 });
 
-function pending(
-  id: ArtifactSpec['id'],
-  license: string,
-  notice: string
-): ArtifactEntry {
-  return Object.freeze({
-    id,
-    version: PENDING,
-    platform: 'any',
-    arch: 'any',
-    url: PENDING,
-    sha256: PENDING,
-    bytes: 0,
-    license,
-    sourceUrl: PENDING,
-    format: 'file',
-    stripPrefix: PENDING,
-    executables: Object.freeze([]),
-    maxUnpackedBytes: 0,
-    maxEntries: 0,
-    notice,
-  });
-}
-
-/** 받을 곳을 소유자가 아직 정하지 않은 것 (docs/ARCHITECTURE.md 7장 "묶는 것과 내려받는 것") */
-export const PENDING_ARTIFACTS: readonly ArtifactEntry[] = Object.freeze([
-  pending(
-    'qemu',
-    'GPL-2.0-only',
-    'QEMU 를 어디서 받을지 정하지 않았습니다 (소유자 결정).'
-  ),
-  pending(
-    'guest-image',
-    'GPL-2.0-only',
-    '게스트 이미지를 어디서 받을지 정하지 않았습니다 (소유자 결정).'
-  ),
-]);
-
 export const DEFAULT_MANIFEST: readonly ArtifactEntry[] = Object.freeze([
   ...SCRCPY_ARTIFACTS,
-  ...PENDING_ARTIFACTS,
+  ...QEMU_ARTIFACTS,
+  ...GUEST_ARTIFACTS,
   IRIS_EX_ARTIFACT,
 ]);
 
