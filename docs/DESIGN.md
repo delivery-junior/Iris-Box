@@ -256,8 +256,9 @@ init 은 기본 rc 대신 그 파일을 읽는다([`init.cpp` 의 `LoadBootScrip
 | `early-init` | `/proc/sysrq-trigger` 위에 빈 파일을 읽기 전용으로 덮음 | 쓰기가 `Read-only file system` 으로 실패 → init 은 `reboot` 로 넘어가 컨테이너만 끝남 |
 | `early-init` | `/proc/sys/kernel` 을 읽기 전용으로 다시 붙임 | init.rc 의 첫 줄(`kernel.sysrq`, `kernel.modprobe`)보다 먼저 |
 | `early-init` | `kernel.unprivileged_bpf_disabled` 자리에만 쓰기 가능한 빈 파일 | bpfloader 는 여기에 쓰지 못하면 `reboot_on_failure` 로 안드로이드를 재부팅한다. 쓰기는 성공하고 호스트 값은 그대로 |
-| `early-init` (32비트 이미지만) | 위보다 먼저 `kernel.pid_max=65535` | 32비트 프로세스의 PID 는 16비트여야 한다. redroid 의 rc 는 이것을 나중에 써서 막힌다. 커널 6.14 부터 `pid_max` 는 PID 이름공간마다 따로라 호스트 값은 그대로(커널 7.0 에서 확인) |
+| `early-init` (32비트 이미지만) | 위보다 먼저 `kernel.pid_max=65535` | 32비트 프로세스의 PID 는 16비트여야 한다. redroid 의 rc 는 이것을 나중에 써서 막힌다. 커널 6.14 부터 `pid_max` 는 PID 이름공간마다 따로라 호스트 값은 그대로(커널 7.0 에서 확인). 그 전 커널에서는 예전처럼 호스트 값이 65535 가 된다(redroid 가 원래 하던 일과 같음) |
 | `init` | `/proc/sys/vm` 을 읽기 전용으로 | `early-init` 에 하면 그 직후 init 의 `vm.mmap_rnd_bits` 쓰기가 실패해 init 이 스스로 멈춘다(실제로 확인) |
+| `init` | 세 경로가 모두 쓰기 불가인지 확인하고, 하나라도 쓸 수 있으면 그 자리에서 멈춤(안드로이드가 더 부팅하지 않음) | 막기가 실패한 채 부팅하지 않게. 재부팅으로 끝내지 않는 것은 그 경로가 막지 못한 sysrq 를 쓰기 때문. `early-init` 에서는 런타임(apex)이 아직 없어 셸을 실행하지 못한다(실제로 127). 막는 줄을 일부러 뺀 이미지로 멈추는 것을 확인 |
 | 종료 시작 | `iris-shutdown-guard`(`shutdown critical` 서비스): 20초 뒤에도 끝나지 않았으면 `vdc` 를 5초마다 끝냄 | 아래 |
 
 **sysrq 를 막으면 생기는 일과 종료 감시.** 부팅 초반(binder 를 붙이기 전)에 재부팅하면 init 의 종료 절차가 `vdc volume abort_fuse` 에서 멈춘다 —

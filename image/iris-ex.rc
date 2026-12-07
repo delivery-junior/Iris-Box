@@ -13,8 +13,7 @@ on early-init && property:ro.zygote=zygote64_32
 
 on early-init
     # 재부팅이 늦어지면 init 은 /proc/sysrq-trigger 에 c 를 써서 커널을 멈춘다(호스트 전체가 멈추거나 재부팅).
-    # 빈 파일을 읽기 전용으로 덮어, 쓰기가 실패하게 한다. 그러면 init 은 reboot 시스템 호출로 넘어가고,
-    # PID 이름공간 안의 reboot 는 컨테이너만 끝낸다.
+    # 빈 파일을 읽기 전용으로 덮어, 쓰기가 실패하게 한다(같은 파일의 i·s·u 도 함께 막힌다). 그 뒤 종료가 이어지는 것은 아래 iris-shutdown-guard.
     write /dev/.iris-box-sysrq 0
     mount none /dev/.iris-box-sysrq /proc/sysrq-trigger bind
     mount none /dev/.iris-box-sysrq /proc/sysrq-trigger remount bind ro
@@ -33,6 +32,10 @@ on early-init
 on init
     mount none /proc/sys/vm /proc/sys/vm bind
     mount none /proc/sys/vm /proc/sys/vm remount bind ro
+    # 막기가 하나라도 실패했으면(쓰기 가능하면) 여기서 멈춘다. exec 는 끝날 때까지 다음 동작을 돌리지 않으므로 안드로이드는 더 부팅하지 않는다.
+    # 재부팅으로 끝내지 않는 것은, 재부팅 경로 자체가 막지 못한 sysrq 를 쓰기 때문이다. 컨테이너는 켜진 채 부팅을 마치지 않는다(init 로그에 이 exec 가 끝나지 않은 채 남는다).
+    # early-init 에서 하지 않는 것은 그때는 아직 런타임(apex)이 붙지 않아 셸을 실행할 수 없기 때문이다.
+    exec -- /system/bin/sh -c "if test -w /proc/sysrq-trigger || test -w /proc/sys/kernel/panic_on_oops || test -w /proc/sys/vm/overcommit_memory; then echo 'iris-box: could not protect /proc/sysrq-trigger or /proc/sys, not booting Android' > /dev/kmsg; while :; do sleep 3600; done; fi"
 
 # 재부팅이 멈추지 않게: 부팅이 끝나기 전에 재부팅하면 servicemanager 가 없어 init 이 부르는 vdc(volume abort_fuse)가 끝없이 기다리고,
 # init 은 5분 뒤 위에서 막은 sysrq 를 쓰려다 실패한 채 멈춘다 — 컨테이너가 끝나지도 않는다.

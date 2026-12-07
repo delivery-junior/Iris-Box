@@ -415,6 +415,8 @@ direct 도 같습니다: 위 C4A 에서 기본 이미지를 direct(`restart: unl
     커널의 `sysrq:` 줄 없음). 다만 종료 절차가 `vdc volume abort_fuse` 에서 멈춰 컨테이너가 끝나지 않은 채 남음.
   - 종료 감시(`iris-shutdown-guard`)를 더한 지금 판: 한 번에 약 26초 만에 `Reboot ending` → 129 로 끝나고, 세 번 다시 켠 뒤 `Exited (129)` 로 멈춤
     (`up` 뒤 약 2분). 그동안 호스트의 부팅 시각은 그대로였고, 커널이 처리한 sysrq 는 없었으며, 호스트 `kernel.modprobe`·`panic_on_oops`·`sysrq`·`overcommit_memory` 도 그대로.
+- 막기가 실패했을 때 멈추는지: rc 에서 `sysrq-trigger` 또는 `/proc/sys/vm` 의 읽기 전용 줄을 뺀 이미지를 만들어 띄우자, 둘 다 `init` 단계의 확인에서
+  멈춰 35초 뒤에도 `sys.boot_completed` 가 비어 있었습니다. 지금 rc 로는 그대로 부팅(x86_64 기본 이미지도 약 10초).
 
 ## 내 환경에서 확인해 주기
 
