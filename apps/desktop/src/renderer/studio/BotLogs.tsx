@@ -1,0 +1,281 @@
+// 화면 8 — 봇 로그. 두 보기: 로그(표준 출력 · 오류를 줄 단위로, 최근 5,000줄) / 실행 기록(기능별 트리거 → 조건 → 단계).
+// 로그에는 대화 내용이 들어 있다 — 글자로만 그리고, 이 컴퓨터 밖으로 보내지 않는다.
+import type { EventPayload } from '@iris-box/contract';
+import { Button, Tag } from '@iris-box/ui';
+import {
+  SegmentedTabs,
+  SettingEmpty,
+  SettingSearchInput,
+  SettingSegment,
+  SkelCard,
+  SkelGroup,
+  TabHeader,
+  Table,
+  ToggleSwitch,
+} from '@iris-box/ui/components';
+import { useEffect, useRef, useState } from 'react';
+import { LOGS, OUTCOME } from './copy.ts';
+import { useStudio } from './context.ts';
+import { useBotStatus } from './FeatureList.tsx';
+import { errorText } from './load.ts';
+import { ErrorBlock } from './states.tsx';
+import { traceLabel } from './trace.ts';
+
+/** 화면에 남기는 줄 수 (docs/STUDIO.md 5.5) */
+export const MAX_LINES = 5000;
+
+type LogLine = EventPayload<'bot.log'> & { seq: number };
+/** 실행 기록에는 시각이 없어 받은 시각을 붙인다 */
+type TraceRow = EventPayload<'bot.trace'> & { seq: number; receivedMs: number };
+
+function clock(ms: number): string {
+  const d = new Date(ms);
+  return [d.getHours(), d.getMinutes(), d.getSeconds()]
+    .map((n) => String(n).padStart(2, '0'))
+    .join(':');
+}
+
+export function BotLogs() {
+  const { client, projectId, notify } = useStudio();
+  const { bot, setBot } = useBotStatus();
+  const [view, setView] = useState<'log' | 'trace'>('log');
+  const [lines, setLines] = useState<LogLine[]>([]);
+  const [traces, setTraces] = useState<TraceRow[]>([]);
+  const [filter, setFilter] = useState<'all' | 'errors'>('all');
+  const [query, setQuery] = useState('');
+  const [follow, setFollow] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const listRef = useRef<HTMLOListElement>(null);
+  const seq = useRef(0);
+
+  useEffect(() => {
+    const stopLog = client.subscribe('bot.log', { projectId }, (line) => {
+      seq.current += 1;
+      const next = { ...line, seq: seq.current };
+      setLines((list) => [...list.slice(-(MAX_LINES - 1)), next]);
+    });
+    const stopTrace = client.subscribe('bot.trace', { projectId }, (row) => {
+      seq.current += 1;
+      const next = { ...row, seq: seq.current, receivedMs: Date.now() };
+      setTraces((list) => [...list.slice(-(MAX_LINES - 1)), next]);
+    });
+    return () => {
+      stopLog();
+      stopTrace();
+    };
+  }, [client, projectId]);
+
+  // 따라가기: 새 줄이 오면 맨 아래로
+  useEffect(() => {
+    const list = listRef.current;
+    if (follow && list !== null) list.scrollTop = list.scrollHeight;
+  }, [lines, follow]);
+
+  const act = (method: 'bot.start' | 'bot.restart') => {
+    setBusy(true);
+    client.call(method, { projectId }).then(
+      (status) => {
+        setBusy(false);
+        setBot(status);
+      },
+      (error: unknown) => {
+        setBusy(false);
+        notify({
+          tone: 'bad',
+          title: LOGS.startFailed,
+          message: errorText(error, ''),
+        });
+      }
+    );
+  };
+
+  const q = query.trim().toLowerCase();
+  const shown = lines.filter(
+    (line) =>
+      (filter === 'all' || line.stream === 'stderr') &&
+      (q === '' || line.line.toLowerCase().includes(q))
+  );
+
+  return (
+    <section className="dj-stack" aria-label={LOGS.title}>
+      <TabHeader
+        title={LOGS.title}
+        description={LOGS.privacy}
+        actions={
+          <>
+            <SegmentedTabs
+              label={LOGS.views}
+              value={view}
+              onChange={setView}
+              items={[
+                {
+                  value: 'log',
+                  label: LOGS.viewLog,
+                  panelId: 'studio-logs-panel',
+                },
+                {
+                  value: 'trace',
+                  label: LOGS.viewTrace,
+                  panelId: 'studio-logs-panel',
+                },
+              ]}
+            />
+            <Button
+              onClick={() => {
+                if (view === 'log') setLines([]);
+                else setTraces([]);
+              }}
+            >
+              <span>{LOGS.clear}</span>
+            </Button>
+          </>
+        }
+        footer={
+          view === 'log' ? (
+            <div className="dj-row">
+              <SettingSegment
+                label={LOGS.filter}
+                value={filter}
+                options={[
+                  { value: 'all', label: LOGS.filterAll },
+                  { value: 'errors', label: LOGS.filterErrors },
+                ]}
+                onChange={setFilter}
+              />
+              <SettingSearchInput
+                label={LOGS.search}
+                placeholder={LOGS.searchPlaceholder}
+                value={query}
+                onChange={setQuery}
+              />
+              <span className="dj-row">
+                <ToggleSwitch
+                  label={LOGS.follow}
+                  checked={follow}
+                  onChange={setFollow}
+                />
+                <span aria-hidden="true">{LOGS.follow}</span>
+              </span>
+            </div>
+          ) : undefined
+        }
+      />
+      {bot === null ? (
+        <SkelGroup>
+          <SkelCard lines={2} />
+        </SkelGroup>
+      ) : null}
+      {bot?.state === 'crashed' ? (
+        <ErrorBlock
+          title={LOGS.crashed(bot.exitCode)}
+          message={bot.lastError ?? ''}
+          extra={
+            <Button
+              variant="ink"
+              disabled={busy}
+              onClick={() => act('bot.restart')}
+            >
+              <span>{LOGS.restart}</span>
+            </Button>
+          }
+        />
+      ) : null}
+      {bot?.state === 'stopped' && lines.length === 0 ? (
+        <div className="dj-card">
+          <SettingEmpty
+            title={LOGS.offTitle}
+            description={LOGS.offDescription}
+            action={
+              <Button
+                variant="ink"
+                disabled={busy}
+                onClick={() => act('bot.start')}
+              >
+                <span>{LOGS.start}</span>
+              </Button>
+            }
+          />
+        </div>
+      ) : (
+        <div
+          id="studio-logs-panel"
+          role="tabpanel"
+          aria-label={view === 'log' ? LOGS.viewLog : LOGS.viewTrace}
+        >
+          {view === 'log' ? (
+            <div className="dj-card dj-pad">
+              {lines.length === 0 ? (
+                <p className="dj-note">{LOGS.empty}</p>
+              ) : shown.length === 0 ? (
+                <p className="dj-note">{LOGS.noMatch}</p>
+              ) : null}
+              <ol
+                ref={listRef}
+                className="dj-block-list dj-mono"
+                role="log"
+                aria-label={LOGS.list}
+              >
+                {shown.map((line) => (
+                  <li key={line.seq}>
+                    <span className="dj-muted">{clock(line.timeMs)}</span>{' '}
+                    {line.stream === 'stderr' ? (
+                      <Tag tone="bad">{LOGS.stderr}</Tag>
+                    ) : (
+                      <span className="dj-muted">{LOGS.stdout}</span>
+                    )}{' '}
+                    {line.line}
+                  </li>
+                ))}
+              </ol>
+              <p className="dj-hint">{LOGS.kept(MAX_LINES)}</p>
+            </div>
+          ) : (
+            <Table
+              caption={LOGS.traceCaption}
+              rows={[...traces].sort(
+                (a, b) =>
+                  a.featureId.localeCompare(b.featureId) || b.seq - a.seq
+              )}
+              rowKey={(row) => String(row.seq)}
+              empty={<SettingEmpty compact title={LOGS.traceEmpty} />}
+              columns={[
+                {
+                  key: 'time',
+                  header: LOGS.colTime,
+                  numeric: true,
+                  render: (row) => clock(row.receivedMs),
+                },
+                {
+                  key: 'feature',
+                  header: LOGS.colFeature,
+                  render: (row) => (
+                    <span className="dj-mono">{row.featureId}</span>
+                  ),
+                },
+                {
+                  key: 'at',
+                  header: LOGS.colAt,
+                  render: (row) => traceLabel(row.at),
+                },
+                {
+                  key: 'outcome',
+                  header: LOGS.colOutcome,
+                  render: (row) => (
+                    <Tag tone={OUTCOME[row.outcome].tone}>
+                      {OUTCOME[row.outcome].text}
+                    </Tag>
+                  ),
+                },
+                {
+                  key: 'note',
+                  header: LOGS.colNote,
+                  render: (row) => row.note ?? '',
+                },
+              ]}
+            />
+          )}
+        </div>
+      )}
+    </section>
+  );
+}
