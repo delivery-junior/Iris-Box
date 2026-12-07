@@ -9,10 +9,18 @@
 // - IRIS_BOX_BIND 가 127.0.0.1 밖(0.0.0.0 등)이면 up 이 표준 오류에 경고하고, doctor 가 두 드라이버 모두에 [주의] 를 단다 (#13 리뷰).
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { it } from 'vitest';
+import { it, vi } from 'vitest';
 import { HELP, main } from '../src/main.ts';
 import { legacyAvailable, legacyMain } from './golden/legacy.ts';
 import { SCENARIOS, runAll, type Outcome } from './golden/session.ts';
+
+// 옛 CLI 는 앱이 받는 QEMU·게스트 이미지를 몰랐다 (이미 설치된 QEMU 와 직접 만든 게스트 폴더만 썼다). 같은 조건에서
+// 비교하려고 앱 목록의 vm 항목을 비운다. 목록에 있을 때 "처음 켤 때 받는다"는 core 의 test/driver/vm-tools.test.ts 가 본다.
+vi.mock('../../core/src/artifacts/vm.ts', async (original) => ({
+  ...(await original<object>()),
+  QEMU_ARTIFACTS: [],
+  GUEST_ARTIFACTS: [],
+}));
 
 const golden = JSON.parse(
   readFileSync(

@@ -31,13 +31,13 @@ export {
 export { entrySegments } from './paths.ts';
 export {
   GUEST_ARTIFACTS,
-  GUEST_TAG,
   GUEST_VERSION,
   QEMU_ARTIFACTS,
   QEMU_BUILD,
   QEMU_REVISION,
   QEMU_TAG,
   QEMU_VERSION,
+  VM_SOURCE_URL,
   guestBundleName,
   qemuBundleName,
 } from './vm.ts';

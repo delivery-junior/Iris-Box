@@ -10,15 +10,16 @@
 // 가져왔다: 주소·크기는 릴리스 자산 목록, SHA-256 은 릴리스의 Iris-EX.apk.SHA256 과 같고, 실제로 받아 sha256sum 으로
 // 다시 계산해도 같았다. GitHub 빌드 출처 증명(release.yml, 커밋 8cd4c76)의 subject digest 도 같은 값이다 (2026-12-07).
 //
-// QEMU·게스트 이미지는 vm.ts 에 있다. 릴리스를 공개하기 전이라 해시를 비워 두지 않고 PENDING 으로 둔다. 설치하려 하면 실패한다
-// (검증된 값이 생길 때까지 내려받기가 실수로 돌지 않게 — docs/WORK-BREAKDOWN.md WP-03).
+// QEMU·게스트 이미지는 vm.ts 에 있다 (공개된 릴리스 qemu-v11.1.4-irisbox.1 의 값).
+//
+// 값이 아직 없는 항목은 해시를 비워 두지 않고 PENDING 으로 둔다. 설치하려 하면 실패한다
+// (검증된 값이 생길 때까지 내려받기가 실수로 돌지 않게 — docs/WORK-BREAKDOWN.md WP-03). 지금 기본 목록에는 없다.
 import type { ArtifactSpec } from '../api/artifacts.ts';
 import type { ArchiveFormat } from './extract.ts';
-import { PENDING } from './pending.ts';
 import { GUEST_ARTIFACTS, QEMU_ARTIFACTS } from './vm.ts';
 
 /** 아직 정하지 않은 주소·해시 자리. 이 값이 있는 항목은 설치하지 않는다 */
-export { PENDING };
+export const PENDING = '미정';
 
 export interface ArtifactEntry extends ArtifactSpec {
   /** 받은 파일의 형식. 'file' 은 풀지 않고 그대로 둔다 */
@@ -37,9 +38,11 @@ export const SCRCPY_VERSION = '5.0.1';
 const SCRCPY_RELEASE = `https://github.com/Genymobile/scrcpy/releases/download/v${SCRCPY_VERSION}`;
 // 묶음 안의 고지문은 scrcpy 의 LICENSE(Apache-2.0) 하나뿐이다. 함께 든 adb·FFmpeg·SDL·libusb 의 고지를 어떻게
 // 보여 줄지는 아직 정하지 않았다 (소유자 확인 항목).
+const SCRCPY_SOURCE = `https://github.com/Genymobile/scrcpy/tree/v${SCRCPY_VERSION}`;
 const SCRCPY_NOTICE =
   'scrcpy(Apache-2.0) 공식 릴리스를 고치지 않고 그대로 씁니다. ' +
-  '묶음에 adb(Android SDK platform-tools)와 FFmpeg·SDL·libusb 가 함께 들어 있습니다.';
+  '묶음에 adb(Android SDK platform-tools)와 FFmpeg·SDL·libusb 가 함께 들어 있습니다. ' +
+  `소스: ${SCRCPY_SOURCE}`;
 
 function scrcpy(
   platform: NodeJS.Platform,
@@ -60,7 +63,7 @@ function scrcpy(
     sha256,
     bytes,
     license: 'Apache-2.0',
-    sourceUrl: `https://github.com/Genymobile/scrcpy/tree/v${SCRCPY_VERSION}`,
+    sourceUrl: SCRCPY_SOURCE,
     format,
     stripPrefix: name,
     executables: Object.freeze([`scrcpy${exe}`, `adb${exe}`]),
@@ -113,6 +116,7 @@ export const SCRCPY_ARTIFACTS: readonly ArtifactEntry[] = Object.freeze([
 
 export const IRIS_EX_VERSION = '0.1.0';
 const IRIS_EX_TAG = `ex-v${IRIS_EX_VERSION}`;
+const IRIS_EX_SOURCE = `https://github.com/delivery-junior/Iris-EX/tree/${IRIS_EX_TAG}`;
 
 /**
  * Iris-EX 릴리스 0.1.0 (미리 보기). 안드로이드 안에서 app_process 로 도는 APK 하나라 운영체제·CPU 와 상관없다.
@@ -127,7 +131,7 @@ export const IRIS_EX_ARTIFACT: ArtifactEntry = Object.freeze({
   sha256: 'e9ab1c5efcc79cd010780d9bb2b5eecd2307858bb1795c8fc3ffaafb502e8d70',
   bytes: 20_336_713,
   license: 'MIT',
-  sourceUrl: `https://github.com/delivery-junior/Iris-EX/tree/${IRIS_EX_TAG}`,
+  sourceUrl: IRIS_EX_SOURCE,
   format: 'file',
   stripPrefix: 'Iris-EX.apk',
   executables: Object.freeze([]),
@@ -135,7 +139,8 @@ export const IRIS_EX_ARTIFACT: ArtifactEntry = Object.freeze({
   maxUnpackedBytes: 0,
   maxEntries: 0,
   notice:
-    'Iris-EX(MIT) 공식 릴리스를 고치지 않고 그대로 씁니다. 원본 Iris(dolidolih/Iris, MIT)를 바탕으로 합니다.',
+    'Iris-EX(MIT) 공식 릴리스를 고치지 않고 그대로 씁니다. 원본 Iris(dolidolih/Iris, MIT)를 바탕으로 합니다. ' +
+    `소스: ${IRIS_EX_SOURCE}`,
 });
 
 export const DEFAULT_MANIFEST: readonly ArtifactEntry[] = Object.freeze([

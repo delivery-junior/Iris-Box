@@ -33,6 +33,7 @@ import {
   ourQmp,
   vmSys,
   writeConfig,
+  systemQemuOnly,
 } from './helpers.ts';
 import type { CaptureResult } from '../../src/index.ts';
 
@@ -81,7 +82,10 @@ function setup(
   if (opts.data !== null)
     writeFileSync(join(sys.vmDir, 'data.qcow2'), opts.data ?? 'DATA-DISK');
   if (opts.running) writeFileSync(join(sys.vmDir, 'qemu.pid'), '4242\n');
-  const v = createVmDriver(sys, sys.home, { pingTimeoutMs: 5 });
+  const v = createVmDriver(sys, sys.home, {
+    pingTimeoutMs: 5,
+    artifacts: systemQemuOnly(sys),
+  });
   return { sys, v };
 }
 
@@ -702,7 +706,10 @@ it('restore: 꺼낸 디스크가 올바르지 않으면 바꾸지 않는다 (SHA
 
 it('RuntimeDriver(vm): backup · restore 는 진행을 알리고 같은 일을 한다 (restore 는 화면이 확인한 뒤라 --yes)', async () => {
   const { sys } = setup();
-  const r = createVmRuntime(sys, sys.home, { pingTimeoutMs: 5 });
+  const r = createVmRuntime(sys, sys.home, {
+    pingTimeoutMs: 5,
+    artifacts: systemQemuOnly(sys),
+  });
   const steps: string[] = [];
   await r.backup(join(sys.base, 'b.tar'), (p) => steps.push(p.step));
   await r.backup(join(sys.base, 'c.tar'));
@@ -727,7 +734,10 @@ it('backup · restore: QEMU 가 아직 없으면 받지 않고 멈춘다', async
   writeConfig(sys, 'IRIS_TOKEN=t\n');
   mkdirSync(sys.vmDir, { recursive: true });
   writeFileSync(join(sys.vmDir, 'data.qcow2'), 'DATA-DISK');
-  const v = createVmDriver(sys, sys.home, { pingTimeoutMs: 5 });
+  const v = createVmDriver(sys, sys.home, {
+    pingTimeoutMs: 5,
+    artifacts: systemQemuOnly(sys),
+  });
   await assert.rejects(
     v.backup({}, join(sys.base, 'b.tar')),
     (e: unknown) => e instanceof IrisBoxError && e.code === 'host'

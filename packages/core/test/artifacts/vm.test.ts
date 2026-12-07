@@ -1,9 +1,8 @@
 import { readFileSync } from 'node:fs';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_MANIFEST,
   GUEST_ARTIFACTS,
-  GUEST_TAG,
   GUEST_VERSION,
   PENDING,
   QEMU_ARTIFACTS,
@@ -11,7 +10,7 @@ import {
   QEMU_REVISION,
   QEMU_TAG,
   QEMU_VERSION,
-  createArtifactStore,
+  VM_SOURCE_URL,
   guestBundleName,
   isPending,
   qemuBundleName,
@@ -73,16 +72,17 @@ describe('QEMU 항목 (우리 CI 가 빌드해 올리는 것)', () => {
         `bin/qemu-img${exe}`,
       ]);
       expect(e.notice).toMatch(/GPL-2\.0.*소스 묶음과 빌드 스크립트/);
+      expect(e.notice).toContain(e.sourceUrl);
       expect(Object.isFrozen(e)).toBe(true);
     }
   });
 
-  it('게스트 이미지는 CPU 구조마다 하나 (운영체제와 상관없음)', () => {
+  it('게스트 이미지는 CPU 구조마다 하나 (운영체제와 상관없음), QEMU 와 같은 릴리스에 있다', () => {
     expect(GUEST_ARTIFACTS.map((e) => [e.platform, e.arch])).toEqual([
       ['any', 'x64'],
       ['any', 'arm64'],
     ]);
-    expect(GUEST_TAG).toBe(`guest-v${GUEST_VERSION}`);
+    expect(VM_SOURCE_URL).toBe(`${RELEASES}/tag/${QEMU_TAG}`);
     // vm/qemu/guest-pack.sh 가 묶음 이름에 쓰는 값과 같다
     expect(GUEST_VERSION).toBe(qemuEnv().GUEST_VERSION);
     for (const e of GUEST_ARTIFACTS) {
@@ -90,33 +90,63 @@ describe('QEMU 항목 (우리 CI 가 빌드해 올리는 것)', () => {
       expect(e).toMatchObject({
         id: 'guest-image',
         version: GUEST_VERSION,
-        url: `${RELEASES}/download/${GUEST_TAG}/${name}.tar.gz`,
-        sourceUrl: `${RELEASES}/tag/${GUEST_TAG}`,
+        url: `${RELEASES}/download/${QEMU_TAG}/${name}.tar.gz`,
+        sourceUrl: VM_SOURCE_URL,
+        license: 'GPL-2.0-only',
         format: 'tar.gz',
         stripPrefix: name,
         executables: [],
       });
-      expect(e.notice).toMatch(/linux-lts 커널 GPL-2\.0/);
+      expect(e.notice).toMatch(/GPL 패키지\(linux-lts 커널 GPL-2\.0/);
+      expect(e.notice).toContain(e.sourceUrl);
     }
   });
 
-  it('릴리스를 공개하기 전이라 해시는 "미정" — 받지 않는다', async () => {
-    for (const e of [...QEMU_ARTIFACTS, ...GUEST_ARTIFACTS]) {
-      expect(e.sha256).toBe(PENDING);
-      expect(e.bytes).toBe(0);
-      expect(isPending(e)).toBe(true);
-      expect(DEFAULT_MANIFEST).toContain(e);
-    }
-    const fetch = vi.fn<typeof globalThis.fetch>();
-    const store = createArtifactStore({
-      dir: '/nonexistent',
-      platform: 'darwin',
-      arch: 'arm64',
-      fetch,
+  it('공개된 릴리스(SHA256SUMS·자산 크기)의 값 — "미정"이 남지 않았다', () => {
+    const published = Object.fromEntries(
+      [...QEMU_ARTIFACTS, ...GUEST_ARTIFACTS].map((e) => [
+        e.url.slice(e.url.lastIndexOf('/') + 1),
+        [e.bytes, e.sha256],
+      ])
+    );
+    expect(published).toEqual({
+      'qemu-11.1.4-irisbox.1-darwin-arm64.tar.gz': [
+        7_789_726,
+        '9599ac9e85b0e31cb6e655bd00a13d8b399c8cbaca58aca31207313585238f27',
+      ],
+      'qemu-11.1.4-irisbox.1-darwin-x64.tar.gz': [
+        6_320_585,
+        '7dfe5c1d588a1a1123589f92dc14f29213e046f29f5c2ff5b4357b2f09da4ee8',
+      ],
+      'qemu-11.1.4-irisbox.1-win32-x64.tar.gz': [
+        30_494_037,
+        '5c2b6db739950e72dceda8d4e7ff730976748ecb0bd89e1d116f4f9d04d31f73',
+      ],
+      'qemu-11.1.4-irisbox.1-linux-x64.tar.gz': [
+        30_651_568,
+        'd8224b37c9a1f8471585adbb5defd4f09020389a1adc947b875a17824d73aa93',
+      ],
+      'qemu-11.1.4-irisbox.1-linux-arm64.tar.gz': [
+        43_973_464,
+        '519867ae2d430d1cbe5947473780d6aa29f6bd46e75c4ba4d50db148c98894dd',
+      ],
+      'iris-box-guest-1-x86_64.tar.gz': [
+        87_681_970,
+        'f0624a4c780549e97924b1d882a5272ea638753545bc085d540349ce6ac2aa62',
+      ],
+      'iris-box-guest-1-aarch64.tar.gz': [
+        78_726_223,
+        '462058e05ddaad212d7d0e0276ef5a049d4a7ece02bf6211f435a4a3f7a34a97',
+      ],
     });
-    const qemu = store.entry('qemu')!;
-    expect(qemu.stripPrefix).toBe(`qemu-${QEMU_BUILD}-darwin-arm64`);
-    await expect(store.install(qemu)).rejects.toThrow(/아직 받을 곳과 해시/);
-    expect(fetch).not.toHaveBeenCalled();
+    // 앱에 든 목록 전체에 "미정"이 하나도 없다 — 모든 항목이 고정된 주소·해시·크기로 받는다
+    for (const e of DEFAULT_MANIFEST) {
+      expect(isPending(e)).toBe(false);
+      expect(JSON.stringify(e)).not.toContain(PENDING);
+      expect(e.sha256).toMatch(/^[0-9a-f]{64}$/);
+      expect(e.bytes).toBeGreaterThan(0);
+      // 화면·CLI 가 보여 줄 고지(runtime.artifacts 의 notice)에 소스 주소가 들어 있다
+      expect(e.notice).toContain(e.sourceUrl);
+    }
   });
 });

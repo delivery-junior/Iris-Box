@@ -27,6 +27,7 @@ import {
   ok,
   ourQmp,
   vmSys,
+  systemQemuOnly,
 } from './helpers.ts';
 
 const RELEASE = 'https://example.invalid/Iris-EX.apk';
@@ -48,7 +49,11 @@ const make = (opts?: VmSysOptions, irisApk: ArtifactSpec = SPEC) => {
   const sys = vmSys(opts);
   return {
     sys,
-    driver: createVmDriver(sys, sys.home, { irisApk, pingTimeoutMs: 5 }),
+    driver: createVmDriver(sys, sys.home, {
+      irisApk,
+      pingTimeoutMs: 5,
+      artifacts: systemQemuOnly(sys),
+    }),
   };
 };
 const CONFIG: EnvValues = { IRIS_TOKEN: 'secret-token' };
@@ -475,6 +480,7 @@ it('prepare: 받은 APK 의 SHA-256 이 고정 값과 다르면 두지 않고, �
   });
   const pinnedDriver = createVmDriver(pinned, pinned.home, {
     pingTimeoutMs: 5,
+    artifacts: systemQemuOnly(pinned),
   });
   await assert.rejects(
     pinnedDriver.prepare(CONFIG),
@@ -492,6 +498,7 @@ it('prepare: 받은 APK 의 SHA-256 이 고정 값과 다르면 두지 않고, �
   });
   const driver = createVmDriver(pending, pending.home, {
     pingTimeoutMs: 5,
+    artifacts: systemQemuOnly(pending),
     irisApk: { ...SPEC, version: '미정', url: '미정', sha256: '미정' },
   });
   await assert.rejects(
