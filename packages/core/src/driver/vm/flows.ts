@@ -21,7 +21,7 @@ type ExecOptions = Omit<GuestExecOptions, 'sleep'>;
 
 /** 흐름이 쓰는 드라이버의 기본 동작 */
 export interface VmSteps {
-  detect(config: Readonly<EnvValues>): Check[];
+  detect(config: Readonly<EnvValues>): Promise<Check[]>;
   isRunning(config: Readonly<EnvValues>): Promise<boolean>;
   prepare(config: Readonly<EnvValues>): Promise<void>;
   start(config: Readonly<EnvValues>): Promise<boolean>;
@@ -52,7 +52,7 @@ export async function bringUp(
   driver: Pick<VmSteps, 'detect' | 'isRunning' | 'prepare' | 'start'>,
   config: Readonly<EnvValues>
 ): Promise<boolean> {
-  const checks = driver.detect(config);
+  const checks = await driver.detect(config);
   if (checks.some((c) => c.level === 'fail')) {
     sys.out(formatChecks(checks));
     fail(
