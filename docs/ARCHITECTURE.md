@@ -1,7 +1,7 @@
 # 아키텍처 — 데스크톱 앱과 Studio
 
-> **설계 단계 — 아직 동작 확인 전입니다.** 이 문서는 다음 단계의 목표 구조입니다. 여기 적힌 것 가운데 저장소에 실제로
-> 있는 것은 [맨 아래 표](#지금-있는-것)뿐이고, 실제 컴퓨터에서 확인한 것은 [VERIFICATION.md](VERIFICATION.md) 에만 적습니다.
+> **시제품 — 앱으로는 아직 실기 확인 전입니다.** 이 문서는 데스크톱 앱과 Studio 의 구조입니다. 대부분은 이제 코드로 있고, 무엇이 있는지는
+> [맨 아래 표](#지금-있는-것)에 적습니다. 실제 컴퓨터에서 확인한 것은 [VERIFICATION.md](VERIFICATION.md) 에만 적습니다.
 > 크기·시간 숫자는 따로 표시하지 않은 한 **추정**입니다.
 
 > **English summary** — Iris-Box grows from a dependency-free CLI into a TypeScript monorepo (npm workspaces) that ships two
@@ -14,8 +14,9 @@
 > client at all. Large or licence-sensitive pieces (QEMU, guest image, redroid image, scrcpy) are downloaded on first run with
 > pinned SHA-256, never bundled; the KakaoTalk APK is never bundled or downloaded. Tests: vitest with V8 coverage at 100%
 > lines/branches/functions over every file in `packages/*/src` and `apps/*/src` (unloaded files count as 0%, no ignore
-> comments, no excludes). The old `lib/` CLI has been moved into `packages/cli` + `packages/core` and deleted (WP-02). **Nothing in this document
-> has been verified on a real machine yet**; it is a plan. Work packages are in [WORK-BREAKDOWN.md](WORK-BREAKDOWN.md), the
+> comments, no excludes). The old `lib/` CLI has been moved into `packages/cli` + `packages/core` and deleted (WP-02). Most of this
+> design is now implemented (see the "지금 있는 것" table at the end), but **the desktop app has not yet been run against a real Docker,
+> VM, Iris-EX or KakaoTalk**. Work packages are in [WORK-BREAKDOWN.md](WORK-BREAKDOWN.md), the
 > Studio specification in [STUDIO.md](STUDIO.md).
 
 ## 목차
@@ -443,7 +444,7 @@ MCP 를 백엔드에 얹지 않는 이유: MCP 클라이언트는 명령을 직�
 | 일 | 조건 |
 |---|---|
 | **메시지 보내기** | Studio 의 시험 전송은 프로젝트의 `testRoomIds` 에 있는 방으로만, 매번 확인 창을 거쳐(`confirm: true` 가 계약의 필수 값). 샌드박스는 아무것도 보내지 않는다. 봇이 보내는 것은 사용자가 봇을 시작했을 때만 |
-| **포트 열기** | 앱은 포트를 열지 않는다. Iris-EX(3000)는 지금처럼 `127.0.0.1`, adb 는 scrcpy 를 보는 동안만 `127.0.0.1` |
+| **포트 열기** | 앱은 포트를 열지 않는다. Iris-EX 는 지금처럼 `127.0.0.1` (처음 켤 때 고른 빈 포트), adb 는 scrcpy 를 보는 동안만 `127.0.0.1` |
 | **내려받기** | 처음 실행 화면이 무엇을·어디서·얼마나·어떤 라이선스로 받는지 보여 주고 동의를 받은 뒤에만 |
 | **봇 시작** | 사용자가 누를 때만 (자동 시작은 설정에서 켠 경우만) |
 | **손으로 고친 파일 쓰기** | 하지 않는다. 되돌리기·코드로 넘기기는 확인을 거친다 |
@@ -726,17 +727,18 @@ Node 는 22 · 24 · 26 (지금과 같음). 데스크톱 빌드는 Electron 이 
 |---|---|
 | 이 문서, [STUDIO.md](STUDIO.md), [WORK-BREAKDOWN.md](WORK-BREAKDOWN.md) | 있음 (계획) |
 | 기능 모델: TypeBox 원본([`model.ts`](../packages/studio-core/src/api/model.ts))과 거기서 만든 JSON Schema ([`schema/`](../packages/studio-core/schema)) | 있음. 예제 다섯 개와 거절해야 하는 예 열 개를 테스트가 확인 |
-| 워크스페이스 뼈대: 패키지 8개 + 앱 1개의 자리, 인터페이스 파일(`src/api/`), 호출 계약(`packages/contract`), 의존 방향 lint, 두 번째 커버리지 문 | 있음. **인터페이스와 상수뿐이고 구현은 비어 있다** (영역마다 `export {}` 한 줄) |
-| `@iris-box/ui` 의 토큰(CSS)·글꼴과 WP-10 의 부품 전부, 디자인 규칙 검사(`scripts/check-design-rules.mjs`, 같은 검사를 테스트가 CI 에서 돌린다), 부품 모음(`packages/ui/test/gallery`) | 있음 (jsdom 테스트, 대비 계산 테스트). 부품 모음을 Linux 의 Chromium 에서 status.jr.delivery 와 나란히 찍어 눈으로 비교했다. 실제 화면(WP-12·13)에 붙여 본 적은 없다 |
-| [`apps/desktop/electron-builder.yml`](../apps/desktop/electron-builder.yml) | 초안. 한 번도 돌려 보지 않았다 |
+| 워크스페이스 뼈대: 패키지 8개 + 앱 1개의 자리, 인터페이스 파일(`src/api/`), 호출 계약(`packages/contract`), 의존 방향 lint, 두 번째 커버리지 문 | 있음. 영역마다의 구현은 아래 줄들 |
+| `@iris-box/ui` 의 토큰(CSS)·글꼴과 WP-10 의 부품 전부, 디자인 규칙 검사(`scripts/check-design-rules.mjs`, 같은 검사를 테스트가 CI 에서 돌린다), 부품 모음(`packages/ui/test/gallery`) | 있음 (jsdom 테스트, 대비 계산 테스트). 부품 모음을 Linux 의 Chromium 에서 기준 디자인 페이지와 나란히 찍어 눈으로 비교했다. 실행 화면(WP-12)·Studio 화면(WP-13)이 이 부품을 쓴다 |
+| 포장·릴리스: [`apps/desktop/electron-builder.yml`](../apps/desktop/electron-builder.yml), `.github/workflows/release.yml` (WP-14) | 있음. 포장에 닿는 PR 과 `app-v*` 태그마다 linux-x64 · mac-arm64 · mac-x64 · win-x64 를 포장하고, 포장한 앱을 띄워 보고, 시스템 Node 없이 봇을 설치·빌드·실행해 본다(GitHub 실행기). 태그는 **초안** 릴리스를 만든다 — 시험판 `0.0.1-rc.1`·`rc.2` 는 아직 공개 전. 순서는 [RELEASING.md](RELEASING.md) |
 | Iris-EX 클라이언트·MCP 서버 핵심의 TypeScript 구현 | 있음 (`packages/core/src/{iris,mcp}`, [WP-01](WORK-BREAKDOWN.md#wp-01)). 단위 테스트 100%, MCP 는 옛 `lib/mcp` 로 기록한 세션과 글자 단위로 같음을 테스트가 확인. `iris-box mcp` 명령도 이것을 쓴다(WP-02). 실제 Iris-EX 에 대고 확인한 것은 없음 |
 | 드라이버·CLI 의 TypeScript 구현 | 있음 (`packages/core/src/{host,driver}`, `packages/cli`, [WP-02](WORK-BREAKDOWN.md#wp-02)). `bin/iris-box.mjs` 가 이것을 빌드 없이 부르고, 옛 `lib/` `test/` 는 지웠다. direct·vm 드라이버를 `RuntimeDriver` 로도 감쌌다(데스크톱용). 두 드라이버의 `openAdb`, vm 의 `backup`/`restore`, `logs` 의 흘려 읽기(`-f`)도 있고 실기에서 돌려 봤다([VERIFICATION.md](VERIFICATION.md#새-cli-로-처음-돌려-본-명령-2026-12-07-core-남은-것)). 단위 테스트 100%, 새 CLI 가 옛 `lib/cli.mjs` 로 기록한 82개 시나리오와 같은 종료 코드·출력·docker/QEMU 인자를 내는지 테스트가 비교한다(일부러 바꾼 것: Iris-EX APK 고정 해시, 바깥으로 열린 주소 경고) |
-| 최소 실행 틀: Electron 창 하나 + preload + utilityProcess 의 NestJS 백엔드 + 둘을 잇는 MessagePort 전송, 자리 표시 홈("설계 단계"), `app.ping` 왕복 | 있음. 단위 테스트 100% + CI 의 e2e(세 운영체제의 GitHub 실행기에서 포장 전 앱을 띄움). **포장한 앱으로는 확인하지 않았다** |
+| 최소 실행 틀: Electron 창 하나 + preload + utilityProcess 의 NestJS 백엔드 + 둘을 잇는 MessagePort 전송, `app.ping` 왕복 | 있음. 단위 테스트 100% + CI 의 e2e(세 운영체제의 GitHub 실행기에서 포장 전 앱을 띄움). 포장한 앱의 기동은 위 포장 작업이 확인 |
 | 화면 틀: 사이드바(STUDIO.md 7장의 순서), 위 막대(백엔드 상태 점, 테마), 백엔드 상태 띠(다시 시작 중·멈춤, 비밀값 보호가 약함), 상태 하나로 길 찾기 | 있음 (jsdom 테스트, e2e 에서 화면 옮기기). 홈·화면 보기·설정은 실행 화면(WP-12), 기능·샌드박스·로그는 Studio 화면(WP-13), 나머지는 자리 표시 |
 | 실행 화면(WP-12): 처음 설정 7단계, 홈, 화면 보기, 설정(테마·실행 방식·연결과 지문 확인·허용 주소·비밀값 보호·편집기·오픈 소스 라이선스) | 있음. 가짜 `RpcClient`(계약의 스키마로 입출력 검사)로 jsdom 테스트 100%, 화면 비교 그림. **실제 백엔드 처리기와 붙여 확인한 것은 e2e 의 연결·대기 안내뿐이다** — 실제 docker·VM 을 켜는 흐름은 데스크톱에서 돌려 본 적이 없다. 백엔드에 아직 없는 메서드는 "아직 없음" 안내를 보인다. 허용 주소 확인은 백엔드가 기억하고(`studio.acknowledgeAllowedHosts`, 확인 전이면 `bot.start` 가 거절) 화면은 `studio.project` 의 `allowedHostsAcknowledged` 로만 판단한다 |
 | 백엔드 runtime · iris 처리기와 데스크톱 연결: backend-host 가 core 의 드라이버(`createRuntimeDrivers`)·내려받기·화면 보기(scrcpy, `createProcessHost`)·Iris-EX 클라이언트를 꽂고, 고른 APK 경로는 main → backend-host 의 표로만 오가며, `runtime.up` 뒤 그 인스턴스를 `local` 접속 정보로 등록(토큰은 비밀값 통로로) | 있음. 단위 테스트 100%(가짜 드라이버, 127.0.0.1 의 가짜 Iris-EX). **실제 docker·VM·Iris-EX 로 데스크톱에서 켜 본 적은 없다.** 데스크톱이 띄운 인스턴스의 토큰은 SecretStore(main 의 safeStorage)에만 두고 드라이버에 넘긴다 — `<설정 폴더>/.env` 에는 토큰이 없고, 예전 `.env` 에 남은 토큰은 처음 쓸 때 옮긴 뒤 지운다. 비밀값을 암호화할 수 없는 컴퓨터에서는 이 인스턴스를 켤 수 없다(config 오류). 이미지 만들기·켜기·끄기의 docker 명령은 백엔드를 막지 않는 자식 프로세스로 돈다 |
-| 검증·문구 엔진·코드 생성·손수정 감지·studio·bot 처리기 | **없음** |
+| 검증·문구 엔진·코드 생성·손수정 감지(WP-04·05), Studio 런타임(WP-06), studio·bot 처리기(WP-09) | 있음. 단위 테스트 100%. Studio 는 새 봇 프로젝트 만들기(새 폴더)와 이미 있는 프로젝트 열기(`studio.createProject` · `studio.openProject`), 새 프로젝트의 `vendor/` 에 앱에 든 Studio 런타임 묶음(`.tgz`) 넣기([STUDIO.md 3장](STUDIO.md#3-만들어지는-프로젝트)). 봇은 앱에 든 Node·npm(기본) 또는 이 컴퓨터의 Node.js 로 설치·빌드·실행(`bot.runner` · `bot.setRunner`, [4장](#4-프로세스-구성)). 묶음으로 만든 프로젝트를 빌드·실행하고 샌드박스로 답을 보는 끝에서 끝 시험이 있다. **실제 Iris-EX·카카오톡과는 미확인** |
+| 가상화 가속과 Windows 의 vm 제어 채널: `runtime.accelerator` · `runtime.enableAccelerator`, `runtime.controlChannel` · `runtime.setControlChannel`, 설정·처음 설정 점검 화면의 두 칸, CLI 의 `iris-box accel [enable]` · `iris-box init --tcp-control` | 있음. 단위 테스트 100%, 화면 비교. `accel` 은 Linux 에서만 실행. **Windows·macOS 에서는 아무도 돌려 보지 않았다** (절차: [WINDOWS-TEST.md](WINDOWS-TEST.md), [MACOS-TEST.md](MACOS-TEST.md)) |
 | main 의 나머지: 백엔드 다시 띄우기(60초 안 3번, 1·2·4초 뒤)와 상태 채널, 앱 하나만, 창 위치 기억, 트레이(창 열기·끝내기), 비밀값(safeStorage, `secrets.json`)과 main ↔ 백엔드 제어 통로, 파일 고르기 창과 표(grant), 보낸 쪽 확인, 끝낼 때 백엔드를 기다림 | 있음. 단위 테스트 100% + e2e(포장 전 앱). `safeStorage` 는 가짜로만 확인했다 — 실제 키체인(macOS Keychain, Windows DPAPI, Linux libsecret)에 쓰고 읽어 본 적은 없다(CI 의 Linux 실행기는 암호화를 쓸 수 없는 환경). 비밀값 통로는 backend-host 가 백엔드의 저장소 자리에 `channelSecretStore` 로 잇는다. e2e 가 화면에서 넣은 접속 토큰이 main 으로만 가고 화면으로 돌아온 봉투·DOM·로그·설정 폴더의 파일·프로세스 출력에 글자 그대로 없음을 확인한다(암호화할 수 없는 환경에서는 저장하지 않고 config 오류 한 문장). 봇·안드로이드가 돌 때 트레이에 남기는 판단은 백엔드가 그 상태를 알려 줄 때(WP-08·09) |
-| 갱신 | **없음** (WP-14) |
-| 설치 파일, 서명, 자동 갱신 | **없음** |
-| 실제 컴퓨터에서의 확인 | 이 문서가 새로 정한 것(앱, Studio, 패키지 구조) 가운데 실기에서 확인한 것은 **없음**. CLI 의 direct 드라이버 확인 결과는 [VERIFICATION.md](VERIFICATION.md) 에 있다 |
+| 갱신 확인 (WP-14) | 있음 — **알림만**: 시작할 때와 24시간마다 GitHub Releases 를 보고 새 판이면 트레이·알림으로 알리고 Releases 페이지를 연다(끌 수 있음). 받거나 설치하지 않는다 |
+| 서명, 자동 갱신 | **없음** |
+| 실제 컴퓨터에서의 확인 | 이 문서가 새로 정한 것(앱, Studio, 패키지 구조) 가운데 실기에서 확인한 것은 **없음**. 소유자가 앱으로 따라 할 절차는 [MACOS-TEST.md](MACOS-TEST.md) · [WINDOWS-TEST.md](WINDOWS-TEST.md). CLI 의 두 드라이버 확인 결과는 [VERIFICATION.md](VERIFICATION.md) 에 있다 |

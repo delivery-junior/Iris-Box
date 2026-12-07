@@ -1,3 +1,4 @@
+import { fakePorts } from '@iris-box/testkit';
 import { it } from 'vitest';
 // QEMU·게스트 이미지를 어디서 쓰는지와, 없으면 받는 흐름 (driver/vm/tools.ts). 가속은 vm-accel.test.ts.
 // 받기 자체(해시 확인·압축 풀기)는 test/artifacts 가 확인한다. 여기서는 가짜 저장소를 꽂아 "언제 받고, 받은 것을 쓰는가"를 본다.
@@ -107,6 +108,7 @@ function make(
     driver: createVmDriver(sys, sys.home, {
       artifacts: store,
       pingTimeoutMs: 5,
+      ports: fakePorts(),
     }),
   };
 }
@@ -566,7 +568,10 @@ it('RuntimeDriver.prepare 는 내려받기 진행을 넘긴다', async () => {
   const sys = vmSys();
   writeConfig(sys);
   const store = fakeStore(sys.base, [qemuFor('linux', 'x64')]);
-  const runtime = createVmRuntime(sys, sys.home, { artifacts: store });
+  const runtime = createVmRuntime(sys, sys.home, {
+    artifacts: store,
+    ports: fakePorts(),
+  });
   const steps: string[] = [];
   await runtime.prepare((p) => steps.push(p.step));
   assert.deepEqual(steps, ['prepare-vm', ...Array(4).fill('download-qemu')]);

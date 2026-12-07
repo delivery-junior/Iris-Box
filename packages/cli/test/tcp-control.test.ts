@@ -3,9 +3,8 @@ import { it } from 'vitest';
 import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { main } from '../src/main.ts';
-import { initTcpFlag } from '../src/commands.ts';
-import { ok, vmSys } from './helpers.ts';
+import { initOptions } from '../src/commands.ts';
+import { main, ok, vmSys } from './helpers.ts';
 
 const windows = () =>
   vmSys({
@@ -13,17 +12,19 @@ const windows = () =>
     capture: (cmd) => (cmd === 'powershell.exe' ? ok('1 True False') : null),
   });
 
-it('initTcpFlag: --tcp-control 은 켜기, --no-tcp-control 은 끄기, 없으면 그대로. 모르는 것·둘 다는 거절', () => {
-  assert.equal(initTcpFlag([]), undefined);
-  assert.equal(initTcpFlag(['--tcp-control']), true);
-  assert.equal(initTcpFlag(['--tcp-control', '--tcp-control']), true);
-  assert.equal(initTcpFlag(['--no-tcp-control']), false);
+it('initOptions: --tcp-control 은 켜기, --no-tcp-control 은 끄기, 없으면 그대로. 모르는 것·둘 다는 거절', () => {
+  assert.deepEqual(initOptions([]), {});
+  assert.deepEqual(initOptions(['--tcp-control']), { tcp: true });
+  assert.deepEqual(initOptions(['--tcp-control', '--tcp-control']), {
+    tcp: true,
+  });
+  assert.deepEqual(initOptions(['--no-tcp-control']), { tcp: false });
   assert.throws(
-    () => initTcpFlag(['--tcp-control', '--no-tcp-control']),
+    () => initOptions(['--tcp-control', '--no-tcp-control']),
     /함께 쓸 수 없습니다/
   );
   assert.throws(
-    () => initTcpFlag(['--force']),
+    () => initOptions(['--force']),
     /모르는 init 옵션입니다: --force/
   );
 });
@@ -48,7 +49,7 @@ it('init --tcp-control: Windows 에서 설정 파일에 허용을 남기고, doc
   assert.match(readFileSync(file, 'utf8'), /^IRIS_TOKEN=[0-9a-f]{64}$/m);
   assert.match(readFileSync(file, 'utf8'), /^IRIS_BOX_DRIVER=vm$/m);
   assert.match(sys.lines.out[1]!, /접속 토큰을 새로 만들었습니다/);
-  assert.match(sys.lines.out.at(-2)!, /허용했습니다.*--no-tcp-control/);
+  assert.match(sys.lines.out.at(-3)!, /허용했습니다.*--no-tcp-control/);
 
   sys.lines.out.length = 0;
   await main(['doctor'], sys);
@@ -56,7 +57,7 @@ it('init --tcp-control: Windows 에서 설정 파일에 허용을 남기고, doc
 
   assert.equal(await main(['init', '--no-tcp-control'], sys), 0);
   assert.doesNotMatch(readFileSync(file, 'utf8'), /TCP_CONTROL/);
-  assert.match(sys.lines.out.at(-2)!, /거뒀습니다/);
+  assert.match(sys.lines.out.at(-3)!, /거뒀습니다/);
 });
 
 it('init --no-tcp-control: vm 이 켜져 있으면 거절하고 설정을 그대로 둔다', async () => {
@@ -78,4 +79,38 @@ it('init --tcp-control: 유닉스 소켓을 쓰는 운영체제에서는 할 일
   assert.equal(existsSync(join(sys.home, '.env')), false);
   assert.equal(await main(['init', '--bogus'], sys), 1);
   assert.match(sys.lines.err.at(-1)!, /모르는 init 옵션/);
+});
+
+it('initOptions: --port <번호> 는 직접 정한 포트, --port auto 는 자동. 번호가 아니면 거절', () => {
+  assert.deepEqual(initOptions(['--port', '3100']), { port: 3100 });
+  assert.deepEqual(initOptions(['--port', 'auto', '--tcp-control']), {
+    port: 'auto',
+    tcp: true,
+  });
+  for (const bad of [
+    ['--port'],
+    ['--port', '0'],
+    ['--port', 'x'],
+    ['--port', '70000'],
+  ])
+    assert.throws(() => initOptions(bad), /--port 뒤에는 1~65535/);
+});
+
+it('init --port: 번호를 직접 정하고, auto 로 되돌리면 다음 켜기에 빈 포트를 고른다', async () => {
+  const sys = vmSys();
+  const file = join(sys.home, '.env');
+  assert.equal(await main(['init', '--port', '3100'], sys), 0);
+  assert.match(readFileSync(file, 'utf8'), /^IRIS_BOX_PORT=3100$/m);
+  assert.match(readFileSync(file, 'utf8'), /^IRIS_BOX_AUTO_PORTS=$/m);
+  assert.deepEqual(sys.lines.out.slice(-3, -1), [
+    'Iris-EX 포트를 3100 로 정했습니다. 다른 프로그램이 쓰고 있으면 켜지 않고 알려 줍니다.',
+    'Iris-EX 주소: http://127.0.0.1:3100',
+  ]);
+
+  assert.equal(await main(['init', '--port', 'auto'], sys), 0);
+  assert.doesNotMatch(readFileSync(file, 'utf8'), /^IRIS_BOX_PORT=/m);
+  assert.deepEqual(sys.lines.out.slice(-3, -1), [
+    'Iris-EX 포트는 켤 때 빈 것을 자동으로 고릅니다.',
+    'Iris-EX 주소: 아직 없음 (처음 켤 때 빈 포트를 골라 설정에 적습니다)',
+  ]);
 });

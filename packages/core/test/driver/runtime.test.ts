@@ -1,4 +1,5 @@
 // direct · vm 드라이버를 RuntimeDriver(데스크톱이 쓰는 모양)로 감싼 것. 가짜 System 으로 무엇을 부르고 무엇을 돌려주는지 본다.
+import { fakePorts } from '@iris-box/testkit';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs';
@@ -129,17 +130,17 @@ it('toProbe · vmPhase', () => {
 
 it('direct: probe 는 doctor 와 같은 점검 + 열린 주소 경고, endpoints 는 늘 127.0.0.1 로 안내', async () => {
   const sys = fakeSys();
-  const d = createDirectRuntime(sys, sys.home);
+  const d = createDirectRuntime(sys, sys.home, { ports: fakePorts() });
   assert.equal(d.id, 'direct');
   const probe = await d.probe();
   assert.equal(probe.usable, true);
   assert.deepEqual(
     probe.checks.map((c) => c.title),
-    ['Docker', 'binder', '메모리 페이지']
+    ['Docker', 'binder', '메모리 페이지', '포트 (Iris-EX)']
   );
   assert.deepEqual(await d.endpoints(), { irisUrl: 'http://127.0.0.1:3000' });
   writeConfig(sys, 'IRIS_BOX_BIND=0.0.0.0\nIRIS_BOX_PORT=3100\nIRIS_TOKEN=t\n');
-  assert.equal((await d.probe()).checks.at(-1)!.title, '열린 주소');
+  assert.equal((await d.probe()).checks.at(-2)!.title, '열린 주소');
   assert.deepEqual(await d.endpoints(), { irisUrl: 'http://127.0.0.1:3100' });
 });
 
@@ -183,11 +184,14 @@ it('direct: up 은 켜져 있으면 아무것도 안 하고, 꺼져 있으면 �
   });
   writeConfig(off, 'IRIS_BOX_BIND=0.0.0.0\nIRIS_TOKEN=t\n');
   const steps: string[] = [];
-  await createDirectRuntime(off, off.home).up((p) => steps.push(p.step));
+  const ports = fakePorts();
+  await createDirectRuntime(off, off.home, { ports }).up((p) =>
+    steps.push(p.step)
+  );
   assert.deepEqual(steps, ['start-container']);
   assert.ok(dockerArgs(off, 'run').some((a) => a!.includes('up')));
   assert.match(off.lines.err[0]!, /^주의: IRIS_BOX_BIND=0\.0\.0\.0/);
-  await createDirectRuntime(off, off.home).up();
+  await createDirectRuntime(off, off.home, { ports }).up();
 
   const broken = fakeSys({
     capture: (_c, args) => (args[0] === 'inspect' ? ok('false') : null),
@@ -195,7 +199,7 @@ it('direct: up 은 켜져 있으면 아무것도 안 하고, 꺼져 있으면 �
   });
   writeConfig(broken);
   await assert.rejects(
-    createDirectRuntime(broken, broken.home).up(),
+    createDirectRuntime(broken, broken.home, { ports }).up(),
     isCli(/컨테이너를 켜지 못했습니다/)
   );
 });
@@ -377,6 +381,7 @@ it('vm: prepare · up · down 은 드라이버의 같은 흐름을 쓴다', asyn
   const v = createVmRuntime(sys, sys.home, {
     pingTimeoutMs: 5,
     artifacts: systemQemuOnly(sys),
+    ports: fakePorts(),
   });
   const steps: string[] = [];
   await v.prepare((p) => steps.push(p.step));
@@ -388,11 +393,12 @@ it('vm: prepare · up · down 은 드라이버의 같은 흐름을 쓴다', asyn
   assert.match(sys.lines.err.join('\n'), /주의: IRIS_BOX_BIND=0\.0\.0\.0/);
   const spawn = sys.calls.find((c) => c.kind === 'spawn')!;
   assert.ok(
-    spawn.args!.some((a) => a.includes('hostfwd=tcp:0.0.0.0:3000-:3000'))
+    spawn.args!.some((a) => a.includes('hostfwd=tcp:0.0.0.0:41000-:3000'))
   );
   await v.down();
   assert.deepEqual(sys.vm.killed, [4242]);
-  assert.deepEqual(await v.endpoints(), { irisUrl: 'http://127.0.0.1:3000' });
+  // 고른 포트는 설정에 남아 접속 주소가 따라간다
+  assert.deepEqual(await v.endpoints(), { irisUrl: 'http://127.0.0.1:41000' });
 });
 
 it('vm: status — 꺼짐, 게스트 진행 상태, 오류, 안드로이드 준비됨', async () => {

@@ -7,10 +7,13 @@
 //   그래서 도움말의 build 줄, build(APK 없이)의 받는 주소·안내, vm build(받아 둔 APK 지우기)의 안내가 바뀌었다.
 // - logs 에 -f(흘려 읽기)를 더했고, vm 드라이버에 backup·restore 가 생겼다 (도움말 두 줄, vm backup·restore 의 안내).
 // - IRIS_BOX_BIND 가 127.0.0.1 밖(0.0.0.0 등)이면 up 이 표준 오류에 경고하고, doctor 가 두 드라이버 모두에 [주의] 를 단다 (#13 리뷰).
+// - Iris-EX 포트를 고정 값(3000)으로 적지 않고 처음 켤 때 빈 포트를 고른다: init 이 포트를 적지 않고, init·doctor·status 가
+//   Iris-EX 주소를 한 줄로 알리고, doctor 의 두 드라이버에 "포트" 줄이 생기고, direct up 이 켜기 전에 켜져 있는지 묻는다.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { it, vi } from 'vitest';
-import { HELP, main } from '../src/main.ts';
+import { HELP } from '../src/main.ts';
+import { main } from './helpers.ts';
 import { legacyAvailable, legacyMain } from './golden/legacy.ts';
 import { SCENARIOS, runAll, type Outcome } from './golden/session.ts';
 
@@ -65,9 +68,75 @@ const helpChanged = (o: Outcome): Outcome => ({
       .replace(OLD_BACKUP_LINE, NEW_BACKUP_LINE)
       .replace(SHELL_LINE, `${SHELL_LINE}\n${SCREEN_LINE}`)
       .replace(DOCTOR_LINE, `${DOCTOR_LINE}\n${ACCEL_LINE}`)
-      .replace(INIT_LINE, `${INIT_LINE}\n${TCP_CONTROL_LINE}`)
+      .replace(INIT_LINE, `${INIT_LINE}\n${TCP_CONTROL_LINE}\n${PORT_LINE}`)
   ),
 });
+
+// ── Iris-EX 포트를 켤 때 고른다 ──
+const PORT_LINE =
+  '  iris-box init --port <번호|auto>  Iris-EX 포트를 직접 정하기 / auto: 켤 때 빈 포트를 자동으로 고르기 (기본)';
+const NO_PORT_YET =
+  'Iris-EX 주소: 아직 없음 (처음 켤 때 빈 포트를 골라 설정에 적습니다)';
+/** 대본의 설정(IRIS_BOX_PORT=3000, 목록 키 없음)은 예전 판이 적은 값이라 앱이 고른 포트로 본다 */
+const LEGACY_ADDRESS =
+  'Iris-EX 주소: http://127.0.0.1:3000 (자동으로 고른 포트)';
+const portCheck = (detail: string) => `[확인] 포트 (Iris-EX): ${detail}`;
+const firstTime = (bind: string) =>
+  portCheck(`처음 켤 때 ${bind} 의 빈 포트를 골라 설정에 적습니다.`);
+/** direct 점검 끝에 포트 줄 */
+const directPort = (section: string, line: string) =>
+  section.replace('\n\n실행', `\n${line}\n\n실행`);
+/** vm 점검의 검증 상태·CPU 줄 앞에 포트 줄 (지원하지 않는 환경은 점검이 한 줄뿐이라 그대로) */
+const vmPort = (section: string, line: string) => {
+  const at = ['[주의] 검증 상태', '[주의] CPU'].find((m) =>
+    section.includes(m)
+  );
+  return at ? section.replace(at, `${line}\n${at}`) : section;
+};
+/** doctor: 두 드라이버의 포트 줄, 권장 앞의 주소 한 줄 */
+const doctorPorts =
+  (bind = '127.0.0.1') =>
+  (o: Outcome): Outcome => ({
+    ...o,
+    out: o.out.flatMap((section, i) => {
+      if (i === 1) return [directPort(section, firstTime(bind))];
+      if (i === 3) return [vmPort(section, firstTime(bind))];
+      if (section.startsWith('\n권장:'))
+        return [`\n${NO_PORT_YET}`, section.slice(1)];
+      return [section];
+    }),
+  });
+/** status: 첫 줄(켜짐·꺼짐) 뒤에 주소 */
+const statusAddress = (o: Outcome): Outcome => ({
+  ...o,
+  out: [o.out[0]!, LEGACY_ADDRESS, ...o.out.slice(1)],
+});
+/** init: "다음:" 앞에 주소 */
+const initAddress =
+  (line: string) =>
+  (o: Outcome): Outcome => ({
+    ...o,
+    out: [...o.out.slice(0, -1), line, o.out.at(-1)!],
+  });
+/** direct up: 켜기 전에 켜져 있는지 묻는다 (꺼져 있으면 포트를 확인한다). 컨테이너 이름은 대본의 설정을 따른다 */
+const upInspects =
+  (name = 'box1') =>
+  (o: Outcome): Outcome => ({
+    ...o,
+    calls: [
+      ...o.calls.slice(0, 3),
+      {
+        kind: 'capture',
+        cmd: 'docker',
+        args: ['inspect', '-f', '{{.State.Running}}', name],
+      },
+      ...o.calls.slice(3),
+    ],
+  });
+const then =
+  (...fs: ((o: Outcome) => Outcome)[]) =>
+  (o: Outcome): Outcome =>
+    fs.reduce((x, f) => f(x), o);
 
 const PINNED_APK =
   'https://github.com/delivery-junior/Iris-EX/releases/download/ex-v0.1.0/Iris-EX.apk';
@@ -105,24 +174,59 @@ const CHANGES: Record<string, (o: Outcome) => Outcome> = {
     // 넘겨주기(redirect)는 따라가지 않고 직접 확인한다 (artifacts/download.ts)
     calls: [{ kind: 'fetch', url: PINNED_APK, redirect: 'manual' }],
   }),
-  'up 0.0.0.0': bindWarned,
-  'vm up 0.0.0.0': bindWarned,
-  'doctor 0.0.0.0': (o) => ({
-    ...o,
-    out: o.out.map((section, i) =>
-      i === 1
-        ? section.replace(
-            '\n\n실행할 수 있습니다.',
-            `\n[주의] 열린 주소: ${BIND_WARNING}\n\n실행할 수 있습니다.`
-          )
-        : i === 3
-          ? section.replace(
-              '[주의] CPU:',
-              `[주의] 열린 주소: ${BIND_WARNING}\n[주의] CPU:`
-            )
-          : section
-    ),
+  'up 0.0.0.0': then(bindWarned, upInspects('iris-box')),
+  up: upInspects(),
+  'up retries token': upInspects(),
+  'up token fails': upInspects(),
+  'up compose fails': upInspects(),
+  'init fresh': (o) => ({
+    ...initAddress(NO_PORT_YET)(o),
+    files: {
+      ...o.files,
+      'home/.env:keys': (o.files!['home/.env:keys'] as string).replace(
+        'IRIS_BOX_PORT\n',
+        ''
+      ),
+    },
   }),
+  'init keeps token, --driver vm': initAddress(
+    'Iris-EX 주소: http://127.0.0.1:3100'
+  ),
+  'doctor direct ok': doctorPorts(),
+  'doctor no docker': doctorPorts(),
+  'doctor vm recommended': doctorPorts(),
+  'doctor none': doctorPorts(),
+  'status off': statusAddress,
+  'status on': statusAddress,
+  'status booting, iris 401': statusAddress,
+  'vm status off': statusAddress,
+  'vm status pulling': statusAddress,
+  'vm status running': statusAddress,
+  'vm up cannot': (o) => ({
+    ...o,
+    out: [
+      vmPort(o.out[0]!, portCheck('127.0.0.1:3000 (자동으로 고른 포트)')),
+      ...o.out.slice(1),
+    ],
+  }),
+  'vm up 0.0.0.0': bindWarned,
+  'doctor 0.0.0.0': (o) =>
+    doctorPorts('0.0.0.0')({
+      ...o,
+      out: o.out.map((section, i) =>
+        i === 1
+          ? section.replace(
+              '\n\n실행할 수 있습니다.',
+              `\n[주의] 열린 주소: ${BIND_WARNING}\n\n실행할 수 있습니다.`
+            )
+          : i === 3
+            ? section.replace(
+                '[주의] CPU:',
+                `[주의] 열린 주소: ${BIND_WARNING}\n[주의] CPU:`
+              )
+            : section
+      ),
+    }),
   // vm 의 backup·restore 가 생겼다 (대본의 VM 에는 데이터 디스크도, x.tar 도 없다)
   'vm backup': (o) => ({
     ...o,

@@ -1,6 +1,8 @@
 # 작업 묶음 — 데스크톱 앱과 Studio
 
-> **설계 단계 — 아직 동작 확인 전입니다.** 아래는 계획입니다. 끝난 묶음은 이 문서에서 지우지 않고 "끝남"으로 표시합니다.
+> **실기 확인 전입니다.** 아래는 구현을 나눈 계획입니다. 끝난 묶음은 이 문서에서 지우지 않고 "끝남"으로 표시합니다.
+> 2026-12-07 현재 WP-01~14 모두 첫 구현이 main 에 병합되었습니다(아래 "지금 시작" 칸은 계획할 때의 순서입니다). 무엇이 있는지는
+> [ARCHITECTURE.md 의 "지금 있는 것"](ARCHITECTURE.md#지금-있는-것), 실기에서 확인한 것은 [VERIFICATION.md](VERIFICATION.md) 에만 있습니다.
 
 > **English summary** — The implementation plan for [ARCHITECTURE.md](ARCHITECTURE.md) and [STUDIO.md](STUDIO.md), cut into
 > 14 work packages sized for one contributor (or one coding agent) each. Every package owns a set of directories that no
