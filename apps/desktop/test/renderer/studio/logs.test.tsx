@@ -167,7 +167,8 @@ describe('봇 로그', () => {
   it('구독은 화면을 떠나면 끊는다', async () => {
     const { rpc, unmount } = renderStudio('logs');
     await screen.findByText('아직 로그가 없습니다.');
-    expect(rpc.listeners('bot.log')).toBe(1);
+    // 글이 보여도 구독하는 effect 는 아직일 수 있다(느린 CI)
+    await waitFor(() => expect(rpc.listeners('bot.log')).toBe(1));
     unmount();
     expect(rpc.listeners('bot.log')).toBe(0);
     expect(rpc.listeners('bot.trace')).toBe(0);

@@ -150,15 +150,20 @@ export class RuntimeService {
    * 쓸 드라이버. prefer(runtime.up 의 driver)를 주면 그것으로 — 다른 드라이버가 켜져 있으면(백엔드가 다시 떠서 기억이 없어도)
    * 끈 뒤에만 바꾼다. 고르기는 한 번에 하나씩 한다(status 의 자동 고르기와 up 의 고르기가 엇갈려 덮어쓰지 않게).
    * 고른 것은 이 백엔드가 떠 있는 동안만 기억한다 (다시 뜨면 자동 고르기)
+   * configure: 설정 파일·접속 토큰을 마련할지. 상태 묻기(status)는 마련하지 않는다 — 읽기만 하는 질문이 비밀값을 만들지 않게
    */
-  private async driver(prefer?: DriverId): Promise<RuntimeDriver> {
+  private async driver(
+    prefer?: DriverId,
+    configure = true
+  ): Promise<RuntimeDriver> {
     const next = this.selecting.then(() => this.pick(prefer));
     this.selecting = next.then(
       () => {},
       () => {}
     );
     const driver = await next;
-    // 드라이버의 상태·켜기는 설정 파일을 읽는다. 처음 쓰기 전에 한 번 마련한다
+    if (!configure) return driver;
+    // 드라이버의 켜기·설치·로그는 설정 파일을 읽는다. 처음 쓰기 전에 한 번 마련한다
     // 겹친 호출은 같은 마련을 기다린다 (토큰을 두 번 만들지 않게). 실패하면 다음 호출이 다시 해 본다
     this.configuring ??= this.configure().catch((error: unknown) => {
       this.configuring = undefined;
@@ -240,7 +245,8 @@ export class RuntimeService {
   async status(): Promise<RuntimeStatus> {
     // 켜기·끄기·설치 중에는 이 서비스가 정한 상태(starting·stopping)를 드라이버의 중간 상태로 덮지 않는다
     if (this.running && this.last) return this.last;
-    const driver = await this.driver();
+    // 설정·토큰을 마련하지 않는다. 드라이버는 켜져 있는지를 토큰 없이 보고, 켜져 있을 때만(이미 켠 적이 있어 토큰이 있을 때) 읽는다
+    const driver = await this.driver(undefined, false);
     return this.remember(await driver.status());
   }
 

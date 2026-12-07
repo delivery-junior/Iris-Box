@@ -36,10 +36,15 @@ redroid 는 가상 머신이 아니라 호스트 커널을 그대로 쓰는 컨�
 
 - **게스트**: Alpine 3.23 + 배포판의 `linux-lts` 커널(binder·binderfs 가 켜져 있음. `linux-virt` 에는 없음) + podman/crun. 약 89 MB(x86_64).
   커널을 직접 부팅(`-kernel`)해서 부트로더·UEFI 가 필요 없고, 로그인 경로(SSH·getty)는 없으며 조작은 QEMU 게스트 에이전트로만 한다.
-- **QEMU**: 사용자가 설치한다 (apt, Homebrew, Windows 설치 프로그램). CLI 가 받아 오지 않는다.
+- **QEMU**: **사용자가 설치하지 않는다** (소유자 결정 — Homebrew·설치 프로그램·PATH 를 손으로 다루게 하면 처음 쓰는 사람이 틀린다).
+  이 저장소의 CI 가 공식 소스로 운영체제·구조마다 빌드해([`vm/qemu/`](../vm/qemu/README.md)) 이 저장소의 릴리스에 GPL 소스와 함께 올리고,
+  앱·CLI 의 vm 드라이버가 처음 켤 때 앱에 든 주소·SHA-256 으로 받아 `~/.iris-box/artifacts/qemu` 에 둔다. macOS 묶음은 하이퍼바이저 권한을
+  넣어 임시 서명한 것이고, 받은 뒤에도 권한을 확인한다. Linux 도 판을 고정하려고 이것을 먼저 쓰고, 이 판의 앱에 받을 것이 없을 때만 이미
+  설치된 QEMU(8.2 이상)를 쓴다. Windows 의 "Windows 하이퍼바이저 플랫폼" 기능은 QEMU 와 별개로 처음 한 번 켜야 하며(관리자 권한 + 다시 시작,
+  피할 수 없음), 앱이 사용자의 동의를 받아 UAC 창으로 대신 켠다. **릴리스를 아직 공개하지 않아** 지금 목록의 해시는 "미정"이다.
 - **넘기는 파일**: 설정·토큰·`image/`·Iris-EX APK 를 tar 하나로 묶어 읽기 전용 디스크로 붙인다. 안드로이드 이미지는 게스트가 받고, Iris-EX 를 얹은 이미지는 VM 안에서만 만든다.
 - **데이터와 포트**: `~/.iris-box/vm/data.qcow2` 하나에 안드로이드 `/data` 와 받은 이미지가 들어간다. 호스트로 늘 넘기는 포트는 `127.0.0.1` 의 Iris-EX 포트 하나.
-  adb 는 화면을 보는 동안만 QMP 로 `127.0.0.1` 포트 전달(`hostfwd_add`)을 더했다가 뺀다 (아래 2).
+  adb 는 화면을 보는 동안만 adbd 를 켜고 QMP 로 `127.0.0.1` 포트 전달(`hostfwd_add`)을 더했다가 뺀다 (아래 2).
   `backup` 은 VM 을 게스트 안에서 정상 종료한 뒤 `qemu-img convert` 로 디스크를 복사해 메타데이터(CPU 구조, 안드로이드 바탕 이미지, 기기 속성,
   SHA-256)와 함께 tar 하나로 묶고, `restore` 는 메타데이터가 지금 환경과 다르면 거절한다
   ([`backup.ts`](../packages/core/src/driver/vm/backup.ts)). 되돌릴 디스크가 다른 파일(backing file·data-file)을 가리키면 쓰지 않는다.
@@ -51,7 +56,8 @@ redroid 는 가상 머신이 아니라 호스트 커널을 그대로 쓰는 컨�
 
 - **게스트 커널·배포판**: binder(binderfs)를 켠 가장 작은 구성이 무엇인지. 기존 배포판의 커널 패키지를 쓸지 직접 빌드할지.
   커널은 GPL 이라 바이너리를 배포하면 소스 제공 의무가 따른다.
-- **QEMU 를 어떻게 준비하나**: 사용자가 설치하게 할지, CLI 가 받아 올지. 받아 온다면 무결성 검증(해시·서명) 방법.
+- **게스트 이미지를 어떻게 나눠 주나**: CI 가 만들고 부팅까지 확인하지만(`.github/workflows/qemu.yml`), 커널·busybox 등 GPL 부품의
+  그 판 소스를 같은 릴리스에 어떻게 둘지 정하기 전에는 올리지 않는다(소유자 결정). 그때까지는 `vm/guest/build.sh` 로 만든 폴더를 지정한다.
 - **가속이 없을 때**: WHPX·HVF·KVM 을 쓸 수 없는 컴퓨터(가상화가 꺼진 PC, 중첩 가상화가 없는 클라우드)에서는
   사실상 쓸 수 없을 만큼 느릴 것으로 예상한다. 그때 무엇을 안내할지.
 - **CPU 구조**: 카카오톡 APK 에는 ARM 용 네이티브 라이브러리만 있다. x86_64 호스트에서는 x86_64 게스트 + redroid 의
@@ -93,17 +99,25 @@ redroid 는 SELinux 를 무력화해 두어서
 카카오톡 설치는 APK 를 표준 입력으로 흘려 넣는다(`pm install -S <크기>`, 분할 APK 는
 `install-create`/`install-write`/`install-commit`). 파일을 마운트하거나 복사하지 않는다.
 
-adb 포트(5555)는 인증 없는 root 셸이므로 **바깥에 열지 않는다**. 다만 scrcpy 는 adb 로 연결하므로(아래 6),
-"열지 않는다"는 "기본으로, 그리고 `127.0.0.1` 밖으로는 열지 않는다"로 바뀐다. 화면을 보는 동안만 연다(`RuntimeDriver.openAdb`):
+adb(5555)는 안드로이드의 root 셸로 가는 길이다(redroid 는 `ro.debuggable=1` 이라 `adb root` 가 된다). 그래서 **기본으로 꺼 두고,
+화면을 보는 동안만, `127.0.0.1` 에만, 이 설치의 키로만** 연다(`RuntimeDriver.openAdb`). 왜 이렇게 정했는지와 무엇을 막는지는
+[SECURITY.md](SECURITY.md#adb) 에 있다.
 
+- **adbd 는 화면 보기 동안만 켠다**: 이미지의 [`iris-ex.rc`](../image/iris-ex.rc) 가 `iris.adb.session` 이 `0` 이면 adbd 가 켜지자마자 끈다
+  (부팅 때 `sys.usb.config=adb` 가 켜도). `openAdb` 가 lease 의 표시(`s` + 무작위 12자)로 바꾸고 `ctl.start adbd`, lease 를 닫으면 `0` 으로 돌리고 `ctl.stop adbd`.
+  `service.adb.listen_addrs=tcp:127.0.0.1:5555` 로 주소를 좁히는 방법은 쓰지 않았다 — redroid 14 에서 adbd 가 떴지만 아무 데서도 듣지 않았다(2026-12-07).
+- **인증**: redroid 기본은 `ro.adb.secure=0`(인증 없음)이다. 부팅 인자로 `ro.adb.secure=1` 을 준다(direct 는 `compose.yaml`, vm 은 게스트의
+  `android-up`). 키는 설치마다 하나(`~/.iris-box/adb/adbkey`, 600, RSA 2048 — [`adb-key.ts`](../packages/core/src/driver/adb-key.ts)),
+  `openAdb` 때마다 `/data/misc/adb/adb_keys` 를 그 공개 키 한 줄로 덮어쓴다. 화면 보기는 그 키를 scrcpy 의 adb 에 `ADB_VENDOR_KEYS` 로 넘긴다.
 - direct: 켜진 컨테이너에는 포트를 더할 수 없고, 늘 내보내 두면 화면을 보지 않을 때도 열려 있게 된다. 그래서 포트를 내보내지 않고,
   화면을 여는 프로세스가 `127.0.0.1` 의 빈 포트에 작은 중계를 열어 컨테이너 주소의 5555 로 잇는다
   ([`loopback.ts`](../packages/core/src/driver/loopback.ts)). 화면을 닫거나 그 프로세스가 끝나면 함께 닫힌다.
-  컨테이너 안의 adbd 는 원래부터 컨테이너 네트워크(같은 Docker 네트워크의 다른 컨테이너, 이 호스트의 프로세스)에서는 닿는다 — 이번에 생긴 일은 아니다.
 - vm: QMP 로 `hostfwd_add net0 tcp:127.0.0.1:<빈 포트>-:5555` 를 더하고 닫을 때 `hostfwd_remove` 한다. 게스트의 컨테이너는
-  `--network host` 라 게스트의 5555 가 곧 adbd 다. VM 을 끄면 전달도 사라진다.
+  `--network host` 라 게스트의 5555 가 곧 adbd 다. VM 을 끄면 전달도 사라진다. adbd 켜기·끄기는 게스트 에이전트로 한다.
 - 화면 보기(scrcpy)는 이 화면만 쓰는 adb 서버를 `127.0.0.1` 의 빈 포트에 띄우고(`ANDROID_ADB_SERVER_PORT`), 끝나면
-  `adb disconnect` → `adb kill-server` 뒤 위의 포트를 닫는다 — 끝난 뒤에는 adb 가 아무 포트도 듣지 않는다.
+  `adb disconnect` → `adb kill-server` 뒤 위의 포트를 닫고 adbd 를 끈다 — 끝난 뒤에는 adb 가 아무 포트도 듣지 않는다.
+- adbd 는 하나라 화면 보기도 한 번에 하나다. `openAdb` 는 `iris.adb.session` 에 lease 마다 다른 표시를 적고, 닫을 때 그 표시가 그대로일 때만 끈다 —
+  먼저 연 화면을 닫아도 나중 화면은 그대로지만, 나중 화면을 닫으면 먼저 연 화면도 끊긴다(vm 은 새 화면이 열 때 남은 포트 전달을 빼므로 바로 끊긴다).
 
 ### 3. 베이스는 redroid 14
 
@@ -182,7 +196,8 @@ redroid 는 속성을 컨테이너 실행 인자로 받으므로 시스템 이�
 - 화면 인코더는 호스트의 `/dev/dma_heap/system` 이 없으면 동작하지 않을 수 있다 (`doctor` 가 주의로 알림).
   소프트웨어 렌더링(`redroid_gpu_mode=guest`)에서 scrcpy 가 실제로 되는지는 미확인.
 - scrcpy 를 사용자가 설치하게 할지, CLI 가 받아 올지 미정.
-- 그 전까지는 `iris-box shell` 과 수동 `screencap` 뿐이라, 사실상 로그인 단계가 아직 비어 있다.
+- 명령줄에서는 `iris-box screen` 이 연다(PATH 의 scrcpy — 없으면 설치 방법을 안내). 화면 보기([`viewer.ts`](../packages/core/src/screen/viewer.ts))에
+  드라이버의 `openAdb` 와 실제 자식 프로세스(`createProcessHost`)를 넘기고, 창을 닫거나 Ctrl+C 를 누르면 scrcpy → adb 서버 → adb 순으로 닫고 끝난다.
 
 ### 7. MCP 서버
 

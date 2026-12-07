@@ -21,6 +21,7 @@ import { useStudio } from './context.ts';
 import { isFeatureId, newFeature, type Starter } from './editor/draft.ts';
 import { FeatureEditor } from './editor/FeatureEditor.tsx';
 import type { PreviewInput } from './editor/TemplatesEditor.tsx';
+import { useAllowedHostsGate } from './hostsGate.ts';
 import { errorText, useLoad } from './load.ts';
 import { ErrorBlock } from './states.tsx';
 import { needsRegenerate, stateTags } from './status.ts';
@@ -79,6 +80,7 @@ export function FeatureList({ preview }: { preview: PreviewInput }) {
     COMMON.loadFailed
   );
   const { bot, setBot } = useBotStatus();
+  const guarded = useAllowedHostsGate();
   const [query, setQuery] = useState('');
   const [editing, setEditing] = useState<Editing>(null);
   const [creating, setCreating] = useState<Starter | null>(null);
@@ -133,7 +135,17 @@ export function FeatureList({ preview }: { preview: PreviewInput }) {
           restartPending ||
           bot?.restartPending === true;
         if (needed && running) {
-          setBot(await client.call('bot.restart', { projectId }));
+          // 다시 시작은 허용 주소를 확인한 뒤에 — 막히면 기다리는 다시 시작은 그대로 남긴다.
+          // 이 화면을 떠나면 그 표시를 잃으므로 설정으로 옮기지 않고 알리기만 한다
+          const status = await guarded(
+            () => client.call('bot.restart', { projectId }),
+            { open: false }
+          );
+          if (status === null) {
+            setRestartPending(true);
+            return;
+          }
+          setBot(status);
           notify({ tone: 'good', title: APPLY.restarted });
         } else if (needed) {
           notify({ tone: 'neutral', title: APPLY.notRunning });

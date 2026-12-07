@@ -91,15 +91,49 @@ export function toProbe(
   return probe;
 }
 
-/** direct 가 되면 direct, 아니면 vm, 둘 다 안 되면 null. prefer 를 주면 그 드라이버만(쓸 수 없으면 null). 두 드라이버를 모두 점검한다 (doctor 가 둘 다 보여 준다) */
-export function createDriverSelector(drivers: {
-  direct: RuntimeDriver;
-  vm: RuntimeDriver;
-}): DriverSelector {
+/** 점검 결과를 다시 쓰는 시간. 화면을 옮길 때마다(홈·설정이 각각 묻는다) 바깥 명령을 다시 띄우지 않게 */
+export const PROBE_CACHE_MS = 10_000;
+
+export interface DriverSelectorOptions {
+  /** 기본 PROBE_CACHE_MS. 0 이면 겹친 호출만 함께 기다리고 결과는 다시 쓰지 않는다 */
+  cacheMs?: number;
+  /** 테스트에서 바꾼다 */
+  now?: () => number;
+}
+
+/**
+ * direct 가 되면 direct, 아니면 vm, 둘 다 안 되면 null. prefer 를 주면 그 드라이버만(쓸 수 없으면 null). 두 드라이버를 모두 점검한다 (doctor 가 둘 다 보여 준다).
+ * 점검은 바깥 명령(docker, qemu --version, Windows 의 PowerShell)을 띄워 몇 초가 걸릴 수 있다 — 두 드라이버를 함께 점검하고,
+ * 겹친 호출(홈의 runtime.status 와 runtime.probe)은 같은 점검을 기다리며, 끝난 결과는 cacheMs 동안 다시 쓴다.
+ */
+export function createDriverSelector(
+  drivers: {
+    direct: RuntimeDriver;
+    vm: RuntimeDriver;
+  },
+  { cacheMs = PROBE_CACHE_MS, now = Date.now }: DriverSelectorOptions = {}
+): DriverSelector {
+  let pending: Promise<[DriverProbe, DriverProbe]> | undefined;
+  let last: { at: number; probes: [DriverProbe, DriverProbe] } | undefined;
+
+  function probeAll(): Promise<[DriverProbe, DriverProbe]> {
+    if (last && now() - last.at < cacheMs) return Promise.resolve(last.probes);
+    pending ??= Promise.all([drivers.direct.probe(), drivers.vm.probe()])
+      .then((probes) => {
+        last = { at: now(), probes };
+        return probes;
+      })
+      .finally(() => {
+        pending = undefined;
+      });
+    return pending;
+  }
+
   return {
     async select(prefer) {
-      const probes = [await drivers.direct.probe(), await drivers.vm.probe()];
-      const [direct, vm] = probes as [DriverProbe, DriverProbe];
+      const [direct, vm] = await probeAll();
+      // 부른 쪽이 고쳐도 기억한 결과가 바뀌지 않게 새 배열로
+      const probes = [direct, vm];
       if (prefer) {
         const wanted = prefer === 'direct' ? direct : vm;
         return { driver: wanted.usable ? drivers[prefer] : null, probes };

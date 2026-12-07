@@ -5,10 +5,17 @@ import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import type { ArtifactSpec } from '../api/artifacts.ts';
 import type { CaptureResult, HostSystem } from '../api/system.ts';
+import { syncCapture, type AsyncCapture } from '../host/capture.ts';
 import { checkHost, formatChecks, type Check } from '../host/doctor.ts';
 import { bindWarning, envFileOf, fail, type EnvValues } from './config.ts';
 import { fetchIrisApk, irisApkSpec } from './iris-apk.ts';
-import { forwardLoopback, type LoopbackForward } from './loopback.ts';
+import {
+  adbSessionOff,
+  adbSessionOn,
+  ensureAdbKey,
+  sessionId,
+} from './adb-key.ts';
+import { forwardLoopback } from './loopback.ts';
 
 const VOLUME = 'iris-box_android-data';
 // backup/restore 의 도우미 컨테이너. 태그가 아니라 digest(여러 CPU 구조를 담은 목록의 digest)로 고정한다.
@@ -32,7 +39,8 @@ const logCommand = (android: boolean) =>
     ? 'logcat -d -t 300'
     : `if [ -f ${IRIS_LOG} ]; then tail -n 200 ${IRIS_LOG}; else echo "아직 Iris-EX 로그가 없습니다 (카카오톡 설치·로그인 뒤에 Iris-EX 가 뜹니다)."; fi`;
 
-// 컨테이너 안의 adbd 가 듣는 포트. 호스트로 내보내지 않고(compose.yaml), 화면 보기 동안만 127.0.0.1 중계로 잇는다.
+// 컨테이너 안의 adbd 가 듣는 포트. 호스트로 내보내지 않고(compose.yaml), adbd 는 화면 보기 동안만 켜며
+// 그동안만 127.0.0.1 중계로 잇는다. 이 설치의 키로만 붙는다(ro.adb.secure=1, adb-key.ts).
 export const ADB_PORT = 5555;
 const IPV4 = /^\d{1,3}(\.\d{1,3}){3}$/;
 
@@ -54,11 +62,24 @@ export interface DirectDriverOptions {
   irisApk?: ArtifactSpec;
   /** 기본: sys.run */
   runLong?: LongRunner;
+  /**
+   * 점검(detect)·상태(status)가 짧은 docker 명령을 기다리는 방법. 기본: sys.capture (이벤트 루프를 막는다 — CLI).
+   * 데스크톱 백엔드는 막지 않는 것(processCapture)을 넣는다
+   */
+  capture?: AsyncCapture;
   /** openAdb 의 127.0.0.1 중계 (테스트에서 바꾼다) */
   forward?: typeof forwardLoopback;
 }
 
 /** 안드로이드 쪽에서 본 상태 (켜져 있을 때만 채운다) */
+/** 화면 보기 동안만 열린 adb (127.0.0.1 중계 + 이 설치의 키) */
+export interface DirectAdbLease {
+  readonly port: number;
+  readonly keyFile: string;
+  /** 중계를 닫고 안드로이드의 adbd 를 끈다. 여러 번 불러도 된다 */
+  close(): Promise<void>;
+}
+
 export interface DirectStatus {
   running: boolean;
   booted?: boolean;
@@ -81,6 +102,7 @@ export function createDirectDriver(
 
   const runLong: LongRunner =
     options.runLong ?? (async (cmd, args) => sys.run(cmd, args));
+  const capture = options.capture ?? syncCapture(sys);
   const composeArgs = (args: readonly string[]) => [
     'compose',
     '-f',
@@ -97,26 +119,26 @@ export function createDirectDriver(
   ) => runLong('docker', composeArgs(args), onLine);
   const containerName = (config: Readonly<EnvValues>) =>
     config.IRIS_BOX_NAME || 'iris-box';
+  const execArgs = (config: Readonly<EnvValues>, shellCommand: string) => [
+    'exec',
+    containerName(config),
+    '/system/bin/sh',
+    '-c',
+    shellCommand,
+  ];
   const android = (
     config: Readonly<EnvValues>,
     shellCommand: string
-  ): CaptureResult =>
-    sys.capture('docker', [
-      'exec',
-      containerName(config),
-      '/system/bin/sh',
-      '-c',
-      shellCommand,
-    ]);
-  const isRunning = (config: Readonly<EnvValues>) => {
-    const r = sys.capture('docker', [
-      'inspect',
-      '-f',
-      '{{.State.Running}}',
-      containerName(config),
-    ]);
-    return r.ok && r.out === 'true';
-  };
+  ): CaptureResult => sys.capture('docker', execArgs(config, shellCommand));
+  const inspectArgs = (config: Readonly<EnvValues>) => [
+    'inspect',
+    '-f',
+    '{{.State.Running}}',
+    containerName(config),
+  ];
+  const running = (r: CaptureResult) => r.ok && r.out === 'true';
+  const isRunning = (config: Readonly<EnvValues>) =>
+    running(sys.capture('docker', inspectArgs(config)));
   const requireRunning = (config: Readonly<EnvValues>) => {
     if (!isRunning(config))
       fail('컨테이너가 꺼져 있습니다. `iris-box up` 으로 켜세요.');
@@ -166,8 +188,8 @@ export function createDirectDriver(
     stopCleanlyLong,
 
     /** 이 컴퓨터에서 쓸 수 있는가. 설정은 바깥으로 열린 주소 경고에만 쓴다 */
-    detect(config: Readonly<EnvValues>): Check[] {
-      const checks = checkHost(sys);
+    async detect(config: Readonly<EnvValues>): Promise<Check[]> {
+      const checks = await checkHost(sys, capture);
       const warning = bindWarning(config);
       if (warning)
         checks.push({ level: 'warn', title: '열린 주소', detail: warning });
@@ -200,7 +222,7 @@ export function createDirectDriver(
       onLine?: (line: string) => void
     ): Promise<number> {
       if (!config.IRIS_TOKEN) fail(NO_TOKEN, 'config');
-      const checks = checkHost(sys);
+      const checks = await checkHost(sys, capture);
       if (checks.some((c) => c.level === 'fail')) {
         sys.out(formatChecks(checks));
         fail(
@@ -244,22 +266,27 @@ export function createDirectDriver(
       return code === 0 ? compose(['start']) : code;
     },
 
-    status(config: Readonly<EnvValues>): DirectStatus {
-      if (!isRunning(config)) return { running: false };
-      const booted = android(config, 'getprop sys.boot_completed').out === '1';
-      const kakao = android(
-        config,
-        'dumpsys package com.kakao.talk | grep -m1 versionName'
-      ).out.replace(/^\s*versionName=/, '');
-      // grep -c 는 개수를 찍는다. 명령이 실패해 출력이 비었을 때 "있음"으로 잘못 읽지 않도록 숫자로 판단한다.
-      const loggedIn =
-        Number(
-          android(
-            config,
-            'ls /data/data/com.kakao.talk/databases 2>/dev/null | grep -c KakaoTalk.db'
-          ).out
-        ) > 0;
-      return { running: true, booted, kakao, loggedIn };
+    /** 켜져 있는가, 켜져 있으면 안드로이드 쪽 상태. 명령은 capture 로 기다린다 (데스크톱에서 이벤트 루프를 막지 않게) */
+    async status(config: Readonly<EnvValues>): Promise<DirectStatus> {
+      if (!running(await capture('docker', inspectArgs(config))))
+        return { running: false };
+      const inAndroid = (shellCommand: string) =>
+        capture('docker', execArgs(config, shellCommand));
+      // 세 가지는 서로 기다릴 까닭이 없다
+      const [boot, version, databases] = await Promise.all([
+        inAndroid('getprop sys.boot_completed'),
+        inAndroid('dumpsys package com.kakao.talk | grep -m1 versionName'),
+        // grep -c 는 개수를 찍는다. 명령이 실패해 출력이 비었을 때 "있음"으로 잘못 읽지 않도록 숫자로 판단한다.
+        inAndroid(
+          'ls /data/data/com.kakao.talk/databases 2>/dev/null | grep -c KakaoTalk.db'
+        ),
+      ]);
+      return {
+        running: true,
+        booted: boot.out === '1',
+        kakao: version.out.replace(/^\s*versionName=/, ''),
+        loggedIn: Number(databases.out) > 0,
+      };
     },
 
     /** 카카오톡 APK 를 설치하고, 설치된 것이 카카오톡인지 확인한다 */
@@ -358,12 +385,15 @@ export function createDirectDriver(
     },
 
     /**
-     * 컨테이너의 adbd 로 이어지는 중계를 127.0.0.1 의 빈 포트에 연다 (화면 보기 동안만). close 하면 닫힌다.
-     * 포트를 docker 로 내보내지 않는 이유: 켜진 컨테이너에는 포트를 더할 수 없고, 늘 열어 두면 adb(인증 없는 root 셸)가
-     * 화면을 보지 않을 때도 열려 있게 된다. 중계는 이 프로세스 안에 있어 프로세스가 끝나면 함께 사라진다.
+     * 컨테이너의 adbd 를 켜고, 그리로 이어지는 중계를 127.0.0.1 의 빈 포트에 연다 (화면 보기 동안만). close 하면 둘 다 닫는다.
+     * adbd 는 이 설치의 키로만 붙게 한다 (adb_keys 를 이 키 한 줄로 덮어쓴다 — adb-key.ts).
+     * 포트를 docker 로 내보내지 않는 이유: 켜진 컨테이너에는 포트를 더할 수 없고, 늘 열어 두면 화면을 보지 않을 때도
+     * 열려 있게 된다. 중계는 이 프로세스 안에 있어 프로세스가 끝나면 함께 사라진다.
      */
-    async openAdb(config: Readonly<EnvValues>): Promise<LoopbackForward> {
+    async openAdb(config: Readonly<EnvValues>): Promise<DirectAdbLease> {
       requireRunning(config);
+      const key = ensureAdbKey(home);
+      const id = sessionId();
       const r = sys.capture('docker', [
         'inspect',
         '-f',
@@ -372,7 +402,47 @@ export function createDirectDriver(
       ]);
       const ip = r.out.split(/\s+/).find((a) => IPV4.test(a));
       if (!ip) fail('컨테이너의 내부 주소를 찾지 못해 adb 를 열 수 없습니다.');
-      return (options.forward ?? forwardLoopback)({ host: ip, port: ADB_PORT });
+      const on = sys.capture(
+        'docker',
+        [
+          'exec',
+          '-i',
+          containerName(config),
+          '/system/bin/sh',
+          '-c',
+          adbSessionOn(id),
+        ],
+        { input: `${key.publicKey}\n` }
+      );
+      // 키를 넣다 실패했어도 adbd 가 켜졌을 수 있으니 끄고 멈춘다
+      const adbdOff = () => android(config, adbSessionOff(id));
+      if (!on.ok) {
+        adbdOff();
+        fail(
+          `안드로이드의 adb 를 켜지 못했습니다${on.err ? `: ${on.err.split('\n')[0]}` : '.'}`
+        );
+      }
+      let forward;
+      try {
+        forward = await (options.forward ?? forwardLoopback)({
+          host: ip,
+          port: ADB_PORT,
+        });
+      } catch (error) {
+        adbdOff();
+        throw error;
+      }
+      const relay = forward;
+      let closed: Promise<void> | undefined;
+      return {
+        port: relay.port,
+        keyFile: key.keyFile,
+        close: () =>
+          // 중계를 닫다 실패해도 adbd 는 끈다. 그 사이 컨테이너를 껐으면 adbd 도 이미 없다 (다음 부팅은 꺼진 채로 뜬다)
+          (closed ??= relay.close().finally(() => {
+            adbdOff();
+          })),
+      };
     },
 
     /** 로그인 상태 포함 전체 백업. 만든 파일의 절대 경로 */

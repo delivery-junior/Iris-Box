@@ -299,7 +299,7 @@ describe("runtime.up → 'local' 접속 정보", () => {
     expect(await h.secrets.get(SECRET)).toBeUndefined();
   });
 
-  it('설정을 마련하지 못하면 상태 읽기도 그 오류로 끝나고, 다음에 다시 해 본다', async () => {
+  it('설정을 마련하지 못하면 켜기가 그 오류로 끝나고, 다음에 다시 해 본다. 점검·상태 묻기는 설정을 마련하지 않는다', async () => {
     const server = await iris();
     const { IrisBoxError } = await import('@iris-box/core');
     const local = instance(
@@ -308,15 +308,18 @@ describe("runtime.up → 'local' 접속 정보", () => {
       new IrisBoxError('config', '설정 폴더에 쓸 수 없습니다.')
     );
     const h = await start(driverAt(server.url), { instance: local });
-    // probe 는 설정 없이도 된다
+    // probe·status 는 설정 없이도 된다 — 읽기만 하는 질문이 설정 파일·접속 토큰을 만들지 않는다
     resultOf(await h.call('runtime.probe'));
+    expect(resultOf(await h.call('runtime.status'))).toMatchObject({
+      phase: 'stopped',
+    });
     expect(local.calls).toBe(0);
-    const frame = await h.call('runtime.status');
+    const frame = await h.call('runtime.up');
     expect(frame).toMatchObject({
       ok: false,
       error: { code: 'config', message: '설정 폴더에 쓸 수 없습니다.' },
     });
-    await h.call('runtime.status');
+    await h.call('runtime.up');
     expect(local.calls).toBe(2);
   });
 
@@ -333,14 +336,17 @@ describe("runtime.up → 'local' 접속 정보", () => {
       },
     };
     const h = await start(driverAt(server.url), { instance: local });
+    // 켜기와 화면 열기가 함께 설정을 기다린다 (화면 열기는 켜지기 전이라 notReady 로 끝나도 된다)
     const both = Promise.all([
-      h.call('runtime.status'),
-      h.call('runtime.status'),
+      h.call('runtime.up'),
+      h.call('runtime.openScreen'),
     ]);
     await new Promise((resolve) => setTimeout(resolve, 20));
     release();
-    for (const frame of await both) resultOf(frame);
-    expect(calls).toBe(1);
+    const [up] = await both;
+    resultOf(up);
+    // 설정 마련 한 번 + 켠 뒤 'local' 등록에서 같은 토큰을 한 번 더 읽는다
+    expect(calls).toBe(2);
   });
 
   it('켠 뒤 상태를 읽지 못하면 starting 에 머물지 않고 error', async () => {
@@ -365,8 +371,13 @@ describe("runtime.up → 'local' 접속 정보", () => {
     const h = await start(driverAt(server.url), { instance: local });
     await h.call('runtime.probe');
     await h.call('runtime.status');
+    expect(local.calls).toBe(0);
+    resultOf(await h.call('runtime.up'));
+    // 설정 마련 한 번 + 'local' 등록
+    expect(local.calls).toBe(2);
+    resultOf(await h.call('runtime.down'));
     await h.call('runtime.status');
-    expect(local.calls).toBe(1);
+    expect(local.calls).toBe(2);
   });
 
   it('instance 가 없으면 설정을 만들지도 등록하지도 않는다', async () => {
