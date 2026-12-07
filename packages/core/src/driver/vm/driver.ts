@@ -20,7 +20,13 @@ import {
 } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import type { ArtifactSpec } from '../../api/artifacts.ts';
+import type { ProgressListener } from '../../api/driver.ts';
+import {
+  createArtifactStore,
+  type LocalArtifactStore,
+} from '../../artifacts/store.ts';
 import type { ConnectTarget, HostSystem } from '../../api/system.ts';
+import { syncCapture, type AsyncCapture } from '../../host/capture.ts';
 import type { Check } from '../../host/doctor.ts';
 import { irisEndpoint } from '../../host/paths.ts';
 import { bindWarning, fail, type EnvValues } from '../config.ts';
@@ -28,6 +34,7 @@ import {
   androidStatus,
   bringUp,
   installKakao,
+  sh,
   type AndroidStatus,
 } from './flows.ts';
 import { fetchIrisApk, irisApkSpec } from '../iris-apk.ts';
@@ -45,14 +52,21 @@ import {
   DEFAULTS,
   GUEST_ADB_PORT,
   GUEST_ANDROID_EXEC,
-  GUEST_FILES,
   HOSTS,
   type ArchSpec,
   type HostSpec,
 } from './platform.ts';
 import { NETDEV_ID, qemuArgs, type QemuControl } from './qemu.ts';
 import { freeLoopbackPort, LOOPBACK } from '../loopback.ts';
+import {
+  adbSessionOff,
+  adbSessionOn,
+  ensureAdbKey,
+  sessionId,
+} from '../adb-key.ts';
 import { tarArchive } from './tar.ts';
+import { createVmTools, type QemuTools } from './tools.ts';
+import { WHPX_TEXT, enableWhpx, probeWhpx } from './accel.ts';
 import {
   backupMeta,
   backupMismatches,
@@ -83,13 +97,22 @@ export interface VmDriverOptions {
   pingTimeoutMs?: number;
   /** 내려받을 Iris-EX APK (기본: artifacts 목록의 고정 값) */
   irisApk?: ArtifactSpec;
+  /** QEMU·게스트 이미지를 받아 두는 곳 (기본: <home>/artifacts 에 앱의 목록) */
+  artifacts?: LocalArtifactStore;
   /** openAdb 가 고르는 127.0.0.1 빈 포트 (테스트에서 바꾼다) */
   freePort?: () => Promise<number>;
+  /**
+   * 점검(detect)과 QEMU 찾기가 짧은 명령(qemu --version, PowerShell, sysctl)을 기다리는 방법. 기본: sys.capture
+   * (이벤트 루프를 막는다 — CLI). 데스크톱 백엔드는 막지 않는 것(processCapture)을 넣는다
+   */
+  capture?: AsyncCapture;
 }
 
-/** 화면 보기 동안만 열린 adb 포트 */
+/** 화면 보기 동안만 열린 adb 포트 (+ 이 설치의 키) */
 export interface VmAdbForward {
   readonly port: number;
+  readonly keyFile: string;
+  /** 포트 전달을 빼고 안드로이드의 adbd 를 끈다. 여러 번 불러도 된다 */
   close(): Promise<void>;
 }
 
@@ -114,10 +137,20 @@ export function createVmDriver(
   {
     pingTimeoutMs = PING_TIMEOUT_MS,
     irisApk: apkSpec = irisApkSpec(),
+    artifacts,
     freePort = freeLoopbackPort,
+    capture = syncCapture(sys),
   }: VmDriverOptions = {}
 ) {
   const dir = join(home, 'vm');
+  const store =
+    artifacts ??
+    createArtifactStore({
+      dir: join(home, 'artifacts'),
+      platform: sys.platform,
+      arch: sys.arch,
+      fetch: sys.fetch,
+    });
   const host: HostSpec | undefined = HOSTS[sys.platform];
   const arch: ArchSpec | undefined = host?.arches.includes(sys.arch)
     ? ARCHES[sys.arch]
@@ -138,37 +171,15 @@ export function createVmDriver(
     apk: join(home, 'Iris-EX.apk'),
   };
 
-  const guestDir = (config: Readonly<EnvValues>) =>
-    resolve(
-      config.IRIS_BOX_VM_GUEST ||
-        sys.env.IRIS_BOX_VM_GUEST ||
-        join(dir, 'guest')
-    );
+  const tools =
+    host && arch
+      ? createVmTools({ sys, host, arch, store, vmDir: dir, capture })
+      : undefined;
 
-  /** PATH, 그다음 운영체제별로 알려진 설치 폴더에서 실행 파일을 찾는다. */
-  function find(
-    spec: HostSpec,
-    name: string
-  ): { path: string; version: string } | null {
-    for (const candidate of [
-      name,
-      ...spec.searchDirs.map((d) => join(d, name)),
-    ]) {
-      const r = sys.capture(`${candidate}${spec.exe}`, ['--version']);
-      if (r.ok)
-        return {
-          path: `${candidate}${spec.exe}`,
-          version: r.out.split('\n')[0] as string,
-        };
-    }
-    return null;
-  }
-
-  function accelProblem(
-    spec: HostSpec,
-    qemu: { path: string } | null
-  ): string | null {
-    const probe = spec.probe;
+  /** 가속을 쓸 수 없는 까닭 (쓸 수 있으면 null) */
+  async function accelProblem(
+    probe: Exclude<HostSpec['probe'], { kind: 'whpx' }>
+  ): Promise<string | null> {
     if (probe.kind === 'device') {
       if (!sys.fs.existsSync(probe.path)) return probe.missing;
       try {
@@ -178,10 +189,7 @@ export function createVmDriver(
       }
       return null;
     }
-    const r =
-      probe.kind === 'qemu'
-        ? sys.capture((qemu as { path: string }).path, probe.args)
-        : sys.capture(probe.cmd, probe.args);
+    const r = await capture(probe.cmd, probe.args);
     return r.ok && r.out.split(/\s+/).includes(probe.expect)
       ? null
       : probe.missing;
@@ -371,21 +379,54 @@ export function createVmDriver(
     return fail(`${prefix}: ${(e as Error).message}`);
   };
 
-  function requireTools(): {
-    qemu: { path: string };
-    img: { path: string };
-    host: HostSpec;
-    arch: ArchSpec;
-  } {
-    if (!arch || !host)
+  /** 켜기·준비에 쓸 것. 이 환경을 지원하지 않으면 IrisBoxError('host') */
+  function supported() {
+    if (!arch || !host || !tools)
       fail(
         `vm 드라이버는 이 환경(${sys.platform} ${sys.arch})을 아직 지원하지 않습니다.`,
         'host'
       );
-    const qemu = find(host, arch.qemu);
-    const img = find(host, 'qemu-img');
-    if (!qemu || !img) fail(`QEMU 가 없습니다. ${host.install}`, 'host');
-    return { qemu, img, host, arch };
+    return { host, arch, tools };
+  }
+
+  /** 이미 받았거나 설치된 QEMU (받지 않는다 — 받기는 prepare 가 한다) */
+  async function installedQemu(config: Readonly<EnvValues>) {
+    const { host: h, arch: a, tools: t } = supported();
+    const qemu = await t.locateQemu(config);
+    if (!qemu.tools)
+      fail(
+        qemu.problem ??
+          'QEMU 를 아직 받지 않았습니다. 먼저 `iris-box up` 으로 준비하세요.',
+        'host'
+      );
+    return { qemu: qemu.tools, host: h, arch: a, tools: t };
+  }
+
+  /** 백업·되돌리기에 쓸 qemu-img (게스트 이미지는 필요 없다 — 켜 본 적이 있으면 이미 있다) */
+  async function requireTools(config: Readonly<EnvValues>): Promise<{
+    img: QemuTools['img'];
+    arch: ArchSpec;
+  }> {
+    const { qemu, arch: a } = await installedQemu(config);
+    return { img: qemu.img, arch: a };
+  }
+
+  /** 켜기 직전: 이미 있는 QEMU·게스트 이미지 */
+  async function ready(config: Readonly<EnvValues>): Promise<{
+    qemu: QemuTools['qemu'];
+    guest: string;
+    host: HostSpec;
+    arch: ArchSpec;
+  }> {
+    const { qemu, host: h, arch: a, tools: t } = await installedQemu(config);
+    const guest = t.locateGuest(config);
+    if (!guest.tools)
+      fail(
+        guest.problem ??
+          '게스트 이미지를 아직 받지 않았습니다. 먼저 `iris-box up` 으로 준비하세요.',
+        'host'
+      );
+    return { qemu: qemu.qemu, guest: guest.tools, host: h, arch: a };
   }
 
   const driver = {
@@ -393,7 +434,7 @@ export function createVmDriver(
     paths,
 
     /** 이 컴퓨터에서 vm 드라이버를 쓸 수 있는가 */
-    detect(config: Readonly<EnvValues>): Check[] {
+    async detect(config: Readonly<EnvValues>): Promise<Check[]> {
       const checks: Check[] = [];
       const add = (level: Check['level'], title: string, detail: string) =>
         checks.push({ level, title, detail });
@@ -405,39 +446,50 @@ export function createVmDriver(
         );
         return checks;
       }
-      const qemu = find(host, arch.qemu);
-      const img = find(host, 'qemu-img');
-      if (qemu && img) add('ok', 'QEMU', qemu.version);
-      else
-        add(
-          'fail',
-          'QEMU',
-          `${qemu ? 'qemu-img' : arch.qemu} 명령이 없습니다. ${host.install}`
-        );
-
-      const accel = config.IRIS_BOX_VM_ACCEL;
-      if (accel && accel !== host.accel) {
+      const t = tools as NonNullable<typeof tools>;
+      const h = host;
+      /** 가속 점검 한 줄 (QEMU 찾기와 함께 기다린다 — 둘 다 바깥 명령을 띄운다) */
+      async function accelCheck(): Promise<Check> {
+        const line = (level: Check['level'], detail: string): Check => ({
+          level,
+          title: '가상화 가속',
+          detail,
+        });
+        const accel = config.IRIS_BOX_VM_ACCEL;
         // 시험용: IRIS_BOX_VM_ACCEL=tcg 처럼 바꾸면 가속 없이 CPU 를 흉내 낸다. 켜지기는 하지만 쓸 수 없을 만큼 느리다.
-        add(
-          'warn',
-          '가상화 가속',
-          `설정(IRIS_BOX_VM_ACCEL)에 따라 ${host.accelLabel} 대신 ${accel} 을(를) 씁니다. tcg 는 가속이 없어 매우 느립니다.`
-        );
-      } else if (qemu || host.probe.kind !== 'qemu') {
-        const problem = accelProblem(host, qemu);
-        if (problem) add('fail', '가상화 가속', problem);
-        else add('ok', '가상화 가속', host.accelLabel);
+        if (accel && accel !== h.accel)
+          return line(
+            'warn',
+            `설정(IRIS_BOX_VM_ACCEL)에 따라 ${h.accelLabel} 대신 ${accel} 을(를) 씁니다. tcg 는 가속이 없어 매우 느립니다.`
+          );
+        if (h.probe.kind === 'whpx') {
+          // 확인 명령 자체가 실패하면(unknown) 막지 않고 주의만 준다 — 켜 보면 QEMU 가 알려 준다
+          const state = await probeWhpx(capture);
+          if (state === 'ready') return line('ok', h.accelLabel);
+          return line(state === 'unknown' ? 'warn' : 'fail', WHPX_TEXT[state]);
+        }
+        const problem = await accelProblem(h.probe);
+        return problem ? line('fail', problem) : line('ok', h.accelLabel);
       }
+      const [qemu, accelLine] = await Promise.all([
+        t.locateQemu(config),
+        accelCheck(),
+      ]);
+      if (qemu.tools) add('ok', 'QEMU', qemu.tools.qemu.version);
+      else if (qemu.download)
+        add('ok', 'QEMU', t.willDownload(qemu.download, 'QEMU'));
+      else add('fail', 'QEMU', qemu.problem);
+      checks.push(accelLine);
 
-      const guest = guestDir(config);
-      const missing = GUEST_FILES.filter((f) => !existsSync(join(guest, f)));
-      if (missing.length === 0) add('ok', '게스트 이미지', guest);
-      else
+      const guest = t.locateGuest(config);
+      if (guest.tools !== undefined) add('ok', '게스트 이미지', guest.tools);
+      else if (guest.download)
         add(
-          'fail',
+          'ok',
           '게스트 이미지',
-          `${guest} 에 ${missing.join(', ')} 이(가) 없습니다. 아직 배포하는 이미지가 없으므로 Linux 에서 \`vm/guest/build.sh\` 로 만든 폴더를 IRIS_BOX_VM_GUEST 로 지정하세요 (docs/DESIGN.md).`
+          t.willDownload(guest.download, '게스트 이미지')
         );
+      else add('fail', '게스트 이미지', guest.problem);
 
       if (host.control === 'tcp') {
         const risk =
@@ -479,9 +531,15 @@ export function createVmDriver(
       return host && (config.IRIS_BOX_VM_ACCEL || host.accel);
     },
 
-    /** 켜기 전에 디스크와 게스트에 넘길 파일을 준비한다 (여러 번 불러도 된다) */
-    async prepare(config: Readonly<EnvValues>): Promise<void> {
-      const { img } = requireTools();
+    /**
+     * 켜기 전에 QEMU·게스트 이미지(없으면 받는다), 디스크, 게스트에 넘길 파일을 준비한다 (여러 번 불러도 된다).
+     * onProgress: 내려받기 진행 (데스크톱). CLI 는 sys.out 의 줄로 본다
+     */
+    async prepare(
+      config: Readonly<EnvValues>,
+      onProgress?: ProgressListener
+    ): Promise<void> {
+      const { tools: t } = supported();
       if (!config.IRIS_TOKEN)
         fail(
           '설정에 접속 토큰(IRIS_TOKEN)이 없습니다. `iris-box init` 을 다시 실행하세요.',
@@ -494,11 +552,10 @@ export function createVmDriver(
           `IRIS_BOX_VM_ANDROID_IMAGE 가 이미지 이름이 아닙니다: ${JSON.stringify(androidImage)} (예: redroid/redroid:14.0.0-latest)`,
           'config'
         );
-      const guest = guestDir(config);
-      for (const f of GUEST_FILES)
-        if (!existsSync(join(guest, f)))
-          fail(`게스트 이미지 파일이 없습니다: ${join(guest, f)}`, 'host');
+      // 받는 것은 설정을 다 확인한 뒤에 한다 (설정이 틀렸으면 수십 MB 를 받기 전에 멈춘다)
       mkdirSync(dir, { recursive: true, mode: 0o700 });
+      const { img } = await t.ensureQemu(config, onProgress);
+      const guest = await t.ensureGuest(config, onProgress);
 
       // OS 디스크는 게스트 이미지 위의 덧씌움 파일이다. 이미지가 바뀌었으면(업그레이드) 버리고 다시 만든다 — 데이터 디스크는 그대로다.
       const base = join(guest, 'rootfs.qcow2');
@@ -559,9 +616,8 @@ export function createVmDriver(
 
     /** QEMU 를 띄우고 게스트 에이전트가 답할 때까지 기다린다. 이미 켜져 있었으면 false */
     async start(config: Readonly<EnvValues>): Promise<boolean> {
-      const { qemu, host: spec, arch: archSpec } = requireTools();
+      const { qemu, guest, host: spec, arch: archSpec } = await ready(config);
       if (await runningPid(config)) return false;
-      const guest = guestDir(config);
       for (const f of [paths.qmp, paths.agent, paths.pid])
         rmSync(f, { force: true });
       const args = qemuArgs({
@@ -720,6 +776,12 @@ export function createVmDriver(
     forward: (config: Readonly<EnvValues>) => irisEndpoint(config),
 
     /**
+     * 가속을 켠다 — 지금은 Windows 하이퍼바이저 플랫폼만 (UAC 창을 띄운다. 사용자가 동의한 뒤에만 부른다).
+     * 켠 뒤에는 컴퓨터를 다시 시작해야 한다. 다른 운영체제에서는 IrisBoxError('input')
+     */
+    enableAccelerator: () => enableWhpx(sys),
+
+    /**
      * 로그인 상태를 포함한 데이터 디스크 전체를 파일 하나로 (tar: 메타데이터 + data.qcow2). 만든 파일의 절대 경로.
      * 켜져 있으면 게스트 안에서 정상 종료한 뒤 묶고 다시 켠다. 백업에는 로그인 정보가 들어 있어 600 으로 만든다.
      */
@@ -738,7 +800,7 @@ export function createVmDriver(
         fail(
           '백업할 데이터 디스크(data.qcow2)가 없습니다. `iris-box up` 으로 한 번 켠 뒤에 백업하세요.'
         );
-      const { img, arch: archSpec } = requireTools();
+      const { img, arch: archSpec } = await requireTools(config);
       const wasRunning = await stopFor(config, '백업');
       // 복사본에도 로그인 정보가 들어 있다. 나만 들어갈 수 있는(700) 새 폴더 안에 만들고, 끝나면 그 폴더째 지운다
       const work = mkdtempSync(join(dirname(out), '.iris-box-backup-'));
@@ -785,7 +847,7 @@ export function createVmDriver(
           '지금 있는 안드로이드 데이터(로그인 포함)를 모두 지우고 백업으로 바꿉니다. 계속하려면 --yes 를 붙이세요.',
           'input'
         );
-      const { img, arch: archSpec } = requireTools();
+      const { img, arch: archSpec } = await requireTools(config);
       const contents = readBackup(file);
       const problems = backupMismatches(
         contents.meta,
@@ -817,12 +879,15 @@ export function createVmDriver(
     },
 
     /**
-     * 게스트의 adbd 로 가는 포트 전달을 127.0.0.1 의 빈 포트에 잠시 더한다 (QEMU 사용자 모드 네트워크의 hostfwd).
-     * close 하면 뺀다. VM 을 끄면 전달도 함께 사라진다. 꺼져 있으면 IrisBoxError('runtime').
+     * 안드로이드의 adbd 를 켜고(이 설치의 키로만 — adb-key.ts), 그리로 가는 포트 전달을 127.0.0.1 의 빈 포트에 잠시 더한다
+     * (QEMU 사용자 모드 네트워크의 hostfwd). close 하면 전달을 빼고 adbd 를 끈다. VM 을 끄면 둘 다 함께 사라진다.
+     * 꺼져 있으면 IrisBoxError('runtime').
      */
     async openAdb(config: Readonly<EnvValues>): Promise<VmAdbForward> {
       if (!(await runningPid(config)))
         fail('VM 이 꺼져 있습니다. `iris-box up` 으로 켜세요.');
+      const key = ensureAdbKey(home);
+      const id = sessionId();
       const port = await freePort();
       const rule = `tcp:${LOOPBACK}:${port}`;
       // QMP 에는 포트 전달 명령이 없어 사람용 모니터 명령(HMP)을 QMP 로 넘긴다. 성공하면 hostfwd_add 는 아무것도 찍지 않는다.
@@ -834,25 +899,51 @@ export function createVmDriver(
             fail(`VM 에 adb 포트를 열지 못했습니다: ${e.message}`)
           )) ?? ''
         ).trim();
-      // 지난 화면 보기가 닫지 못하고 끝난 전달(그 프로세스가 죽은 경우)이 남아 있으면 먼저 뺀다. 화면은 한 번에 하나만 연다
-      const usernet = await monitor('info usernet');
-      for (const [, stale] of usernet.matchAll(STALE_ADB_FORWARD))
-        await monitor(`hostfwd_remove ${NETDEV_ID} tcp:${LOOPBACK}:${stale}`);
-      const added = await monitor(
-        `hostfwd_add ${NETDEV_ID} ${rule}-:${GUEST_ADB_PORT}`
-      );
-      if (added) fail(`VM 에 adb 포트를 열지 못했습니다: ${added}`);
+      // adbd 끄기는 실패해도 넘어간다 (VM·안드로이드가 이미 꺼졌으면 adbd 도 없다)
+      const adbdOff = () =>
+        driver.exec(config, sh(adbSessionOff(id))).catch(() => undefined);
+      const on = await driver
+        .exec(config, sh(adbSessionOn(id)), { input: `${key.publicKey}\n` })
+        .catch(async (error: unknown) => {
+          // 게스트 에이전트가 중간에 끊겼어도 adbd 가 켜졌을 수 있다
+          await adbdOff();
+          throw error;
+        });
+      if (!on.ok) {
+        await adbdOff();
+        fail(
+          `안드로이드의 adb 를 켜지 못했습니다${on.err ? `: ${on.err.split('\n')[0]}` : '.'}`
+        );
+      }
+      try {
+        // 지난 화면 보기가 닫지 못하고 끝난 전달(그 프로세스가 죽은 경우)이 남아 있으면 먼저 뺀다. 화면은 한 번에 하나만 연다
+        const usernet = await monitor('info usernet');
+        for (const [, stale] of usernet.matchAll(STALE_ADB_FORWARD))
+          await monitor(`hostfwd_remove ${NETDEV_ID} tcp:${LOOPBACK}:${stale}`);
+        const added = await monitor(
+          `hostfwd_add ${NETDEV_ID} ${rule}-:${GUEST_ADB_PORT}`
+        );
+        if (added) fail(`VM 에 adb 포트를 열지 못했습니다: ${added}`);
+      } catch (error) {
+        await adbdOff();
+        throw error;
+      }
       let closed: Promise<void> | undefined;
       return {
         port,
+        keyFile: key.keyFile,
         close: () =>
           (closed ??= (async () => {
-            // 그 사이 VM 을 껐으면 전달도 이미 없다
+            // 그 사이 VM 을 껐으면 전달도 adbd 도 이미 없다
             if (!(await runningPid(config))) return;
-            const removed = await monitor(
-              `hostfwd_remove ${NETDEV_ID} ${rule}`
-            );
-            if (!/removed/.test(removed))
+            let removed;
+            try {
+              removed = await monitor(`hostfwd_remove ${NETDEV_ID} ${rule}`);
+            } finally {
+              await adbdOff();
+            }
+            // not found: 그 사이 다른 화면 보기가 이 전달을 남은 것으로 보고 이미 뺐다
+            if (!/removed|not found/.test(removed))
               fail(`VM 의 adb 포트를 닫지 못했습니다: ${removed}`);
           })()),
       };

@@ -4,11 +4,24 @@ import {
   IrisBoxError,
   type ArtifactSpec,
   type HostSystem,
+  type ProcessHost,
+  type ScreenViewer,
 } from '@iris-box/core';
-import { formatChecks, irisEndpoint } from '@iris-box/core/host';
 import {
+  createProcessHost,
+  formatChecks,
+  irisEndpoint,
+} from '@iris-box/core/host';
+import {
+  createScreenViewer,
+  type ScreenViewerOptions,
+} from '@iris-box/core/screen';
+import {
+  chooseDriver,
   createDirectDriver,
+  createDirectRuntime,
   createVmDriver,
+  createVmRuntime,
   checkedShell,
   followIrisLog,
   followLogcat,
@@ -62,10 +75,32 @@ export async function printFollow(
   return 0;
 }
 
-/** 드라이버에 넘길 것 (테스트에서 Iris-EX APK 의 고정 값을 바꾼다) */
+/** Ctrl+C(SIGINT)·SIGTERM 을 받으면 handler 를 부른다. 돌려준 함수로 그만 듣는다 */
+export type InterruptHook = (handler: () => void) => () => void;
+
+/** 명령줄의 Ctrl+C: 받는 동안은 프로세스를 바로 끝내지 않고 handler 에 맡긴다 */
+export const processInterrupts: InterruptHook = (handler) => {
+  process.on('SIGINT', handler);
+  process.on('SIGTERM', handler);
+  return () => {
+    process.off('SIGINT', handler);
+    process.off('SIGTERM', handler);
+  };
+};
+
+/** 드라이버·화면 보기에 넘길 것 (테스트에서 Iris-EX APK 의 고정 값, 자식 프로세스, 신호를 바꾼다) */
 export interface CommandDeps {
   irisApk?: ArtifactSpec;
+  /** scrcpy 를 띄울 곳 (기본: createProcessHost) */
+  processes?: ProcessHost;
+  /** 화면 보기 (기본: createScreenViewer) */
+  screenViewer?: (options: ScreenViewerOptions) => ScreenViewer;
+  /** Ctrl+C 받기 (기본: processInterrupts) */
+  interrupts?: InterruptHook;
 }
+
+const NO_SCRCPY =
+  'scrcpy 를 찾지 못했습니다. 설치하세요 (예: sudo apt install scrcpy · brew install scrcpy · https://github.com/Genymobile/scrcpy).';
 
 export function createCommands(deps: CommandDeps = {}): CliCommands {
   const direct = ({ sys, home }: CliContext) =>
@@ -74,8 +109,8 @@ export function createCommands(deps: CommandDeps = {}): CliCommands {
     /** 두 드라이버를 모두 점검하고 어느 쪽을 쓸 수 있는지 알려 준다. 둘 다 안 되면 1. */
     async doctor({ sys, home }) {
       const config = peekConfig(home);
-      const host = createDirectDriver(sys, home).detect(config);
-      const viaVm = createVmDriver(sys, home).detect(config);
+      const host = await createDirectDriver(sys, home).detect(config);
+      const viaVm = await createVmDriver(sys, home).detect(config);
       const pick = recommendDriver({ direct: host, vm: viaVm });
       sys.out(
         '■ direct 드라이버 — 이 컴퓨터의 Docker 로 안드로이드 컨테이너를 바로 실행'
@@ -131,7 +166,7 @@ export function createCommands(deps: CommandDeps = {}): CliCommands {
     async status(ctx) {
       const { sys } = ctx;
       const config = load(ctx);
-      const s = direct(ctx).status(config);
+      const s = await direct(ctx).status(config);
       if (!s.running) {
         sys.out('컨테이너: 꺼짐');
         return 0;
@@ -186,6 +221,55 @@ export function createCommands(deps: CommandDeps = {}): CliCommands {
 
     async shell(ctx) {
       return direct(ctx).shell(load(ctx));
+    },
+
+    /**
+     * 안드로이드 화면을 scrcpy 창으로 연다 (로그인처럼 사람이 직접 해야 하는 일). 창을 닫거나 Ctrl+C 로 끝난다.
+     * adb 는 보는 동안만 127.0.0.1 에, 이 설치의 키로만 연다 — 드라이버의 openAdb 와 화면 보기(core/screen)가 맡는다.
+     */
+    async screen(ctx) {
+      const { sys, home } = ctx;
+      load(ctx);
+      const driver =
+        chooseDriver(ctx.driverFlag, sys.env, peekConfig(home)) === 'vm'
+          ? createVmRuntime(sys, home, deps)
+          : createDirectRuntime(sys, home, deps);
+      const viewer = (deps.screenViewer ?? createScreenViewer)({
+        system: sys,
+        processes: deps.processes ?? createProcessHost(),
+      });
+      if (!(await viewer.available())) fail(NO_SCRCPY);
+      // Ctrl+C: 바로 끝나지 않고 scrcpy 를 닫은 뒤 adb 까지 닫고 끝난다 (그래야 adbd 가 꺼진다).
+      // 여는 중에 받아도 열린 뒤 바로 닫는다. 닫다 실패하면 기다리지 않고 알린다 (멈춘 채 남지 않게).
+      let session: Awaited<ReturnType<typeof viewer.open>> | undefined;
+      let interrupted = false;
+      let closeFailed!: (error: unknown) => void;
+      const closeError = new Promise<never>((_, reject) => {
+        closeFailed = reject;
+      }).catch((error: unknown) =>
+        fail(
+          `화면 보기를 닫지 못했습니다: ${(error as Error).message} — adb 가 켜진 채 남았을 수 있습니다. 화면을 한 번 더 열었다 닫으면 꺼집니다.`
+        )
+      );
+      // 화면이 먼저 닫힌 뒤의 실패는 기다리는 쪽이 없다
+      closeError.catch(() => undefined);
+      const closeNow = (open: NonNullable<typeof session>) => {
+        open.close().catch(closeFailed);
+      };
+      const stop = (deps.interrupts ?? processInterrupts)(() => {
+        interrupted = true;
+        if (session) closeNow(session);
+      });
+      try {
+        session = await viewer.open(driver);
+        if (interrupted) closeNow(session);
+        else sys.out('화면을 열었습니다. 창을 닫거나 Ctrl+C 로 끝냅니다.');
+        await Promise.race([session.closed, closeError]);
+      } finally {
+        stop();
+      }
+      sys.out('화면 보기를 닫았습니다.');
+      return 0;
     },
 
     async 'iris-restart'(ctx) {

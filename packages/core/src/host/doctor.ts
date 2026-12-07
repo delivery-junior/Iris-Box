@@ -3,6 +3,7 @@
 import { gunzipSync } from 'node:zlib';
 import type { CheckLevel, HostCheck } from '../api/driver.ts';
 import type { HostFs, System } from '../api/system.ts';
+import { syncCapture, type AsyncCapture } from './capture.ts';
 
 /** 점검이 쓰는 실행 환경의 부분 */
 export interface ProbeSystem {
@@ -36,12 +37,22 @@ export interface HostFacts {
   natModuleLoaded?: boolean;
 }
 
-/** 호스트에서 사실을 모은다. 실패한 항목은 null. */
-export function probeHost(sys: ProbeSystem): HostFacts {
-  const docker = sys.capture('docker', [
-    'info',
-    '--format',
-    '{{.OperatingSystem}}|{{.KernelVersion}}|{{.Architecture}}',
+/**
+ * 호스트에서 사실을 모은다. 실패한 항목은 null.
+ * capture: 명령을 기다리는 방법 (기본: sys.capture. 데스크톱 백엔드는 이벤트 루프를 막지 않는 것을 준다 — capture.ts)
+ */
+export async function probeHost(
+  sys: ProbeSystem,
+  capture: AsyncCapture = syncCapture(sys)
+): Promise<HostFacts> {
+  // 서로 기다릴 까닭이 없는 두 docker 명령은 함께 띄운다
+  const [docker, compose] = await Promise.all([
+    capture('docker', [
+      'info',
+      '--format',
+      '{{.OperatingSystem}}|{{.KernelVersion}}|{{.Architecture}}',
+    ]),
+    capture('docker', ['compose', 'version']),
   ]);
   const facts: HostFacts = {
     platform: sys.platform,
@@ -49,12 +60,11 @@ export function probeHost(sys: ProbeSystem): HostFacts {
     dockerInstalled: !docker.missing,
     dockerReachable: docker.ok,
     dockerError: docker.ok ? null : docker.err.split('\n')[0] || null,
-    composeAvailable: false,
+    composeAvailable: compose.ok,
   };
   if (docker.ok)
     [facts.dockerOs, facts.dockerKernel, facts.dockerArch] =
       docker.out.split('|');
-  facts.composeAvailable = sys.capture('docker', ['compose', 'version']).ok;
 
   if (sys.platform === 'linux') {
     const read = (p: string): string | null => {
@@ -67,7 +77,7 @@ export function probeHost(sys: ProbeSystem): HostFacts {
     facts.filesystems = read('/proc/filesystems');
     facts.binderDevice =
       sys.fs.existsSync('/dev/binder') || sys.fs.existsSync('/dev/binderfs');
-    const page = sys.capture('getconf', ['PAGESIZE']);
+    const page = await capture('getconf', ['PAGESIZE']);
     facts.pageSize = page.ok ? Number(page.out) : null;
     try {
       facts.kernelConfig = gunzipSync(
@@ -205,8 +215,11 @@ export function evaluateHost(f: HostFacts): Check[] {
   return checks;
 }
 
-export function checkHost(sys: ProbeSystem): Check[] {
-  return evaluateHost(probeHost(sys));
+export async function checkHost(
+  sys: ProbeSystem,
+  capture?: AsyncCapture
+): Promise<Check[]> {
+  return evaluateHost(await probeHost(sys, capture));
 }
 
 const MARK: Record<CheckLevel, string> = {

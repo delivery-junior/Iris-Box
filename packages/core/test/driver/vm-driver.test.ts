@@ -57,9 +57,9 @@ const after = (args: readonly string[], flag: string) =>
   args[args.indexOf(flag) + 1];
 const pingOnly = { 'guest-ping': () => ({}), 'guest-set-time': () => ({}) };
 
-it('detect: Linux x86_64 + KVM + QEMU + 게스트 이미지가 있으면 통과 (번역기 주의만)', () => {
+it('detect: Linux x86_64 + KVM + QEMU + 게스트 이미지가 있으면 통과 (번역기 주의만)', async () => {
   const { sys, driver } = make();
-  const checks = driver.detect({});
+  const checks = await driver.detect({});
   assert.deepEqual(levels(checks), {
     QEMU: 'ok',
     '가상화 가속': 'ok',
@@ -72,21 +72,21 @@ it('detect: Linux x86_64 + KVM + QEMU + 게스트 이미지가 있으면 통과 
   assert.equal(driver.name, 'vm');
 });
 
-it('detect: 지원하지 않는 운영체제·CPU 구조', () => {
+it('detect: 지원하지 않는 운영체제·CPU 구조', async () => {
   for (const opts of <VmSysOptions[]>[
     { platform: 'freebsd' },
     { arch: 'riscv64' },
     { platform: 'win32', arch: 'arm64' },
   ]) {
-    const checks = make(opts).driver.detect({});
+    const checks = await make(opts).driver.detect({});
     assert.equal(checks.length, 1);
     assert.equal(checks[0]!.level, 'fail');
     assert.match(checks[0]!.detail, /아직 지원하지 않습니다/);
   }
 });
 
-it('detect: QEMU 또는 qemu-img 가 없으면 설치 방법을 알려 준다', () => {
-  const noQemu = make({
+it('detect: QEMU 또는 qemu-img 가 없으면 설치 방법을 알려 준다', async () => {
+  const noQemu = await make({
     capture: (cmd) => (cmd.startsWith('qemu-system') ? missing() : null),
   }).driver.detect({});
   assert.equal(levels(noQemu).QEMU, 'fail');
@@ -94,23 +94,23 @@ it('detect: QEMU 또는 qemu-img 가 없으면 설치 방법을 알려 준다', 
     noQemu[0]!.detail,
     /qemu-system-x86_64 명령이 없습니다.*apt install/
   );
-  const noImg = make({
+  const noImg = await make({
     capture: (cmd) => (cmd === 'qemu-img' ? missing() : null),
   }).driver.detect({});
   assert.match(noImg[0]!.detail, /qemu-img 명령이 없습니다/);
 });
 
-it('detect: /dev/kvm 이 없거나 권한이 없으면 불가', () => {
-  const none = make({ kvm: 'none' }).driver.detect({});
+it('detect: /dev/kvm 이 없거나 권한이 없으면 불가', async () => {
+  const none = await make({ kvm: 'none' }).driver.detect({});
   assert.equal(levels(none)['가상화 가속'], 'fail');
   assert.match(none[1]!.detail, /\/dev\/kvm 이 없습니다/);
-  const denied = make({ kvm: 'denied' }).driver.detect({});
+  const denied = await make({ kvm: 'denied' }).driver.detect({});
   assert.match(denied[1]!.detail, /권한이 없습니다.*usermod -aG kvm/);
 });
 
-it('detect: 게스트 이미지가 없으면 빠진 파일과 만드는 방법을 알려 준다. 위치는 설정 > 환경변수 > 기본', () => {
+it('detect: 게스트 이미지가 없으면 빠진 파일과 만드는 방법을 알려 준다. 위치는 설정 > 환경변수 > 기본', async () => {
   const { sys, driver } = make({ guest: false });
-  const checks = driver.detect({});
+  const checks = await driver.detect({});
   assert.equal(levels(checks)['게스트 이미지'], 'fail');
   assert.match(
     checks[2]!.detail,
@@ -121,16 +121,16 @@ it('detect: 게스트 이미지가 없으면 빠진 파일과 만드는 방법�
   mkdirSync(other);
   for (const f of ['vmlinuz', 'initramfs']) writeFileSync(join(other, f), '');
   assert.ok(
-    driver
-      .detect({ IRIS_BOX_VM_GUEST: other })[2]!
-      .detail.startsWith(`${other} 에 rootfs.qcow2 이`)
+    (await driver.detect({ IRIS_BOX_VM_GUEST: other }))[2]!.detail.startsWith(
+      `${other} 에 rootfs.qcow2 이`
+    )
   );
   (sys.env as Record<string, string>).IRIS_BOX_VM_GUEST = other;
   writeFileSync(join(other, 'rootfs.qcow2'), '');
-  assert.equal(driver.detect({})[2]!.detail, other);
+  assert.equal((await driver.detect({}))[2]!.detail, other);
 });
 
-it('detect: macOS 는 sysctl 로 HVF 를 확인하고, PATH 에 없으면 Homebrew 폴더에서 찾는다. 미검증 표시', () => {
+it('detect: macOS 는 sysctl 로 HVF 를 확인하고, PATH 에 없으면 Homebrew 폴더에서 찾는다. 미검증 표시', async () => {
   const brew = (cmd: string, args: readonly string[]) => {
     if (cmd === 'sysctl') return ok('1');
     if (args[0] === '--version')
@@ -144,7 +144,7 @@ it('detect: macOS 는 sysctl 로 HVF 를 확인하고, PATH 에 없으면 Homebr
     arch: 'arm64',
     capture: brew,
   });
-  const checks = driver.detect({});
+  const checks = await driver.detect({});
   assert.deepEqual(levels(checks), {
     QEMU: 'ok',
     '가상화 가속': 'ok',
@@ -158,14 +158,14 @@ it('detect: macOS 는 sysctl 로 HVF 를 확인하고, PATH 에 없으면 Homebr
     'kern.hv_support',
   ]);
 
-  const off = make({
+  const off = await make({
     platform: 'darwin',
     arch: 'x64',
     capture: (cmd) => (cmd === 'sysctl' ? ok('0') : null),
   }).driver.detect({});
   assert.equal(levels(off)['가상화 가속'], 'fail');
   assert.equal(levels(off)['검증 상태'], 'warn');
-  const failed = make({
+  const failed = await make({
     platform: 'darwin',
     arch: 'arm64',
     capture: (cmd) => (cmd === 'sysctl' ? bad('boom') : null),
@@ -175,44 +175,50 @@ it('detect: macOS 는 sysctl 로 HVF 를 확인하고, PATH 에 없으면 Homebr
 
 const WIN = { IRIS_BOX_VM_TCP_CONTROL: '1' };
 
-it('detect: Windows 는 QEMU 에게 whpx 지원을 묻고, QEMU 가 없으면 가속은 따지지 않는다', () => {
-  const withWhpx = (_cmd: string, args: readonly string[]) =>
-    args[0] === '-accel'
-      ? ok('Accelerators supported in QEMU binary:\ntcg\nwhpx')
-      : null;
-  const { sys, driver } = make({ platform: 'win32', capture: withWhpx });
-  assert.equal(levels(driver.detect(WIN))['가상화 가속'], 'ok');
-  assert.equal(
-    sys.calls.find((c) => c.args![0] === '-accel')!.cmd,
-    'qemu-system-x86_64.exe'
-  );
+it('detect: Windows 는 관리자 권한 없이 하이퍼바이저 플랫폼 상태를 묻고, 꺼져 있으면 켜는 방법을 알려 준다', async () => {
+  const whpx = (out: string | null) => (cmd: string) =>
+    cmd === 'powershell.exe' ? (out === null ? bad('blocked') : ok(out)) : null;
+  const accel = async (out: string | null) =>
+    (
+      await make({ platform: 'win32', capture: whpx(out) }).driver.detect(WIN)
+    ).find((c) => c.title === '가상화 가속')!;
 
-  const without = make({
+  const { sys, driver } = make({
     platform: 'win32',
-    capture: (cmd, args) => (args[0] === '-accel' ? ok('tcg') : null),
-  }).driver.detect(WIN);
+    capture: whpx('1 True False'),
+  });
+  assert.equal(levels(await driver.detect(WIN))['가상화 가속'], 'ok');
+  const call = sys.calls.find((c) => c.cmd === 'powershell.exe')!;
+  assert.deepEqual(call.args!.slice(0, 3), [
+    '-NoProfile',
+    '-NonInteractive',
+    '-Command',
+  ]);
+  assert.match(call.args![3]!, /Win32_OptionalFeature.*HypervisorPlatform/);
+
+  assert.equal((await accel('2 False True')).level, 'fail');
   assert.match(
-    without.find((c) => c.title === '가상화 가속')!.detail,
-    /WHPX 가속을 지원하지 않습니다/
+    (await accel('2 False True')).detail,
+    /꺼져 있습니다.*UAC.*다시 시작.*Enable-WindowsOptionalFeature -Online -FeatureName HypervisorPlatform/
   );
-
-  const noQemu = make({
-    platform: 'win32',
-    capture: (cmd) => (cmd.includes('qemu-system') ? missing() : null),
-  }).driver.detect(WIN);
-  assert.equal(levels(noQemu).QEMU, 'fail');
-  assert.equal('가상화 가속' in levels(noQemu), false);
+  assert.match(
+    (await accel('1 False True')).detail,
+    /아직 동작하지 않습니다\. 컴퓨터를 다시 시작하세요/
+  );
+  assert.match((await accel('1 False False')).detail, /BIOS/);
+  assert.equal((await accel(null)).level, 'warn');
+  assert.match((await accel(null)).detail, /확인하지 못했습니다/);
 });
 
 it('인증 없는 TCP 제어 채널(Windows)은 설정으로 직접 허용해야만 쓴다', async () => {
-  const withWhpx = (_cmd: string, args: readonly string[]) =>
-    args[0] === '-accel' ? ok('whpx') : null;
   const { sys, driver } = make({
     platform: 'win32',
-    capture: withWhpx,
+    capture: (cmd) => (cmd === 'powershell.exe' ? ok('1 True False') : null),
     agent: pingOnly,
   });
-  const refused = driver.detect({}).find((c) => c.title === '제어 채널');
+  const refused = (await driver.detect({})).find(
+    (c) => c.title === '제어 채널'
+  );
   assert.equal(refused!.level, 'fail');
   assert.match(
     refused!.detail,
@@ -227,11 +233,13 @@ it('인증 없는 TCP 제어 채널(Windows)은 설정으로 직접 허용해야
     false
   );
 
-  const allowed = driver.detect(WIN).find((c) => c.title === '제어 채널');
+  const allowed = (await driver.detect(WIN)).find(
+    (c) => c.title === '제어 채널'
+  );
   assert.equal(allowed!.level, 'warn');
   assert.match(allowed!.detail, /허용함/);
   assert.equal(
-    levels(make().driver.detect({}))['제어 채널'],
+    levels(await make().driver.detect({}))['제어 채널'],
     undefined,
     '유닉스 소켓을 쓰는 곳에는 이 항목이 없다'
   );
@@ -244,11 +252,11 @@ it('detect·start: IRIS_BOX_VM_ACCEL·IRIS_BOX_VM_CPU 로 가속과 CPU 모델�
     IRIS_BOX_VM_ACCEL: 'tcg',
     IRIS_BOX_VM_CPU: 'max',
   };
-  const checks = driver.detect(config);
+  const checks = await driver.detect(config);
   assert.equal(levels(checks)['가상화 가속'], 'warn');
   assert.match(checks[1]!.detail, /KVM 대신 tcg/);
   assert.equal(
-    levels(driver.detect({ IRIS_BOX_VM_ACCEL: 'kvm' }))['가상화 가속'],
+    levels(await driver.detect({ IRIS_BOX_VM_ACCEL: 'kvm' }))['가상화 가속'],
     'fail',
     '기본값과 같으면 평소처럼 확인한다'
   );
@@ -362,13 +370,13 @@ it('prepare: 실패하는 경우들', async () => {
     make({
       capture: (cmd) => (cmd === 'qemu-img' ? missing() : null),
     }).driver.prepare(CONFIG),
-    isCli(/QEMU 가 없습니다.*apt install/)
+    isCli(/qemu-img 명령이 없습니다.*apt install/)
   );
   await assert.rejects(
     make({
       capture: (cmd) => (cmd.startsWith('qemu-system') ? missing() : null),
     }).driver.prepare(CONFIG),
-    isCli(/QEMU 가 없습니다/)
+    isCli(/qemu-system-x86_64 명령이 없습니다/)
   );
   await assert.rejects(make().driver.prepare({}), isCli(/IRIS_TOKEN/));
   for (const image of [
@@ -384,7 +392,7 @@ it('prepare: 실패하는 경우들', async () => {
   }
   await assert.rejects(
     make({ guest: false }).driver.prepare(CONFIG),
-    isCli(/게스트 이미지 파일이 없습니다: .*vmlinuz/)
+    isCli(/guest 에 vmlinuz, initramfs, rootfs\.qcow2 이\(가\) 없습니다/)
   );
   const imgFails =
     (text: CaptureResult) => (cmd: string, args: readonly string[]) =>

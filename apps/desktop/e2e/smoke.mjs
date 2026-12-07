@@ -34,6 +34,8 @@ const streams = { stdout: '', stderr: '' };
 const output = [];
 
 let passed = false;
+// 띄운 뒤 백엔드가 처음 답할 때까지의 시간 (느려지면 로그에서 바로 보이게)
+const launchedAt = performance.now();
 const app = await electron.launch({ args, timeout: 30_000 });
 for (const name of ['stdout', 'stderr']) {
   app.process()[name]?.on('data', (chunk) => {
@@ -47,22 +49,27 @@ try {
     console.log(`[renderer] ${message.text()}`);
   });
 
-  // 1. 화면이 뜨고, 백엔드와 왕복한 결과가 보인다
+  // 1. 화면이 뜨고(홈), 백엔드와 왕복한 결과가 보인다
   await page
-    .getByRole('heading', { name: '설계 단계' })
+    .getByText('설계 단계의 앱입니다. 운영에 쓰지 마세요.')
     .waitFor({ timeout: 15_000 });
-  const state = page.getByTestId('backend-state');
-  await state.filter({ hasText: '백엔드 연결됨' }).waitFor({ timeout: 15_000 });
-  const version = await page.getByTestId('backend-version').textContent();
-  assert.match(version ?? '', /^\d+\.\d+\.\d+/, '백엔드 버전이 보여야 합니다');
-  console.log(`ok  app.ping 왕복 (backend ${version})`);
+  const version = page.getByTestId('backend-version');
+  await version.waitFor({ timeout: 15_000 });
+  assert.match(
+    (await version.textContent()) ?? '',
+    /^\d+\.\d+\.\d+/,
+    '백엔드 버전이 보여야 합니다'
+  );
+  console.log(
+    `ok  app.ping 왕복 (backend ${await version.textContent()}, 띄운 뒤 ${Math.round(performance.now() - launchedAt)}ms)`
+  );
 
   // 1-1. 화면 틀: 사이드바로 화면을 옮기고(주소는 그대로) 홈으로 돌아온다
-  await page.getByRole('button', { name: '설정' }).click();
-  await page.getByText('아직 만들지 않은 화면입니다').waitFor();
+  await page.getByRole('button', { name: '설정', exact: true }).click();
+  await page.getByRole('heading', { name: '설정', exact: true }).waitFor();
   assert.ok(page.url().startsWith('app://iris-box/index.html'));
-  await page.getByRole('button', { name: '홈' }).click();
-  await state.filter({ hasText: '백엔드 연결됨' }).waitFor({ timeout: 15_000 });
+  await page.getByRole('button', { name: '홈', exact: true }).click();
+  await version.waitFor({ timeout: 15_000 });
   console.log('ok  화면 틀: 사이드바로 화면을 옮긴다');
 
   // 2. 화면에는 Node 도 Electron 도 없다. 내놓은 것은 irisBox 의 네 함수뿐이다
@@ -186,11 +193,11 @@ try {
     return true;
   });
   assert.equal(killed, true, '백엔드 프로세스를 찾아야 합니다');
-  await state
-    .filter({ hasText: '백엔드 연결 중' })
+  await page
+    .getByText('백엔드와 연결하는 중입니다.')
     .waitFor({ timeout: 15_000 });
   console.log('ok  백엔드가 사라지면 화면이 연결 끊김을 보여 준다');
-  await state.filter({ hasText: '백엔드 연결됨' }).waitFor({ timeout: 20_000 });
+  await version.waitFor({ timeout: 20_000 });
   const seen = await states.evaluate((list) => [...list]);
   assert.deepEqual(seen.slice(-2), ['restarting', 'ready'], `상태: ${seen}`);
   console.log('ok  main 이 백엔드를 다시 띄우고 화면이 다시 이어진다');
@@ -235,11 +242,20 @@ try {
     assert.equal(saved.frame.result.saved, true);
     const { entries } = JSON.parse(readFileSync(secretsFile, 'utf8'));
     const name = `iris.${saved.frame.result.connection.profileId}.token`;
-    assert.deepEqual(Object.keys(entries), [name]);
-    // safeStorage 로 암호화한 값만 있다
-    assert.ok(
-      !Buffer.from(entries[name], 'base64').toString('latin1').includes(TOKEN)
-    );
+    // 넣은 접속 정보의 토큰 하나뿐이다. 홈 화면이 runtime.status·runtime.probe 를 물어도 이 앱이 띄울 인스턴스의
+    // 토큰(iris.local.token)은 만들지 않는다 — 읽기만 하는 질문은 비밀값을 만들지 않고, 켜기(runtime.up)가 만든다
+    const names = Object.keys(entries).sort();
+    assert.deepEqual(names, [name], `비밀값: ${names}`);
+    // safeStorage 로 암호화한 값만 있다. 넣은 토큰이 글자 그대로 없고, 읽을 수 있는 글자로만 되어 있지도 않다
+    // (암호문에는 인쇄할 수 없는 바이트가 섞인다 — 평문 토큰은 모두 인쇄 가능)
+    for (const key of names) {
+      const bytes = Buffer.from(entries[key], 'base64');
+      assert.ok(!bytes.toString('latin1').includes(TOKEN), key);
+      assert.ok(
+        bytes.some((byte) => byte < 0x20 || byte > 0x7e),
+        `${key} 가 평문처럼 보입니다`
+      );
+    }
   }
   assert.ok(
     !JSON.stringify(saved.frames).includes(TOKEN),
