@@ -15,6 +15,66 @@ export const ACCELERATORS = ['kvm', 'whpx', 'hvf', 'tcg'] as const;
 export type Accelerator = (typeof ACCELERATORS)[number];
 
 /**
+ * 가상화 가속을 쓸 수 있는지, 없으면 왜인지 (AcceleratorStatus.reason).
+ *   ready       — 쓸 수 있다
+ *   override    — 설정(IRIS_BOX_VM_ACCEL)이 다른 방식을 골랐다 (tcg 면 가속 없이 매우 느리다)
+ *   off         — Windows 하이퍼바이저 플랫폼 기능이 꺼져 있다. 앱이 관리자 권한(UAC)을 물어 켤 수 있다
+ *   reboot      — 기능은 켰지만 컴퓨터를 다시 시작하기 전이다
+ *   firmware    — 펌웨어(BIOS/UEFI)에서 CPU 가상화(VT-x/AMD-V)가 꺼져 있다
+ *   nested      — 가상 머신 안에서 돌고 있고, 바깥(호스트)이 중첩 가상화를 주지 않는다
+ *   missing     — 이 운영체제에 그 기능이 없다 (오래된 Windows, Linux 의 /dev/kvm 없음)
+ *   denied      — 있지만 이 사용자에게 권한이 없다 (Linux 의 /dev/kvm)
+ *   unsupported — 이 컴퓨터(CPU·운영체제)에서는 쓸 수 없다 (예: VT-x 가 없는 Intel Mac)
+ *   unknown     — 확인하지 못했다 (막지 않는다 — 켜 보면 QEMU 가 알려 준다)
+ */
+export const ACCEL_REASONS = [
+  'ready',
+  'override',
+  'off',
+  'reboot',
+  'firmware',
+  'nested',
+  'missing',
+  'denied',
+  'unsupported',
+  'unknown',
+] as const;
+export type AccelReason = (typeof ACCEL_REASONS)[number];
+
+/** 사용자가 손으로 할 때 그대로 붙여 넣을 명령과, 어디서 실행하는지 */
+export interface AcceleratorManual {
+  command: string;
+  /** powershell-admin: 관리자 권한 PowerShell (Windows) · terminal: 터미널 */
+  shell: 'powershell-admin' | 'terminal';
+}
+
+/** vm 드라이버의 가상화 가속 상태 (doctor 의 "가상화 가속" 줄과 같은 판정) */
+export interface AcceleratorStatus {
+  /** 쓰려는 가속 방식 (설정이 바꿨으면 그 값). 이 운영체제·CPU 구조를 vm 드라이버가 지원하지 않으면 null */
+  accelerator: Accelerator | null;
+  /** 가속 방식의 사람이 읽는 이름 (예: 'Windows 하이퍼바이저 플랫폼(WHPX)') */
+  label: string;
+  /** 지금 켜면 이 가속으로 돈다 */
+  available: boolean;
+  reason: AccelReason;
+  /** 사용자에게 보여 줄 한국어 안내 (무엇이 문제이고 무엇을 하면 되는지) */
+  detail: string;
+  /** enableAccelerator 로 앱이 켤 수 있다 (Windows 에서 기능이 꺼져 있을 때) */
+  canEnable: boolean;
+  /** 가속 없이 CPU 를 흉내 낸다 (tcg) — 켜지기는 하지만 쓸 수 없을 만큼 느리다 */
+  slow: boolean;
+  /** 손으로 고칠 수 있으면 그 명령 */
+  manual?: AcceleratorManual;
+  /** macOS: 받아 둔 QEMU 에 하이퍼바이저 권한 서명이 없어, 켤 때 앱이 다시 서명한다 */
+  resign?: boolean;
+}
+
+/** enableAccelerator 의 결과. 켰으면 컴퓨터를 다시 시작해야 쓸 수 있다 */
+export interface EnableAcceleratorResult {
+  rebootRequired: boolean;
+}
+
+/**
  * 안드로이드 인스턴스가 보여야 하는 기기 속성. upstream Iris 의 iris_control 과 같은 값이며 그 이상 위장하지 않는다.
  * 실제로 반영되는지는 docs/VERIFICATION.md 의 확인 항목 3 으로 본다.
  */

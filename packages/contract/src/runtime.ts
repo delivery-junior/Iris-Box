@@ -1,6 +1,12 @@
 // runtime.* — 안드로이드 인스턴스(드라이버), 내려받기, 화면(scrcpy).
 // android 셸, adb 포트, 토큰 값은 이 계약에 없다 — 화면(renderer)은 결과만 받는다.
-import { ARTIFACT_IDS, DRIVER_IDS, RUNTIME_PHASES } from '@iris-box/core';
+import {
+  ACCEL_REASONS,
+  ACCELERATORS,
+  ARTIFACT_IDS,
+  DRIVER_IDS,
+  RUNTIME_PHASES,
+} from '@iris-box/core';
 import { Type } from 'typebox';
 import { event, method } from './define.ts';
 
@@ -17,6 +23,27 @@ export const DriverProbe = Type.Object({
   usable: Type.Boolean(),
   checks: Type.Array(HostCheck),
   accelerator: Type.Optional(Type.String()),
+});
+
+/**
+ * vm 드라이버의 가상화 가속 상태 (core 의 AcceleratorStatus). 화면이 "가속 켜기" 단추와, 손으로 할 때의 명령을 그린다.
+ * 관리자 권한이 필요한 일은 백엔드가 하지 않고 enableAccelerator 가 UAC 창을 띄워 운영체제에 묻는다.
+ */
+export const AcceleratorStatus = Type.Object({
+  accelerator: Type.Union([Type.Enum(ACCELERATORS), Type.Null()]),
+  label: Type.String(),
+  available: Type.Boolean(),
+  reason: Type.Enum(ACCEL_REASONS),
+  detail: Type.String(),
+  canEnable: Type.Boolean(),
+  slow: Type.Boolean(),
+  manual: Type.Optional(
+    Type.Object({
+      command: Type.String({ minLength: 1 }),
+      shell: Type.Enum(['powershell-admin', 'terminal']),
+    })
+  ),
+  resign: Type.Optional(Type.Boolean()),
 });
 
 export const RuntimeStatus = Type.Object({
@@ -93,6 +120,20 @@ export const runtimeMethods = {
   ),
   /** scrcpy 창을 연다 */
   'runtime.openScreen': method(Empty, Type.Object({ opened: Type.Boolean() })),
+  /** vm 드라이버의 가상화 가속(KVM·WHPX·HVF)을 지금 쓸 수 있는지, 없으면 왜이고 무엇을 하면 되는지. 아무것도 바꾸지 않는다 */
+  'runtime.accelerator': method(Empty, AcceleratorStatus),
+  /**
+   * 가속을 켠다 — 지금은 Windows 하이퍼바이저 플랫폼만 (AcceleratorStatus.canEnable). 운영체제가 UAC 창(관리자 권한)을 띄우므로
+   * 사용자가 화면에서 누른 뒤에만 부른다(confirm: true). 켰으면 rebootRequired — 컴퓨터를 다시 시작해야 쓸 수 있다.
+   * UAC 를 거절했거나 켜지 못하면 'host' 오류, 켤 수 없는 환경이면 'input' 오류.
+   */
+  'runtime.enableAccelerator': method(
+    Type.Object(
+      { confirm: Type.Literal(true) },
+      { additionalProperties: false }
+    ),
+    Type.Object({ rebootRequired: Type.Boolean() })
+  ),
 } as const;
 
 export const runtimeEvents = {

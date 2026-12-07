@@ -145,6 +145,46 @@ describe('계약', () => {
     ).toBe(false);
   });
 
+  it('가속 상태: 정해진 가속·까닭만, 손으로 할 명령은 없어도 된다. 켜기는 confirm: true 가 있어야 한다', () => {
+    const status = METHODS['runtime.accelerator'].output;
+    const off = {
+      accelerator: 'whpx',
+      label: 'Windows 하이퍼바이저 플랫폼(WHPX)',
+      available: false,
+      reason: 'off',
+      detail: '꺼져 있습니다',
+      canEnable: true,
+      slow: false,
+      manual: {
+        command:
+          'Enable-WindowsOptionalFeature -Online -FeatureName HypervisorPlatform -All -NoRestart',
+        shell: 'powershell-admin',
+      },
+    };
+    expect(Value.Check(status, off)).toBe(true);
+    expect(
+      Value.Check(status, {
+        ...off,
+        accelerator: null,
+        reason: 'unsupported',
+        manual: undefined,
+      })
+    ).toBe(true);
+    expect(Value.Check(status, { ...off, accelerator: 'haxm' })).toBe(false);
+    expect(Value.Check(status, { ...off, reason: 'broken' })).toBe(false);
+    expect(
+      Value.Check(status, {
+        ...off,
+        manual: { command: '', shell: 'terminal' },
+      })
+    ).toBe(false);
+    const enable = METHODS['runtime.enableAccelerator'];
+    expect(Value.Check(enable.input, {})).toBe(false);
+    expect(Value.Check(enable.input, { confirm: false })).toBe(false);
+    expect(Value.Check(enable.input, { confirm: true })).toBe(true);
+    expect(Value.Check(enable.output, { rebootRequired: true })).toBe(true);
+  });
+
   it('허용 주소 확인: 올바른 요청에 모르는 항목을 더하면 거절', () => {
     const valid = {
       projectId: 'p',
