@@ -104,7 +104,7 @@ echo "IRIS_BOX_VM_GUEST=$HOME/iris-box-test/guest" >> "$IRIS_BOX_HOME/.env"
 # [1] 판정 — direct 는 [불가](binder 없음), vm 은 QEMU·가상화 가속(HVF)·게스트 이미지가 [확인], "권장: vm" 이어야 합니다
 iris-box doctor; echo "doctor 종료 코드 $?"
 
-# Iris-EX APK 는 직접 넣어 둡니다: iris-box build ~/Downloads/Iris-EX.apk (고정 해시가 정해지기 전에는 자동으로 받지 않습니다)
+# Iris-EX APK 는 VM 을 켤 때 고정한 판(0.1.0)을 받아 SHA-256 으로 확인합니다. 직접 받은 파일을 쓰려면: iris-box build ~/Downloads/Iris-EX.apk
 # [2] 켜기 — 처음에는 VM 안에서 안드로이드 이미지(약 1 GB)를 받습니다
 time iris-box up
 for i in $(seq 1 300); do printf '%s  ' "$(date +%T)"; iris-box status | sed -n 2p; iris-box status | grep -q '실행 중\|오류' && break; sleep 5; done
