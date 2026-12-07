@@ -69,11 +69,16 @@ Dependabot alert #3–#23, #29(tar, 대부분 high)가 여기에 해당하고, *
   - 패키지를 풀 때 pacote 는 링크 항목(`SymbolicLink`, `Link`)을 모두 버립니다(`pacote/lib/fetcher.js` 의 `filter`).
     심볼릭 링크로 푸는 폴더 밖에 쓰는 종류(#5–#11, #14 등)는 패키지 설치에서 이 길로 닿지 않습니다.
     남는 것은 메모리·CPU 고갈, 멈춤, PAX 머리글 해석 차이 같은 종류입니다.
-  - 받는 묶음은 잠금 파일과 npm 저장소의 무결성 값(integrity)으로 확인합니다. 묶음을 바꿔치려면 그 패키지를 내는 쪽이어야 합니다.
+  - 받는 묶음은 무결성 값(integrity)으로 확인합니다. 두 경우가 다릅니다.
+    - 잠금 파일이 있을 때(`npm ci`, 잠긴 의존성): 잠금 파일에 적힌 값과 맞아야 합니다. 잠금 파일을 만든 뒤에 저장소나 중간에서
+      묶음을 바꿔치면 설치가 실패합니다.
+    - 잠금 파일에 없는 것을 처음 받을 때(`npm install`): 값을 npm 저장소가 함께 줍니다. 저장소 자체가 침해되었거나 그 패키지를
+      내는 쪽이 악의적이면 묶음과 값이 함께 바뀌므로 막지 못합니다. 이때 막는 것은 TLS 와 저장소를 믿는 것뿐입니다.
   - 봇 설치는 의존성의 설치 스크립트(lifecycle scripts)를 실행합니다. 악성 패키지는 tar 와 상관없이 이미 사용자 권한으로
     코드를 실행할 수 있으므로, tar 의 결함이 더하는 위험은 작습니다. 봇 코드와 의존성은 사용자의 것입니다.
-  - 이 컴퓨터의 npm(설정 > 봇 실행 > 이 컴퓨터의 Node.js)도 npm 11·12 라면 같은 tar 7.5.22 를 들고 있습니다. 앱에 든 npm 만의 문제가
-    아닙니다.
+  - 설정 > 봇 실행에서 "이 컴퓨터의 Node.js" 를 고르면 앱에 든 npm 이 아니라 **그 node 옆의 npm**(`lib/node_modules/npm`,
+    Windows 는 `node_modules\npm`)으로 설치합니다 — 옆에 npm 이 없으면 고를 수 없습니다. 그 npm 도 11·12 라면 같은 tar 7.5.22 를
+    들고 있습니다. 앱에 든 npm 만의 문제가 아닙니다.
 - **다시 볼 때**: npm 이 tar 8 을 쓰는 판을 내면([npm/cli#10404](https://github.com/npm/cli/issues/10404),
   [npm/pacote#549](https://github.com/npm/pacote/pull/549), [nodejs/node-gyp#3396](https://github.com/nodejs/node-gyp/pull/3396))
   바로 `apps/desktop/package.json` 의 `npm` 판을 올리고 "Bot without system Node" 확인을 통과시킨 뒤 이 절을 고칩니다.
