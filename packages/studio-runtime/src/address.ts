@@ -10,6 +10,9 @@ const V4_BLOCKED: ReadonlyArray<readonly [number, number]> = [
   [0xa9fe0000, 16], // 169.254.0.0/16 링크 로컬 (클라우드 메타데이터 포함)
   [0xac100000, 12], // 172.16.0.0/12
   [0xc0000000, 24], // 192.0.0.0/24
+  [0xc0000200, 24], // 192.0.2.0/24 문서용
+  [0xc6336400, 24], // 198.51.100.0/24 문서용
+  [0xcb007100, 24], // 203.0.113.0/24 문서용
   [0xc0a80000, 16], // 192.168.0.0/16
   [0xc6120000, 15], // 198.18.0.0/15
   [0xe0000000, 4], // 224.0.0.0/4 멀티캐스트
@@ -62,6 +65,12 @@ function blockedV6(address: string): boolean {
     return blockedV4Number(embedded);
   }
   const first = g[0] as number;
+  // 2002::/16 (6to4) — 둘째·셋째 칸에 든 IPv4 로 판정
+  if (first === 0x2002) {
+    return blockedV4Number((((g[1] as number) << 16) | (g[2] as number)) >>> 0);
+  }
+  // 2001::/32 (Teredo) — 안에 든 주소가 뒤섞여 있어 통째로 막는다 (공개 API 가 쓸 일이 없다)
+  if (first === 0x2001 && g[1] === 0) return true;
   return (
     (first & 0xfe00) === 0xfc00 || // fc00::/7 고유 로컬
     (first & 0xffc0) === 0xfe80 || // fe80::/10 링크 로컬
