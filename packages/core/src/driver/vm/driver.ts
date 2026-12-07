@@ -8,6 +8,7 @@
 //   payload.tar   켤 때마다 다시 만드는 "넘길 파일" 묶음 (설정, 토큰, image/ 폴더, Iris-EX). 읽기 전용 디스크로 붙인다
 //   console.log   게스트 직렬 콘솔, qemu.log QEMU 자신의 출력, qemu.pid, *.sock
 import {
+  appendFileSync,
   createReadStream,
   existsSync,
   mkdirSync,
@@ -51,6 +52,7 @@ import {
   type AndroidStatus,
 } from './flows.ts';
 import { fetchIrisApk, irisApkSpec } from '../iris-apk.ts';
+import { redroidImage } from '../redroid.ts';
 import {
   guestExec,
   guestWriteFile,
@@ -317,9 +319,8 @@ export function createVmDriver(
    * 그 포트를 이름으로 알려 주고, 아니면 로그를 보라고 한다
    */
   function exitedText(config: Readonly<EnvValues>, from: number): string {
-    const log = existsSync(paths.log)
-      ? readFileSync(paths.log).subarray(from).toString('utf8')
-      : '';
+    // 켜기 전에 구분 줄을 써 두므로 qemu.log 는 늘 있다
+    const log = readFileSync(paths.log).subarray(from).toString('utf8');
     const [iris, ...controls] = hostPorts(config) as [HostPort, ...HostPort[]];
     if (/Could not set up host forwarding rule/.test(log)) {
       const port = portOf(config, iris);
@@ -436,7 +437,10 @@ export function createVmDriver(
     if (!r.ok) fail(`디스크 이미지를 만들지 못했습니다: ${r.err || r.out}`);
   }
 
-  /** 이 데이터를 쓰는 안드로이드 바탕 이미지. 설정 값, 없으면 image/Dockerfile 의 고정 값 (게스트의 android-up 과 같은 규칙) */
+  /**
+   * 이 데이터를 쓰는 안드로이드 바탕 이미지. 설정 값, 없으면 image/Dockerfile 의 고정 값 중 게스트 CPU 구조의 것
+   * (ARM64 는 64비트 전용 이미지, redroid.ts). 호스트가 payload 의 config(IMAGE=…)로 게스트에 넘긴다
+   */
   function baseImage(config: Readonly<EnvValues>): string {
     if (config.IRIS_BOX_VM_ANDROID_IMAGE)
       return config.IRIS_BOX_VM_ANDROID_IMAGE;
@@ -444,7 +448,7 @@ export function createVmDriver(
       join(sys.root, 'image', 'Dockerfile'),
       'utf8'
     );
-    return /^ARG REDROID_IMAGE=(\S+)/m.exec(dockerfile)?.[1] ?? '';
+    return redroidImage(dockerfile, (arch as ArchSpec).guest);
   }
 
   /** 이 데이터 디스크로 마지막에 켠 이미지. 기록이 없으면(이 기능 전에 만든 디스크) 지금 설정 */
@@ -712,9 +716,11 @@ export function createVmDriver(
       }
 
       const image = (f: string) => readFileSync(join(sys.root, 'image', f));
+      // 바탕 이미지는 늘 적어 넘긴다: 설정 값, 없으면 Dockerfile 의 digest 고정 값 중 게스트 CPU 구조의 것 (direct 드라이버와 같은 규칙).
+      // 게스트(android-up)는 config 의 IMAGE 가 없을 때만 Dockerfile 의 기본값(x86_64 용)을 쓴다 — ARM64 는 여기서 정해 줘야 한다
+      const android = baseImage(config);
       const payload = tarArchive([
-        // 바탕 이미지는 따로 정하지 않으면 게스트가 Dockerfile 의 digest 고정 값을 쓴다 (direct 드라이버와 같은 이미지).
-        { name: 'config', data: androidImage ? `IMAGE=${androidImage}\n` : '' },
+        { name: 'config', data: android ? `IMAGE=${android}\n` : '' },
         { name: 'env', data: `IRIS_TOKEN=${config.IRIS_TOKEN}\n`, mode: 0o600 },
         // 저장소의 image/ 폴더 그대로. 게스트가 이 Dockerfile 로 (VM 안에서만 쓰는) 이미지를 만든다 — direct 드라이버의 build 와 같다.
         { name: 'Dockerfile', data: image('Dockerfile') },
@@ -726,7 +732,7 @@ export function createVmDriver(
       ]);
       // 토큰이 들어 있으므로 나만 읽을 수 있게 둔다.
       writeFileSync(paths.payload, payload, { mode: 0o600 });
-      writeFileSync(paths.image, baseImage(config));
+      writeFileSync(paths.image, android);
     },
 
     /** 우리 VM 이 켜져 있는가 (게스트가 부팅을 마쳤는지는 status 로 본다) */
@@ -773,8 +779,13 @@ export function createVmDriver(
           port: irisEndpoint(config).port,
         },
       });
-      // qemu.log 에는 이어 붙인다. 이번 실행이 쓴 부분만 읽으려고 지금 크기를 기억한다
-      const logStart = existsSync(paths.log) ? statSync(paths.log).size : 0;
+      // qemu.log 에는 이어 붙인다. 지난 실행의 오류와 섞이지 않게 실행마다 시각을 적은 구분 줄을 먼저 쓰고,
+      // 이번 실행이 쓴 부분만 읽으려고 그 뒤의 크기를 기억한다
+      appendFileSync(
+        paths.log,
+        `=== ${new Date().toISOString()} QEMU 시작: ${qemu.path}\n`
+      );
+      const logStart = statSync(paths.log).size;
       const pid = await sys.spawnDetached(qemu.path, args, paths.log);
 
       // 마지막으로 본 오류. 끝내 답이 없을 때 "왜"를 함께 보여 준다 (소켓에 못 붙음 / 에이전트가 답하지 않음 등).

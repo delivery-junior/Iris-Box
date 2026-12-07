@@ -22,6 +22,7 @@ import {
   startDirectBackup,
 } from './direct-backup.ts';
 import { fetchIrisApk, irisApkSpec } from './iris-apk.ts';
+import { redroidBuildArgs, redroidImage } from './redroid.ts';
 import { backupMismatches, META_NAME } from './vm/backup.ts';
 import {
   adbSessionOff,
@@ -232,11 +233,15 @@ export function createDirectDriver(
     return r.out;
   }
 
-  /** 이 데이터를 쓰는 안드로이드 바탕 이미지: image/Dockerfile 의 고정 값 (vm 드라이버와 같은 규칙). 읽지 못하면 빈 문자열 */
-  function androidImage(): string {
+  /** image/Dockerfile 의 내용. 없으면 빈 문자열 */
+  function dockerfileText(): string {
     const dockerfile = join(imageDir, 'Dockerfile');
-    const text = existsSync(dockerfile) ? readFileSync(dockerfile, 'utf8') : '';
-    return /^ARG REDROID_IMAGE=(\S+)/m.exec(text)?.[1] ?? '';
+    return existsSync(dockerfile) ? readFileSync(dockerfile, 'utf8') : '';
+  }
+
+  /** 이 데이터를 쓰는 안드로이드 바탕 이미지: image/Dockerfile 의 고정 값 중 이 CPU 구조의 것 (vm 드라이버와 같은 규칙, redroid.ts). 읽지 못하면 빈 문자열 */
+  function androidImage(): string {
+    return redroidImage(dockerfileText(), sys.arch);
   }
 
   return {
@@ -285,9 +290,16 @@ export function createDirectDriver(
       } else {
         await fetchIrisApk(sys, options.irisApk ?? irisApkSpec(), target);
       }
+      // ARM64 는 64비트 전용 바탕 이미지로 만든다 (redroid.ts). x86_64 는 Dockerfile 의 기본값 그대로
       return runLong(
         'docker',
-        ['build', '-t', config.IRIS_BOX_IMAGE || 'iris-box:local', imageDir],
+        [
+          'build',
+          ...redroidBuildArgs(dockerfileText(), sys.arch),
+          '-t',
+          config.IRIS_BOX_IMAGE || 'iris-box:local',
+          imageDir,
+        ],
         onLine
       );
     },
