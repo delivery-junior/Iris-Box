@@ -1,0 +1,501 @@
+// 실행 화면(처음 실행 · 홈 · 화면 보기 · 설정)의 문구. 화면 글은 한 곳에 모은다 (docs/STUDIO.md 7장 "글").
+// 합니다체, 짧은 문장, 무슨 일이 일어났는지 → 무엇을 하면 되는지. 확인하지 않은 것을 된다고 쓰지 않는다.
+import type { MethodOutput } from '@iris-box/contract';
+import type { Tone } from '@iris-box/ui';
+
+type Status = MethodOutput<'runtime.status'>;
+type Phase = Status['phase'];
+type DriverId = Status['driver'];
+type ConnectionState =
+  MethodOutput<'iris.connections'>['connections'][number]['state'];
+type BotState = MethodOutput<'bot.status'>['state'];
+type CheckLevel =
+  MethodOutput<'runtime.probe'>['probes'][number]['checks'][number]['level'];
+type ArtifactId = MethodOutput<'runtime.artifacts'>['artifacts'][number]['id'];
+
+export interface TagText {
+  tone: Tone;
+  text: string;
+}
+
+export const COMMON = {
+  designStage: '설계 단계의 앱입니다. 운영에 쓰지 마세요.',
+  retry: '다시 시도',
+  showLog: '로그 보기',
+  notImplemented: '이 판의 백엔드는 아직 이 기능을 처리하지 않습니다.',
+  unknownError: '알 수 없는 오류가 났습니다. 로그를 확인해 주세요.',
+  waiting: '백엔드와 연결하는 중입니다.',
+  unavailable: '이 화면은 Iris-Box 앱 안에서만 백엔드와 연결됩니다.',
+  close: '닫기',
+  logEmpty: '아직 받은 로그가 없습니다.',
+  none: '—',
+} as const;
+
+/** 안드로이드 상태 (홈의 첫 칸, 화면 보기) */
+export const PHASE: Record<Phase, TagText> = {
+  absent: { tone: 'neutral', text: '준비 안 됨' },
+  stopped: { tone: 'neutral', text: '꺼짐' },
+  starting: { tone: 'neutral', text: '켜는 중' },
+  booting: { tone: 'neutral', text: '부팅 중' },
+  ready: { tone: 'good', text: '켜짐' },
+  stopping: { tone: 'neutral', text: '끄는 중' },
+  error: { tone: 'bad', text: '오류' },
+};
+
+export const DRIVER_NAME: Record<DriverId, string> = {
+  direct: 'direct',
+  vm: 'vm',
+};
+
+/** 실행 방식 설명 (docs/DESIGN.md 의 드라이버) */
+export const DRIVER_TEXT: Record<DriverId, string> = {
+  direct:
+    '이 컴퓨터의 Linux 커널과 Docker 로 안드로이드를 바로 실행합니다. 커널에 binder 가 있어야 합니다.',
+  vm: '작은 Linux VM(QEMU) 을 띄우고 그 안에서 안드로이드를 실행합니다. 가상화 가속(KVM · WHPX · HVF)이 있어야 합니다.',
+};
+
+export const CONNECTION_STATE: Record<ConnectionState, TagText> = {
+  connected: { tone: 'good', text: '연결됨' },
+  unauthorized: { tone: 'bad', text: '토큰 거절' },
+  unreachable: { tone: 'bad', text: '응답 없음' },
+  'tls-mismatch': { tone: 'bad', text: '인증서 다름' },
+};
+
+export const BOT_STATE: Record<BotState, TagText> = {
+  stopped: { tone: 'neutral', text: '꺼짐' },
+  installing: { tone: 'neutral', text: '설치 중' },
+  starting: { tone: 'neutral', text: '시작 중' },
+  running: { tone: 'good', text: '실행 중' },
+  crashed: { tone: 'bad', text: '멈춤' },
+  stopping: { tone: 'neutral', text: '끄는 중' },
+};
+
+export const CHECK_LEVEL: Record<CheckLevel, TagText> = {
+  ok: { tone: 'good', text: 'ok' },
+  warn: { tone: 'warn', text: '주의' },
+  fail: { tone: 'bad', text: '실패' },
+};
+
+export const ARTIFACT_NAME: Record<ArtifactId, string> = {
+  qemu: 'QEMU',
+  'guest-image': '게스트 이미지',
+  scrcpy: 'scrcpy',
+  'iris-ex-apk': 'Iris-EX APK',
+};
+
+/** core 의 목록에서 받을 곳을 아직 정하지 않은 항목의 표시 (packages/core/src/artifacts/manifest.ts 의 PENDING) */
+export const PENDING_VALUE = '미정';
+
+export const HOME = {
+  title: '홈',
+  kpiLabel: '실행 상태',
+  android: '안드로이드',
+  kakaoTalk: '카카오톡',
+  irisEx: 'Iris-EX',
+  bot: '봇',
+  recheck: '다시 점검',
+  startSetup: '처음 설정 시작',
+  up: '안드로이드 켜기',
+  down: '안드로이드 끄기',
+  emptyTitle: '아직 안드로이드가 준비되지 않았습니다',
+  emptyDescription:
+    '처음 설정에서 이 컴퓨터를 점검하고, 필요한 파일을 받고, 카카오톡을 설치합니다.',
+  connections: '연결',
+  connectionsCaption: 'Iris-EX 연결',
+  connectionsEmpty: '저장한 연결이 없습니다.',
+  colName: '이름',
+  colOrigin: '주소',
+  colState: '상태',
+  colBotId: '봇 ID',
+  checks: '점검',
+  checksEmpty: '점검 결과가 없습니다.',
+  activity: '최근 활동',
+  activityEmpty: '아직 기록이 없습니다.',
+  kakaoNotInstalled: { tone: 'neutral', text: '설치 안 됨' } as TagText,
+  kakaoLoggedIn: { tone: 'good', text: '로그인됨' } as TagText,
+  kakaoLoggedOut: { tone: 'warn', text: '로그인 전' } as TagText,
+  kakaoUnknown: { tone: 'neutral', text: '확인 못 함' } as TagText,
+  irisReachable: { tone: 'good', text: '응답함' } as TagText,
+  irisUnreachable: { tone: 'neutral', text: '응답 없음' } as TagText,
+  botNoProject: '프로젝트 없음',
+  botUnknown: '알 수 없음',
+  backend: '백엔드',
+  updated: (ago: string) => `${ago} 갱신`,
+  driverSub: (driver: string, accelerator?: string) =>
+    accelerator ? `${driver} · ${accelerator}` : driver,
+  realtime: (mode: string) => `감지 방식 ${mode}`,
+  project: (name: string) => `프로젝트 ${name}`,
+} as const;
+
+export const SETUP = {
+  title: '처음 설정',
+  stepsLabel: '설정 단계',
+  stepDone: '끝남',
+  stepNow: '지금',
+  back: '이전',
+  next: '다음',
+  exit: '나중에 하기',
+  steps: {
+    notice: '알아 둘 것',
+    check: '이 컴퓨터 점검',
+    download: '받을 것',
+    android: '안드로이드 켜기',
+    kakao: '카카오톡 설치',
+    login: '로그인',
+    verify: '연결 확인',
+    remote: '이미 있는 Iris 에 연결',
+  },
+  notice: {
+    lead: '시작하기 전에 꼭 읽어 주세요.',
+    risk: '카카오톡 데이터를 읽고 자동으로 메시지를 보내는 일은 카카오 이용약관·운영정책에 어긋날 수 있고, 계정이 제한되거나 정지될 수 있습니다.',
+    throwaway:
+      '잃어도 되는 계정으로 시작하세요. 쓰고 있는 개인 계정이나 업무 계정을 쓰지 마세요.',
+    sub: '로그인할 때는 휴대폰을 그대로 둔 채 이 기기를 보조 기기로 붙입니다 — 로그인 화면에서 반드시 "서브로 사용하기"를 고릅니다.',
+    unrelated:
+      '이 프로젝트는 카카오와 관계가 없습니다. 설계 단계의 앱이라 운영에 쓰지 마세요.',
+    apk: '카카오톡 APK 는 앱에 들어 있지 않고 대신 받지도 않습니다. 직접 받은 파일을 5단계에서 고릅니다.',
+    host: '안드로이드는 특권 컨테이너로 돌고, direct 방식이면 호스트의 커널 설정 일부를 재부팅할 때까지 바꿉니다. 전용 컴퓨터나 VM 을 권합니다.',
+    consent: '위 내용을 읽었고, 잃어도 되는 계정으로 시작합니다.',
+  },
+  check: {
+    lead: '이 컴퓨터에서 안드로이드를 어떤 방식으로 돌릴 수 있는지 봅니다. 아무것도 바꾸지 않습니다.',
+    running: '점검하는 중입니다.',
+    selected: (driver: string) => `이 컴퓨터는 ${driver} 방식으로 실행합니다.`,
+    noneUsable:
+      '이 컴퓨터에서는 아직 안드로이드를 실행할 수 없습니다. 아래 방법으로 고친 뒤 다시 점검하세요.',
+    choiceNote:
+      '방식은 점검 결과로 정해집니다(둘 다 되면 direct). 화면에서 직접 바꾸는 기능은 아직 없습니다.',
+    usable: { tone: 'good', text: '쓸 수 있음' } as TagText,
+    unusable: { tone: 'bad', text: '쓸 수 없음' } as TagText,
+    chosen: '이 방식으로 실행',
+    accelerator: (name: string) => `가속 ${name}`,
+    fixes: '고치는 방법',
+    matrix: '지원 현황',
+    matrixCaption: '운영체제와 실행 방식별 확인 현황',
+    matrixNote:
+      '"일부"는 카카오톡 계정 없이 할 수 있는 확인만 통과했다는 뜻입니다. 카카오톡 로그인·메시지 주고받기는 아직 어느 환경에서도 확인하지 못했습니다.',
+    colOs: '운영체제',
+    colDriver: '방식',
+    colStatus: '확인',
+    remoteLead:
+      '다른 곳에서 이미 Iris(-EX) 를 돌리고 있으면 그 주소에 연결만 할 수 있습니다.',
+    remote: '이미 있는 Iris 에 연결',
+    recheck: '다시 점검',
+  },
+  download: {
+    lead: '아래 파일을 내려받습니다. 한 번만 받고, 받은 뒤 해시(SHA-256)를 확인합니다.',
+    caption: '받을 것',
+    colWhat: '무엇',
+    colSize: '크기',
+    colLicense: '라이선스',
+    colSource: '받는 곳',
+    colState: '상태',
+    installed: { tone: 'good', text: '받음' } as TagText,
+    toDownload: { tone: 'neutral', text: '받을 것' } as TagText,
+    pending: { tone: 'warn', text: '받을 곳 미정' } as TagText,
+    pendingNote:
+      '"받을 곳 미정"인 항목은 아직 주소와 해시가 정해지지 않아 받을 수 없습니다. 이 판에서는 받기가 실패할 수 있습니다.',
+    androidImage: '안드로이드 이미지 (redroid)',
+    androidImageSize: '약 0.87GB',
+    androidImageSource: 'Docker Hub (redroid/redroid)',
+    androidImageNote: '이 컴퓨터(또는 VM)의 docker 가 직접 받습니다',
+    noKakao: '카카오톡 APK 는 받지 않습니다. 5단계에서 직접 고릅니다.',
+    consent:
+      '위 파일의 라이선스와 받는 곳을 확인했고, 이 컴퓨터에 내려받는 데 동의합니다.',
+    start: '받기 시작',
+    done: '필요한 파일을 받았습니다.',
+    running: '받는 중',
+    sizeUnknown: '미정',
+  },
+  android: {
+    lead: '안드로이드 이미지를 만들고 켠 뒤 부팅을 기다립니다. 몇 분 걸릴 수 있습니다.',
+    running: '켜는 중',
+    done: '안드로이드가 켜졌습니다.',
+    start: '안드로이드 켜기',
+    notReady:
+      '안드로이드가 켜지지 않았습니다. 로그를 확인한 뒤 다시 시도해 주세요.',
+  },
+  kakao: {
+    lead: '직접 받은 카카오톡 APK 파일을 고릅니다. 분할 APK 면 파일을 모두 고릅니다.',
+    pick: 'APK 파일 고르기',
+    picking: '파일을 고르는 중입니다.',
+    installing: '설치하는 중',
+    installed: (version?: string) =>
+      version
+        ? `카카오톡 ${version} 을 설치했습니다.`
+        : '카카오톡을 설치했습니다.',
+    notInstalled:
+      '설치가 끝났지만 카카오톡이 보이지 않습니다. 카카오톡 APK 가 맞는지 확인해 주세요.',
+    noPick: '파일 고르기는 Iris-Box 앱 안에서만 할 수 있습니다.',
+    picked: (count: number) => `파일 ${count}개를 골랐습니다.`,
+    noDownload:
+      '카카오톡 APK 는 앱이 받아 주지 않습니다. 공식 배포처에서 직접 받은 파일을 쓰세요.',
+  },
+  login: {
+    lead: '안드로이드 화면을 열어 카카오톡에 로그인합니다. 휴대폰 카카오톡에 뜨는 인증번호가 필요합니다.',
+    must: '꼭 확인',
+    warning:
+      '로그인 화면에서 반드시 "서브로 사용하기"를 고르세요. 이 선택지가 보이지 않으면 멈추세요 — 휴대폰이 로그아웃될 수 있습니다.',
+    throwaway: '잃어도 되는 계정으로 로그인하세요.',
+    open: '화면 열기',
+    opened:
+      '화면 창을 열었습니다. 로그인을 마치면 아래 "로그인 확인"을 누르세요.',
+    notOpened: '화면 창이 열리지 않았습니다.',
+    fallback:
+      '화면이 열리지 않으면: 설정의 점검에서 scrcpy 를 받았는지 확인하고, "화면 보기" 메뉴에서 다시 열어 보세요. 이 컴퓨터에 설치된 scrcpy 가 있으면 그것을 씁니다.',
+    confirm: '로그인 확인',
+    notYet:
+      '아직 로그인이 확인되지 않았습니다. 로그인을 마친 뒤 다시 눌러 주세요.',
+    done: '로그인을 확인했습니다.',
+  },
+  verify: {
+    lead: 'Iris-EX 가 응답하는지 확인합니다 — 버전, 실시간 감지 방식, 봇 ID.',
+    check: '다시 확인',
+    ok: 'Iris-EX 가 응답합니다.',
+    notReachable:
+      'Iris-EX 가 응답하지 않습니다. 카카오톡 로그인 뒤 Iris-EX 가 뜨기까지 몇 초 걸릴 수 있습니다.',
+    version: '버전',
+    realtime: '실시간 감지 방식',
+    botId: '봇 ID',
+    finish: '홈으로',
+  },
+  remote: {
+    lead: '다른 곳에서 돌리는 Iris-EX 의 주소와 토큰을 넣습니다. 3~6단계는 하지 않습니다.',
+    saved: '연결을 저장했습니다.',
+    finish: '홈으로',
+  },
+} as const;
+
+export const SCREEN = {
+  title: '화면 보기',
+  lead: '안드로이드 화면을 별도 창(scrcpy)으로 엽니다. 로그인처럼 직접 눌러야 하는 일에 씁니다.',
+  state: '상태',
+  open: '화면 열기',
+  opened: '화면 창을 열었습니다. 창을 닫으면 adb 연결도 함께 닫힙니다.',
+  notOpened: '화면 창이 열리지 않았습니다.',
+  what: '열리는 것',
+  whatText:
+    '안드로이드 화면이 이 앱과 따로 떨어진 창으로 열립니다. 마우스와 키보드로 직접 누르고 입력할 수 있습니다.',
+  adb: '화면을 여는 동안만 이 컴퓨터 안(127.0.0.1)에서 adb 를 엽니다. 바깥에서는 접속할 수 없고, 창을 닫으면 함께 닫힙니다.',
+  scrcpyReady: (version: string) => `scrcpy ${version} 준비됨`,
+  scrcpyMissing: (size: string, license: string) =>
+    `scrcpy 를 받아야 합니다 (${size}, ${license}). 처음 설정의 "받을 것" 단계에서 함께 받습니다. 이 컴퓨터에 설치된 scrcpy 가 있으면 그것을 씁니다.`,
+  scrcpyUnknown: 'scrcpy 를 받았는지 확인하지 못했습니다.',
+  androidOn: '안드로이드 켜짐',
+  androidOff: (phase: string) =>
+    `안드로이드가 켜져 있지 않아 화면을 열 수 없습니다 (지금: ${phase}). 홈에서 먼저 켜 주세요.`,
+} as const;
+
+export const SETTINGS = {
+  title: '설정',
+  theme: '화면',
+  themeRow: '테마',
+  themeDescription: '시스템 설정을 따르거나 밝게 · 어둡게로 고정합니다.',
+  themeLabel: '테마 고르기',
+  driver: '실행 방식',
+  driverDescription:
+    '이 컴퓨터에서 안드로이드를 돌리는 방식입니다. 점검 결과로 정해집니다.',
+  driverSelected: '지금 방식',
+  driverNone: '쓸 수 있는 방식이 없습니다',
+  recheck: '다시 점검',
+  connections: '연결',
+  connectionsDescription:
+    'Iris-EX 의 주소와 토큰. 토큰은 저장한 뒤 다시 보여 주지 않습니다.',
+  addConnection: '연결 더하기',
+  changeToken: '토큰 바꾸기',
+  noConnections:
+    '저장한 연결이 없습니다. "연결 더하기"로 다른 곳에서 돌리는 Iris-EX 를 넣을 수 있습니다.',
+  secrets: '비밀값 보호',
+  secretsDescription: '토큰 같은 비밀값을 이 컴퓨터에 어떻게 지키는지입니다.',
+  secretsLevel: {
+    os: {
+      tone: 'good',
+      text: '운영체제 키체인',
+      detail: '운영체제의 키체인으로 암호화해 저장합니다.',
+    },
+    weak: {
+      tone: 'warn',
+      text: '파일 권한만',
+      detail:
+        '이 컴퓨터에는 운영체제 키체인이 없어, 비밀값 파일은 파일 권한(0600)으로만 보호됩니다.',
+    },
+    unavailable: {
+      tone: 'bad',
+      text: '저장할 수 없음',
+      detail:
+        '이 컴퓨터에서는 비밀값을 암호화해 저장할 수 없습니다. 토큰을 저장하는 기능을 쓸 수 없습니다.',
+    },
+  } as Record<
+    'os' | 'weak' | 'unavailable',
+    { tone: Tone; text: string; detail: string }
+  >,
+  secretsUnknown: '앱 밖에서 열려 알 수 없습니다.',
+  editors: '편집기',
+  editorsDescription: '"편집기로 열기"에 쓸 편집기를 고릅니다.',
+  editorsLabel: '편집기 고르기',
+  editorsEmpty:
+    '찾은 편집기가 없습니다. 편집기로 열 때 운영체제의 파일 관리자로 폴더를 엽니다.',
+  editorAuto: '자동 (찾은 순서대로)',
+  about: '정보',
+  aboutDescription: '이 앱과 함께 든 것, 내려받는 것의 라이선스와 출처입니다.',
+  backendVersion: '백엔드 버전',
+  licenses: '오픈 소스 라이선스',
+  open: '보기',
+} as const;
+
+export const CONNECTION_FORM = {
+  title: '연결 더하기',
+  editTitle: (name: string) => `연결 고치기 — ${name}`,
+  name: '이름',
+  nameHint: '화면에 보일 이름 (40자까지)',
+  url: '주소',
+  urlHint: '예: http://127.0.0.1:3000 · 다른 컴퓨터면 https 를 권합니다',
+  urlAgain: (origin: string) =>
+    `지금: ${origin} — http:// 나 https:// 를 포함해 주소를 다시 넣어 주세요`,
+  token: '토큰',
+  tokenHint: '저장하면 다시 보여 주지 않습니다.',
+  tokenKeep: '저장됨 — 바꿀 때만 입력합니다',
+  save: '저장',
+  saving: '저장 중',
+  saved: '저장됨',
+  cancel: '취소',
+  nameRequired: '이름을 넣어 주세요.',
+  urlRequired: '주소를 넣어 주세요.',
+  urlInvalid: '주소는 http:// 나 https:// 로 시작해야 합니다.',
+  tokenRequired: '토큰을 넣어 주세요.',
+  notSaved: '연결을 저장하지 못했습니다. 주소와 토큰을 확인해 주세요.',
+  fingerprintTitle: '서버 인증서 지문 확인',
+  fingerprintLead:
+    '이 서버의 인증서 지문입니다. Iris-EX 를 돌리는 컴퓨터에서 보이는 지문과 한 글자도 다르지 않은지 확인하세요. 다르면 저장하지 마세요.',
+  fingerprintAccept: '이 지문으로 저장',
+  fingerprintCancel: '저장하지 않기',
+} as const;
+
+export const LICENSES = {
+  title: '오픈 소스 라이선스',
+  back: '설정으로',
+  lead: '이 앱에 든 것과 처음 실행에서 내려받는 것의 라이선스입니다. 고지문 전문은 각 출처에 있습니다.',
+  app: '이 앱',
+  appText:
+    'Iris-Box 는 MIT 라이선스로 공개된 소프트웨어입니다. 카카오와 관계가 없습니다.',
+  bundled: '앱에 든 것',
+  bundledCaption: '앱에 든 npm 패키지',
+  runtime: 'Electron · Chromium',
+  electronText: (version: string) =>
+    `Electron ${version} (MIT) 위에서 돕니다. Electron 에는 Chromium(BSD-3-Clause 외)과 Node.js(MIT) 가 들어 있고, 그 구성 요소들의 고지문은 Electron 배포물에 함께 든 LICENSES.chromium.html 에 있습니다.`,
+  fonts: '글꼴',
+  fontsCaption: '앱에 든 글꼴',
+  downloaded: '처음 실행에서 내려받는 것',
+  downloadedCaption: '내려받는 것',
+  downloadedNote:
+    '이 파일들은 앱에 넣지 않고, 사용자가 동의한 뒤 각 공식 출처에서 받습니다.',
+  scrcpyParts: 'scrcpy 묶음에 함께 든 것',
+  scrcpyPartsCaption: 'scrcpy 묶음에 함께 든 구성 요소',
+  scrcpyPartsNote:
+    'scrcpy 공식 릴리스를 고치지 않고 그대로 씁니다. 라이선스는 각 프로젝트가 밝힌 것이며, 고지문은 각 출처에 있습니다.',
+  colName: '이름',
+  colVersion: '버전',
+  colLicense: '라이선스',
+  colSource: '출처',
+  artifactsError: '내려받는 것의 목록을 불러오지 못했습니다.',
+} as const;
+
+/** 처음 실행 2단계 · 설정의 지원 현황 — docs/VERIFICATION.md 의 현황표를 옮긴 것 (테스트가 문서와 맞는지 본다) */
+export const SUPPORT_MATRIX: readonly {
+  os: string;
+  driver: string;
+  status: '일부' | '미검증' | '불가';
+  note: string;
+}[] = [
+  {
+    os: 'Linux (x86_64)',
+    driver: 'direct',
+    status: '일부',
+    note: '확인 항목 1~5 통과 (Ubuntu 26.04)',
+  },
+  {
+    os: 'Linux (x86_64)',
+    driver: 'vm',
+    status: '일부',
+    note: '확인 항목 1~4 통과 (Ubuntu 24.04, 중첩 KVM)',
+  },
+  {
+    os: 'Linux (ARM64)',
+    driver: 'direct',
+    status: '미검증',
+    note: '아직 아무도 돌려 보지 않았습니다',
+  },
+  {
+    os: 'macOS (Apple Silicon)',
+    driver: 'vm',
+    status: '미검증',
+    note: 'HVF 로는 아직 아무도 돌려 보지 않았습니다',
+  },
+  {
+    os: 'macOS (Intel)',
+    driver: 'vm',
+    status: '미검증',
+    note: '아직 아무도 돌려 보지 않았습니다',
+  },
+  {
+    os: 'macOS',
+    driver: 'Docker Desktop · OrbStack 에서 direct',
+    status: '불가',
+    note: 'VM 커널에 binder 가 없습니다',
+  },
+  {
+    os: 'Windows 10/11',
+    driver: 'vm',
+    status: '미검증',
+    note: 'WHPX 로는 아직 아무도 돌려 보지 않았습니다',
+  },
+  {
+    os: 'Windows',
+    driver: 'WSL2 · Docker Desktop 에서 direct',
+    status: '불가',
+    note: 'WSL2 공식 커널에 binder 가 없습니다',
+  },
+];
+
+export const SUPPORT_TONE: Record<
+  (typeof SUPPORT_MATRIX)[number]['status'],
+  Tone
+> = {
+  일부: 'warn',
+  미검증: 'neutral',
+  불가: 'bad',
+};
+
+export type HostOs = 'windows' | 'mac' | 'linux';
+
+/** 실행 방식을 쓸 수 없을 때 운영체제별로 고치는 방법 (docs/HOSTS.md, ARCHITECTURE.md 의 처음 실행 흐름) */
+export const FIXES: Record<HostOs, Record<DriverId, readonly string[]>> = {
+  linux: {
+    direct: [
+      'Ubuntu: sudo apt install linux-modules-extra-$(uname -r) 뒤 sudo modprobe binder_linux devices="binder,hwbinder,vndbinder"',
+      'Docker 를 설치하고, 이 사용자가 docker 를 쓸 수 있게 합니다.',
+      '16K 페이지 커널(Raspberry Pi 5 기본 커널 등)에서는 direct 를 쓸 수 없습니다. vm 을 쓰세요.',
+    ],
+    vm: [
+      'BIOS/UEFI 설정에서 가상화(Intel VT-x · AMD-V)를 켭니다.',
+      '/dev/kvm 이 있는지 보고, 이 사용자를 kvm 그룹에 넣습니다: sudo usermod -aG kvm $USER (다시 로그인)',
+    ],
+  },
+  windows: {
+    direct: [
+      'Windows 에서는 direct 를 쓸 수 없습니다(WSL2 공식 커널에 binder 가 없음). vm 을 씁니다.',
+    ],
+    vm: [
+      'BIOS/UEFI 설정에서 가상화(Intel VT-x · AMD-V)를 켭니다.',
+      '"Windows 기능 켜기/끄기"에서 "Windows 하이퍼바이저 플랫폼"을 켜고 다시 시작합니다.',
+    ],
+  },
+  mac: {
+    direct: [
+      'macOS 에서는 direct 를 쓸 수 없습니다(Docker Desktop · OrbStack 의 VM 커널에 binder 가 없음). vm 을 씁니다.',
+    ],
+    vm: [
+      'Hypervisor.framework 를 씁니다. 따로 켤 것은 없지만, macOS 에서는 아직 아무도 확인하지 못했습니다.',
+    ],
+  },
+};
