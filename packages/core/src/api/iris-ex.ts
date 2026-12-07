@@ -113,6 +113,12 @@ export interface IrisServerConfig {
 }
 
 export interface IrisSubscription {
+  /**
+   * /ws 연결이 열리면 resolve. 열리기 전에 실패하거나 닫히면 reject (아무도 기다리지 않아도 처리되지 않은 reject 로 남지 않는다).
+   * 메아리를 기다리는 쪽은 이것을 기다린 뒤에 보낸다 — 열리기 전에 보내면 메아리를 놓칠 수 있다.
+   * 없으면(이 필드 전의 구현) 열렸는지 알 수 없다.
+   */
+  readonly opened?: Promise<void>;
   /** 연결이 끊기면 reject, close() 로 닫으면 resolve */
   readonly closed: Promise<void>;
   close(): void;
