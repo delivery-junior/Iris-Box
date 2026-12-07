@@ -251,6 +251,16 @@ export const studioMethods = {
       },
       { additionalProperties: false }
     ),
-    Type.Object({ delivered: Type.Boolean() })
+    Type.Object({
+      /** 방에 나간 것을 확인했는가 */
+      delivered: Type.Boolean(),
+      /**
+       * Iris-EX 0.2.0 이상이 알려 준 결과 (GET /ex/reply/{id}): delivered(나감) · timeout(시간 안에 확인하지 못함 — 늦게 나갈 수 있음) ·
+       * failed(실패) · pending(기다리는 동안 결과가 나지 않음). 그 전 판이면 없다 — 그때 delivered 는 /ws 메아리로 본 것이다.
+       */
+      result: Type.Optional(
+        Type.Enum(['delivered', 'timeout', 'failed', 'pending'])
+      ),
+    })
   ),
 } as const;

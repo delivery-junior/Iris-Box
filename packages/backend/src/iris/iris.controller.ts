@@ -8,6 +8,7 @@ import type {
 import { Controller, Inject } from '@nestjs/common';
 import { MessagePattern } from '@nestjs/microservices';
 import type { Observable } from 'rxjs';
+import { notImplemented } from '../transport/errors.ts';
 import { IrisService } from './iris.service.ts';
 
 @Controller()
@@ -37,10 +38,25 @@ export class IrisController {
     return this.iris.rooms(params.profileId);
   }
 
+  /** 전체 방 목록 — 처리기는 다음 PR 에서 채운다 (계약의 이름마다 처리기가 하나여야 백엔드가 뜬다) */
+  @MessagePattern('iris.allRooms')
+  allRooms(): Promise<MethodOutput<'iris.allRooms'>> {
+    return Promise.reject(notImplemented('iris.allRooms'));
+  }
+
+  /** 닉네임 변경 이벤트 켜기·끄기 — 처리기는 다음 PR 에서 채운다 */
+  @MessagePattern('iris.setMemberEvents')
+  setMemberEvents(): Promise<MethodOutput<'iris.setMemberEvents'>> {
+    return Promise.reject(notImplemented('iris.setMemberEvents'));
+  }
+
   @MessagePattern('iris.members')
   members(
     params: MethodInput<'iris.members'>
   ): Promise<MethodOutput<'iris.members'>> {
+    // 역할은 처리기가 들어오기 전까지 거절한다 — 조용히 빼고 돌려주면 "역할 없음"과 구별되지 않는다
+    if (params.roles === true)
+      return Promise.reject(notImplemented('iris.members 의 roles'));
     return this.iris.members(params.profileId, params.roomId);
   }
 

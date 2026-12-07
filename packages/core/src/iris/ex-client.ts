@@ -262,6 +262,10 @@ export function wrapIrisClient(c: IrisClient): IrisExClient {
       );
       if (r.success === false)
         throw new IrisError('Iris-EX가 전송 요청을 거부했습니다');
+      // Iris-EX 0.2.0 이상만 붙인다. 그 전 판·upstream 이면 빈 영수증
+      return typeof r.ex_request_id === 'string' && r.ex_request_id !== ''
+        ? { exRequestId: r.ex_request_id }
+        : {};
     },
 
     subscribe(onFrame, signal) {

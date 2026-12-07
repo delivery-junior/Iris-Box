@@ -2,7 +2,12 @@
 // 진짜 카카오톡·Iris 에는 연결하지 않는다.
 import { afterEach, describe, expect, it } from 'vitest';
 import { join } from 'node:path';
-import type { IrisExClientFactory } from '@iris-box/core';
+import { IRIS_EX_FEATURE_NAMES, MEMBER_ROLES } from '@iris-box/contract';
+import {
+  IRIS_EX_FEATURES,
+  IRIS_MEMBER_ROLES,
+  type IrisExClientFactory,
+} from '@iris-box/core';
 import { createIrisExClientFactory } from '@iris-box/core/iris';
 import {
   BOT_ID,
@@ -654,6 +659,42 @@ describe('iris.rooms · iris.members', () => {
     expect(errorOf(await h.call('iris.rooms', { profileId: 'p1' })).code).toBe(
       'iris'
     );
+  });
+});
+
+describe('iris.allRooms · iris.setMemberEvents — 자리 표시', () => {
+  it('처리기는 있지만 아직 not-implemented 이고 Iris-EX를 부르지 않는다', async () => {
+    const { h, server } = await connected();
+    const before = server.requests.length;
+    expect(
+      errorOf(await h.call('iris.allRooms', { profileId: 'p1' })).code
+    ).toBe('not-implemented');
+    expect(
+      errorOf(
+        await h.call('iris.setMemberEvents', { profileId: 'p1', enable: true })
+      ).code
+    ).toBe('not-implemented');
+    expect(server.requests.length).toBe(before);
+  });
+
+  it('iris.members 의 roles:true 는 조용히 무시하지 않고 not-implemented 로 거절한다', async () => {
+    const { h, server } = await connected();
+    const before = server.requests.length;
+    const error = errorOf(
+      await h.call('iris.members', {
+        profileId: 'p1',
+        roomId: '1',
+        roles: true,
+      })
+    );
+    expect(error.code).toBe('not-implemented');
+    expect(error.message).toContain('roles');
+    expect(server.requests.length).toBe(before);
+  });
+
+  it('계약의 기능 이름·역할은 core 의 것과 같다 (화면이 받는 이름과 판단하는 이름이 어긋나지 않게)', () => {
+    expect([...IRIS_EX_FEATURE_NAMES]).toEqual([...IRIS_EX_FEATURES]);
+    expect([...MEMBER_ROLES]).toEqual([...IRIS_MEMBER_ROLES]);
   });
 });
 

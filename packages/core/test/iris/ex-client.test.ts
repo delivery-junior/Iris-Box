@@ -222,12 +222,22 @@ test('replyText: {type:text, room, data}를 보내고, success:false면 IrisErro
     },
   });
   const c = createIrisExClient({ url: fake.url, token: TOKEN }, 'mcp');
-  await c.replyText(ROOM, '안녕 "따옴표"');
+  // 0.1.0·upstream: ex_request_id 가 없으면 빈 영수증
+  assert.deepEqual(await c.replyText(ROOM, '안녕 "따옴표"'), {});
   assert.deepEqual(JSON.parse(fake.requests.at(-1)?.body as string), {
     type: 'text',
     room: ROOM,
     data: '안녕 "따옴표"',
   });
+  // 0.2.0 이상: ex_request_id 를 영수증으로. 빈 글자는 없는 것으로
+  fake.state.routes['POST /reply'] = () => ({
+    json: { success: true, message: 'Enqueued', ex_request_id: '5f0c' },
+  });
+  assert.deepEqual(await c.replyText(ROOM, 'x'), { exRequestId: '5f0c' });
+  fake.state.routes['POST /reply'] = () => ({
+    json: { success: true, ex_request_id: '' },
+  });
+  assert.deepEqual(await c.replyText(ROOM, 'x'), {});
   fake.state.routes['POST /reply'] = () => ({ json: { success: false } });
   await assert.rejects(
     c.replyText(ROOM, 'x', never()),
