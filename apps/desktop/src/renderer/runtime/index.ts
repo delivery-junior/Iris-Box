@@ -7,7 +7,8 @@ export {
   useActivityLog,
 } from './activity.ts';
 export type { ActivityEntry, ActivityLog } from './activity.ts';
-export { SETUP_STORAGE_KEY } from './setup-progress.ts';
+export { newSetupRun, SETUP_STORAGE_KEY } from './setup-progress.ts';
+export type { SetupRun } from './setup-progress.ts';
 export { ScreenViewerScreen } from './ScreenViewer.tsx';
 export { EDITOR_STORAGE_KEY, SettingsScreen } from './Settings.tsx';
 export type { SecretProtection, SettingsScreenProps } from './Settings.tsx';

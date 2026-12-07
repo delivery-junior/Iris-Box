@@ -26,15 +26,16 @@ import { Glyph } from '../icons.tsx';
 import type { BackendStatus, PickKind, PickResult } from '../rpc/connect.ts';
 import {
   HomeScreen,
+  newSetupRun,
   ScreenViewerScreen,
   SettingsScreen,
   useActivityLog,
 } from '../runtime/index.ts';
 import { StudioScreen, type StudioRoute } from '../studio/StudioScreen.tsx';
+import { SidebarBrand } from './Brand.tsx';
 import {
   BACKEND_STATE,
   BAND,
-  BRAND,
   NAV,
   PLACEHOLDER,
   ROUTE_LABEL,
@@ -72,6 +73,8 @@ export interface ShellProps {
   pick?: (kind: PickKind) => Promise<PickResult>;
   /** 처음 화면 (테스트용). 기본은 홈 */
   initialRoute?: Route;
+  /** 사이드바 이름 아래에 적는 앱 자신의 판 (빌드 때 넣은 APP_VERSION). 없으면 이름만 */
+  version?: string;
 }
 
 /** 백엔드가 멈췄거나 비밀값을 제대로 지킬 수 없을 때만 보이는 띠 */
@@ -126,6 +129,7 @@ export function Shell({
   onTheme,
   pick,
   initialRoute = 'home',
+  version,
 }: ShellProps) {
   const [route, setRoute] = useState<Route>(initialRoute);
   /** Studio 의 "설정 → 허용 주소" 로 왔으면 설정을 그 자리에서 연다. 메뉴로 옮기면 지운다 */
@@ -137,6 +141,8 @@ export function Shell({
   const unavailable = connection.state === 'unavailable';
   // 활동 기록은 틀이 쥔다 — 어느 메뉴를 보든, 백엔드와 다시 이어져도 계속 쌓이고 홈에 다시 와도 남아 있다
   const activity = useActivityLog(client);
+  // 이번 실행의 처음 설정("나중에 하기"를 눌렀는지 등)도 틀이 쥔다 — 메뉴를 옮겨도 남고, 앱을 다시 열면 새로 시작한다
+  const [setupRun] = useState(newSetupRun);
   // 저장해 둔 테마도 처음 그릴 때 main 에 알린다 (창 테두리·고르기 창이 따라오게)
   useEffect(() => {
     onTheme?.(theme);
@@ -145,7 +151,7 @@ export function Shell({
   return (
     <div className="dj-shell">
       <aside className="dj-sidebar" aria-label="메뉴">
-        <div className="dj-sidebar-head">{BRAND}</div>
+        <SidebarBrand version={version} />
         <nav className="dj-nav" aria-label="화면">
           {NAV.map((group) => (
             <Fragment key={group.group ?? 'etc'}>
@@ -191,6 +197,7 @@ export function Shell({
               unavailable={unavailable}
               pick={pick}
               activity={activity}
+              setupRun={setupRun}
               onOpenLogs={() => {
                 setRoute('logs');
               }}

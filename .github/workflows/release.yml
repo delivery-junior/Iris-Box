@@ -74,7 +74,10 @@ jobs:
       - name: Icons match icon.svg
         if: runner.os == 'Linux'
         run: node apps/desktop/build/icons.mjs --check
+      # 화면에도 같은 판을 적는다 (사이드바의 앱 판 — apps/desktop/vite.config.ts 가 읽음)
       - name: Build
+        env:
+          IRIS_BOX_VERSION: ${{ steps.version.outputs.version }}
         run: npm run build
       - name: Package
         env:

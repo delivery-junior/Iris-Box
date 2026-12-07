@@ -512,7 +512,7 @@ Windows on ARM 과 rpm 은 v1 범위 밖이다.
 | **QEMU** (vm 드라이버) | **내려받음** (이 저장소의 릴리스, 우리 CI 가 빌드) | **측정**(Linux x64): 받는 크기 약 31MB, 풀면 약 84MB. 다른 운영체제는 CI 결과로 | GPL-2.0. 함께 넣으면 앱 배포물 전체에 소스 제공 의무가 따라붙고 설치 파일이 커진다. **사용자가 설치하지 않는다(소유자 결정)** — 공식 소스를 고치지 않고 [`vm/qemu/`](../vm/qemu/README.md) 로 빌드해, 같은 릴리스에 그 소스 묶음·빌드 스크립트·함께 넣은 라이브러리 소스를 올린다(소스 제공 의무는 우리에게 있다). 주소와 SHA-256 을 고정해 받고, 받기 전에 라이선스와 소스 주소를 보여 준다. macOS 묶음은 하이퍼바이저 권한을 넣어 임시 서명 |
 | **게스트 이미지** (binder 를 켠 작은 Linux: 커널 + 루트 파일 시스템 + podman) | **내려받음** (계획) | **측정**(x86_64): 약 89MB | 커널이 GPL-2.0. CI 가 [`vm/guest/build.sh`](../vm/guest/build.sh) 로 만들고 부팅까지 확인한다. QEMU 와 같은 릴리스에 그 판의 Alpine 패키지 소스(`iris-box-guest-<판>-sources.tar`)와 함께 올린다(소유자 결정) |
 | **redroid 이미지** (`redroid/redroid:14.0.0`) | **pull** (direct: 호스트의 docker, vm: VM 안의 docker) | **측정**: 내려받는 크기 약 0.87GB, 풀면 약 3.0GB | 이미지에 든 ARM 번역기(`libndk_translation`)의 재배포 조건을 1차 출처에서 확인하지 못했다([DESIGN.md](DESIGN.md#이미지를-배포하지-않는-이유)). 우리는 넣지도 다시 올리지도 않고, 사용자의 컴퓨터가 원래 저장소에서 직접 받는다. 그 위에 얹는 층은 `RUN` 없는 Dockerfile 로 그 자리에서 만든다. digest 고정은 실기 확인 뒤 |
-| **Iris-EX APK** | **내려받음** (Iris-EX 릴리스) | **측정**: 약 20MB | 버전을 앱과 따로 올릴 수 있게. 릴리스의 해시로 확인한다. 직접 지정한 파일도 받는다(지금 `build <apk>` 와 같음). 고정한 판: [ex-v0.2.0](https://github.com/delivery-junior/Iris-EX/releases/tag/ex-v0.2.0) (`packages/core/src/artifacts/manifest.ts`) |
+| **Iris-EX APK** | **내려받음** (Iris-EX 릴리스) | **측정**: 약 20MB | 버전을 앱과 따로 올릴 수 있게. 릴리스의 해시로 확인한다. 직접 지정한 파일도 받는다(지금 `build <apk>` 와 같음). 고정한 판: [ex-v0.3.0](https://github.com/delivery-junior/Iris-EX/releases/tag/ex-v0.3.0) (`packages/core/src/artifacts/manifest.ts`) |
 | **scrcpy** | **내려받음** (공식 릴리스) | 약 10–40MB | Apache-2.0 이지만 배포 묶음에 adb 와 ffmpeg(LGPL) 라이브러리가 들어 있어 고지 의무가 얽힌다. 공식 릴리스를 그대로 받고 고지문은 그 묶음의 것을 쓴다. PATH 에 이미 있으면 그것을 쓴다 |
 | **카카오톡 APK** | **넣지 않고 받지도 않는다** | — | 재배포할 수 없다. 사용자가 직접 받은 파일을 고른다 |
 
@@ -522,6 +522,8 @@ redroid 이미지다. "가볍다"의 기준 숫자는 아직 정하지 않았다
 ### 처음 실행 흐름
 
 화면 모양은 [STUDIO.md 의 화면 1](STUDIO.md#화면-1--처음-실행-설정-마법사)에 있다. 각 단계는 건너뛸 수 없고, 끝난 단계는 다시 하지 않는다.
+7번을 마치기 전에 앱을 닫았다가 다시 열면 홈 대신 이 흐름이 **1번부터** 다시 보인다(끝난 단계는 "완료"로 보이고 "다음"으로 넘어간다).
+"나중에 하기"는 그 실행 동안만 홈(진행 카드)을 보이게 하고 저장하지 않는다 ([STUDIO.md 화면 2](STUDIO.md#화면-2--홈-실행-상태)).
 
 | # | 화면 | 하는 일 | 막히면 |
 |---|---|---|---|
@@ -657,6 +659,7 @@ Studio 로 간다. 이 경우 3~6번은 없다.
 | `CI` · `test (22)` `test (24)` `test (26)` | PR, main | `npm ci` → 형 검사(`tsc -b` + 테스트 형 검사) → lint → 서식 검사 → 커버리지 정직성 검사 → 패키지 테스트. 24 에서만 커버리지(lcov)를 재고 기준 미달이면 실패. 이미지·게스트 셸 문법, CLI help(빌드 없이) | **필수** (이름을 바꾸지 않는다) |
 | `CI` · `codecov` | 위가 끝난 뒤 | 두 lcov 를 올린다 | — |
 | `CI` · `desktop (ubuntu-latest / windows-latest / macos-latest)` | PR, main | Electron 바이너리 받기 → 화면·main·백엔드 빌드 → e2e(ubuntu 는 `xvfb-run`). 화면 비교는 [WP-11](WORK-BREAKDOWN.md#wp-11) 에서 더한다 | 있음. **아직 필수가 아니다** — 안정되면 `desktop (ubuntu-latest)` 를 필수로 올린다(ruleset 변경은 그때) |
+| `Visual baseline update` | PR 에 `update-visual` 라벨(같은 저장소 PR, 쓰기 권한자) | 화면을 찍어(읽기 권한) 달라진 기준 그림 PNG 만 검사해 PR 브랜치에 커밋(`contents: write`, PR 코드 실행 없음) → 봇 계정으로 PR 을 닫았다 열어 검사를 다시 부름 → 라벨 뗌. [`apps/desktop/e2e/visual/README.md`](../apps/desktop/e2e/visual/README.md) | — |
 | `CodeQL` · `Analyze (javascript-typescript)` `Analyze (actions)` | PR, main, 매주 | 그대로. TypeScript 도 같은 언어 묶음이라 설정을 바꾸지 않는다 | **필수** |
 | `Scorecard` | main, 매주 | 그대로 | — |
 | `AI review` | PR | 그대로. 검토 기준 글은 아직 저장소를 "의존성 없는 CLI"로 설명한다 — 새 구조(패키지, 의존성 표, 커버리지 범위)에 맞게 고치는 일은 **소유자가 한다**(검토받는 쪽이 검토 기준을 고치지 않는다) | 승인 1건 필수 |

@@ -1,5 +1,6 @@
 // 화면 비교용: 진짜 화면 틀(Shell)과 실행 화면을 고정된 가짜 백엔드 응답으로 그린다 (build.mjs 가 묶는다).
-// 주소 끝 #home(설정을 마친 홈) · #home-empty(처음 실행 — 설정 진행 카드) · #setup · #screen · #settings 로 상황을 고른다. 처음 설정의 단계 넘기기는 e2e/visual.mjs 가 누른다.
+// 주소 끝 #home(설정을 마친 홈) · #home-empty(처음 실행 — "나중에 하기" 뒤의 설정 진행 카드) · #setup · #screen · #settings 로 상황을 고른다.
+// 처음 실행이면 마법사 1단계가 먼저 보인다. "나중에 하기"와 단계 넘기기는 e2e/visual.mjs 가 누른다.
 // 브라우저에서 돌므로 계약의 스키마(→ Node 모듈)를 불러오지 않는다 — 응답의 모양은 단위 테스트(fake-client.ts)가 계약으로 검사한다.
 import '@iris-box/ui/base.css';
 import type { MethodName, RpcClient } from '@iris-box/contract';
@@ -231,6 +232,8 @@ createRoot(document.getElementById('root') as HTMLElement).render(
   <Shell
     connection={{ state: 'connected', client: client(scenario) }}
     status={{ state: 'ready', secretProtection: 'os' }}
+    // 앱 판은 고정 값 — 판이 바뀌어도 기준 그림이 그대로다
+    version="0.0.1-rc.5"
     initialRoute={
       scenario === 'screen'
         ? 'screen'
