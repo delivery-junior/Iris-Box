@@ -52,7 +52,25 @@ export const REASONS = {
   urlScheme: 'http:// 나 https:// 로 시작하는 주소여야 합니다.',
   urlCredentials: '주소에 아이디·비밀번호를 넣을 수 없습니다.',
   urlLocal: '이 컴퓨터를 가리킵니다.',
-  urlPrivate: '사설망 주소입니다.',
+  urlPrivate:
+    '사설망 주소입니다. 설정 → 프로젝트 → 허용 주소에 넣어야 쓸 수 있습니다.',
+  urlReserved:
+    '링크 로컬·멀티캐스트 같은 특수 용도 주소라 허용 주소에 넣어도 쓸 수 없습니다.',
+  urlPortNotAllowed: (port: number) =>
+    `허용 주소에 이 포트(${port})가 없습니다.`,
+  urlIris: 'Iris 주소입니다. 허용 주소에 넣어도 쓸 수 없습니다.',
+  hostUnreadable: (host: string) =>
+    `호스트 \`${host}\` 를 읽을 수 없습니다. 이름, IP, 또는 \`192.168.0.0/24\` 모양으로 적어 주세요.`,
+  hostTooWide: (host: string) =>
+    `\`${host}\` 는 범위가 너무 넓습니다. IPv4 는 /24, IPv6 는 /64 보다 좁게 적어 주세요.`,
+  hostNotStart: (host: string, start: string) =>
+    `\`${host}\` 는 범위의 시작 주소가 아닙니다. \`${start}\` 으로 적어 주세요.`,
+  hostNotAllowable: (host: string) =>
+    `\`${host}\` 는 이 컴퓨터나 특수 용도 주소라 허용할 수 없습니다.`,
+  hostPublic: (host: string) =>
+    `\`${host}\` 는 공개 주소라 적지 않아도 요청할 수 있습니다.`,
+  hostDuplicate: (host: string) =>
+    `\`${host}\` 가 두 번 있습니다. 포트는 한 줄에 모아 적어 주세요.`,
   secretMissing: (name: string) =>
     `비밀값 목록에 \`${name}\` 이 없습니다. 설정 → 비밀값에서 추가해 주세요.`,
   unknownFeature: (id: string) => `없는 기능 \`${id}\` 의 설정입니다.`,
@@ -63,6 +81,7 @@ export const PROJECT_ITEMS = {
   timezone: '시간대',
   kakaoLinkKey: '카카오링크 앱 키',
   kakaoLinkOrigin: '카카오링크 도메인',
+  allowedHost: '허용 주소',
   room: (id: string) => `방 \`${id}\``,
 } as const;
 
