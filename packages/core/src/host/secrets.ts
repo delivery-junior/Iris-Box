@@ -2,6 +2,7 @@
 // 값은 암호화하지 않고 파일 권한(0600, 폴더 0700)에 기댄다: 지금 CLI 의 ~/.iris-box/.env 와 같은 수준이다.
 // 값은 오류 메시지에 넣지 않는다. 오류는 정해진 한 문장뿐이다 (파일 경로도 넣지 않는다).
 import { mkdir, open, readFile, rename, rm } from 'node:fs/promises';
+import { randomUUID } from 'node:crypto';
 import { dirname } from 'node:path';
 import type { SecretStore } from '../api/config.ts';
 import { IrisBoxError } from '../api/errors.ts';
@@ -68,11 +69,10 @@ export function createFileSecretStore(file: string): SecretStore {
   }
 
   async function save(entries: Entries): Promise<void> {
+    // 매번 새 이름의 임시 파일을 'wx'(없을 때만 만듦, 링크를 따라가지 않음)·0600 으로 만들고, 실패하면 지운다
+    const temp = `${file}.${randomUUID()}.tmp`;
     try {
       await mkdir(dirname(file), { recursive: true, mode: 0o700 });
-      const temp = `${file}.tmp`;
-      // 남아 있던 임시 파일(또는 미리 놓인 링크)을 따라가지 않게 지우고 새로 만든다 ('wx')
-      await rm(temp, { force: true });
       const handle = await open(temp, 'wx', 0o600);
       try {
         await handle.writeFile(
@@ -84,6 +84,7 @@ export function createFileSecretStore(file: string): SecretStore {
       }
       await rename(temp, file);
     } catch {
+      await Promise.allSettled([rm(temp, { force: true })]);
       fail('비밀값 파일을 쓰지 못했습니다. 설정 폴더의 권한을 확인해 주세요.');
     }
   }

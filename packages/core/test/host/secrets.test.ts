@@ -5,8 +5,7 @@ import {
   readFileSync,
   rmSync,
   statSync,
-  symlinkSync,
-  lstatSync,
+  readdirSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -63,22 +62,12 @@ describe('createFileSecretStore', () => {
     expect(await store.get('constructor')).toBeUndefined();
   });
 
-  it('남아 있던 임시 파일·링크를 따라가지 않고 새 0600 파일로 쓴다', async () => {
+  it('임시 파일은 남기지 않는다', async () => {
     const dir = scratch();
-    const file = join(dir, 'secrets.json');
-    writeFileSync(`${file}.tmp`, 'old', { mode: 0o644 });
-    await createFileSecretStore(file).set('a', 'b');
-    if (process.platform !== 'win32')
-      expect(statSync(file).mode & 0o777).toBe(0o600);
-    if (process.platform !== 'win32') {
-      // 임시 파일 자리의 링크가 가리키는 파일은 건드리지 않는다
-      const victim = join(dir, 'victim.txt');
-      writeFileSync(victim, 'keep');
-      symlinkSync(victim, `${file}.tmp`);
-      await createFileSecretStore(file).set('c', 'd');
-      expect(readFileSync(victim, 'utf8')).toBe('keep');
-      expect(lstatSync(file).isSymbolicLink()).toBe(false);
-    }
+    const store = createFileSecretStore(join(dir, 'secrets.json'));
+    await store.set('a', 'b');
+    await store.set('c', 'd');
+    expect(readdirSync(dir)).toEqual(['secrets.json']);
   });
 
   it('올바르지 않은 이름·너무 긴 값은 거절하고 값을 오류에 넣지 않는다', async () => {
@@ -120,24 +109,28 @@ describe('createFileSecretStore', () => {
     }
   });
 
-  it('읽기·쓰기 실패는 경로 없는 한 문장', async () => {
-    const dir = scratch();
-    // 파일 자리에 폴더가 있으면 읽기가 EISDIR 로 실패한다
-    const asDir = join(dir, 'secrets.json');
-    mkdirSync(asDir);
-    const read = await rejection(createFileSecretStore(asDir).list());
-    expect(read.message).toBe(
-      '비밀값 파일을 읽지 못했습니다. 설정 폴더의 권한을 확인해 주세요.'
-    );
-    // 임시 파일 자리에 폴더가 있으면 쓰기가 실패한다
-    const target = join(dir, 'other.json');
-    mkdirSync(`${target}.tmp`);
-    const write = await rejection(
-      createFileSecretStore(target).set('a', SECRET)
-    );
-    expect(write.message).toBe(
-      '비밀값 파일을 쓰지 못했습니다. 설정 폴더의 권한을 확인해 주세요.'
-    );
-    expect(write.message).not.toContain(dir);
-  });
+  it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
+    '읽기·쓰기 실패는 경로 없는 한 문장',
+    async () => {
+      const dir = scratch();
+      // 파일 자리에 폴더가 있으면 읽기가 EISDIR 로 실패한다
+      const asDir = join(dir, 'secrets.json');
+      mkdirSync(asDir);
+      const read = await rejection(createFileSecretStore(asDir).list());
+      expect(read.message).toBe(
+        '비밀값 파일을 읽지 못했습니다. 설정 폴더의 권한을 확인해 주세요.'
+      );
+      // 쓸 수 없는 폴더: 읽기는 (파일이 없어) 되지만 임시 파일을 만들 수 없다
+      const locked = join(dir, 'locked');
+      mkdirSync(locked, { mode: 0o500 });
+      const write = await rejection(
+        createFileSecretStore(join(locked, 'secrets.json')).set('a', SECRET)
+      );
+      expect(readdirSync(locked)).toEqual([]);
+      expect(write.message).toBe(
+        '비밀값 파일을 쓰지 못했습니다. 설정 폴더의 권한을 확인해 주세요.'
+      );
+      expect(write.message).not.toContain(dir);
+    }
+  );
 });

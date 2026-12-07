@@ -15,6 +15,11 @@ import type {
 /** stop() 이 정상 종료를 요청한 뒤 강제로 끝내기까지 기다리는 기본 시간 */
 export const DEFAULT_STOP_GRACE_MS = 5_000;
 
+/** 줄 바꿈 없이 이만큼 쌓이면 한 줄로 내보낸다 (줄 바꿈을 쓰지 않는 자식이 메모리를 끝없이 쓰지 않게) */
+export const MAX_LINE_CHARS = 64 * 1024;
+/** 자식이 끝난 뒤 출력 통로가 닫히기를 기다리는 기본 시간 (손자 프로세스가 통로를 쥐고 있을 때) */
+export const DEFAULT_CLOSE_GRACE_MS = 2_000;
+
 type LineListener = (stream: 'stdout' | 'stderr', line: string) => void;
 
 /** 조각으로 오는 출력을 줄로 나눈다. 끝에 남은 조각은 끝날 때 한 줄로 */
@@ -25,6 +30,10 @@ function lineSplitter(emit: (line: string) => void) {
       const parts = (rest + chunk).split('\n');
       rest = parts.pop() as string;
       for (const part of parts) emit(part.replace(/\r$/, ''));
+      while (rest.length >= MAX_LINE_CHARS) {
+        emit(rest.slice(0, MAX_LINE_CHARS));
+        rest = rest.slice(MAX_LINE_CHARS);
+      }
     },
     flush() {
       if (rest) emit(rest.replace(/\r$/, ''));
@@ -33,7 +42,11 @@ function lineSplitter(emit: (line: string) => void) {
   };
 }
 
-function handleOf(child: ChildProcess, ipc: boolean): ChildHandle {
+function handleOf(
+  child: ChildProcess,
+  ipc: boolean,
+  closeGraceMs: number
+): ChildHandle {
   const lineListeners: LineListener[] = [];
   const messageListeners: ((message: unknown) => void)[] = [];
   const emitLine = (stream: 'stdout' | 'stderr') =>
@@ -64,6 +77,10 @@ function handleOf(child: ChildProcess, ipc: boolean): ChildHandle {
     // 시작하지 못한 경우(ENOENT 등)도 exited 로 알린다 (code: null)
     child.once('error', () => finish({ code: null, signal: null }));
     child.once('close', (code, signal) => finish({ code, signal }));
+    // 자식은 끝났는데 손자 프로세스가 출력 통로를 쥐고 있으면 close 가 오지 않는다 — 잠깐 기다린 뒤 끝난 것으로 본다
+    child.once('exit', (code, signal) => {
+      setTimeout(() => finish({ code, signal }), closeGraceMs).unref();
+    });
   });
 
   return {
@@ -92,7 +109,15 @@ function handleOf(child: ChildProcess, ipc: boolean): ChildHandle {
   };
 }
 
-export function createProcessHost(): ProcessHost {
+export interface ProcessHostOptions {
+  /** 기본 DEFAULT_CLOSE_GRACE_MS */
+  closeGraceMs?: number;
+}
+
+export function createProcessHost(
+  options: ProcessHostOptions = {}
+): ProcessHost {
+  const closeGraceMs = options.closeGraceMs ?? DEFAULT_CLOSE_GRACE_MS;
   return {
     spawn(spec: ChildSpec) {
       const ipc = spec.ipc === true;
@@ -106,7 +131,7 @@ export function createProcessHost(): ProcessHost {
         shell: false,
         windowsHide: true,
       });
-      return handleOf(child, ipc);
+      return handleOf(child, ipc, closeGraceMs);
     },
   };
 }

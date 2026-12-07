@@ -6,6 +6,7 @@ import { describe, expect, it, onTestFinished } from 'vitest';
 import {
   createProcessHost,
   DEFAULT_STOP_GRACE_MS,
+  MAX_LINE_CHARS,
 } from '../../src/host/index.ts';
 
 const node = process.execPath;
@@ -64,6 +65,33 @@ describe('createProcessHost', () => {
       realpathSync(dir),
       'v',
     ]);
+  });
+
+  it('줄 바꿈 없이 아주 긴 출력은 MAX_LINE_CHARS 마다 잘라 낸다', async () => {
+    const child = run(
+      `process.stdout.write('x'.repeat(${MAX_LINE_CHARS} * 2 + 5))`
+    );
+    const lines = collect(child);
+    await child.exited;
+    expect(lines.map((l) => l.length - 'stdout:'.length)).toEqual([
+      MAX_LINE_CHARS,
+      MAX_LINE_CHARS,
+      5,
+    ]);
+  });
+
+  it('손자 프로세스가 출력 통로를 쥐고 있어도 자식이 끝나면 closeGraceMs 뒤에 exited 가 끝난다', async () => {
+    const quick = createProcessHost({ closeGraceMs: 50 });
+    const child = quick.spawn({
+      cmd: node,
+      args: [
+        '-e',
+        "require('child_process').spawn(process.execPath, ['-e', 'setTimeout(() => {}, 1500)'], { stdio: 'inherit' }).unref(); process.exit(3)",
+      ],
+    });
+    const started = Date.now();
+    expect(await child.exited).toEqual({ code: 3, signal: null });
+    expect(Date.now() - started).toBeLessThan(1200);
   });
 
   it('ipc 를 켜면 메시지를 주고받는다', async () => {
