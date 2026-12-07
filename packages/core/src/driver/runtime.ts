@@ -5,7 +5,9 @@ import { existsSync, readFileSync } from 'node:fs';
 import {
   ACCELERATORS,
   type Accelerator,
+  type AcceleratorStatus,
   type AdbLease,
+  type EnableAcceleratorResult,
   type LogOptions,
   type LogSource,
   type ProgressListener,
@@ -381,6 +383,29 @@ export function createVmRuntime(
   };
 }
 
+/** UAC 창(관리자 권한 묻기)에 사용자가 답할 때까지 기다리는 최대 시간 (데스크톱 백엔드) */
+export const ELEVATE_TIMEOUT_MS = 10 * 60_000;
+
+/** vm 드라이버의 가상화 가속 — 상태를 묻고, Windows 에서는 켠다 (데스크톱의 runtime.accelerator · runtime.enableAccelerator) */
+export interface AcceleratorControl {
+  status(): Promise<AcceleratorStatus>;
+  /** 사용자가 화면에서 누른 뒤에만 부른다 (Windows 는 UAC 창이 뜬다) */
+  enable(): Promise<EnableAcceleratorResult>;
+}
+
+/** 설정은 부를 때마다 새로 읽는다 (다시 시작한 뒤에도 앱을 다시 띄우지 않고 다시 묻기만 하면 된다) */
+export function createAcceleratorControl(
+  sys: HostSystem,
+  home: string,
+  options: VmDriverOptions = {}
+): AcceleratorControl {
+  const v = createVmDriver(sys, home, options);
+  return {
+    status: () => v.acceleratorStatus(peekConfig(home)),
+    enable: () => v.enableAccelerator(peekConfig(home)),
+  };
+}
+
 export interface RuntimeDriversOptions extends RuntimeExtras {
   direct?: DirectDriverOptions;
   vm?: VmDriverOptions;
@@ -391,7 +416,7 @@ export interface RuntimeDriversOptions extends RuntimeExtras {
   processes?: ProcessHost;
 }
 
-/** 두 드라이버와 자동 선택기 (데스크톱 백엔드의 진입점) */
+/** 두 드라이버와 자동 선택기, 가속 상태·켜기 (데스크톱 백엔드의 진입점) */
 export function createRuntimeDrivers(
   sys: HostSystem,
   home: string,
@@ -409,5 +434,19 @@ export function createRuntimeDrivers(
     ...options.vm,
     token,
   });
-  return { direct, vm, selector: createDriverSelector({ direct, vm }) };
+  const accelerator = createAcceleratorControl(sys, home, {
+    ...(processes
+      ? {
+          capture,
+          elevatedCapture: processCapture(processes, ELEVATE_TIMEOUT_MS),
+        }
+      : {}),
+    ...options.vm,
+  });
+  return {
+    direct,
+    vm,
+    selector: createDriverSelector({ direct, vm }),
+    accelerator,
+  };
 }

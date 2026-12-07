@@ -8,8 +8,8 @@
 - 모든 파일은 `%USERPROFILE%\iris-box-test` 아래에만 둡니다. 명령은 PowerShell 기준입니다.
 - **QEMU 는 설치하지 않습니다.** `iris-box up` 이 처음 켤 때 Iris-Box 릴리스의 QEMU 를 받아(고정한 SHA-256 확인) `home\artifacts\qemu` 에
   둡니다. 설치 프로그램을 돌리지 않으므로 관리자 권한이 필요 없습니다 — 이 절차가 확인하려는 것이 그 자동 설치입니다.
-- 관리자 권한은 **Windows 하이퍼바이저 플랫폼 기능을 켤 때 한 번만** 필요합니다 (피할 방법이 없음). 앱은 이것을 UAC 창으로 대신 켜 주게
-  되어 있고(`enableAccelerator` — 화면·CLI 에 단추·명령으로 붙이는 일은 아직 남음), 이 절차에서는 아래 명령으로 직접 켭니다. 나머지는 일반 사용자로.
+- 관리자 권한은 **Windows 하이퍼바이저 플랫폼 기능을 켤 때 한 번만** 필요합니다 (피할 방법이 없음). 터미널을 열 필요는 없습니다 —
+  앱의 "가속 켜기 (관리자 권한 창이 뜹니다)" 단추나 `iris-box accel enable` 이 UAC 창을 띄워 대신 켭니다. 나머지는 일반 사용자로.
 - 열리는 포트는 `127.0.0.1` 의 Iris-EX 포트와, 아래 "제어 채널" 두 개(`127.0.0.1:47610`, `47611`)입니다. adb 는 열지 않습니다.
 
 ## 0. 준비
@@ -19,11 +19,11 @@ New-Item -ItemType Directory -Force "$HOME\iris-box-test" | Out-Null; Set-Locati
 
 # 가상화가 켜져 있는지 (펌웨어의 VT-x/AMD-V). "HyperVRequirementVirtualizationFirmwareEnabled : True" 또는 Hyper-V 가 이미 켜져 있어야 합니다
 Get-ComputerInfo -Property "HyperV*"
-# Iris-Box 의 doctor 가 관리자 권한 없이 묻는 것과 같은 값 — 세 값을 그대로 보내 주세요 (기능 상태 1=켜짐 · 하이퍼바이저 동작 · 펌웨어 가상화)
-$f = Get-CimInstance -ClassName Win32_OptionalFeature -Filter "Name='HypervisorPlatform'"; $c = Get-CimInstance -ClassName Win32_ComputerSystem; $p = Get-CimInstance -ClassName Win32_Processor | Select-Object -First 1; "$($f.InstallState) $($c.HypervisorPresent) $($p.VirtualizationFirmwareEnabled)"
-
-# 첫 값이 1 이 아니면: 관리자 PowerShell 에서 한 번만 켜고 → 다시 시작 (앱은 같은 명령을 UAC 창으로 실행합니다)
-#   Enable-WindowsOptionalFeature -Online -FeatureName HypervisorPlatform -All -NoRestart
+# Iris-Box 가 관리자 권한 없이 묻는 것과 같은 값 — 한 줄을 그대로 보내 주세요
+# (기능 상태 1=켜짐, 기능이 없으면 none · 하이퍼바이저 동작 · 펌웨어 가상화 · 컴퓨터 모델 — 모델은 가상 머신 안인지 보는 데만 씁니다)
+$f = Get-CimInstance -ClassName Win32_OptionalFeature -Filter "Name='HypervisorPlatform'"; $c = Get-CimInstance -ClassName Win32_ComputerSystem; $p = Get-CimInstance -ClassName Win32_Processor | Select-Object -First 1; $s = if ($f) { $f.InstallState } else { 'none' }; "$s $($c.HypervisorPresent) $($p.VirtualizationFirmwareEnabled) $($c.Model)"
+# Windows 판(Home/Pro)도 함께 보내 주세요 — Home 판에 이 기능이 있는지는 아직 확인하지 못했습니다
+(Get-CimInstance Win32_OperatingSystem).Caption
 
 winget install --id OpenJS.NodeJS.LTS -e
 winget install --id Git.Git -e
@@ -33,6 +33,24 @@ node --version                  # 22.18 이상
 git clone https://github.com/delivery-junior/Iris-Box.git
 $env:IRIS_BOX_HOME = "$HOME\iris-box-test\home"
 function iris-box { node "$HOME\iris-box-test\Iris-Box\bin\iris-box.mjs" @args }
+```
+
+## 0-1. 가상화 가속 (터미널 없이 켜지는지)
+
+앱에서는 처음 설정의 "이 컴퓨터 점검" 단계와 설정 → 실행 방식에 **가상화 가속** 칸이 있습니다. 꺼져 있으면
+"가속 켜기 (관리자 권한 창이 뜹니다)" 단추 → UAC 창 "예" → "다시 시작 필요" 안내가 나와야 하고, "아니요"를 누르면 오류 한 줄과
+붙여 넣을 PowerShell 명령·복사 단추·"시작 → PowerShell 검색 → 관리자 권한으로 실행" 단계가 나와야 합니다. 명령줄로는:
+
+```powershell
+# 상태와 까닭 (쓸 수 있으면 종료 코드 0). 출력 그대로 보내 주세요
+iris-box accel; "accel 종료 코드 $LASTEXITCODE"
+# "[불가] … 꺼져 있습니다" 이면 먼저 UAC 창에서 "아니요"를 눌러 보세요 —
+# "예"를 누르지 않아 켜지 않았습니다 + 직접 할 명령이 나와야 합니다 (종료 코드 1)
+iris-box accel enable; "accel enable 종료 코드 $LASTEXITCODE"
+# 다시 실행해 이번에는 "예" → "켰습니다. 컴퓨터를 다시 시작해야 …" (종료 코드 0)
+iris-box accel enable; "accel enable 종료 코드 $LASTEXITCODE"
+# 다시 시작하기 전: "다시 시작하세요" / 다시 시작한 뒤: [확인] 이어야 합니다
+iris-box accel
 ```
 
 ## 1. 게스트 이미지 (x86_64)

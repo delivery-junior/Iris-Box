@@ -20,6 +20,7 @@ export {
   RUNTIME_MESSAGES,
   RUNTIME_SHUTDOWN_TIMEOUT_MS,
   RuntimeService,
+  type AcceleratorControl,
   type LocalInstance,
   type LocalRegistrar,
   type RuntimeDeps,

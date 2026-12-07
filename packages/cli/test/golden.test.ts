@@ -46,6 +46,11 @@ const NEW_BACKUP_LINE =
 const SHELL_LINE = '  iris-box shell                 안드로이드 root 셸';
 const SCREEN_LINE =
   '  iris-box screen                안드로이드 화면 보기 (scrcpy 창 — 보는 동안만 adb 를 127.0.0.1 에, Ctrl+C 로 끝)';
+// 가상화 가속 명령이 생겼다
+const DOCTOR_LINE =
+  '  iris-box doctor                이 컴퓨터에서 돌릴 수 있는지 확인';
+const ACCEL_LINE =
+  '  iris-box accel [enable]        가상화 가속(KVM·WHPX·HVF) 상태 / Windows 에서 켜기 (관리자 권한 창이 뜹니다)';
 const helpChanged = (o: Outcome): Outcome => ({
   ...o,
   out: o.out.map((l) =>
@@ -54,6 +59,7 @@ const helpChanged = (o: Outcome): Outcome => ({
       .replace(OLD_LOGS_LINE, NEW_LOGS_LINE)
       .replace(OLD_BACKUP_LINE, NEW_BACKUP_LINE)
       .replace(SHELL_LINE, `${SHELL_LINE}\n${SCREEN_LINE}`)
+      .replace(DOCTOR_LINE, `${DOCTOR_LINE}\n${ACCEL_LINE}`)
   ),
 });
 

@@ -12,6 +12,7 @@ export * from './lock.ts';
 export * from './loopback.ts';
 export * from './runtime.ts';
 export * from './select.ts';
+export * from './vm/accel.ts';
 export * from './vm/agent.ts';
 export * from './vm/backup.ts';
 export * from './vm/driver.ts';

@@ -1,5 +1,5 @@
 import { it } from 'vitest';
-// QEMU·게스트 이미지를 어디서 쓰는지와, 없으면 받는 흐름 (driver/vm/tools.ts), Windows 하이퍼바이저 플랫폼 (accel.ts).
+// QEMU·게스트 이미지를 어디서 쓰는지와, 없으면 받는 흐름 (driver/vm/tools.ts). 가속은 vm-accel.test.ts.
 // 받기 자체(해시 확인·압축 풀기)는 test/artifacts 가 확인한다. 여기서는 가짜 저장소를 꽂아 "언제 받고, 받은 것을 쓰는가"를 본다.
 // 마지막 하나만 진짜 저장소 + 127.0.0.1 서버로 QEMU 묶음 모양(bin/…)이 풀리는지 본다.
 import assert from 'node:assert/strict';
@@ -22,15 +22,7 @@ import {
 } from '../../src/artifacts/index.ts';
 import type { Progress } from '../../src/api/driver.ts';
 import { createVmDriver, createVmRuntime } from '../../src/driver/index.ts';
-import {
-  WHPX_ENABLE_COMMAND,
-  WHPX_PROBE_SCRIPT,
-  enableWhpx,
-  parseWhpxProbe,
-  probeWhpx,
-} from '../../src/driver/vm/accel.ts';
 import { HVF_ENTITLEMENT, qemuVersion } from '../../src/driver/vm/tools.ts';
-import { syncCapture } from '../../src/host/capture.ts';
 import type { VmSysOptions } from '@iris-box/testkit';
 import { fakeServer, serveBytes, tar } from '../artifacts/fixtures.ts';
 import { bad, isCli, missing, ok, vmSys, writeConfig } from './helpers.ts';
@@ -294,6 +286,69 @@ it('받아 둔 QEMU 가 실행되지 않으면 지우고 다시 받으라고 한
     lost.driver.prepare(CONFIG),
     isCli(/^QEMU 를 받았지만 찾지 못했습니다\.$/)
   );
+});
+
+it('가속 상태(macOS): 받아 둔 QEMU 에 권한 서명이 없으면 resign — 읽기만 하고 서명은 켤 때 한다', async () => {
+  const qemu = qemuFor('darwin', 'arm64');
+  const darwin = (
+    codesign: (args: readonly string[]) => CaptureResult | null,
+    sysctl = '1'
+  ) =>
+    make(
+      {
+        platform: 'darwin',
+        arch: 'arm64',
+        capture: (cmd, args) =>
+          cmd === 'sysctl'
+            ? ok(sysctl)
+            : cmd === 'codesign'
+              ? codesign(args)
+              : null,
+      },
+      (base) => fakeStore(base, [qemu], { installed: ['qemu'] })
+    );
+  const entitled = ok(`<key>${HVF_ENTITLEMENT}</key><true/>`);
+
+  const fine = darwin(() => entitled);
+  assert.equal((await fine.driver.acceleratorStatus({})).resign, undefined);
+  assert.equal(fine.sys.calls.filter((c) => c.cmd === 'codesign').length, 2);
+
+  for (const codesign of [
+    () => ok(''),
+    (args: readonly string[]) =>
+      args[0] === '--verify' ? bad('invalid signature') : entitled,
+  ]) {
+    const { sys, driver } = darwin(codesign);
+    const s = await driver.acceleratorStatus({});
+    assert.equal(s.resign, true);
+    assert.equal(s.available, true);
+    assert.match(s.detail, /자동으로 다시 서명합니다/);
+    assert.equal(
+      sys.calls.some((c) => c.cmd === 'codesign' && c.args?.[0] === '--force'),
+      false
+    );
+  }
+
+  // 쓸 수 없는 Mac 이면 서명을 보지 않는다
+  const off = darwin(() => entitled, '0');
+  assert.equal((await off.driver.acceleratorStatus({})).available, false);
+  assert.equal(
+    off.sys.calls.some((c) => c.cmd === 'codesign'),
+    false
+  );
+  // 이미 설치된(Homebrew 등) QEMU 는 서명을 보지 않는다
+  const brew = make({
+    platform: 'darwin',
+    arch: 'arm64',
+    capture: (cmd) => (cmd === 'sysctl' ? ok('1') : null),
+  });
+  assert.equal((await brew.driver.acceleratorStatus({})).resign, undefined);
+  assert.equal(
+    brew.sys.calls.some((c) => c.cmd === 'codesign'),
+    false
+  );
+  // Linux 는 서명을 보지 않는다
+  assert.equal((await make().driver.acceleratorStatus({})).reason, 'ready');
 });
 
 it('macOS: 받은 QEMU 에 하이퍼바이저 권한이 있는지 codesign 으로 보고, 없으면 임시 서명으로 넣는다', async () => {
@@ -565,57 +620,4 @@ it('진짜 저장소로: 받은 QEMU 묶음(bin/·share/)을 풀고 실행 파�
   );
   assert.ok(existsSync(join(path, 'share', 'qemu', 'bios-256k.bin')));
   assert.ok(sys.calls.some((c) => c.cmd === join(path, 'bin', 'qemu-img')));
-});
-
-it('WHPX: 확인 출력 읽기', async () => {
-  assert.equal(parseWhpxProbe('1 True False\r\n'), 'ready');
-  assert.equal(parseWhpxProbe('2 False True'), 'off');
-  assert.equal(parseWhpxProbe('3 False True'), 'off');
-  assert.equal(parseWhpxProbe('1 False False'), 'firmware');
-  assert.equal(parseWhpxProbe('1 False True'), 'reboot');
-  assert.equal(parseWhpxProbe('1 False'), 'reboot');
-  assert.equal(parseWhpxProbe('1'), 'unknown');
-  assert.equal(parseWhpxProbe(''), 'unknown');
-  const sys = vmSys({ capture: () => bad('powershell 없음') });
-  assert.equal(await probeWhpx(syncCapture(sys)), 'unknown');
-  assert.match(WHPX_PROBE_SCRIPT, /Get-CimInstance/);
-});
-
-it('WHPX 켜기: UAC 창으로 관리자 PowerShell 을 띄우고, 다시 시작해야 한다고 돌려준다', () => {
-  const { sys, driver } = make({
-    platform: 'win32',
-    capture: (cmd) => (cmd === 'powershell.exe' ? ok('') : null),
-  });
-  assert.deepEqual(driver.enableAccelerator(), { rebootRequired: true });
-  const script = sys.calls
-    .find((c) => c.cmd === 'powershell.exe')!
-    .args!.at(-1)!;
-  assert.match(
-    script,
-    /Start-Process -FilePath powershell\.exe -Verb RunAs -Wait -PassThru/
-  );
-  assert.ok(script.includes(WHPX_ENABLE_COMMAND));
-  assert.match(script, /exit \$p\.ExitCode \} catch \{ exit 1 \}$/);
-  assert.ok(script.startsWith("$ErrorActionPreference = 'Stop'; try {"));
-  assert.ok(script.includes("''Stop''"));
-
-  const refused = vmSys({
-    platform: 'win32',
-    capture: () => bad('작업을 사용자가 취소했습니다.'),
-  });
-  assert.throws(
-    () => enableWhpx(refused),
-    isCli(
-      /켜지 못했습니다\. UAC 창에서 "예"를 눌러야 합니다\..*\(작업을 사용자가 취소했습니다\.\)$/
-    )
-  );
-  const outOnly = vmSys({
-    platform: 'win32',
-    capture: () => bad('', 'code 1'),
-  });
-  assert.throws(() => enableWhpx(outOnly), isCli(/\(code 1\)$/));
-  assert.throws(
-    () => make().driver.enableAccelerator(),
-    isCli(/Windows 에서만/)
-  );
 });

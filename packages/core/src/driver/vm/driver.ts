@@ -20,7 +20,11 @@ import {
 } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import type { ArtifactSpec } from '../../api/artifacts.ts';
-import type { ProgressListener } from '../../api/driver.ts';
+import type {
+  AcceleratorStatus,
+  EnableAcceleratorResult,
+  ProgressListener,
+} from '../../api/driver.ts';
 import {
   createArtifactStore,
   type LocalArtifactStore,
@@ -66,7 +70,12 @@ import {
 } from '../adb-key.ts';
 import { tarArchive } from './tar.ts';
 import { createVmTools, type QemuTools } from './tools.ts';
-import { WHPX_TEXT, enableWhpx, probeWhpx } from './accel.ts';
+import {
+  ACCEL_TEXT,
+  accelDetail,
+  enableWhpx,
+  probeAccelerator,
+} from './accel.ts';
 import {
   backupMeta,
   backupMismatches,
@@ -78,7 +87,6 @@ import {
 } from './backup.ts';
 import { IrisBoxError } from '../../api/errors.ts';
 
-const R_OK_W_OK = 6;
 /** `info usernet` 에서 127.0.0.1 → 게스트 adbd(5555) 로 가는 전달 줄의 호스트 포트 */
 const STALE_ADB_FORWARD =
   /TCP\[HOST_FORWARD\]\s+\d+\s+127\.0\.0\.1\s+(\d+)\s+\S+\s+5555\b/g;
@@ -106,6 +114,11 @@ export interface VmDriverOptions {
    * (이벤트 루프를 막는다 — CLI). 데스크톱 백엔드는 막지 않는 것(processCapture)을 넣는다
    */
   capture?: AsyncCapture;
+  /**
+   * 가속 켜기(UAC 창)가 사용자의 답을 기다리는 방법. 기본: sys.capture (CLI — 답할 때까지 막는다).
+   * 데스크톱 백엔드는 막지 않고 시간 제한이 긴 것을 넣는다 (그동안 다른 요청에 답해야 한다)
+   */
+  elevatedCapture?: AsyncCapture;
 }
 
 /** 화면 보기 동안만 열린 adb 포트 (+ 이 설치의 키) */
@@ -140,6 +153,7 @@ export function createVmDriver(
     artifacts,
     freePort = freeLoopbackPort,
     capture = syncCapture(sys),
+    elevatedCapture = syncCapture(sys),
   }: VmDriverOptions = {}
 ) {
   const dir = join(home, 'vm');
@@ -176,24 +190,12 @@ export function createVmDriver(
       ? createVmTools({ sys, host, arch, store, vmDir: dir, capture })
       : undefined;
 
-  /** 가속을 쓸 수 없는 까닭 (쓸 수 있으면 null) */
-  async function accelProblem(
-    probe: Exclude<HostSpec['probe'], { kind: 'whpx' }>
-  ): Promise<string | null> {
-    if (probe.kind === 'device') {
-      if (!sys.fs.existsSync(probe.path)) return probe.missing;
-      try {
-        sys.fs.accessSync(probe.path, R_OK_W_OK);
-      } catch {
-        return probe.denied;
-      }
-      return null;
-    }
-    const r = await capture(probe.cmd, probe.args);
-    return r.ok && r.out.split(/\s+/).includes(probe.expect)
-      ? null
-      : probe.missing;
-  }
+  /** 가속 상태 (doctor 와 화면이 같은 판정을 본다) */
+  const accelStatus = (config: Readonly<EnvValues>) =>
+    probeAccelerator(host && arch ? host : undefined, config, {
+      sys,
+      capture,
+    });
 
   function port(
     config: Readonly<EnvValues>,
@@ -447,29 +449,18 @@ export function createVmDriver(
         return checks;
       }
       const t = tools as NonNullable<typeof tools>;
-      const h = host;
       /** 가속 점검 한 줄 (QEMU 찾기와 함께 기다린다 — 둘 다 바깥 명령을 띄운다) */
       async function accelCheck(): Promise<Check> {
-        const line = (level: Check['level'], detail: string): Check => ({
-          level,
-          title: '가상화 가속',
-          detail,
-        });
-        const accel = config.IRIS_BOX_VM_ACCEL;
-        // 시험용: IRIS_BOX_VM_ACCEL=tcg 처럼 바꾸면 가속 없이 CPU 를 흉내 낸다. 켜지기는 하지만 쓸 수 없을 만큼 느리다.
-        if (accel && accel !== h.accel)
-          return line(
-            'warn',
-            `설정(IRIS_BOX_VM_ACCEL)에 따라 ${h.accelLabel} 대신 ${accel} 을(를) 씁니다. tcg 는 가속이 없어 매우 느립니다.`
-          );
-        if (h.probe.kind === 'whpx') {
-          // 확인 명령 자체가 실패하면(unknown) 막지 않고 주의만 준다 — 켜 보면 QEMU 가 알려 준다
-          const state = await probeWhpx(capture);
-          if (state === 'ready') return line('ok', h.accelLabel);
-          return line(state === 'unknown' ? 'warn' : 'fail', WHPX_TEXT[state]);
-        }
-        const problem = await accelProblem(h.probe);
-        return problem ? line('fail', problem) : line('ok', h.accelLabel);
+        const status = await accelStatus(config);
+        // 확인 명령 자체가 실패하면(unknown) 막지 않고 주의만 준다 — 켜 보면 QEMU 가 알려 준다.
+        // 설정이 다른 방식을 고른 것(override)도 주의 — tcg 는 켜지기는 하지만 쓸 수 없을 만큼 느리다.
+        const level: Check['level'] =
+          status.reason === 'ready'
+            ? 'ok'
+            : status.reason === 'override' || status.reason === 'unknown'
+              ? 'warn'
+              : 'fail';
+        return { level, title: '가상화 가속', detail: accelDetail(status) };
       }
       const [qemu, accelLine] = await Promise.all([
         t.locateQemu(config),
@@ -777,9 +768,49 @@ export function createVmDriver(
 
     /**
      * 가속을 켠다 — 지금은 Windows 하이퍼바이저 플랫폼만 (UAC 창을 띄운다. 사용자가 동의한 뒤에만 부른다).
-     * 켠 뒤에는 컴퓨터를 다시 시작해야 한다. 다른 운영체제에서는 IrisBoxError('input')
+     * 켠 뒤에는 컴퓨터를 다시 시작해야 한다. 먼저 상태를 보고: 이미 쓸 수 있으면 { rebootRequired: false },
+     * 켰지만 다시 시작 전이면 { rebootRequired: true } — 둘 다 UAC 창을 띄우지 않는다. 앱이 켤 수 없는 까닭
+     * (펌웨어·가상 머신·기능 없음, macOS·Linux 의 문제)이면 그 안내로 IrisBoxError('input').
      */
-    enableAccelerator: () => enableWhpx(sys),
+    enableAccelerator: async (
+      config: Readonly<EnvValues>
+    ): Promise<EnableAcceleratorResult> => {
+      // 시험(e2e)에서는 절대 관리자 권한 창을 띄우지 않는다
+      if (sys.env.IRIS_BOX_NO_ELEVATE === '1')
+        fail(
+          '이 실행에서는 관리자 권한 창을 띄우지 않습니다 (IRIS_BOX_NO_ELEVATE=1).',
+          'host'
+        );
+      const status = await accelStatus(config);
+      // 이미 켰거나 켤 수 없는 상태면 UAC 창을 띄우지 않는다
+      if (status.reason === 'reboot') return { rebootRequired: true };
+      if (status.available) return { rebootRequired: false };
+      if (!status.canEnable) fail(status.detail, 'input');
+      return enableWhpx(sys.platform, elevatedCapture);
+    },
+
+    /**
+     * 가속 상태 — 쓸 수 있는지, 없으면 왜이고 무엇을 하면 되는지 (아무것도 바꾸지 않는다).
+     * macOS 에서 받아 둔 QEMU 에 하이퍼바이저 권한 서명이 없으면 resign (켤 때 prepare 가 다시 서명한다).
+     */
+    async acceleratorStatus(
+      config: Readonly<EnvValues>
+    ): Promise<AcceleratorStatus> {
+      const status = await accelStatus(config);
+      if (sys.platform !== 'darwin' || !status.available || !tools)
+        return status;
+      const qemu = await tools.locateQemu(config);
+      if (
+        qemu.tools?.source !== 'bundle' ||
+        (await tools.hasEntitlement(qemu.tools.qemu.path))
+      )
+        return status;
+      return {
+        ...status,
+        resign: true,
+        detail: `${status.detail} ${ACCEL_TEXT.hvf.resign}`,
+      };
+    },
 
     /**
      * 로그인 상태를 포함한 데이터 디스크 전체를 파일 하나로 (tar: 메타데이터 + data.qcow2). 만든 파일의 절대 경로.

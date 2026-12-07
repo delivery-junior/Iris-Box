@@ -233,6 +233,22 @@ export function createVmTools({
   }
 
   /**
+   * 받은 QEMU(macOS)에 하이퍼바이저 권한이 든 맞는 서명이 있는가 — 읽기만 한다 (가속 상태가 "켤 때 다시 서명합니다"를
+   * 알리는 데 쓴다). 판정은 아래 ensureEntitlement 와 같고, 이벤트 루프를 막지 않는 capture 로 묻는다.
+   */
+  async function hasEntitlement(qemu: string): Promise<boolean> {
+    const r = await capture('codesign', [
+      '-d',
+      '--entitlements',
+      '-',
+      '--xml',
+      qemu,
+    ]);
+    if (!r.ok || !ENTITLED.test(`${r.out}${r.err}`)) return false;
+    return (await capture('codesign', ['--verify', qemu])).ok;
+  }
+
+  /**
    * 받은 QEMU(macOS)에 하이퍼바이저 권한이 든 서명이 있는지 보고, 없으면 임시 서명으로 넣는다.
    * install_name_tool 같은 것이 서명을 깨뜨렸거나, 압축을 푸는 도중 서명이 떨어진 경우를 위한 것이다.
    */
@@ -323,6 +339,7 @@ export function createVmTools({
     ensureQemu,
     ensureGuest,
     ensureEntitlement,
+    hasEntitlement,
   };
 }
 

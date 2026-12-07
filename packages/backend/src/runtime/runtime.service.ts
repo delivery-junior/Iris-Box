@@ -12,6 +12,8 @@ import type { EventPayload, MethodOutput } from '@iris-box/contract';
 import {
   DRIVER_IDS,
   IrisBoxError,
+  type AcceleratorStatus,
+  type EnableAcceleratorResult,
   isIrisBoxError,
   type ArtifactStore,
   type DriverId,
@@ -28,6 +30,7 @@ import type { EventBus } from '../events/event-bus.ts';
 import { SHUTDOWN_ORDER, type Lifecycle } from '../lifecycle/lifecycle.ts';
 import type { SourceLogger } from '../logging/logger.ts';
 import type { Redactor } from '../logging/redact.ts';
+import { notImplemented } from '../transport/errors.ts';
 import { noApkGrants, type ApkGrants } from './grants.ts';
 
 /**
@@ -44,6 +47,16 @@ export interface LocalRegistrar {
   registerLocal(url: string, token: string): Promise<void>;
 }
 
+/**
+ * vm 드라이버의 가상화 가속 (core 의 createAcceleratorControl). status 는 부를 때마다 새로 묻는다 —
+ * 컴퓨터를 다시 시작한 뒤 화면이 다시 물으면 바뀐 상태를 받는다.
+ */
+export interface AcceleratorControl {
+  status(): Promise<AcceleratorStatus>;
+  /** Windows 는 UAC 창이 뜬다. 화면에서 누른 뒤에만 부른다 */
+  enable(): Promise<EnableAcceleratorResult>;
+}
+
 export interface RuntimeDeps {
   selector: DriverSelector;
   artifacts: ArtifactStore;
@@ -57,6 +70,8 @@ export interface RuntimeDeps {
   stopOnShutdown?: () => boolean | Promise<boolean>;
   /** 없으면 설정 파일을 만들지 않고 'local' 접속 정보도 등록하지 않는다 (설정은 CLI 의 init 이 만든 것을 쓴다) */
   instance?: LocalInstance;
+  /** 없으면 runtime.accelerator · runtime.enableAccelerator 는 "아직 만들지 않은 기능" */
+  accelerator?: AcceleratorControl;
 }
 
 /** 로그 한 줄의 최대 글자 수 (화면으로 가는 값) */
@@ -112,6 +127,8 @@ export class RuntimeService {
   private session: ScreenSession | undefined;
   private readonly registrar: LocalRegistrar | undefined;
   private configuring: Promise<void> | undefined;
+  /** 진행 중인 가속 켜기 (UAC 창을 두 번 띄우지 않는다) */
+  private enabling: Promise<EnableAcceleratorResult> | undefined;
 
   constructor(
     deps: RuntimeDeps,
@@ -408,6 +425,41 @@ export class RuntimeService {
       })
     );
     return { artifacts: list };
+  }
+
+  async accelerator(): Promise<MethodOutput<'runtime.accelerator'>> {
+    const control = this.deps.accelerator;
+    if (!control) throw notImplemented('runtime.accelerator');
+    return control.status();
+  }
+
+  /** 겹쳐 누르면 같은 켜기를 기다린다. 끝나면(성공·실패) 로그에 한 줄 */
+  async enableAccelerator(): Promise<
+    MethodOutput<'runtime.enableAccelerator'>
+  > {
+    const control = this.deps.accelerator;
+    if (!control) throw notImplemented('runtime.enableAccelerator');
+    if (!this.enabling) {
+      this.log.info('가속 켜기를 요청합니다 (Windows 는 UAC 창)');
+      this.enabling = control
+        .enable()
+        .then(
+          (result) => {
+            this.log.info('가속 켜기가 끝났습니다', { ...result });
+            return result;
+          },
+          (error: unknown) => {
+            this.log.warn('가속을 켜지 못했습니다', {
+              error: oneLine(error, String(error)),
+            });
+            throw error;
+          }
+        )
+        .finally(() => {
+          this.enabling = undefined;
+        });
+    }
+    return this.enabling;
   }
 
   async openScreen(): Promise<MethodOutput<'runtime.openScreen'>> {

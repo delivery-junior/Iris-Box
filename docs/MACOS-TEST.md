@@ -21,6 +21,8 @@ mkdir -p ~/iris-box-test && cd ~/iris-box-test
 
 # 하드웨어 가속(Hypervisor.framework)을 쓸 수 있는지. 1 이어야 합니다.
 sysctl kern.hv_support
+# 가상 머신 안의 macOS 인지 (1 이면 가상 머신 안 — Iris-Box 는 이때 "중첩 가상화"를 안내합니다). 값이 없다는 오류도 그대로 보내 주세요
+sysctl kern.hv_vmm_present
 uname -m          # arm64 = Apple Silicon, x86_64 = Intel
 sw_vers
 
@@ -69,6 +71,9 @@ echo "IRIS_BOX_VM_GUEST=$HOME/iris-box-test/guest" >> "$IRIS_BOX_HOME/.env"
 
 # [1] 판정 — QEMU 줄이 "처음 켤 때 Iris-Box 가 받습니다: QEMU 11.1.4-irisbox.1 (… MB, GPL-2.0-only, 소스: …)" 이어야 합니다
 iris-box doctor; echo "doctor 종료 코드 $?"
+# 가상화 가속만 따로 — Apple Silicon 이면 "[확인] … Apple Silicon 은 따로 설치하거나 켤 것이 없습니다" (종료 코드 0).
+# 쓸 수 없으면 까닭(오래된 Intel Mac · 가상 머신 안)이 나와야 합니다. 켤 것이 없으므로 `iris-box accel enable` 은 쓰지 않습니다
+iris-box accel; echo "accel 종료 코드 $?"
 ```
 
 QEMU 줄이 **"이 판의 Iris-Box 에는 macOS 용 QEMU 내려받기가 아직 들어 있지 않습니다"** 이면 QEMU 릴리스를 아직 공개하지 않은 판입니다
@@ -96,6 +101,7 @@ cd ~/iris-box-test
 time iris-box up
 
 # 받은 QEMU: 하이퍼바이저 권한(com.apple.security.hypervisor)이 서명에 들어 있는지, 격리 표시가 없는지 (둘 다 출력 그대로 보내 주세요)
+# 앱의 설정 → 실행 방식 → 가상화 가속 칸과 `iris-box accel` 은 받아 둔 QEMU 에 이 권한이 없으면 "켤 때 자동으로 다시 서명합니다"를 덧붙입니다
 Q=$(ls "$IRIS_BOX_HOME"/artifacts/qemu/*/bin/qemu-system-* 2>/dev/null || ls ~/iris-box-test/qemu/qemu-*/bin/qemu-system-*)
 codesign -d --entitlements - --xml "$Q"; echo; codesign --verify --verbose=2 "$Q"
 xattr -l "$Q"
