@@ -4,6 +4,7 @@
 import {
   existsSync,
   readFileSync,
+  realpathSync,
   rmSync,
   statSync,
   writeFileSync,
@@ -434,20 +435,30 @@ export function createDirectDriver(
         );
       }
       const meta = directBackupMeta(imageArch(config), androidImage());
+      // 백업에는 로그인 정보가 들어 있다. 이 프로세스가 만든 사람만 읽는(600) 파일로 메타데이터를 먼저 쓰고,
+      // 도우미 컨테이너는 그 뒤에 볼륨 내용을 덧붙이기만 한다 (파일의 주인·권한은 그대로). 파일 이름은 인자($1)로 넘긴다.
+      // 컨테이너를 끄기 전에 만든다 — 만들 수 없는 자리면 아무것도 끄지 않고 멈춘다.
+      let layout;
+      try {
+        layout = startDirectBackup(out, meta);
+      } catch (error) {
+        fail(
+          `백업 파일을 만들지 못했습니다 (${(error as Error).message}).`,
+          'input'
+        );
+      }
       const wasRunning = isRunning(config);
       if (wasRunning) {
         sys.out('데이터가 바뀌지 않게 컨테이너를 잠시 끕니다.');
         stopCleanly(config);
         // 끄지 못한 채 묶으면 안드로이드가 쓰고 있는 /data 를 담게 된다(깨진 백업). 묶지 않고 멈춘다 — 컨테이너는 켜진 그대로.
         if (isRunning(config)) {
+          rmSync(out, { force: true });
           fail(
             '컨테이너를 끄지 못해 백업하지 않았습니다 (켜진 채로 묶으면 깨진 백업이 됩니다). `iris-box down` 으로 끈 뒤 다시 시도하세요.'
           );
         }
       }
-      // 백업에는 로그인 정보가 들어 있다. 이 프로세스가 만든 사람만 읽는(600) 파일로 메타데이터를 먼저 쓰고,
-      // 도우미 컨테이너는 그 뒤에 볼륨 내용을 덧붙이기만 한다 (파일의 주인·권한은 그대로). 파일 이름은 인자($1)로 넘긴다.
-      const layout = startDirectBackup(out, meta);
       const code = sys.run('docker', [
         'run',
         '--rm',
@@ -488,7 +499,10 @@ export function createDirectDriver(
           'input'
         );
       }
-      const src = resolve(file);
+      // 심볼릭 링크는 따라간 실제 파일로 — 도우미 컨테이너에는 그 폴더만 보이므로 링크 그대로는 풀 수 없다
+      const src = realpathSync(resolve(file));
+      if (!statSync(src).isFile())
+        fail(`보통 파일이 아닙니다: ${src}`, 'input');
       const meta = await readDirectBackup(src);
       if (meta) {
         const problems = backupMismatches(
@@ -505,8 +519,30 @@ export function createDirectDriver(
         sys.err(
           '주의: 메타데이터가 없는 옛 형식의 백업이라 CPU 구조·안드로이드 이미지가 같은지 확인하지 못했습니다.'
         );
+        // 확인할 해시가 없으니 끝까지 온전한 tar 인지 지우기 전에 한 번 읽어 본다
+        const listed = sys.run('docker', [
+          'run',
+          '--rm',
+          '-v',
+          `${dirname(src)}:/backup:ro`,
+          HELPER_IMAGE,
+          'sh',
+          '-c',
+          'tar -tf "/backup/$1" >/dev/null',
+          'sh',
+          basename(src),
+        ]);
+        if (listed !== 0)
+          fail(
+            '백업 파일을 끝까지 읽지 못했습니다 (잘렸거나 깨진 tar). 데이터는 그대로입니다.',
+            'input'
+          );
       }
-      compose(['stop']);
+      // 켜진 채 지우면 안드로이드가 쓰는 /data 를 지우게 된다. 꺼진 것을 확인한 뒤에만 지운다.
+      if (compose(['stop']) !== 0 || isRunning(config))
+        fail(
+          '컨테이너를 끄지 못해 되돌리지 않았습니다. `iris-box down` 으로 끈 뒤 다시 시도하세요. 데이터는 그대로입니다.'
+        );
       // 볼륨이 없으면(지운 뒤, 새 컴퓨터) 아래 docker run -v 가 라벨 없는 볼륨을 만들고, 그 뒤로 Compose 가 켤 때마다
       // "volume … already exists but was not created by Docker Compose" 경고를 낸다. Compose 로 먼저 만들어 둔다
       // (이미 있으면 아무것도 바꾸지 않는다). 이미지가 없으면 여기서 실패하므로 데이터를 지우기 전에 멈춘다.
@@ -527,7 +563,7 @@ export function createDirectDriver(
         HELPER_IMAGE,
         'sh',
         '-c',
-        `find /data -mindepth 1 -delete && tar -xpf "/backup/$1" --numeric-owner -C /data && rm -f /data/${META_NAME}`,
+        `find /data -mindepth 1 -delete && tar -xpf "/backup/$1" --numeric-owner -C /data${meta ? ` && rm -f /data/${META_NAME}` : ''}`,
         'sh',
         basename(src),
       ]);

@@ -136,6 +136,14 @@ it('읽기: 메타데이터가 없는 옛 tar 는 null, 깨진 것은 이유와 
     ['driver', { driver: 'vm' }],
     ['sha', { data: { sha256: 'xyz' } }],
     ['nodata', { data: undefined }],
+    // 값의 형도 하나하나 본다 (바깥에서 온 파일)
+    ['createdAt', { createdAt: 1 }],
+    ['arch', { arch: ['amd64'] }],
+    ['androidImage', { androidImage: null }],
+    ['device', { device: [] }],
+    ['device value', { device: { model: { x: 1 } } }],
+    ['data array', { data: [] }],
+    ['sha type', { data: { sha256: 1 } }],
   ] as const)
     bads.push([
       name,
@@ -143,6 +151,7 @@ it('읽기: 메타데이터가 없는 옛 tar 는 null, 깨진 것은 이유와 
       /이 판의 형식과 다릅니다/,
     ]);
   bads.push(['null', withJson('null'), /이 판의 형식과 다릅니다/]);
+  bads.push(['array', withJson('[]'), /이 판의 형식과 다릅니다/]);
   bads.push([
     'unsealed',
     withJson(JSON.stringify(good)),

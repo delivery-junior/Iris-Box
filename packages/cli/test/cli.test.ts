@@ -2,7 +2,15 @@ import { it } from 'vitest';
 // test/cli.test.mjs 를 옮겼다 (단언 그대로).
 // lib/cli.mjs: 모든 명령을 가짜 sys 로 실행한다 (docker·네트워크·진짜 홈 폴더 없음).
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  realpathSync,
+  statSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
 import type { ArtifactSpec } from '@iris-box/core';
@@ -901,6 +909,20 @@ it('backup: 끈 뒤에도 켜져 있으면 묶지 않고 멈춘다', async () =>
   assert.equal(existsSync(join(sys.base, 'b.tar')), false);
 });
 
+it('backup: 백업 파일을 만들 수 없는 자리면 컨테이너를 끄지 않고 멈춘다', async () => {
+  const sys = stoppableSys();
+  writeConfig(sys);
+  assert.equal(
+    await main(['backup', join(sys.base, 'no-such-dir', 'b.tar')], sys),
+    1
+  );
+  assert.match(
+    lastErr(sys),
+    /백업 파일을 만들지 못했습니다 \(ENOENT.*b\.tar'\)\./
+  );
+  assert.deepEqual(dockerArgs(sys, 'run'), []);
+});
+
 it('restore: --yes 없이는 지우지 않는다', async () => {
   const sys = fakeSys();
   writeConfig(sys);
@@ -915,7 +937,7 @@ it('restore: --yes 없이는 지우지 않는다', async () => {
 });
 
 it('restore: 파일 이름을 셸 문자열에 끼워 넣지 않는다', async () => {
-  const sys = fakeSys();
+  const sys = fakeSys({ capture: stopped });
   writeConfig(sys);
   const name = 'a"; rm -rf $(x) #.tar';
   const file = join(sys.base, name);
@@ -926,7 +948,20 @@ it('restore: 파일 이름을 셸 문자열에 끼워 넣지 않는다', async (
   ]) {
     sys.calls.length = 0;
     assert.equal(await main(argv, sys), 0);
-    const [stop, create, untar, start] = dockerArgs(sys, 'run');
+    const [list, stop, create, untar, start] = dockerArgs(sys, 'run');
+    // 옛 형식(해시 없음)은 지우기 전에 끝까지 읽어 본다
+    assert.deepEqual(list, [
+      'run',
+      '--rm',
+      '-v',
+      `${sys.base}:/backup:ro`,
+      HELPER_IMAGE,
+      'sh',
+      '-c',
+      'tar -tf "/backup/$1" >/dev/null',
+      'sh',
+      name,
+    ]);
     assert.equal(stop!.at(-1), 'stop');
     // 볼륨을 docker run -v 가 아니라 Compose 가 만들게 한다 (라벨이 없으면 Compose 가 켤 때마다 경고)
     assert.equal(create!.at(-1), 'create');
@@ -940,7 +975,8 @@ it('restore: 파일 이름을 셸 문자열에 끼워 넣지 않는다', async (
       HELPER_IMAGE,
       'sh',
       '-c',
-      'find /data -mindepth 1 -delete && tar -xpf "/backup/$1" --numeric-owner -C /data && rm -f /data/iris-box-backup.json',
+      // 옛 형식에는 메타데이터 항목이 없으니 /data 의 같은 이름 파일을 지우지 않는다
+      'find /data -mindepth 1 -delete && tar -xpf "/backup/$1" --numeric-owner -C /data',
       'sh',
       name,
     ]);
@@ -951,6 +987,7 @@ it('restore: 파일 이름을 셸 문자열에 끼워 넣지 않는다', async (
 
 it('restore: 컨테이너·볼륨을 만들지 못하면 데이터를 지우기 전에 멈춘다', async () => {
   const sys = fakeSys({
+    capture: stopped,
     run: (cmd, args) => (args.at(-1) === 'create' ? 1 : 0),
   });
   writeConfig(sys);
@@ -958,11 +995,16 @@ it('restore: 컨테이너·볼륨을 만들지 못하면 데이터를 지우기 
   writeFileSync(file, LEGACY_TAR);
   assert.equal(await main(['restore', file, '--yes'], sys), 1);
   assert.match(lastErr(sys), /iris-box build.*데이터는 그대로/);
-  assert.ok(!dockerArgs(sys, 'run').some((a) => a![0] === 'run'));
+  assert.ok(
+    !dockerArgs(sys, 'run').some((a) => String(a!.at(-3)).startsWith('find '))
+  );
 });
 
 it('restore: 데이터는 되돌렸는데 컨테이너를 켜지 못하면 알린다', async () => {
-  const sys = fakeSys({ run: (cmd, args) => (args.at(-1) === '-d' ? 1 : 0) });
+  const sys = fakeSys({
+    capture: stopped,
+    run: (cmd, args) => (args.at(-1) === '-d' ? 1 : 0),
+  });
   writeConfig(sys);
   const file = join(sys.base, 'b.tar');
   writeFileSync(file, LEGACY_TAR);
@@ -972,13 +1014,81 @@ it('restore: 데이터는 되돌렸는데 컨테이너를 켜지 못하면 알�
 });
 
 it('restore: 실패하면 컨테이너를 켜지 않는다', async () => {
-  const sys = fakeSys({ run: (cmd, args) => (args[0] === 'run' ? 2 : 0) });
+  const sys = fakeSys({
+    capture: stopped,
+    run: (cmd, args) => (String(args.at(-3)).startsWith('find ') ? 2 : 0),
+  });
   writeConfig(sys);
   const file = join(sys.base, 'b.tar');
   writeFileSync(file, LEGACY_TAR);
   assert.equal(await main(['restore', file, '--yes'], sys), 1);
   assert.match(lastErr(sys), /되돌리지 못했습니다/);
   assert.ok(!dockerArgs(sys, 'run').some((a) => a!.at(-1) === '-d'));
+});
+
+it('restore: 옛 형식이 끝까지 읽히지 않거나 컨테이너가 꺼지지 않으면 아무것도 지우지 않는다', async () => {
+  const deleted = (sys: ReturnType<typeof fakeSys>) =>
+    dockerArgs(sys, 'run').some((a) => String(a!.at(-3)).startsWith('find '));
+  // 첫 머리만 tar 이고 뒤가 잘린 파일: tar -tf 가 실패
+  const cut = fakeSys({
+    capture: stopped,
+    run: (cmd, args) => (String(args.at(-3)).startsWith('tar -tf') ? 1 : 0),
+  });
+  writeConfig(cut);
+  const file = join(cut.base, 'b.tar');
+  writeFileSync(file, LEGACY_TAR);
+  assert.equal(await main(['restore', file, '--yes'], cut), 1);
+  assert.match(lastErr(cut), /끝까지 읽지 못했습니다.*데이터는 그대로/);
+  assert.equal(
+    dockerArgs(cut, 'run').some((a) => a!.at(-1) === 'stop'),
+    false
+  );
+  // compose stop 이 실패하거나, 성공했다면서 아직 켜져 있으면
+  for (const [run, capture] of [
+    [
+      (_c: string, args: readonly string[]) => (args.at(-1) === 'stop' ? 1 : 0),
+      stopped,
+    ],
+    [() => 0, undefined],
+  ] as const) {
+    const sys = fakeSys({ run, capture });
+    writeConfig(sys);
+    const f = join(sys.base, 'b.tar');
+    writeFileSync(f, LEGACY_TAR);
+    assert.equal(await main(['restore', f, '--yes'], sys), 1);
+    assert.match(
+      lastErr(sys),
+      /컨테이너를 끄지 못해 되돌리지 않았습니다.*데이터는 그대로/
+    );
+    assert.equal(deleted(sys), false);
+  }
+});
+
+it('restore: 심볼릭 링크는 실제 파일의 폴더를 넘기고, 보통 파일이 아니면 거절한다', async () => {
+  const sys = fakeSys({ capture: stopped });
+  writeConfig(sys);
+  const real = join(sys.base, 'real');
+  mkdirSync(real);
+  writeFileSync(join(real, 'b.tar'), LEGACY_TAR);
+  symlinkSync(join(real, 'b.tar'), join(sys.base, 'link.tar'));
+  assert.equal(
+    await main(['restore', join(sys.base, 'link.tar'), '--yes'], sys),
+    0
+  );
+  const untar = dockerArgs(sys, 'run').find((a) =>
+    String(a!.at(-3)).startsWith('find ')
+  );
+  assert.equal(untar![5], `${realpathSync(real)}:/backup:ro`);
+  assert.equal(untar!.at(-1), 'b.tar');
+  const dir = fakeSys({ capture: stopped });
+  writeConfig(dir);
+  mkdirSync(join(dir.base, 'd.tar'));
+  assert.equal(
+    await main(['restore', join(dir.base, 'd.tar'), '--yes'], dir),
+    1
+  );
+  assert.match(lastErr(dir), /보통 파일이 아닙니다/);
+  assert.deepEqual(dockerArgs(dir, 'run'), []);
 });
 
 it('bot: create-node-iris-app 을 실행하고 접속 주소를 알려 준다', async () => {

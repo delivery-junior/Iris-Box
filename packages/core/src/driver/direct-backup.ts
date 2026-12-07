@@ -113,6 +113,29 @@ export async function sealDirectBackup(
 
 const BAD = '이 파일은 Iris-Box direct 드라이버의 백업이 아닙니다';
 
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+
+/** 읽은 JSON 이 이 판의 메타데이터 모양인가 (바깥에서 온 파일이라 하나하나 본다) */
+function isDirectBackupMeta(value: unknown): value is DirectBackupMeta {
+  return (
+    isRecord(value) &&
+    value.format === DIRECT_BACKUP_FORMAT &&
+    value.version === DIRECT_BACKUP_VERSION &&
+    value.driver === 'direct' &&
+    typeof value.createdAt === 'string' &&
+    typeof value.arch === 'string' &&
+    typeof value.androidImage === 'string' &&
+    isRecord(value.device) &&
+    Object.values(value.device).every(
+      (v) => typeof v === 'string' || typeof v === 'number'
+    ) &&
+    isRecord(value.data) &&
+    typeof value.data.sha256 === 'string' &&
+    /^[0-9a-f]{64}$/.test(value.data.sha256)
+  );
+}
+
 /**
  * 백업 파일의 메타데이터를 읽고 SHA-256 을 확인한다. 메타데이터가 없는(이 형식 전의) tar 면 null (첫 머리가 올바른 tar 일 때만).
  * 모양이 다르거나 깨졌으면 IrisBoxError('input') — 이때는 아무것도 지우지 않는다.
@@ -120,7 +143,7 @@ const BAD = '이 파일은 Iris-Box direct 드라이버의 백업이 아닙니�
 export async function readDirectBackup(
   file: string
 ): Promise<DirectBackupMeta | null> {
-  let meta: DirectBackupMeta;
+  let parsed: unknown;
   let dataOffset: number;
   const fd = openSync(file, 'r');
   try {
@@ -143,7 +166,7 @@ export async function readDirectBackup(
     if (readSync(fd, json, 0, size, BLOCK) !== size)
       fail(`${BAD}: 파일이 중간에 끝납니다`, 'input');
     try {
-      meta = JSON.parse(json.toString('utf8')) as DirectBackupMeta;
+      parsed = JSON.parse(json.toString('utf8')) as unknown;
     } catch {
       return fail(`${BAD}: 메타데이터를 읽지 못했습니다`, 'input');
     }
@@ -151,13 +174,9 @@ export async function readDirectBackup(
   } finally {
     closeSync(fd);
   }
-  if (
-    meta?.format !== DIRECT_BACKUP_FORMAT ||
-    meta.version !== DIRECT_BACKUP_VERSION ||
-    meta.driver !== 'direct' ||
-    !/^[0-9a-f]{64}$/.test(String(meta.data?.sha256))
-  )
+  if (!isDirectBackupMeta(parsed))
     fail(`${BAD}: 메타데이터가 이 판의 형식과 다릅니다`, 'input');
+  const meta = parsed;
   if (meta.data.sha256 === UNSEALED)
     fail(`${BAD}: 만들다 만 백업입니다`, 'input');
   if ((await hashFrom(file, dataOffset)) !== meta.data.sha256)
