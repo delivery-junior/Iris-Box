@@ -28,13 +28,18 @@ if (process.env.IRIS_BOX_E2E_NO_SANDBOX === '1') args.push('--no-sandbox');
 
 // 화면에서 넣는 접속 토큰(시험용 값). 어디에도 글자 그대로 남지 않아야 한다
 const TOKEN = 'e2e-token-7f3a9c1d5b2e8f4a6c0d';
-// 앱의 프로세스들이 낸 출력과 화면의 콘솔을 모두 모은다
+// 앱의 프로세스들이 낸 출력과 화면의 콘솔을 모두 모은다.
+// stdout·stderr 는 조각을 이어 붙여 둔다 (토큰이 두 조각에 걸쳐 나와도 찾게)
+const streams = { stdout: '', stderr: '' };
 const output = [];
 
 let passed = false;
 const app = await electron.launch({ args, timeout: 30_000 });
-app.process().stdout?.on('data', (chunk) => output.push(String(chunk)));
-app.process().stderr?.on('data', (chunk) => output.push(String(chunk)));
+for (const name of ['stdout', 'stderr']) {
+  app.process()[name]?.on('data', (chunk) => {
+    streams[name] += String(chunk);
+  });
+}
 try {
   const page = await app.firstWindow();
   page.on('console', (message) => {
@@ -289,6 +294,8 @@ try {
         .map((file) => join(userData, file))
         .filter((file) => existsSync(file))
         .map((file) => readFileSync(file, 'latin1')),
+      streams.stdout,
+      streams.stderr,
       ...output,
     ];
     assert.ok(texts.length > 0);

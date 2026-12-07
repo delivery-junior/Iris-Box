@@ -154,6 +154,33 @@ describe('localInstance', () => {
     expect(readFileSync(join(home, '.env'), 'utf8')).not.toContain('from-file');
   });
 
+  it('겹친 호출은 같은 준비를 기다려 토큰을 한 번만 만든다 (실패하면 다음 호출이 다시 해 본다)', async () => {
+    const home = scratch();
+    const secrets = memory();
+    let fail = true;
+    const store = {
+      ...secrets.store,
+      set: async (name: string, value: string) => {
+        if (fail) throw new IrisBoxError('config', '암호화할 수 없습니다.');
+        await secrets.store.set(name, value);
+      },
+    };
+    const newToken = vi.fn(() => `token-${newToken.mock.calls.length}`);
+    const instance = localInstance(home, store, newToken);
+    const failed = await Promise.allSettled([
+      instance.ensure(),
+      instance.ensure(),
+    ]);
+    expect(failed.map((r) => r.status)).toEqual(['rejected', 'rejected']);
+    expect(newToken).toHaveBeenCalledTimes(1);
+    fail = false;
+    const [a, b] = await Promise.all([instance.ensure(), instance.ensure()]);
+    expect(a).toBe('token-2');
+    expect(b).toBe(a);
+    expect(newToken).toHaveBeenCalledTimes(2);
+    expect(secrets.sets).toEqual(['iris.local.token']);
+  });
+
   it('저장소에 넣지 못하면(암호화할 수 없음) .env 의 토큰을 지우지 않고 그 오류로 끝난다', async () => {
     const home = scratch();
     writeFileSync(join(home, '.env'), `IRIS_TOKEN=${TOKEN}\n`);

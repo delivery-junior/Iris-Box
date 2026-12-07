@@ -83,18 +83,27 @@ export function localInstance(
   newToken: () => string = () => randomBytes(32).toString('hex')
 ): LocalInstance {
   const name = tokenSecretOf(LOCAL_PROFILE_ID);
+  async function prepare(): Promise<string> {
+    if (!existsSync(join(home, '.env')))
+      initConfig(home, null, { token: false });
+    const fromFile = peekConfig(home).IRIS_TOKEN;
+    let token = await secrets.get(name);
+    if (!token) {
+      token = fromFile || newToken();
+      await secrets.set(name, token);
+    }
+    if (fromFile) dropConfigToken(home);
+    return token;
+  }
+  // 겹친 호출(드라이버의 설정 읽기·local 등록이 동시에)은 같은 준비를 기다린다 — 토큰을 두 번 만들어 덮어쓰지 않게.
+  // 끝나면(실패해도) 잊으므로 다음 호출은 저장소에서 다시 읽는다
+  let pending: Promise<string> | undefined;
   return {
-    async ensure() {
-      if (!existsSync(join(home, '.env')))
-        initConfig(home, null, { token: false });
-      const fromFile = peekConfig(home).IRIS_TOKEN;
-      let token = await secrets.get(name);
-      if (!token) {
-        token = fromFile || newToken();
-        await secrets.set(name, token);
-      }
-      if (fromFile) dropConfigToken(home);
-      return token;
+    ensure() {
+      pending ??= prepare().finally(() => {
+        pending = undefined;
+      });
+      return pending;
     },
   };
 }
