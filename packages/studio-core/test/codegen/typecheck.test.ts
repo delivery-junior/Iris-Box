@@ -1,4 +1,4 @@
-// 생성 결과가 Studio 없이 도는 평범한 node-iris 프로젝트인지: 실제 node-iris 1.8.3 의 형과 런타임 인터페이스에 대고
+// 생성 결과가 Studio 없이 도는 평범한 node-iris 프로젝트인지: 실제 node-iris(개발 의존성의 판) 의 형과 런타임 인터페이스에 대고
 // 실제 TypeScript 로 형 검사한다 (docs/WORK-BREAKDOWN.md WP-05 완료 확인).
 import { describe, expect, it } from 'vitest';
 import {
@@ -52,26 +52,11 @@ function botProject(features = everyShape) {
   return [...files].map(([path, text]) => ({ path, text }));
 }
 
-/**
- * 알고 있는 오류: 배포된 node-iris 1.8.3 에는 Iris-EX 접속 옵션(BotOptions.token · tlsFingerprint)이 아직 없다.
- * node-iris 저장소의 main 에는 있고 CHANGELOG 의 "다음 버전 (미배포)" 에 있다. 새 판이 나와 개발 의존성을 올리면
- * 이 오류가 사라지므로 아래 테스트가 실패한다 — 그때 이 목록을 비우고 NODE_IRIS_VERSION 을 올린다.
- */
-const NODE_IRIS_RELEASE_GAP =
-  /^src\/app\.ts:\d+ Object literal may only specify known properties, and 'token' does not exist in type 'BotOptions'\.$/;
-
-function expectOnlyKnownGap(errors: string[]): void {
-  expect(errors.filter((error) => !NODE_IRIS_RELEASE_GAP.test(error))).toEqual(
-    []
-  );
-  expect(
-    errors.filter((error) => NODE_IRIS_RELEASE_GAP.test(error))
-  ).toHaveLength(1);
-}
-
-describe('생성 결과의 형 검사 (node-iris 1.8.3 + 런타임 인터페이스)', () => {
-  it('블록 종류를 모두 쓰는 기능들 + 프로젝트 틀 + 코드 함수 틀이 오류 없이 형 검사를 통과한다 (app.ts 의 알려진 공백 하나 빼고)', () => {
-    expectOnlyKnownGap(typecheck(botProject()));
+// node-iris 1.9.0 부터 Iris-EX 접속 옵션(BotOptions.token · tlsFingerprint)이 배포판에 있다. 그 전(1.8.3)에는
+// 프로젝트 틀의 app.ts 가 token: 한 줄에서 형 검사에 실패했다 (docs/STUDIO.md 9장의 7번 — 닫힘).
+describe('생성 결과의 형 검사 (node-iris 1.9.0 + 런타임 인터페이스)', () => {
+  it('블록 종류를 모두 쓰는 기능들 + 프로젝트 틀 + 코드 함수 틀이 오류 없이 형 검사를 통과한다 (app.ts 포함)', () => {
+    expect(typecheck(botProject())).toEqual([]);
   }, 60_000);
 
   it('생성 폴더(src/studio/generated)와 코드 함수 틀만 놓고 보면 오류가 하나도 없다', () => {
@@ -89,7 +74,7 @@ describe('생성 결과의 형 검사 (node-iris 1.8.3 + 런타임 인터페이�
     const features = Array.from({ length: 20 }, (_, i) =>
       randomFeature(next, `r${String(i)}`)
     );
-    expectOnlyKnownGap(typecheck(botProject(features)));
+    expect(typecheck(botProject(features))).toEqual([]);
   }, 60_000);
 
   it('형 검사가 실제로 검사한다: 틀린 호출과 없는 이름은 오류가 난다', () => {

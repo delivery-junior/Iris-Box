@@ -395,10 +395,9 @@ await studio.start({ bot: this.bot });
 값을 채워 `studio/project.json` · `studio/rooms.json` · 빈 `src/studio/generated/index.ts` 와 함께 돌려준다. 이름·설명 같은 값은
 JSON·TypeScript 문자열로 이스케이프해서 넣고, `.env` 한 줄에 들어가는 시간대·비밀값 이름은 모양을 검사한다.
 
-> **아직 빌드되지 않는다.** Iris-EX 접속 옵션(`BotOptions.token` · `tlsFingerprint`)은 node-iris 의 main 에 있지만 npm 에 배포된
-> 1.8.3 에는 없다(node-iris CHANGELOG 의 "다음 버전 (미배포)"). 그래서 지금 만든 프로젝트는 `app.ts` 의 `token:` 한 줄에서 형 검사에
-> 실패한다. 생성 코드(`src/studio/generated/`)는 1.8.3 으로 통과한다. node-iris 의 다음 판이 나오면 `NODE_IRIS_VERSION` 을 올린다
-> ([9장](#9-먼저-메워야-할-공백)의 7번).
+Iris-EX 접속 옵션(`BotOptions.token` · `tlsFingerprint`)은 node-iris 1.9.0 부터 배포판에 있다. 그래서 틀의 `package.json` 은
+`"@delivery-junior/node-iris": "^1.9.0"`(`NODE_IRIS_VERSION`)이고, 프로젝트 틀 전체(`app.ts` 포함)가 그 판의 형으로 형 검사를 통과한다
+([9장](#9-먼저-메워야-할-공백)의 7번 — 닫힘).
 
 이미 있는 node-iris 프로젝트에 Studio 를 더할 때는 `studio/` 와 `src/studio/generated/` 만 만들고, **`app.ts` 는 건드리지 않는다.**
 위 줄을 화면에 보여 주고 "편집기로 열기"로 사람이 넣게 한다. 봇이 뜨면 런타임이 `ready` 를 보고하므로 넣었는지 알 수 있다.
@@ -549,7 +548,7 @@ Studio 는 그것을 목록에 "코드로 작성됨" 태그와 함께 읽기 전
 `HasRole(validator: (context) => boolean | Promise<boolean>, label?: string)`, `HasParam` · `OnMessage` · `Command`(인자 없이 붙임),
 `Schedule(intervalOrCron: number | string, scheduleId?: string)`, `ChatContext`.
 생성 코드는 **실행해 확인한 것이 아니다** — 생성기([WP-05](WORK-BREAKDOWN.md#wp-05))의 테스트가 이 예제들과 블록 종류 전부를
-npm 의 node-iris 1.8.3 형과 런타임 인터페이스에 대고 TypeScript 로 형 검사하고, 아래 코드 블록과 글자까지 비교한다.
+개발 의존성의 node-iris(지금 1.9.0) 형과 런타임 인터페이스에 대고 TypeScript 로 형 검사하고, 아래 코드 블록과 글자까지 비교한다.
 `F` 는 런타임의 [`FeatureHandle`](../packages/studio-runtime/src/index.ts) 이다.
 
 생성기가 지키는 것:
@@ -1304,7 +1303,7 @@ Studio 가 기대는 세 프로젝트에서 찾은 공백과 올린 이슈다. "
 | 4 | **영속·키 선택·일일 한도가 되는 횟수 제한** — `@Throttle` 은 메모리 전용, 키 고정, 일일 한도 없음 | [node-iris#40](https://github.com/delivery-junior/node-iris/issues/40) | 런타임이 직접 구현한다(`.studio/` 의 파일 저장소). 생성 코드는 `@Throttle` 을 쓰지 않는다 |
 | 5 | **생성기 템플릿이 Iris-EX 토큰을 넘기지 않음** — `KakaoLink` 3인자, `Bot` 옵션에 토큰 없음, `IRIS_HOST`/`IRIS_URL` 불일치 | [create-node-iris-app#27](https://github.com/delivery-junior/create-node-iris-app/issues/27) | Studio 의 프로젝트 틀은 처음부터 토큰을 넘긴다([3장](#3-만들어지는-프로젝트)). 카드는 런타임이 4인자로 만든다 |
 | 6 | **방 전체 목록과 멤버 역할** — `/rooms` 는 최근 방만, 멤버 응답에 역할 없음 | [Iris-EX#9](https://github.com/delivery-junior/Iris-EX/issues/9) | 목록에 없는 방은 ID 를 직접 넣는다. 샌드박스의 역할은 직접 고른다 |
-| 7 | **Iris-EX 접속 옵션이 배포판에 없음** — `BotOptions.token` · `tlsFingerprint` 와 `KakaoLink` 의 4번째 인자는 node-iris main 에만 있고 npm 1.8.3 에는 없다 | 이슈 아님 — node-iris 의 다음 판 배포 | 만든 프로젝트의 `app.ts` 가 형 검사에 실패한다([3장](#3-만들어지는-프로젝트)). 생성 코드는 영향 없음 |
+| 7 | ~~**Iris-EX 접속 옵션이 배포판에 없음**~~ — **닫힘**: node-iris 1.9.0 에 `BotOptions.token` · `tlsFingerprint` 와 `KakaoLink` 의 4번째 인자가 들어갔다 | 이슈 아님 — node-iris 1.9.0 배포 | 틀은 `^1.9.0` 을 적고, `app.ts` 까지 형 검사를 통과한다([3장](#3-만들어지는-프로젝트)) |
 | 8 | **명령을 도움말에서 숨기기** — `@HelpCommand` 는 등록된 `@BotCommand` 를 모두 보여 준다. 숨기는 길은 `@HasRole` 검사뿐인데 그러면 실행도 막힌다 | 아직 없음 | `help.show: false` 여도 도움말에 보인다 |
 
 이슈 없이 Studio 쪽에서 다루는 것:
