@@ -60,6 +60,23 @@ describe('runtime 영역 — 조립', () => {
   });
 });
 
+describe('runtime.accelerator · runtime.enableAccelerator (자리 표시)', () => {
+  it('처리기가 채워지기 전에는 not-implemented — UAC 창을 띄우지 않는다', async () => {
+    const { backend, call } = await start(fakeDriver());
+    expect(errorOf(await call('runtime.accelerator')).code).toBe(
+      'not-implemented'
+    );
+    expect(
+      errorOf(await call('runtime.enableAccelerator', { confirm: true })).code
+    ).toBe('not-implemented');
+    // 확인(confirm: true) 없이는 처리기까지 가지 않는다
+    expect(errorOf(await call('runtime.enableAccelerator')).code).toBe(
+      'invalid'
+    );
+    await backend.close();
+  });
+});
+
 describe('runtime.probe · runtime.status', () => {
   it('고른 드라이버와 점검 결과를 그대로 돌려준다', async () => {
     const { backend, call } = await start(fakeDriver());

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  ACCEL_REASONS,
   ACCELERATORS,
   ARTIFACT_IDS,
   DEFAULT_HOME_DIRNAME,
@@ -54,6 +55,7 @@ describe('드라이버', () => {
   it('드라이버는 direct 와 vm 둘이다', () => {
     expect(DRIVER_IDS).toEqual(['direct', 'vm']);
     expect(ACCELERATORS).toEqual(['kvm', 'whpx', 'hvf', 'tcg']);
+    expect(ACCEL_REASONS).toContain('off');
     expect(RUNTIME_PHASES).toContain('ready');
   });
 });
