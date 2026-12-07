@@ -154,6 +154,8 @@ function ProjectHosts({
   projectId: string;
 }) {
   const loaded = useCall(client, 'studio.project', { projectId });
+  /** 백엔드가 확인을 남기지 않았다(그 사이 파일의 목록이 바뀜) — 다시 읽은 목록 위에 알린다 */
+  const [stale, setStale] = useState(false);
   if (loaded.load.state === 'loading') {
     return (
       <SkelGroup>
@@ -165,13 +167,22 @@ function ProjectHosts({
     return <LoadError load={loaded.load} onRetry={loaded.reload} />;
   }
   return (
-    <HostsEditor
-      client={client}
-      projectId={projectId}
-      project={loaded.load.data.project}
-      initialIssues={loaded.load.data.issues}
-      initialAcked={loaded.load.data.allowedHostsAcknowledged}
-    />
+    <>
+      {stale ? <ErrorLine message={ALLOWED.ackStale} /> : null}
+      <HostsEditor
+        // 다시 읽어 목록이나 확인 여부가 바뀌면 새 값에서 다시 시작한다
+        key={`${signature(loaded.load.data.project.network?.allowedHosts ?? [])}#${String(loaded.load.data.allowedHostsAcknowledged)}`}
+        client={client}
+        projectId={projectId}
+        project={loaded.load.data.project}
+        initialIssues={loaded.load.data.issues}
+        initialAcked={loaded.load.data.allowedHostsAcknowledged}
+        onStale={() => {
+          setStale(true);
+          loaded.reload();
+        }}
+      />
+    </>
   );
 }
 
@@ -181,6 +192,7 @@ function HostsEditor({
   project,
   initialIssues,
   initialAcked,
+  onStale,
 }: {
   client: RpcClient;
   projectId: string;
@@ -189,6 +201,8 @@ function HostsEditor({
   initialIssues: Issue[];
   /** 백엔드가 아는 확인 여부. 알려 주지 않으면 목록이 비었을 때만 확인할 것이 없다고 본다 */
   initialAcked: boolean | undefined;
+  /** 백엔드가 지금 파일의 목록과 달라 확인을 남기지 않았다 — 프로젝트를 다시 읽는다 */
+  onStale: () => void;
 }) {
   const [saved, setSaved] = useState<AllowedHost[]>(
     project.network?.allowedHosts ?? []
@@ -203,18 +217,21 @@ function HostsEditor({
   const dirty =
     signature(hosts) !== signature(saved) || noteChanged(saved, hosts);
 
-  /** 백엔드에 확인을 남긴다. 그 사이 파일의 목록이 바뀌었으면 백엔드가 남기지 않는다 */
+  /**
+   * 백엔드에 확인을 남긴다. 못 남기면 확인 전으로 두어 확인 카드로 다시 시도할 수 있게 한다
+   * (넓힌 저장 뒤라면 백엔드도 이제 확인 전이다). 그 사이 파일의 목록이 바뀌어 남기지 않았으면 프로젝트를 다시 읽는다
+   */
   const acknowledge = async (list: AllowedHost[]): Promise<void> => {
-    const remembered = await action.run(async () => {
+    const outcome = await action.run(async () => {
       const result = await client.call('studio.acknowledgeAllowedHosts', {
         projectId,
         allowedHosts: list,
         confirm: true,
       });
-      if (!result.acknowledged) throw new Error(ALLOWED.ackStale);
-      return true;
+      return result.acknowledged ? 'ok' : 'stale';
     });
-    if (remembered) setAcked(true);
+    setAcked(outcome === 'ok');
+    if (outcome === 'stale') onStale();
   };
 
   const write = async () => {

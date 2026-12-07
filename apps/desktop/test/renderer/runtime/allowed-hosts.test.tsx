@@ -434,10 +434,14 @@ describe('허용 주소 — 저장의 안전', () => {
     expect(screen.queryByTestId('allowed-ack')).toBeNull();
   });
 
-  it('백엔드가 확인을 남기지 못하면 저장은 됐어도 그 자리에 오류', async () => {
-    section({
+  it('저장 뒤 확인을 남기지 못하면 저장은 그대로, 오류와 함께 확인 카드로 다시 시도한다', async () => {
+    let fail = true;
+    const { client } = section({
       'studio.project': () => withHosts(true),
-      'studio.acknowledgeAllowedHosts': () => ({ acknowledged: false }),
+      'studio.acknowledgeAllowedHosts': () => {
+        if (fail) throw new FakeRpcError('io', '설정 파일에 쓰지 못했습니다');
+        return { acknowledged: true };
+      },
     });
     await table();
     add('10.0.0.9');
@@ -447,31 +451,61 @@ describe('허용 주소 — 저장의 안전', () => {
         name: '허용하고 저장',
       })
     );
-    expect(await screen.findByText(ALLOWED.ackStale)).toBeTruthy();
+    expect(await screen.findByText('설정 파일에 쓰지 못했습니다')).toBeTruthy();
     expect(screen.getByText('저장했습니다.')).toBeTruthy();
+    // 넓힌 저장 뒤라 백엔드도 이제 확인 전이다 — 저장한 목록으로 다시 확인받는다
+    const ack = screen.getByTestId('allowed-ack');
+    expect(within(ack).getByText('10.0.0.9')).toBeTruthy();
+    fail = false;
+    fireEvent.click(
+      within(ack).getByRole('button', { name: '이 주소들을 허용합니다' })
+    );
+    await waitFor(() => expect(screen.queryByTestId('allowed-ack')).toBeNull());
+    const [first, second] = acks(client);
+    expect(second).toEqual(first);
+    expect(
+      (first as MethodInput<'studio.acknowledgeAllowedHosts'>).allowedHosts
+    ).toContainEqual({ host: '10.0.0.9' });
   });
 
-  it('그 사이 파일의 목록이 바뀌어 백엔드가 남기지 않으면, 또는 실패하면 확인 카드를 두고 오류를 보인다', async () => {
-    let answer: () => { acknowledged: boolean } = () => ({
-      acknowledged: false,
-    });
+  it('그 사이 파일의 목록이 바뀌어 백엔드가 남기지 않으면 프로젝트를 다시 읽고 바뀐 목록으로 확인받는다', async () => {
+    let reads = 0;
+    let answer = false;
     const { client } = section({
-      'studio.project': () => withHosts(false),
-      'studio.acknowledgeAllowedHosts': () => answer(),
+      'studio.project': () => {
+        reads += 1;
+        if (reads === 1) return withHosts(false);
+        return {
+          ...withHosts(false),
+          project: project({ network: { allowedHosts: [NAS] } }),
+        };
+      },
+      'studio.acknowledgeAllowedHosts': () => ({ acknowledged: answer }),
     });
-    const accept = within(await screen.findByTestId('allowed-ack')).getByRole(
-      'button',
-      { name: '이 주소들을 허용합니다' }
+    fireEvent.click(
+      within(await screen.findByTestId('allowed-ack')).getByRole('button', {
+        name: '이 주소들을 허용합니다',
+      })
     );
-    fireEvent.click(accept);
     expect(await screen.findByText(ALLOWED.ackStale)).toBeTruthy();
-    answer = () => {
-      throw new FakeRpcError('io', '설정 파일에 쓰지 못했습니다');
-    };
-    fireEvent.click(accept);
-    expect(await screen.findByText('설정 파일에 쓰지 못했습니다')).toBeTruthy();
-    expect(screen.getByTestId('allowed-ack')).toBeTruthy();
-    expect(acks(client)).toHaveLength(2);
+    await waitFor(() =>
+      expect(
+        within(screen.getByTestId('allowed-ack')).queryByText('192.168.0.20')
+      ).toBeNull()
+    );
+    expect(reads).toBe(2);
+    answer = true;
+    fireEvent.click(
+      within(screen.getByTestId('allowed-ack')).getByRole('button', {
+        name: '이 주소들을 허용합니다',
+      })
+    );
+    await waitFor(() => expect(screen.queryByTestId('allowed-ack')).toBeNull());
+    expect(acks(client).at(-1)).toEqual({
+      projectId: 'p1',
+      allowedHosts: [NAS],
+      confirm: true,
+    });
   });
 });
 
