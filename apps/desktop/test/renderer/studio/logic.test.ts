@@ -39,7 +39,7 @@ import {
 import {
   bodyShape,
   escapeBody,
-} from '../../../src/renderer/studio/editor/httpBody.ts';
+} from '../../../src/renderer/studio/editor/bodyBraces.ts';
 import { errorText } from '../../../src/renderer/studio/load.ts';
 import {
   isHandEdited,

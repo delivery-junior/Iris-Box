@@ -4,7 +4,7 @@ import { Button } from '@iris-box/ui';
 import { Modal, TextAreaField } from '@iris-box/ui/components';
 import { useState } from 'react';
 import { BODY, COMMON } from '../copy.ts';
-import { bodyShape, escapeBody } from './httpBody.ts';
+import { bodyShape, escapeBody } from './bodyBraces.ts';
 
 export function HttpBodyField({
   value,

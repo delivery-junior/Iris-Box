@@ -4,6 +4,7 @@ import {
   cleanup,
   fireEvent,
   screen,
+  waitFor,
   within,
 } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -66,6 +67,14 @@ describe('봇 로그', () => {
   it('따라가기: 켜져 있으면 새 줄에 맨 아래로, 끄면 그대로', async () => {
     const { rpc } = renderStudio('logs');
     await screen.findByText('아직 로그가 없습니다.');
+    // 봇 상태까지 받은 뒤 (자리 표시가 사라진 뒤)
+    await waitFor(() =>
+      expect(
+        screen
+          .queryAllByRole('status')
+          .filter((el) => el.getAttribute('aria-busy') === 'true')
+      ).toHaveLength(0)
+    );
     const log = screen.getByRole('log');
     Object.defineProperty(log, 'scrollHeight', {
       value: 500,
