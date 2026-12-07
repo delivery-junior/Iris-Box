@@ -20,6 +20,7 @@ export const HELP = `Iris-Box — 카카오톡 봇 환경(안드로이드 + Iris
   iris-box doctor                이 컴퓨터에서 돌릴 수 있는지 확인
   iris-box accel [enable]        가상화 가속(KVM·WHPX·HVF) 상태 / Windows 에서 켜기 (관리자 권한 창이 뜹니다)
   iris-box init                  설정과 접속 토큰 만들기 (~/.iris-box)
+  iris-box init --tcp-control    Windows 의 vm 제어 채널(127.0.0.1 TCP, 인증 없음) 허용 — 혼자 쓰는 PC 에서만 (거두기: --no-tcp-control)
   iris-box build [Iris-EX.apk]   이미지 만들기 (APK 를 주지 않으면 고정한 판을 받아 SHA-256 확인)
   iris-box up | down | restart   안드로이드 컨테이너 켜기 / 끄기 / 다시 켜기
   iris-box status                부팅·카카오톡·Iris-EX 상태

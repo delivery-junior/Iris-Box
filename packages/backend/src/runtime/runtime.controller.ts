@@ -10,7 +10,6 @@ import { MessagePattern } from '@nestjs/microservices';
 import type { Observable } from 'rxjs';
 import { FOUNDATION } from '../foundation.ts';
 import type { EventBus } from '../events/event-bus.ts';
-import { notImplemented } from '../transport/errors.ts';
 import { RuntimeService } from './runtime.service.ts';
 
 @Controller()
@@ -74,16 +73,17 @@ export class RuntimeController {
     return this.runtime.enableAccelerator();
   }
 
-  /** 제어 채널 상태 — 처리기는 다음 PR 에서 채운다. 그때까지는 "아직 만들지 않은 기능" (계약의 이름마다 처리기가 하나여야 백엔드가 뜬다) */
   @MessagePattern('runtime.controlChannel')
   controlChannel(): Promise<MethodOutput<'runtime.controlChannel'>> {
-    return Promise.reject(notImplemented('runtime.controlChannel'));
+    return this.runtime.controlChannel();
   }
 
-  /** 제어 채널 허용 켜기·끄기 — 위와 같이 다음 PR 에서 채운다. 그때까지는 설정을 건드리지 않고 "아직 만들지 않은 기능" */
+  /** 화면에서 사용자가 고른 뒤에만 부른다 */
   @MessagePattern('runtime.setControlChannel')
-  setControlChannel(): Promise<MethodOutput<'runtime.setControlChannel'>> {
-    return Promise.reject(notImplemented('runtime.setControlChannel'));
+  setControlChannel(
+    params: MethodInput<'runtime.setControlChannel'>
+  ): Promise<MethodOutput<'runtime.setControlChannel'>> {
+    return this.runtime.setControlChannel(params.allowed);
   }
 
   @MessagePattern('runtime.progress')

@@ -110,6 +110,56 @@ it('selector: 점검이 실패하면 기억하지 않고 다음 호출이 다시
   assert.equal(vm.probes, before + 2);
 });
 
+it('selector.forget: 기억한 점검을 버린다. 버리기 전에 시작한 점검의 결과는 기억하지 않고, 그 뒤의 점검을 지우지도 않는다', async () => {
+  const direct = slowDriver('direct', false);
+  // 점검마다 따로 끝낼 수 있는 vm
+  const gates: (() => void)[] = [];
+  let held = false;
+  const vm = {
+    id: 'vm',
+    probes: 0,
+    async probe(): Promise<DriverProbe> {
+      vm.probes++;
+      if (held) await new Promise<void>((resolve) => gates.push(resolve));
+      return { driver: 'vm', usable: true, checks: [] };
+    },
+  };
+  const selector = createDriverSelector({
+    direct: direct as unknown as RuntimeDriver,
+    vm: vm as unknown as RuntimeDriver,
+  });
+  await selector.select();
+  assert.equal(vm.probes, 1);
+  selector.forget();
+  await selector.select();
+  assert.equal(vm.probes, 2, '버린 뒤에는 새로 점검한다');
+
+  // 점검 도중에 버리면: 다음 호출은 새 점검을 시작하고, 옛 점검이 끝나도 새 점검을 지우거나 덮지 않는다
+  held = true;
+  selector.forget();
+  const old = selector.select();
+  await Promise.resolve();
+  assert.equal(vm.probes, 3);
+  selector.forget();
+  const fresh = selector.select();
+  const joined = selector.select();
+  await Promise.resolve();
+  assert.equal(vm.probes, 4, '버린 뒤의 호출은 새 점검 하나를 함께 기다린다');
+  gates[0]!();
+  await old;
+  const overlapping = selector.select();
+  await Promise.resolve();
+  assert.equal(
+    vm.probes,
+    4,
+    '옛 점검이 끝나도 진행 중인 새 점검을 지우지 않는다'
+  );
+  gates[1]!();
+  await Promise.all([fresh, joined, overlapping]);
+  await selector.select();
+  assert.equal(vm.probes, 4, '새 점검의 결과는 기억한다');
+});
+
 /** 명령마다 정해진 답을 내는 가짜 ProcessHost (점검 명령이 sys.capture 가 아니라 여기로 오는지 본다) */
 function answeringProcesses(
   answer: (spec: ChildSpec) => { lines?: string[]; code: number | null }

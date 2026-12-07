@@ -7,6 +7,7 @@ import {
   type Accelerator,
   type AcceleratorStatus,
   type AdbLease,
+  type ControlChannelStatus,
   type EnableAcceleratorResult,
   type LogOptions,
   type LogSource,
@@ -406,6 +407,26 @@ export function createAcceleratorControl(
   };
 }
 
+/** vm 드라이버의 제어 채널 허용 (데스크톱의 runtime.controlChannel · runtime.setControlChannel) */
+export interface ControlChannelControl {
+  status(): Promise<ControlChannelStatus>;
+  /** 사용자가 화면에서 고른 뒤에만 부른다. 설정 파일에 남긴다 */
+  set(allowed: boolean): Promise<ControlChannelStatus>;
+}
+
+/** 설정은 부를 때마다 새로 읽는다 */
+export function createControlChannelControl(
+  sys: HostSystem,
+  home: string,
+  options: VmDriverOptions = {}
+): ControlChannelControl {
+  const v = createVmDriver(sys, home, options);
+  return {
+    status: async () => v.controlChannel(peekConfig(home)),
+    set: (allowed) => v.setControlChannel(allowed),
+  };
+}
+
 export interface RuntimeDriversOptions extends RuntimeExtras {
   direct?: DirectDriverOptions;
   vm?: VmDriverOptions;
@@ -416,7 +437,7 @@ export interface RuntimeDriversOptions extends RuntimeExtras {
   processes?: ProcessHost;
 }
 
-/** 두 드라이버와 자동 선택기, 가속 상태·켜기 (데스크톱 백엔드의 진입점) */
+/** 두 드라이버와 자동 선택기, 가속 상태·켜기, 제어 채널 허용 (데스크톱 백엔드의 진입점) */
 export function createRuntimeDrivers(
   sys: HostSystem,
   home: string,
@@ -429,9 +450,11 @@ export function createRuntimeDrivers(
     ...options.direct,
     token,
   });
+  // 데스크톱의 안내 글은 앱의 화면을 가리킨다 (설정 폴더가 ~/.iris-box 가 아니다)
+  const vmOptions: VmDriverOptions = { surface: 'app', ...options.vm };
   const vm = createVmRuntime(sys, home, {
     ...(capture ? { capture } : {}),
-    ...options.vm,
+    ...vmOptions,
     token,
   });
   const accelerator = createAcceleratorControl(sys, home, {
@@ -441,12 +464,26 @@ export function createRuntimeDrivers(
           elevatedCapture: processCapture(processes, ELEVATE_TIMEOUT_MS),
         }
       : {}),
-    ...options.vm,
+    ...vmOptions,
+  });
+  const selector = createDriverSelector({ direct, vm });
+  const control = createControlChannelControl(sys, home, {
+    ...(capture ? { capture } : {}),
+    ...vmOptions,
   });
   return {
     direct,
     vm,
-    selector: createDriverSelector({ direct, vm }),
+    selector,
     accelerator,
+    controlChannel: {
+      status: () => control.status(),
+      // 허용을 바꾸면 vm 의 "제어 채널" 점검 결과가 바뀐다 — 기억한 점검을 버려 다음 runtime.probe 가 새로 묻게
+      async set(allowed: boolean) {
+        const result = await control.set(allowed);
+        selector.forget();
+        return result;
+      },
+    } satisfies ControlChannelControl,
   };
 }

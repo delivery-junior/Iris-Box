@@ -196,11 +196,15 @@ export function backendOptions(
   const instance = localInstance(home, secrets);
   const files = nodeFiles(home);
   const projects = new ProjectRegistry(files, home);
-  const { selector, accelerator } = createRuntimeDrivers(system, home, {
-    processes: processHost,
-    // ensure 는 this 를 쓰지 않는다
-    token: instance.ensure,
-  });
+  const { selector, accelerator, controlChannel } = createRuntimeDrivers(
+    system,
+    home,
+    {
+      processes: processHost,
+      // ensure 는 this 를 쓰지 않는다
+      token: instance.ensure,
+    }
+  );
   return {
     secrets,
     system,
@@ -220,6 +224,7 @@ export function backendOptions(
         apkGrants: hostApkGrants(services),
         instance,
         accelerator,
+        controlChannel,
       }),
       iris: IrisModule.register({
         clients: createIrisExClientFactory(),

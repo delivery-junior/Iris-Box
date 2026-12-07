@@ -18,10 +18,12 @@ import { useState } from 'react';
 import { AllowedHostsSection } from './AllowedHosts.tsx';
 import { ConnectionForm, type ConnectionSummary } from './Connections.tsx';
 import { AcceleratorPanel } from './Accelerator.tsx';
+import { ControlChannelPanel } from './ControlChannel.tsx';
 import {
   ACCEL,
   COMMON,
   CONNECTION_FORM,
+  CONTROL,
   CONNECTION_STATE,
   DRIVER_NAME,
   DRIVER_TEXT,
@@ -206,6 +208,16 @@ function DriverSection({
           <SettingRow title={ACCEL.title} layout="block">
             <AcceleratorPanel client={client} />
           </SettingRow>
+          {/* Windows 에서만 보인다. 바꾸면 위의 점검을 다시 한다 */}
+          <ControlChannelPanel
+            client={client}
+            onChanged={probe.reload}
+            frame={(panel) => (
+              <SettingRow title={CONTROL.title} layout="block">
+                {panel}
+              </SettingRow>
+            )}
+          />
           <SettingRow title={SETUP.check.matrix} layout="block">
             <SupportMatrix />
           </SettingRow>
