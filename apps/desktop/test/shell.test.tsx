@@ -205,6 +205,14 @@ describe('Root', () => {
     expect(screen.getByText(WAITING)).toBeTruthy();
   });
 
+  it('사이드바 머리에 이름(대소문자 그대로)과 빌드 때 넣은 앱 판을 적는다', () => {
+    const fake = fakeWindow();
+    render(<Root target={fake.target} />);
+    const head = screen.getByText('Iris-Box').closest('.dj-sidebar-head');
+    expect(head?.querySelector('svg.dj-brand-mark')).toBeTruthy();
+    expect(screen.getByTestId('app-version').textContent).toBe('v0.0.0-test');
+  });
+
   it('포트가 오기 전에 상태가 와도 문제없다', () => {
     const fake = fakeWindow();
     render(<Root target={fake.target} />);

@@ -32,10 +32,10 @@ import {
   useActivityLog,
 } from '../runtime/index.ts';
 import { StudioScreen, type StudioRoute } from '../studio/StudioScreen.tsx';
+import { SidebarBrand } from './Brand.tsx';
 import {
   BACKEND_STATE,
   BAND,
-  BRAND,
   NAV,
   PLACEHOLDER,
   ROUTE_LABEL,
@@ -73,6 +73,8 @@ export interface ShellProps {
   pick?: (kind: PickKind) => Promise<PickResult>;
   /** 처음 화면 (테스트용). 기본은 홈 */
   initialRoute?: Route;
+  /** 사이드바 이름 아래에 적는 앱 자신의 판 (빌드 때 넣은 APP_VERSION). 없으면 이름만 */
+  version?: string;
 }
 
 /** 백엔드가 멈췄거나 비밀값을 제대로 지킬 수 없을 때만 보이는 띠 */
@@ -127,6 +129,7 @@ export function Shell({
   onTheme,
   pick,
   initialRoute = 'home',
+  version,
 }: ShellProps) {
   const [route, setRoute] = useState<Route>(initialRoute);
   /** Studio 의 "설정 → 허용 주소" 로 왔으면 설정을 그 자리에서 연다. 메뉴로 옮기면 지운다 */
@@ -148,7 +151,7 @@ export function Shell({
   return (
     <div className="dj-shell">
       <aside className="dj-sidebar" aria-label="메뉴">
-        <div className="dj-sidebar-head">{BRAND}</div>
+        <SidebarBrand version={version} />
         <nav className="dj-nav" aria-label="화면">
           {NAV.map((group) => (
             <Fragment key={group.group ?? 'etc'}>

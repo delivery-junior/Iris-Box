@@ -7,6 +7,7 @@ import {
   StudioScreen,
   type StudioRoute,
 } from '../../../../src/renderer/studio/StudioScreen.tsx';
+import { SidebarBrand } from '../../../../src/renderer/shell/Brand.tsx';
 import { fakeStudio } from '../fixtures.ts';
 
 const shot = window.location.hash.slice(1) || 'features';
@@ -22,7 +23,8 @@ const pick = async () => ({ canceled: true }) as const;
 createRoot(document.getElementById('root') as HTMLElement).render(
   <div className="dj-shell">
     <aside className="dj-sidebar" aria-label="메뉴">
-      <div className="dj-sidebar-head">IRIS-BOX</div>
+      {/* 앱 판은 고정 값 — 판이 바뀌어도 기준 그림이 그대로다 */}
+      <SidebarBrand version="0.0.1-rc.5" />
       <nav className="dj-nav" aria-label="화면">
         <span className="dj-nav-group">
           <Kicker>Studio</Kicker>
