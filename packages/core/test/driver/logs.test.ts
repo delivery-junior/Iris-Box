@@ -45,42 +45,54 @@ it('irisLogTail: 작업 폴더의 로그(회전한 파일까지 거슬러 200줄
     tail,
     /^W=\/data\/iris-ex\/work\/logs\/iris\.log; S=\/data\/iris-ex\/iris\.log; f=\$S; src=s; /
   );
-  // 작업 폴더의 로그가 표준 출력 파일보다 60초 넘게 오래됐으면 표준 출력 파일
+  // 작업 폴더의 로그가 표준 출력 파일보다 5초 넘게 오래됐으면 표준 출력 파일
   assert.match(
     tail,
-    /if \[ -f "\$W" \] && \{ \[ ! -f "\$S" \] \|\| \[ \$\(stat -c %Y "\$W"\) -ge \$\(\(\$\(stat -c %Y "\$S"\) - 60\)\) \]; \}; then f=\$W; src=w; fi/
+    /if \[ -f "\$W" \] && \{ \[ ! -f "\$S" \] \|\| \[ \$\(stat -c %Y "\$W"\) -ge \$\(\(\$\(stat -c %Y "\$S"\) - 5\)\) \]; \}; then f=\$W; src=w; fi/
   );
+  // 파일 전체를 세지 않고 파일마다 tail 로 끝만 읽는다
   assert.match(
     tail,
-    /\{ for k in 20 19 18 .* 2 1; do \[ ! -f "\$f\.\$k" \] \|\| tail -n 200 "\$f\.\$k"; done; \[ "\$n" -lt 1 \] \|\| sed -n "1,\$n"p "\$f"; \} \| tail -n 200/
+    /then \{ for k in 20 19 18 .* 2 1; do \[ ! -f "\$f\.\$k" \] \|\| tail -n 200 "\$f\.\$k"; done; tail -n 200 "\$f"; \} \| tail -n 200; /
   );
+  assert.doesNotMatch(tail, /wc -l/);
   assert.ok(tail.endsWith(`else echo "${NO_IRIS_LOG}"; fi`));
   assert.equal(IRIS_EX_WORK_LOG, '/data/iris-ex/work/logs/iris.log');
 });
 
-it('irisLogPoll: 처음 읽는 파일은 거슬러 200줄, 같은 파일이면 다음 줄부터, 회전하면 f.1 의 남은 줄과 새 파일, 잘렸으면 처음부터', () => {
+it('irisLogPoll: 처음은 거슬러 200줄, 도중에 새로 읽는 파일은 그 파일의 200줄, 같은 파일이면 다음 줄부터, 회전하면 f.1 의 남은 줄과 새 파일, 읽는 사이에 회전하면 다시', () => {
   const first = irisLogPoll({});
   assert.match(
     first,
-    /if \[ "\$src" = w \]; then i0=; n0=0; else i0=; n0=0; fi/
+    /if \[ "\$src" = w \]; then i0=; n0=0; h=1; else i0=; n0=0; h=1; fi/
   );
   assert.match(first, /\[ -f "\$f" \] \|\| \{ echo none; exit 0; \}/);
   assert.match(
     first,
-    /echo "\$src \$i \$n"; if \[ -z "\$i0" \]; then \{ for k in 20 /
+    /out=\$\(if \[ -n "\$h" \]; then \{ for k in 20 .*; \[ "\$n" -lt 1 \] \|\| sed -n "\$\(\(n > 200 \? n - 199 : 1\)\),\$n"p "\$f"; \} \| tail -n 200; elif \[ -z "\$i0" \]; then \[ "\$n" -lt 1 \]/
+  );
+  // 읽은 뒤에도 inode 가 같은지 보고, 바뀌었으면 세 번까지 다시
+  assert.match(
+    first,
+    /\); \[ "\$\(stat -c %i "\$f" 2>\/dev\/null\)" != "\$i" \] && \[ \$r -lt 3 \] \|\| break; r=\$\(\(r \+ 1\)\); done; echo "\$src \$i \$n"; \[ -z "\$out" \] \|\| printf '%s\\n' "\$out"; exit 0$/
   );
   const next = irisLogPoll({
     work: { inode: '5231378', lines: 23 },
     stdout: { inode: '77', lines: 4 },
   });
-  assert.match(next, /then i0=5231378; n0=23; else i0=77; n0=4; fi/);
+  assert.match(next, /then i0=5231378; n0=23; h=; else i0=77; n0=4; h=; fi/);
   assert.match(
     next,
     /elif \[ "\$i" = "\$i0" \] && \[ "\$n" -ge "\$n0" \]; then \[ "\$n" -le "\$n0" \] \|\| sed -n "\$\(\(n0 \+ 1\)\),\$n"p "\$f"; /
   );
   assert.match(
     next,
-    /else \[ "\$\(stat -c %i "\$f\.1" 2>\/dev\/null\)" != "\$i0" \] \|\| tail -n \+\$\(\(n0 \+ 1\)\) "\$f\.1"; \[ "\$n" -lt 1 \] \|\| sed -n "1,\$n"p "\$f"; fi; exit 0$/
+    /else \[ "\$\(stat -c %i "\$f\.1" 2>\/dev\/null\)" != "\$i0" \] \|\| tail -n \+\$\(\(n0 \+ 1\)\) "\$f\.1"; \[ "\$n" -lt 1 \] \|\| sed -n "1,\$n"p "\$f"; fi\)/
+  );
+  // 작업 폴더의 로그만 읽던 중이면 표준 출력 파일은 거슬러 읽지 않는다 (같은 줄을 다시 보여 주지 않게)
+  assert.match(
+    irisLogPoll({ work: { inode: '5', lines: 1 } }),
+    /then i0=5; n0=1; h=; else i0=; n0=0; h=; fi/
   );
 });
 
