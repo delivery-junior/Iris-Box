@@ -234,14 +234,14 @@ export function createDirectRuntime(
     backup: (file, onProgress) =>
       withDriverLock(home, 'backup', async () => {
         onProgress?.({ step: 'backup', message: '데이터를 백업하는 중' });
-        d.backup(await load(), file);
+        await d.backup(await load(), file);
       }),
     restore: (file, onProgress) =>
       withDriverLock(home, 'restore', async () => {
-        await load();
+        const config = await load();
         onProgress?.({ step: 'restore', message: '백업을 되돌리는 중' });
         // 데스크톱은 화면에서 한 번 더 묻고 부른다 (CLI 의 --yes)
-        d.restore(file, true);
+        await d.restore(config, file, true);
       }),
     openAdb: async () => lease(await d.openAdb(loadConfig(home))),
   };

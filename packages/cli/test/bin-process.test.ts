@@ -1,7 +1,7 @@
 // bin/iris-box.mjs 를 실제 프로세스로 실행한다 (빌드 없이 TypeScript 원본으로). docker 가 필요한 명령은 부르지 않는다.
 // test/bin.test.mjs 를 옮겼다 (단언 그대로). 표준 오류가 비어 있는지도 본다 — Node 가 실험 기능 경고를 찍으면 실패한다.
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import {
   copyFileSync,
   existsSync,
@@ -151,4 +151,54 @@ it('커버리지 정직성 검사는 lib/ 가 없어도 돈다', () => {
   const r = spawnSync(process.execPath, [script], { encoding: 'utf8' });
   assert.equal(r.status, 0, r.stderr);
   assert.match(r.stdout, /숨기는 설정·주석이 없습니다/);
+});
+
+it('진입점: 받는 쪽이 먼저 닫혀도(EPIPE) 스택을 찍지 않고 0 으로 끝난다', async () => {
+  const home = mkdtempSync(join(tmpdir(), 'iris-box-bin-'));
+  onTestFinished(() => rmSync(home, { recursive: true, force: true }));
+  const child = spawn(process.execPath, [bin, 'help'], {
+    env: { IRIS_BOX_HOME: home, PATH: '' },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  // 자식이 쓰기 전에 읽는 쪽을 닫는다 (`| head -0` 과 같다)
+  child.stdout.destroy();
+  let err = '';
+  child.stderr.setEncoding('utf8').on('data', (chunk: string) => {
+    err += chunk;
+  });
+  const code = await new Promise<number | null>((done) =>
+    child.on('close', (c) => done(c))
+  );
+  assert.equal(err, '');
+  assert.equal(code, 0);
+});
+
+it('표준 오류만 먼저 닫혀도 표준 출력은 끝까지 쓰고 정한 종료 코드로 끝난다 (실제 프로세스)', async () => {
+  const root = new URL('../../../', import.meta.url).href;
+  // 표준 오류에 쓴 뒤 잠시 있다가 표준 출력에 쓰는 작은 자식 — 진입점과 같은 방법으로 원본을 불러온다
+  const child = spawn(
+    process.execPath,
+    [
+      '--input-type=module',
+      '-e',
+      `import { registerHooks } from 'node:module';
+import { sourceOf } from '${root}bin/source.mjs';
+registerHooks({ resolve(s, c, next) { const url = sourceOf(s, new URL('${root}')); return url ? { url, shortCircuit: true } : next(s, c); } });
+const { quietOnBrokenPipe } = await import('${root}packages/cli/src/pipe.ts');
+quietOnBrokenPipe(['status'], { stdout: process.stdout, stderr: process.stderr }, () => process.exit(process.exitCode ?? 0));
+process.stderr.write('안내\\n');
+setTimeout(() => { process.stdout.write('끝까지\\n'); process.exitCode = 3; }, 200);`,
+    ],
+    { stdio: ['ignore', 'pipe', 'pipe'] }
+  );
+  child.stderr.destroy();
+  let out = '';
+  child.stdout.setEncoding('utf8').on('data', (chunk: string) => {
+    out += chunk;
+  });
+  const code = await new Promise<number | null>((done) =>
+    child.on('close', (c) => done(c))
+  );
+  assert.equal(out, '끝까지\n');
+  assert.equal(code, 3);
 });
