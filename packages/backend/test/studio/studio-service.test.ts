@@ -583,6 +583,21 @@ describe('방별 설정이 없을 때·손으로 고친 기능', () => {
   });
 });
 
+describe('예전 판 프로젝트 파일', () => {
+  it('schemaVersion 1 의 project.json 은 올려 읽는다 (studio.project 는 2 로 돌려준다)', async () => {
+    const h = setup();
+    h.write(
+      'studio/project.json',
+      JSON.stringify({ ...fixtureProject, schemaVersion: 1 })
+    );
+    const projectId = await h.create();
+    const { project, issues } = await h.service.project(projectId);
+    expect(project.schemaVersion).toBe(2);
+    // 판 때문에 생긴 문제는 없다 (rooms.json 은 이 시험에서 만들지 않았다)
+    expect(issues.map((issue) => issue.path)).toEqual(['']);
+  });
+});
+
 describe('허용 주소 확인 (docs/STUDIO.md 2.6)', () => {
   const hosts = [
     { host: '192.168.0.20' },
@@ -644,16 +659,52 @@ describe('허용 주소 확인 (docs/STUDIO.md 2.6)', () => {
     ).toEqual({ acknowledged: false });
   });
 
-  it('이 앱에서 저장한 목록은 확인한 것으로 본다', async () => {
+  it('저장은 확인을 넓히지 않는다: 확인한 목록을 줄인 저장만 확인한 그대로', async () => {
     const h = setup();
     const projectId = await h.create();
     const project = JSON.parse(h.read('studio/project.json')) as Project;
+    const save = (allowedHosts: typeof hosts) =>
+      h.service.saveProject({
+        projectId,
+        project: { ...project, network: { allowedHosts } },
+      });
+    const acknowledged = async () =>
+      (await h.service.project(projectId)).allowedHostsAcknowledged;
+
+    // 없던 목록을 저장해도 확인은 따로 (화면의 확인 창 → studio.acknowledgeAllowedHosts)
+    await save(hosts);
+    expect(await acknowledged()).toBe(false);
+    // 확인하지 않은 목록을 줄여도 확인되지 않는다
+    await save([hosts[0] as (typeof hosts)[number]]);
+    expect(await acknowledged()).toBe(false);
+
+    await save(hosts);
+    await h.service.acknowledgeAllowedHosts({
+      projectId,
+      allowedHosts: hosts,
+      confirm: true,
+    });
+    // 다른 설정만 바꾼 저장, 줄이는 저장은 확인한 그대로
+    await save([...hosts].reverse());
+    expect(await acknowledged()).toBe(true);
+    await save([hosts[1] as (typeof hosts)[number]]);
+    expect(await acknowledged()).toBe(true);
+    // 넓히면 (포트 하나라도) 다시 확인해야 한다
+    await save([{ ...(hosts[1] as (typeof hosts)[number]), ports: [8080] }]);
+    expect(await acknowledged()).toBe(false);
+  });
+
+  it('프로젝트 파일을 읽지 못하는 상태에서 저장하면 확인한 것으로 치지 않는다', async () => {
+    const h = setup();
+    const projectId = await h.create();
+    const project = JSON.parse(h.read('studio/project.json')) as Project;
+    h.write('studio/project.json', '{');
     await h.service.saveProject({
       projectId,
       project: { ...project, network: { allowedHosts: hosts } },
     });
     expect((await h.service.project(projectId)).allowedHostsAcknowledged).toBe(
-      true
+      false
     );
   });
 });

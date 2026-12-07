@@ -93,7 +93,8 @@ export class StudioAreaModule {
               registry: options.registry,
               bots,
               testSender,
-              resolveDirGrant: options.resolveDirGrant,
+              // 받은 함수를 this 없이 부르도록 감싼다 (메서드를 넘겨도 같은 결과)
+              resolveDirGrant: (grant) => options.resolveDirGrant(grant),
               clock,
               log: logger.for('studio'),
               runtimeVersion: options.runtimeVersion,

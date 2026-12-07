@@ -1,4 +1,6 @@
 // 허용 주소 확인 (docs/STUDIO.md 2.6): 이 컴퓨터에서 확인한 목록 그대로일 때만 봇을 시작한다.
+import { writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { AllowedHost } from '@iris-box/studio-core';
 import {
@@ -83,6 +85,33 @@ describe('봇 시작', () => {
       h.manager.acks.acknowledge(PROJECT_ID, hosts);
       await h.manager.start(PROJECT_ID);
       await until(() => h.statuses.at(-1) === 'running');
+    } finally {
+      h.cleanup();
+    }
+  });
+
+  it('실행 중에 목록이 확인하지 않은 것으로 바뀌면 다시 읽히지 않고 재시작 표시, 확인하면 다시 읽는다', async () => {
+    const h = harness({ dir: tempProject() });
+    const save = (text: string) =>
+      writeFileSync(join(h.dir, 'studio/project.json'), text);
+    try {
+      await h.manager.start(PROJECT_ID);
+      await until(() => h.statuses.at(-1) === 'running');
+      expect(await h.manager.reload(PROJECT_ID, 'rooms')).toBe(true);
+      const sent = h.host.last.sent.length;
+
+      save(JSON.stringify({ ...project, network: { allowedHosts: hosts } }));
+      expect(await h.manager.reload(PROJECT_ID, 'project')).toBe(false);
+      expect((await h.manager.status(PROJECT_ID)).restartPending).toBe(true);
+      // 프로젝트를 읽지 못해도 보내지 않는다
+      save('{');
+      expect(await h.manager.reload(PROJECT_ID, 'project')).toBe(false);
+      expect(h.host.last.sent).toHaveLength(sent);
+
+      save(JSON.stringify({ ...project, network: { allowedHosts: hosts } }));
+      h.manager.acks.acknowledge(PROJECT_ID, hosts);
+      expect(await h.manager.reload(PROJECT_ID, 'project')).toBe(true);
+      expect(h.host.last.sent).toHaveLength(sent + 1);
     } finally {
       h.cleanup();
     }

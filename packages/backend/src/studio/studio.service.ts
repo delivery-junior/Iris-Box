@@ -29,6 +29,7 @@ import {
   type Feature,
   type GeneratedFile,
   type ManagedState,
+  type AllowedHost,
   type Manifest,
   type Project,
   type ProjectSnapshot,
@@ -127,7 +128,26 @@ export const STUDIO_MESSAGES = {
   ejectTargetExists: (path: string) =>
     `${path} 가 이미 있어 코드로 넘기지 않았습니다.`,
   notTestRoom: '시험 방으로 정한 방에만 보낼 수 있습니다.',
+  idMismatch:
+    '기능 파일 이름과 파일 안의 ID 가 달라 바꾸지 않습니다. 파일 이름이나 ID 를 먼저 맞춰 주세요.',
+  indexEdited: (path: string) =>
+    `등록 목록(${path})을 직접 고친 상태라, 생성 코드를 지우면 빌드가 깨집니다. 등록 목록을 Studio 버전으로 되돌리거나 손으로 정리한 뒤 다시 해 주세요.`,
 } as const;
+
+/** after 의 모든 주소·포트가 before 에 이미 있다 (포트가 없으면 80·443) */
+export function narrows(
+  before: readonly AllowedHost[],
+  after: readonly AllowedHost[]
+): boolean {
+  const allowed = new Set(before.flatMap(hostPorts));
+  return after.flatMap(hostPorts).every((key) => allowed.has(key));
+}
+
+function hostPorts(item: AllowedHost): string[] {
+  return (item.ports ?? [80, 443]).map(
+    (port) => `${item.host.toLowerCase()}:${String(port)}`
+  );
+}
 
 type Issue =
   MethodOutput<'studio.features'>['features'][number]['issues'][number];
@@ -418,13 +438,19 @@ export class StudioService {
   async saveProject(
     params: MethodInput<'studio.saveProject'>
   ): Promise<MethodOutput<'studio.saveProject'>> {
-    const files = await this.open(params.projectId);
+    const context = await this.context(params.projectId);
     const { issues } = validator.project(params.project);
-    await files.writeText(PROJECT_FILE, json(params.project));
-    // 이 앱의 설정 화면에서 저장한 목록은 확인한 것으로 본다 (넓히는 저장은 화면이 확인 창을 거친다 — #62)
-    const hosts = params.project.network?.allowedHosts ?? [];
-    if (hosts.length > 0)
-      this.deps.bots.acks.acknowledge(params.projectId, hosts);
+    // 확인한 목록을 줄이기만 한 저장은 확인한 그대로 둔다. 넓히거나, 확인하지 않은 목록은 studio.acknowledgeAllowedHosts 로만
+    const acks = this.deps.bots.acks;
+    const before = context.project.value?.network?.allowedHosts ?? [];
+    const after = params.project.network?.allowedHosts ?? [];
+    const keepAcknowledged =
+      after.length > 0 &&
+      context.project.value !== null &&
+      acks.acknowledged(params.projectId, before) &&
+      narrows(before, after);
+    await context.files.writeText(PROJECT_FILE, json(params.project));
+    if (keepAcknowledged) acks.acknowledge(params.projectId, after);
     if (!hasError(issues))
       await this.deps.bots.reload(params.projectId, 'project');
     return { issues };
@@ -543,6 +569,33 @@ export class StudioService {
     return entry;
   }
 
+  /** 파일을 바꾸는 요청: 파일 이름과 안의 ID 가 같아야 한다 (다르면 다른 기능의 생성 파일을 건드리게 된다 — X002) */
+  private entryToChange(context: Context, featureId: string): FeatureEntry {
+    const entry = this.entryOf(context, featureId);
+    if (entry.id !== featureId) {
+      throw new IrisBoxError('denied', STUDIO_MESSAGES.idMismatch);
+    }
+    return entry;
+  }
+
+  /** 등록 목록(index.ts)을 Studio 가 다시 쓸 수 있는가. 손으로 고쳤으면 생성 코드를 지우지 않는다 */
+  private async requireIndexWritable(context: Context): Promise<void> {
+    const index = generateIndex([]);
+    const found = await context.files.entry(index.path);
+    const writable =
+      found.kind !== 'other' &&
+      isWritable(
+        inspectBytes(
+          INDEX_ID,
+          found.kind === 'file' ? found.bytes : null,
+          index.sourceHash
+        ).state
+      );
+    if (!writable) {
+      throw new IrisBoxError('denied', STUDIO_MESSAGES.indexEdited(index.path));
+    }
+  }
+
   async feature(
     params: MethodInput<'studio.feature'>
   ): Promise<MethodOutput<'studio.feature'>> {
@@ -629,9 +682,16 @@ export class StudioService {
     );
     if (!entry) return { deleted: false };
     // 생성한 그대로인 코드는 함께 지운다. 손으로 고친 파일은 남긴다 (목록에서는 빠진다)
-    const state = await this.managedState(context, entry);
+    // 파일 이름과 안의 ID 가 다르면 생성 파일은 다른 기능의 것일 수 있어 건드리지 않는다
+    const state =
+      entry.id === params.featureId
+        ? await this.managedState(context, entry)
+        : undefined;
+    const removeCode =
+      state !== undefined && state !== 'missing' && isWritable(state);
+    if (removeCode) await this.requireIndexWritable(context);
     await context.files.remove(featureFile(params.featureId));
-    if (state !== undefined && isWritable(state)) {
+    if (removeCode) {
       await context.files.remove(generatedFile(params.featureId));
     }
     const refreshed = await this.context(params.projectId, context.files);
@@ -791,7 +851,7 @@ export class StudioService {
     params: MethodInput<'studio.revert'>
   ): Promise<MethodOutput<'studio.revert'>> {
     const context = await this.context(params.projectId);
-    const entry = this.entryOf(context, params.featureId);
+    const entry = this.entryToChange(context, params.featureId);
     const generated = this.generatedFor(context, entry);
     const before = (await this.managedState(context, entry)) as ManagedState;
     if (!isWritable(before)) {
@@ -819,10 +879,11 @@ export class StudioService {
     params: MethodInput<'studio.eject'>
   ): Promise<MethodOutput<'studio.eject'>> {
     const context = await this.context(params.projectId);
-    const entry = this.entryOf(context, params.featureId);
+    const entry = this.entryToChange(context, params.featureId);
     if (entry.unsupported) {
       throw new IrisBoxError('denied', STUDIO_MESSAGES.readOnly);
     }
+    await this.requireIndexWritable(context);
     const target = `${USER_FEATURES_DIR}/${entry.id}.ts`;
     const archive = `${EJECTED_DIR}/${entry.id}.json`;
     for (const path of [target, archive]) {
@@ -854,7 +915,9 @@ export class StudioService {
     await context.files.remove(generatedFile(entry.id));
     await this.writeIndex(await this.context(params.projectId, context.files));
     await this.updateManifest(context.files, (manifest) => {
-      delete manifest.features[entry.id];
+      manifest.features = Object.fromEntries(
+        Object.entries(manifest.features).filter(([id]) => id !== entry.id)
+      );
       manifest.ejected[entry.id] = target;
     });
     await this.deps.bots.codeChanged(params.projectId);

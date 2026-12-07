@@ -1,5 +1,11 @@
 // 코드 만들기·변경 내용 보기·되돌리기·코드로 넘기기·시험 (임시 폴더). docs/STUDIO.md 4.4 · 4.5 · 5.2 · 5.3.
-import { existsSync, mkdirSync, readdirSync, symlinkSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  rmSync,
+  symlinkSync,
+} from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { Feature } from '@iris-box/studio-core';
@@ -474,6 +480,81 @@ describe('코드로 넘기기', () => {
     ).rejects.toMatchObject({ code: 'denied' });
     expect(h.read('src/features/hello.ts')).toBe('// 먼저 생김\n');
     expect(existsSync(join(h.dir, 'studio/features/hello.json'))).toBe(true);
+  });
+});
+
+describe('파일 이름과 ID 가 다를 때·등록 목록을 손으로 고쳤을 때', () => {
+  it('이름과 ID 가 다른 기능 파일(X002)로는 되돌리기·코드로 넘기기를 하지 않고, 지울 때 생성 파일을 건드리지 않는다', async () => {
+    const h = setup();
+    const projectId = await ready(h);
+    await h.service.generate(projectId);
+    const helloCode = h.read('src/studio/generated/hello.ts');
+    h.writeFeature(welcome, 'hello.json');
+    for (const run of [
+      () => h.service.revert({ projectId, featureId: 'hello', confirm: true }),
+      () => h.service.eject({ projectId, featureId: 'hello', confirm: true }),
+    ]) {
+      await expect(run()).rejects.toMatchObject({
+        code: 'denied',
+        message: STUDIO_MESSAGES.idMismatch,
+      });
+    }
+    expect(
+      await h.service.deleteFeature({ projectId, featureId: 'hello' })
+    ).toEqual({ deleted: true });
+    expect(existsSync(join(h.dir, 'studio/features/hello.json'))).toBe(false);
+    expect(h.read('src/studio/generated/hello.ts')).toBe(helloCode);
+    expect(existsSync(join(h.dir, 'src/studio/generated/welcome.ts'))).toBe(
+      true
+    );
+  });
+
+  it('등록 목록(index.ts)을 손으로 고쳤으면 생성 코드를 지우는 지우기·코드로 넘기기를 거절하고 아무것도 바꾸지 않는다', async () => {
+    const h = setup();
+    const projectId = await ready(h, [hello, welcome, morningNotice]);
+    await h.service.generate(projectId);
+    const index = 'src/studio/generated/index.ts';
+    const edited = `${h.read(index)}// 손\n`;
+    h.write(index, edited);
+    const denied = {
+      code: 'denied',
+      message: STUDIO_MESSAGES.indexEdited(index),
+    };
+    await expect(
+      h.service.deleteFeature({ projectId, featureId: 'hello' })
+    ).rejects.toMatchObject(denied);
+    await expect(
+      h.service.eject({ projectId, featureId: 'welcome', confirm: true })
+    ).rejects.toMatchObject(denied);
+    expect(existsSync(join(h.dir, 'studio/features/hello.json'))).toBe(true);
+    expect(existsSync(join(h.dir, 'src/studio/generated/hello.ts'))).toBe(true);
+    expect(existsSync(join(h.dir, 'src/features/welcome.ts'))).toBe(false);
+    expect(h.read(index)).toBe(edited);
+
+    // 지울 생성 코드가 없으면 (손으로 고친 코드는 남기므로) 지울 수 있다
+    h.write(
+      'src/studio/generated/hello.ts',
+      `${h.read('src/studio/generated/hello.ts')}// 손\n`
+    );
+    expect(
+      await h.service.deleteFeature({ projectId, featureId: 'hello' })
+    ).toEqual({ deleted: true });
+
+    // 등록 목록이 없으면 Studio 가 새로 쓸 수 있으니 지울 수 있다
+    rmSync(join(h.dir, index));
+    expect(
+      await h.service.deleteFeature({ projectId, featureId: 'welcome' })
+    ).toEqual({ deleted: true });
+    expect(existsSync(join(h.dir, 'src/studio/generated/welcome.ts'))).toBe(
+      false
+    );
+
+    // 등록 목록 자리에 폴더가 있으면 거절
+    rmSync(join(h.dir, index));
+    mkdirSync(join(h.dir, index));
+    await expect(
+      h.service.eject({ projectId, featureId: 'morning-notice', confirm: true })
+    ).rejects.toMatchObject(denied);
   });
 });
 

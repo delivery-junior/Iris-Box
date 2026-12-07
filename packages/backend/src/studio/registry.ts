@@ -35,16 +35,22 @@ export interface RegisteredProject {
 
 const ID = new RegExp(PATTERNS.featureId);
 
+function trimHyphen(text: string): string {
+  return text.endsWith('-') ? text.slice(0, -1) : text;
+}
+
 /** 폴더 이름에서 프로젝트 id 의 바탕을 만든다 (소문자·숫자·하이픈, 글자로 시작). 쓸 수 없으면 'bot' */
 export function slugOf(name: string): string {
-  const slug = name
-    .toLowerCase()
-    .replace(/[^a-z0-9-]+/g, '-')
-    .replace(/-+/g, '-')
-    .replace(/^[^a-z]+/, '')
-    .replace(/-+$/, '')
-    .slice(0, 32)
-    .replace(/-+$/, '');
+  // 하이픈을 하나로 모은 뒤에는 끝의 하이픈도 많아야 하나다 (/-+$/ 처럼 되돌아가며 찾는 식을 쓰지 않는다)
+  const slug = trimHyphen(
+    trimHyphen(
+      name
+        .slice(0, 256)
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^[^a-z]+/, '')
+    ).slice(0, 32)
+  );
   return ID.test(slug) ? slug : 'bot';
 }
 
