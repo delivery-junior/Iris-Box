@@ -19,6 +19,8 @@ export interface ProjectFs extends ManagedFs {
   list(path: string): Promise<string[]>;
   /** 심볼릭 링크를 푼 실제 경로 */
   realpath(path: string): Promise<string>;
+  /** 폴더를 안의 것과 함께 지운다 (링크는 따라가지 않고 링크만 지운다). 방금 만든 새 폴더를 되돌릴 때만 쓴다 */
+  removeTree(path: string): Promise<void>;
 }
 
 function isMissing(error: unknown): boolean {
@@ -69,5 +71,6 @@ export function nodeProjectFs(): ProjectFs {
     },
     list: (path) => readdir(path),
     realpath: (path) => realpath(path),
+    removeTree: (path) => rm(path, { recursive: true, force: true }),
   };
 }

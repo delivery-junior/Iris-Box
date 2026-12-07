@@ -40,6 +40,23 @@ const platform = process.platform;
 const windows = platform === 'win32';
 const npmCli = join(resolve(resourcesDir), 'npm', 'bin', 'npm-cli.js');
 assert.ok(existsSync(npmCli), `앱에 npm 이 없습니다: ${npmCli}`);
+// 새 봇 프로젝트에 넣을 Studio 런타임 묶음 (build/studio-packages.mjs). 설치·빌드는 시험 apps/desktop/test/studio-project.e2e.test.ts 가 본다
+const studioPackages = join(resolve(resourcesDir), 'studio-packages');
+const studioManifest = JSON.parse(
+  readFileSync(join(studioPackages, 'packages.json'), 'utf8')
+);
+assert.deepEqual(
+  studioManifest.packages.map((p) => p.name).sort(),
+  ['@iris-box/studio-core', '@iris-box/studio-runtime'],
+  '앱의 Studio 런타임 묶음 목록이 다릅니다'
+);
+for (const p of studioManifest.packages) {
+  assert.ok(
+    existsSync(join(studioPackages, p.fileName)),
+    `앱에 Studio 런타임 묶음이 없습니다: ${p.fileName}`
+  );
+}
+console.log('ok  앱에 Studio 런타임 묶음이 있다');
 const execPath = resolve(executable);
 
 // 빈칸이 든 설정 폴더 (macOS 의 "Application Support", Windows 의 사용자 이름처럼)

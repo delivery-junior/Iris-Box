@@ -48,8 +48,9 @@ extraResources:
   # 봇 의존성 설치·빌드용 npm (resources/npm/bin/npm-cli.js) — 사용자가 Node.js 를 설치하지 않아도 되게 (docs/ARCHITECTURE.md "사용자 봇은 항상 별도 프로세스").
   # build/stage.mjs 가 package.json 에 고정한 판을 out/vendor/npm 에 모은다. 고지문은 그 안의 LICENSE 와 각 의존성의 것.
   # 한 단계 위(out/vendor)에서 고른다 — electron-builder 는 from 바로 아래의 node_modules 를 늘 빼므로 npm 의 묶인 의존성이 빠진다.
+  # 새 봇 프로젝트에 넣을 Studio 런타임 묶음 (resources/studio-packages — 런타임이 아직 npm 에 없다). build/stage.mjs 가 모은다.
   - from: out/vendor
-    filter: ['npm/**/*']
+    filter: ['npm/**/*', 'studio-packages/**/*']
 
 # Electron fuse — 포장할 때 바이너리에 고정합니다. 값의 근거: docs/ARCHITECTURE.md "공급망".
 # 포장 뒤 읽어 확인: build/check-fuses.mjs (CI 의 package 작업)
