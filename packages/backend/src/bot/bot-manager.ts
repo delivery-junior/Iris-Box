@@ -49,6 +49,7 @@ import {
   clipText,
   type BotMessage,
 } from './bot-messages.ts';
+import { AllowedHostsAcks } from './allowed-hosts.ts';
 import type { NodeRunner } from './node-runner.ts';
 
 export type BotStatus = MethodOutput<'bot.status'>;
@@ -87,6 +88,8 @@ export const BOT_MESSAGES = {
   noProject: '프로젝트를 찾을 수 없습니다.',
   badProject:
     '프로젝트 설정(studio/project.json)에 오류가 있어 시작하지 않습니다. Studio 의 설정 화면에서 고쳐 주세요.',
+  allowedHostsUnconfirmed:
+    '이 프로젝트에는 사설망 허용 주소가 있습니다. 설정 → 허용 주소에서 목록을 확인한 뒤 시작할 수 있습니다.',
   noConnection: (profile: string) =>
     `접속 정보 "${profile}" 를 찾을 수 없습니다. 설정에서 Iris 연결을 먼저 저장해 주세요.`,
   installFailed: (line: string) => `의존성을 설치하지 못했습니다. ${line}`,
@@ -158,6 +161,8 @@ export interface BotManagerDeps {
   /** 자식에게 물려줄 환경 변수. 기본 process.env (IRIS_* 는 빼고 다시 채운다) */
   baseEnv?: Readonly<Record<string, string | undefined>>;
   timing?: Partial<BotTiming>;
+  /** 허용 주소 확인 기록. 기본은 files 의 <homeDir>/studio-allowed-hosts.json */
+  acks?: AllowedHostsAcks;
 }
 
 /** 프로젝트의 비밀값이 SecretStore 에 있는 이름 */
@@ -263,11 +268,14 @@ export class BotManager implements BotLink {
   private readonly log: SourceLogger;
   private readonly states = new Map<string, ProjectState>();
   private logFileFailed = false;
+  /** 허용 주소 확인 기록 (studio 영역도 쓴다) */
+  readonly acks: AllowedHostsAcks;
 
   constructor(deps: BotManagerDeps) {
     this.deps = deps;
     this.timing = { ...DEFAULT_TIMING, ...deps.timing };
     this.fs = deps.fs ?? nodeProjectFs();
+    this.acks = deps.acks ?? new AllowedHostsAcks(deps.files, deps.homeDir);
     this.host = new CapturingHost(deps.processHost);
     this.log = deps.logger.for('bot');
     this.supervisor = new ChildSupervisor(
@@ -347,6 +355,17 @@ export class BotManager implements BotLink {
 
   codeCommands(projectId: string): CodeCommand[] {
     return this.state(projectId).codeCommands;
+  }
+
+  /** 접속 프로필이 가리키는 Iris 의 호스트 (검증의 irisHosts — HTTP 단계가 Iris 로 요청하지 못하게). 모르면 undefined */
+  async irisHosts(profile: string): Promise<string[] | undefined> {
+    const connection = await this.deps.connections.connection(profile);
+    if (connection === undefined) return undefined;
+    try {
+      return [new URL(connection.url).hostname];
+    } catch {
+      return undefined;
+    }
   }
 
   markRestartPending(projectId: string): void {
@@ -503,6 +522,12 @@ export class BotManager implements BotLink {
     if (ACTIVE.includes(state.status.state)) return state.status;
     const token = state.startToken;
     const prepared = await this.prepare(projectId);
+    // 남의 프로젝트가 내 망을 가리킬 수 있다: 허용 주소는 이 컴퓨터에서 확인한 목록 그대로일 때만 (docs/STUDIO.md 2.6)
+    if (
+      !this.acks.acknowledged(projectId, prepared.project.network?.allowedHosts)
+    ) {
+      throw new IrisBoxError('denied', BOT_MESSAGES.allowedHostsUnconfirmed);
+    }
     const profile = prepared.project.connection.profile;
     const connection = await this.deps.connections.connection(profile);
     if (connection === undefined) {
@@ -793,8 +818,25 @@ export class BotManager implements BotLink {
         // 샌드박스가 막 끝났다. 다음 시험 때 새로 띄우며 새 내용을 읽는다
       }
     }
+    if (state.status.state !== 'running') return false;
+    // 실행 중인 봇이 확인하지 않은 허용 주소를 읽어 들이지 않게: 그때는 다시 읽히지 않고 재시작을 기다린다 (시작이 거절한다)
+    const acknowledged = await this.stillAcknowledged(projectId);
+    return this.sendReload(projectId, message, acknowledged);
+  }
+
+  /** 프로젝트를 다 읽은 뒤: 그 사이 봇이 멈췄으면 보내지 않는다 */
+  private sendReload(
+    projectId: string,
+    message: ToBot,
+    acknowledged: boolean
+  ): Promise<boolean> | false {
+    const state = this.state(projectId);
     const handle = state.handle;
     if (handle === undefined || state.status.state !== 'running') return false;
+    if (!acknowledged) {
+      this.markRestartPending(projectId);
+      return false;
+    }
     let waiter!: (ok: boolean) => void;
     const answered = new Promise<boolean>((resolve) => {
       waiter = resolve;
@@ -814,6 +856,16 @@ export class BotManager implements BotLink {
       state.staleReloads += 1;
       return false;
     });
+  }
+
+  /** 지금 디스크의 허용 주소가 이 컴퓨터에서 확인한 목록인가. 프로젝트를 읽지 못하면 아니라고 본다 */
+  private async stillAcknowledged(projectId: string): Promise<boolean> {
+    try {
+      const { project } = await this.prepare(projectId);
+      return this.acks.acknowledged(projectId, project.network?.allowedHosts);
+    } catch {
+      return false;
+    }
   }
 
   async codeChanged(projectId: string): Promise<void> {
