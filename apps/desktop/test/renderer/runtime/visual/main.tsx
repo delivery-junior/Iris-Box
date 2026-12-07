@@ -55,6 +55,15 @@ const COMMON: Partial<Record<MethodName, unknown>> = {
       },
     ],
   },
+  'runtime.accelerator': {
+    accelerator: 'kvm',
+    label: 'KVM',
+    available: true,
+    reason: 'ready',
+    detail: 'KVM',
+    canEnable: false,
+    slow: false,
+  },
   'runtime.artifacts': {
     artifacts: [
       {
