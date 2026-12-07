@@ -147,7 +147,7 @@ export const codeHook: Feature = {
 };
 
 export const project: Project = {
-  schemaVersion: 1,
+  schemaVersion: 2,
   id: 'my-bot',
   name: '우리 방 봇',
   bot: {
