@@ -1,7 +1,7 @@
 // direct · vm 드라이버를 RuntimeDriver(데스크톱이 쓰는 모양)로 감싼 것. 가짜 System 으로 무엇을 부르고 무엇을 돌려주는지 본다.
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { it } from 'vitest';
 import {
@@ -138,10 +138,6 @@ it('direct: probe 는 doctor 와 같은 점검 + 열린 주소 경고, endpoints
   writeConfig(sys, 'IRIS_BOX_BIND=0.0.0.0\nIRIS_BOX_PORT=3100\nIRIS_TOKEN=t\n');
   assert.equal((await d.probe()).checks.at(-1)!.title, '열린 주소');
   assert.deepEqual(await d.endpoints(), { irisUrl: 'http://127.0.0.1:3100' });
-  await assert.rejects(
-    d.openAdb(),
-    isCli(/adb 를 이 컴퓨터로 여는 기능은 아직 없습니다/)
-  );
 });
 
 it('direct: prepare 는 이미지를 만든다 (고정 해시로 받은 APK), 실패하면 한 줄 오류', async () => {
@@ -427,7 +423,7 @@ it('vm: status — 꺼짐, 게스트 진행 상태, 오류, 안드로이드 준�
   assert.equal((await booting.v.status()).phase, 'booting');
 });
 
-it('vm: android · installApk · logs · 아직 없는 것', async () => {
+it('vm: android · installApk · logs · backup · restore', async () => {
   const seen: string[][] = [];
   const { sys, v } = runningVm((path, args) => {
     seen.push([path, ...args]);
@@ -458,15 +454,84 @@ it('vm: android · installApk · logs · 아직 없는 것', async () => {
   assert.equal(lines[0], 'c50');
   assert.equal(lines.at(-1), 'c249');
 
+  // backup · restore 는 드라이버의 것을 부른다 (자세한 경우는 vm-backup.test.ts)
+  await assert.rejects(v.backup('/x.tar'), isCli(/data\.qcow2/));
+  await assert.rejects(v.restore('/x.tar'), isCli(/되돌릴 백업 파일/));
+});
+
+it('logs follow: direct·vm 모두 새 줄을 이어서 (멈추면 끝), vm 은 게스트 콘솔도', async () => {
+  // direct: 두 번째 물음에서 멈춘다
+  const stop = new AbortController();
+  let polls = 0;
+  const sys = fakeSys({
+    capture: (_c, args) => {
+      if (args[0] === 'inspect') return ok('true');
+      if (args[0] !== 'exec') return null;
+      if (++polls === 3) stop.abort();
+      return ok(
+        String(args.at(-1)).startsWith('logcat')
+          ? '2026-12-07 10:00:00.001 1 1 I t: x'
+          : `9 ${polls}\nline${polls}`
+      );
+    },
+  });
+  writeConfig(sys);
+  const d = createDirectRuntime(sys, sys.home);
+  const lines: string[] = [];
+  for await (const line of d.logs('iris-ex', stop.signal, { follow: true }))
+    lines.push(line);
+  assert.deepEqual(lines, ['line1', 'line2']);
+  const stopAndroid = new AbortController();
+  for await (const line of d.logs('android', stopAndroid.signal, {
+    follow: true,
+  })) {
+    lines.push(line);
+    stopAndroid.abort();
+  }
+  assert.equal(lines.at(-1), '2026-12-07 10:00:00.001 1 1 I t: x');
+  const off = fakeSys({
+    capture: (_c, args) => (args[0] === 'inspect' ? ok('false') : null),
+  });
+  writeConfig(off);
   await assert.rejects(
-    v.backup('/x.tar'),
-    isCli(/아직 백업 명령 이\(가\) 없습니다.*data\.qcow2/)
+    createDirectRuntime(off, off.home)
+      .logs('iris-ex', new AbortController().signal, { follow: true })
+      [Symbol.asyncIterator]()
+      .next(),
+    isCli(/컨테이너가 꺼져 있습니다/)
   );
-  await assert.rejects(
-    v.restore('/x.tar'),
-    isCli(/아직 복원 명령 이\(가\) 없습니다/)
-  );
-  await assert.rejects(v.openAdb(), isCli(/adb/));
+
+  // vm: 안드로이드 쪽은 게스트 에이전트로 같은 스크립트를, 콘솔은 호스트 파일을
+  const { sys: vsys, v } = runningVm((_path, args) => ({
+    out: String(args.at(-1)).startsWith('logcat')
+      ? '2026-12-07 10:00:00.002 1 1 I t: y'
+      : '9 1\nv1',
+  }));
+  const vlines: string[] = [];
+  for (const source of ['iris-ex', 'android'] as const) {
+    const stopVm = new AbortController();
+    for await (const line of v.logs(source, stopVm.signal, { follow: true })) {
+      vlines.push(line);
+      stopVm.abort();
+    }
+  }
+  writeFileSync(join(vsys.vmDir, 'console.log'), 'boot\n');
+  const stopConsole = new AbortController();
+  for await (const line of v.logs('vm', stopConsole.signal, {
+    follow: true,
+  })) {
+    vlines.push(line);
+    // 첫 줄 뒤에 한 줄을 더 쓰고, 그 줄이 나오면 멈춘다 (사이에 한 번 쉰다)
+    if (line === 'boot')
+      appendFileSync(join(vsys.vmDir, 'console.log'), 'more\n');
+    else stopConsole.abort();
+  }
+  assert.deepEqual(vlines, [
+    'v1',
+    '2026-12-07 10:00:00.002 1 1 I t: y',
+    'boot',
+    'more',
+  ]);
 });
 
 it('createRuntimeDrivers: direct 가 되면 direct, 아니면 vm, 둘 다 안 되면 없음 — 점검 결과는 늘 둘 다', async () => {
@@ -498,5 +563,26 @@ it('createRuntimeDrivers: direct 가 되면 direct, 아니면 vm, 둘 다 안 �
   assert.deepEqual(
     pickC.probes.map((p) => p.usable),
     [false, false]
+  );
+});
+
+it('createRuntimeDrivers: 고른 방식(prefer)이 있으면 그것만 — 쓸 수 없으면 다른 것으로 바꾸지 않고 없음', async () => {
+  const both = vmSys();
+  const a = createRuntimeDrivers(both, both.home);
+  assert.equal((await a.selector.select('vm')).driver, a.vm);
+  assert.equal((await a.selector.select('direct')).driver, a.direct);
+
+  const noBinder = vmSys({
+    capture: (cmd) => (cmd === 'docker' ? bad('no docker') : null),
+  });
+  const b = createRuntimeDrivers(noBinder, noBinder.home, {
+    direct: {},
+    vm: { pingTimeoutMs: 5 },
+  });
+  const pick = await b.selector.select('direct');
+  assert.equal(pick.driver, null);
+  assert.deepEqual(
+    pick.probes.map((p) => p.driver),
+    ['direct', 'vm']
   );
 });

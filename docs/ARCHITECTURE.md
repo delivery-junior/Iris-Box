@@ -678,11 +678,13 @@ Node 는 22 · 24 · 26 (지금과 같음). 데스크톱 빌드는 Electron 이 
 | `eslint` `typescript-eslint` `eslint-plugin-react-hooks` `globals` | 전체 | 개발 | 의존 방향 강제와 일반 규칙 | 없음 |
 | `prettier` | 전체 | 개발 | 서식. 설정은 node-iris 와 같다 | 없음 |
 | `@types/node` `@types/react` `@types/react-dom` | 전체 | 개발 | 형 | 없음 |
+| `electron-builder` (26.18.0 고정) | desktop | 개발 | 설치 파일(dmg · NSIS · deb · AppImage)과 fuse 고정, macOS 임시 서명([7장](#7-포장과-배포), [RELEASING.md](RELEASING.md)). 딸린 의존성에 npm audit 의 moderate 경고(glob · minimatch, 포장할 때만 씀)가 있다 | `electron-winstaller` 에 있음(Squirrel.Windows 용, 쓰지 않음) — `.npmrc` 로 막혀 실행되지 않는다 |
+| `@electron/fuses` (1.8.0 고정) | desktop | 개발 | 포장한 앱의 fuse 를 읽어 문서의 표와 같은지 확인(`apps/desktop/build/check-fuses.mjs`). electron-builder 가 이미 쓰는 판과 같다 | 없음 |
 | `playwright-core` | desktop | 개발 | e2e 에서 Electron 을 띄워 조작. 브라우저를 받지 않는 `-core` 만 쓴다 | 없음 |
 | `@delivery-junior/node-iris` (1.8.3 고정) | studio-core | 개발 | 테스트에서만: 생성 코드를 실제 node-iris 의 형에 대고 형 검사한다(WP-05). 소스는 import 하지 않는다(의존 방향 규칙) | 없음 (딸린 의존성 포함) |
 | 글꼴 파일 Pretendard 1.3.9 (가변 woff2) · JetBrains Mono (가변 woff2, latin · latin-ext) | ui | 런타임(파일) | 화면 글꼴을 앱에 넣고 CDN 을 쓰지 않는다. npm 패키지가 아니라 `pretendard@1.3.9` · `@fontsource-variable/jetbrains-mono@5.3.1` 에서 고치지 않고 꺼낸 파일과 SIL OFL 1.1 고지문(`packages/ui/src/fonts/`). sha256 은 `fonts.css` 에 적었다 | 해당 없음 |
 
-나중에 그 작업에서 더할 것(뼈대에는 없다): `electron-builder` · `electron-updater` · `@electron/fuses`(WP-14),
+나중에 그 작업에서 더할 것(뼈대에는 없다): `electron-updater`(서명을 붙이고 자동 갱신을 켜기로 할 때 — 지금은 알림만이라 넣지 않았다, WP-14),
 `npm`(WP-09, 봇 의존성 설치용), `@delivery-junior/node-iris` 를 studio-runtime 의 peer·개발 의존성으로(WP-06).
 
 쓰지 않기로 한 것: `express` 계열(포트를 열지 않음), `class-validator` · `class-transformer`(계약의 스키마가 대신함),
@@ -701,7 +703,7 @@ Node 는 22 · 24 · 26 (지금과 같음). 데스크톱 빌드는 Electron 이 
 | `@iris-box/ui` 의 토큰(CSS)·글꼴과 WP-10 의 부품 전부, 디자인 규칙 검사(`scripts/check-design-rules.mjs`, 같은 검사를 테스트가 CI 에서 돌린다), 부품 모음(`packages/ui/test/gallery`) | 있음 (jsdom 테스트, 대비 계산 테스트). 부품 모음을 Linux 의 Chromium 에서 status.jr.delivery 와 나란히 찍어 눈으로 비교했다. 실제 화면(WP-12·13)에 붙여 본 적은 없다 |
 | [`apps/desktop/electron-builder.yml`](../apps/desktop/electron-builder.yml) | 초안. 한 번도 돌려 보지 않았다 |
 | Iris-EX 클라이언트·MCP 서버 핵심의 TypeScript 구현 | 있음 (`packages/core/src/{iris,mcp}`, [WP-01](WORK-BREAKDOWN.md#wp-01)). 단위 테스트 100%, MCP 는 옛 `lib/mcp` 로 기록한 세션과 글자 단위로 같음을 테스트가 확인. `iris-box mcp` 명령도 이것을 쓴다(WP-02). 실제 Iris-EX 에 대고 확인한 것은 없음 |
-| 드라이버·CLI 의 TypeScript 구현 | 있음 (`packages/core/src/{host,driver}`, `packages/cli`, [WP-02](WORK-BREAKDOWN.md#wp-02)). `bin/iris-box.mjs` 가 이것을 빌드 없이 부르고, 옛 `lib/` `test/` 는 지웠다. direct·vm 드라이버를 `RuntimeDriver` 로도 감쌌다(데스크톱용, `openAdb` 와 vm 의 `backup`/`restore` 는 아직 없음). 단위 테스트 100%, 새 CLI 가 옛 `lib/cli.mjs` 로 기록한 82개 시나리오와 같은 종료 코드·출력·docker/QEMU 인자를 내는지 테스트가 비교한다(일부러 바꾼 것: Iris-EX APK 고정 해시, 바깥으로 열린 주소 경고) |
+| 드라이버·CLI 의 TypeScript 구현 | 있음 (`packages/core/src/{host,driver}`, `packages/cli`, [WP-02](WORK-BREAKDOWN.md#wp-02)). `bin/iris-box.mjs` 가 이것을 빌드 없이 부르고, 옛 `lib/` `test/` 는 지웠다. direct·vm 드라이버를 `RuntimeDriver` 로도 감쌌다(데스크톱용). 두 드라이버의 `openAdb`, vm 의 `backup`/`restore`, `logs` 의 흘려 읽기(`-f`)도 있고 실기에서 돌려 봤다([VERIFICATION.md](VERIFICATION.md#새-cli-로-처음-돌려-본-명령-2026-12-07-core-남은-것)). 단위 테스트 100%, 새 CLI 가 옛 `lib/cli.mjs` 로 기록한 82개 시나리오와 같은 종료 코드·출력·docker/QEMU 인자를 내는지 테스트가 비교한다(일부러 바꾼 것: Iris-EX APK 고정 해시, 바깥으로 열린 주소 경고) |
 | 최소 실행 틀: Electron 창 하나 + preload + utilityProcess 의 NestJS 백엔드 + 둘을 잇는 MessagePort 전송, 자리 표시 홈("설계 단계"), `app.ping` 왕복 | 있음. 단위 테스트 100% + CI 의 e2e(세 운영체제의 GitHub 실행기에서 포장 전 앱을 띄움). **포장한 앱으로는 확인하지 않았다** |
 | 화면 틀: 사이드바(STUDIO.md 7장의 순서), 위 막대(백엔드 상태 점, 테마), 백엔드 상태 띠(다시 시작 중·멈춤, 비밀값 보호가 약함), 상태 하나로 길 찾기 | 있음 (jsdom 테스트, e2e 에서 화면 옮기기). 홈 밖의 화면은 자리 표시 — WP-12·13 |
 | 검증·문구 엔진·코드 생성·손수정 감지·런타임·`app.ping` 밖의 백엔드 처리기·실제 화면들 | **없음** |

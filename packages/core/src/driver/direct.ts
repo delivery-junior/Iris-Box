@@ -8,6 +8,7 @@ import type { CaptureResult, HostSystem } from '../api/system.ts';
 import { checkHost, formatChecks, type Check } from '../host/doctor.ts';
 import { bindWarning, envFileOf, fail, type EnvValues } from './config.ts';
 import { fetchIrisApk, irisApkSpec } from './iris-apk.ts';
+import { forwardLoopback, type LoopbackForward } from './loopback.ts';
 
 const VOLUME = 'iris-box_android-data';
 // backup/restore 의 도우미 컨테이너. 태그가 아니라 digest(여러 CPU 구조를 담은 목록의 digest)로 고정한다.
@@ -31,6 +32,10 @@ const logCommand = (android: boolean) =>
     ? 'logcat -d -t 300'
     : `if [ -f ${IRIS_LOG} ]; then tail -n 200 ${IRIS_LOG}; else echo "아직 Iris-EX 로그가 없습니다 (카카오톡 설치·로그인 뒤에 Iris-EX 가 뜹니다)."; fi`;
 
+// 컨테이너 안의 adbd 가 듣는 포트. 호스트로 내보내지 않고(compose.yaml), 화면 보기 동안만 127.0.0.1 중계로 잇는다.
+export const ADB_PORT = 5555;
+const IPV4 = /^\d{1,3}(\.\d{1,3}){3}$/;
+
 const NO_TOKEN =
   '설정에 접속 토큰(IRIS_TOKEN)이 없습니다. `iris-box init` 을 다시 실행하세요.';
 
@@ -49,6 +54,8 @@ export interface DirectDriverOptions {
   irisApk?: ArtifactSpec;
   /** 기본: sys.run */
   runLong?: LongRunner;
+  /** openAdb 의 127.0.0.1 중계 (테스트에서 바꾼다) */
+  forward?: typeof forwardLoopback;
 }
 
 /** 안드로이드 쪽에서 본 상태 (켜져 있을 때만 채운다) */
@@ -348,6 +355,24 @@ export function createDirectDriver(
       requireRunning(config);
       const r = android(config, 'setprop ctl.restart iris-ex');
       if (!r.ok) fail(r.err || '다시 시작하지 못했습니다.');
+    },
+
+    /**
+     * 컨테이너의 adbd 로 이어지는 중계를 127.0.0.1 의 빈 포트에 연다 (화면 보기 동안만). close 하면 닫힌다.
+     * 포트를 docker 로 내보내지 않는 이유: 켜진 컨테이너에는 포트를 더할 수 없고, 늘 열어 두면 adb(인증 없는 root 셸)가
+     * 화면을 보지 않을 때도 열려 있게 된다. 중계는 이 프로세스 안에 있어 프로세스가 끝나면 함께 사라진다.
+     */
+    async openAdb(config: Readonly<EnvValues>): Promise<LoopbackForward> {
+      requireRunning(config);
+      const r = sys.capture('docker', [
+        'inspect',
+        '-f',
+        '{{range .NetworkSettings.Networks}}{{.IPAddress}} {{end}}',
+        containerName(config),
+      ]);
+      const ip = r.out.split(/\s+/).find((a) => IPV4.test(a));
+      if (!ip) fail('컨테이너의 내부 주소를 찾지 못해 adb 를 열 수 없습니다.');
+      return (options.forward ?? forwardLoopback)({ host: ip, port: ADB_PORT });
     },
 
     /** 로그인 상태 포함 전체 백업. 만든 파일의 절대 경로 */
