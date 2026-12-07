@@ -8,7 +8,7 @@ import { PROJECT_TEMPLATE } from './project-template.ts';
 import { stringLiteral } from './text.ts';
 
 /** 새 프로젝트의 package.json 에 적는 node-iris 버전 (생성 코드의 형 검사도 이 판으로 한다) */
-export const NODE_IRIS_VERSION = '^1.8.3';
+export const NODE_IRIS_VERSION = '^1.9.0';
 
 export interface ScaffoldOptions {
   /** package.json 의 @iris-box/studio-runtime 버전. 런타임의 배포 이름·판은 아직 정해지지 않았다 */
