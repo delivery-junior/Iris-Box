@@ -162,6 +162,14 @@ redroid 는 속성을 컨테이너 실행 인자로 받으므로 시스템 이�
   (docker 의 SIGTERM 이 요청 뒤 약 0.15초에 도착) — 2초는 느린 호스트를 위한 여유다. `svc power shutdown` 은 30초 안에
   끝나지 않아 쓰지 않는다 ([VERIFICATION.md](VERIFICATION.md#linux-x86_64--direct-2026-12-07)).
 - `backup` 은 끈 뒤에도 컨테이너가 켜져 있으면 묶지 않고 멈춘다 (켜진 안드로이드의 `/data` 를 묶으면 깨진 백업이 된다).
+- 백업 파일은 평범한 tar 이고 맨 앞 항목이 메타데이터(`iris-box-backup.json`)다 — vm 드라이버와 같은 세 가지(안드로이드 이미지의 CPU 구조,
+  바탕 이미지 = `image/Dockerfile` 의 고정 값, 기기 속성)와 그 뒤 내용 전체의 SHA-256 ([`direct-backup.ts`](../packages/core/src/driver/direct-backup.ts)).
+  CLI 가 메타데이터를 먼저 쓴 파일(600, 실행한 사용자의 것)에 도우미 컨테이너의 tar 가 볼륨 내용을 덧붙이고, 끝나면 SHA-256 을 메타데이터 안의
+  자리에 써 넣는다(크기가 같아 tar 머리는 그대로). `restore` 는 **지우기 전에** SHA-256 과 세 가지를 확인하고, 다르거나 깨졌으면 아무것도 바꾸지 않는다.
+  메타데이터가 없는 옛 형식의 백업은 환경을 확인할 것이 없어 경고만 하고 되돌린다 — 단 Node 가 tar 머리를 끝까지 따라가 모든 항목의 내용과
+  끝 표시(0 블록)가 파일 안에 있을 때만. tar 가 아니거나 비었거나 잘린 파일은 백업으로 보지 않는다(예전에는 데이터를 먼저 지운 뒤 tar 가 실패하거나
+  아무것도 풀지 않았다. busybox 의 `tar -t` 는 머리 경계에서 잘린 파일을 성공으로 끝내 도우미로는 거를 수 없다).
+  지우기 전에 컨테이너가 꺼졌는지(`compose stop` 성공 · 실행 중 아님)도 확인한다. 백업 파일은 실제 경로(심볼릭 링크를 따라간 것)를 도우미에 넘긴다.
 - `restore` 는 볼륨을 `docker compose create` 로 먼저 만든다. `docker run -v` 가 볼륨을 만들면 Compose 의 라벨
   (`com.docker.compose.project` 등)이 없어서 그 뒤로 켤 때마다 "volume … already exists but was not created by Docker Compose"
   경고가 난다 (Compose 는 이미 있는 볼륨의 프로젝트 라벨을 확인한다 — [`external`](https://docs.docker.com/reference/compose-file/volumes/#external)

@@ -17,6 +17,7 @@ import {
   createVmRuntime,
   irisInfo,
   toProbe,
+  tarEntry,
   vmPhase,
 } from '../../src/driver/index.ts';
 import {
@@ -302,13 +303,16 @@ it('direct: android · installApk · logs · backup · restore', async () => {
   await r.backup(join(box.base, 'b.tar'));
   assert.ok(
     dockerArgs(box, 'run').some((a) =>
-      a!.includes(
-        'umask 077 && tar -cpf "/backup/$1" --numeric-owner -C /data . && chown "$2" "/backup/$1"'
-      )
+      a!.includes('tar -cpf - --numeric-owner -C /data . >> "/backup/$1"')
     )
   );
+  // 방금 만든 백업(메타데이터 + 빈 내용)은 같은 환경이라 되돌린다
+  await r.restore(join(box.base, 'b.tar'));
   const file = join(box.base, 'old.tar');
-  writeFileSync(file, '');
+  writeFileSync(
+    file,
+    Buffer.concat([...tarEntry('./', 0), Buffer.alloc(1024)])
+  );
   await r.restore(file);
   assert.deepEqual(dockerArgs(box, 'run').at(-1), [
     'compose',
