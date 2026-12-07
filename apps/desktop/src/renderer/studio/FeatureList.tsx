@@ -1,6 +1,6 @@
 // 화면 4 — 기능 목록. 클릭으로 만든 기능과 코드로 쓴 기능을 한 표에. 상태 태그는 docs/STUDIO.md 화면 4 의 표.
 // 위의 "적용" 띠: 구조가 바뀐 기능이 있거나 봇이 다시 시작해야 하면 → 코드 만들기 + 봇 다시 시작 (자동으로 다시 시작하지 않는다).
-import type { MethodOutput } from '@iris-box/contract';
+import type { MethodOutput, RpcClient } from '@iris-box/contract';
 import type { Feature } from '@iris-box/studio-core';
 import { Button, Tag } from '@iris-box/ui';
 import {
@@ -40,14 +40,24 @@ const STARTER_KEYS: readonly Starter[] = [
   'schedule',
 ];
 
-/** 봇 상태 (처음 한 번 읽고, 바뀌면 받는다) */
+/** 봇 상태 (Studio 화면 입구가 프로젝트마다 하나 쥔 것 — useBotSubscription) */
 export function useBotStatus(): {
   bot: Bot | null;
   setBot: (bot: Bot) => void;
 } {
-  const { client, projectId } = useStudio();
+  const { bot, setBot } = useStudio();
+  return { bot, setBot };
+}
+
+/** 봇 상태를 처음 한 번 읽고, 바뀌면 받는다. 프로젝트가 없으면 null */
+export function useBotSubscription(
+  client: RpcClient | null,
+  projectId: string | null
+): { bot: Bot | null; setBot: (bot: Bot) => void } {
   const [bot, setBot] = useState<Bot | null>(null);
   useEffect(() => {
+    setBot(null);
+    if (client === null || projectId === null) return;
     // 바뀜 알림을 먼저 받았으면 처음 물은 것의 (더 옛) 응답은 버린다. 화면을 떠난 뒤 온 것도
     let fresh = true;
     client.call('bot.status', { projectId }).then(

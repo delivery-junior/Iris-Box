@@ -7,11 +7,16 @@ import {
   type StudioContextValue,
   type StudioRoute,
 } from '../../../src/renderer/studio/context.ts';
+import type { PickProjectDir } from '../../../src/renderer/studio/Projects.tsx';
 import { StudioScreen } from '../../../src/renderer/studio/StudioScreen.tsx';
 import type { FakeRpc } from './fake-rpc.ts';
 import { fakeStudio, project, rooms } from './fixtures.ts';
 
-export function renderStudio(route: StudioRoute, rpc: FakeRpc = fakeStudio()) {
+export function renderStudio(
+  route: StudioRoute,
+  rpc: FakeRpc = fakeStudio(),
+  pick?: PickProjectDir
+) {
   const navigate = vi.fn();
   const openHosts = vi.fn();
   const view = render(
@@ -20,6 +25,7 @@ export function renderStudio(route: StudioRoute, rpc: FakeRpc = fakeStudio()) {
       client={rpc}
       onNavigate={navigate}
       onOpenAllowedHosts={openHosts}
+      pick={pick}
     />
   );
   return { rpc, navigate, openHosts, ...view };
@@ -41,6 +47,8 @@ export function renderInStudio(
     logs: { lines: [], traces: [], clear: vi.fn() },
     notify: vi.fn(),
     navigate: vi.fn(),
+    bot: null,
+    setBot: vi.fn(),
     ...overrides,
   };
   const view = render(

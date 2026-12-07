@@ -1,5 +1,5 @@
 // Studio 화면들이 함께 쓰는 것: 호출 객체, 지금 프로젝트, 알림(토스트), 다른 화면으로 가기.
-import type { RpcClient } from '@iris-box/contract';
+import type { MethodOutput, RpcClient } from '@iris-box/contract';
 import type { Project, Rooms } from '@iris-box/studio-core';
 import type { ToastInput } from '@iris-box/ui/components';
 import { createContext, useContext } from 'react';
@@ -21,6 +21,9 @@ export interface StudioContextValue {
   /** 봇 로그 · 실행 기록 (프로젝트 단위로 모은 것) */
   logs: LogBuffer;
   navigate: (route: StudioRoute) => void;
+  /** 봇 상태 (아직 모르면 null). 프로젝트마다 한 번 읽고 바뀜 알림을 받는다 */
+  bot: MethodOutput<'bot.status'> | null;
+  setBot: (bot: MethodOutput<'bot.status'>) => void;
 }
 
 export const StudioContext = createContext<StudioContextValue | null>(null);
