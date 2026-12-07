@@ -41,6 +41,7 @@ describe('실행기', () => {
     });
     expect(runner.kind).toBe('bundled');
     expect(runner.platform).toBe('darwin');
+    expect(runner.current()).toBe(runner);
     expect(runner.node(['dist/index.js'])).toEqual({
       cmd: '/Applications/Iris-Box.app/Contents/MacOS/Iris-Box',
       args: ['dist/index.js'],
@@ -64,6 +65,7 @@ describe('실행기', () => {
     });
     expect(linux.kind).toBe('system');
     expect(linux.platform).toBe('linux');
+    expect(linux.current()).toBe(linux);
     // 스크립트가 PATH 에서 찾는 node 도 이 Node 가 되게: node 실행 파일이 있는 폴더 (아무것도 쓰지 않는다)
     expect(linux.nodeDir('/nowhere')).toBe('/usr/local/bin');
     expect(

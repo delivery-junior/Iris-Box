@@ -41,6 +41,8 @@ export interface NodeRunner {
    * 대리 스크립트를 만들고(이미 같은 것이 있으면 그대로) 그 폴더를, system 은 node 실행 파일이 있는 폴더를 돌려준다.
    */
   nodeDir(dataDir: string): string;
+  /** 지금 쓸 실행기 그대로 (설정으로 바뀌는 실행기는 지금 고른 것을 돌려준다) — 봇 하나를 시작하는 동안 같은 것을 쓰려고 */
+  current(): NodeRunner;
   /** node <args> */
   node(args: readonly string[]): NodeCommand;
   /** npm <args> */
@@ -57,8 +59,9 @@ export function bundledNode(options: {
   platform: NodeJS.Platform;
 }): NodeRunner {
   const env = { ELECTRON_RUN_AS_NODE: '1' };
-  return {
+  const runner: NodeRunner = {
     kind: 'bundled',
+    current: () => runner,
     platform: options.platform,
     nodeDir: (dataDir) =>
       writeNodeShim(dataDir, options.execPath, options.platform),
@@ -69,6 +72,7 @@ export function bundledNode(options: {
       env,
     }),
   };
+  return runner;
 }
 
 /** Node.js 설치 폴더 안에서 npm-cli.js 가 있는 곳 (공식 설치 파일의 배치) */
@@ -93,8 +97,9 @@ export function systemNode(options: {
 }): NodeRunner {
   const npmCli =
     options.npmCli ?? npmCliBeside(options.nodePath, options.platform);
-  return {
+  const runner: NodeRunner = {
     kind: 'system',
+    current: () => runner,
     platform: options.platform,
     nodeDir: (dataDir) => {
       // 이름이 node(.exe) 이면 그 폴더를 그대로. 아니면(Debian 의 nodejs 처럼) 그 실행 파일을 부르는 node 대리를 만든다
@@ -113,6 +118,7 @@ export function systemNode(options: {
       env: {},
     }),
   };
+  return runner;
 }
 
 /** 대리 스크립트를 두는 곳: <dataDir>/node-shim/<execPath 의 해시> — 설치마다(실행 파일 경로마다) 따로 */

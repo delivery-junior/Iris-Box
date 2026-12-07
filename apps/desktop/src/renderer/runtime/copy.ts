@@ -339,6 +339,18 @@ export const SETTINGS = {
   >,
   secretsNow: '지금 보호 수준',
   secretsUnknown: '앱 밖에서 열려 알 수 없습니다.',
+  runner: '봇 실행',
+  runnerDescription:
+    '봇의 설치·빌드·실행에 쓸 Node 입니다. 기본은 앱에 든 Node 라 Node.js 를 따로 설치하지 않아도 됩니다.',
+  runnerChoice: '실행할 Node',
+  runnerChoiceLabel: '실행할 Node 고르기',
+  runnerBundled: '앱에 든 Node',
+  runnerSystem: '이 컴퓨터의 Node.js',
+  runnerApply: '바꾼 것은 다음에 시작하는 봇부터 씁니다.',
+  runnerFound: '찾은 Node.js',
+  runnerNotFound: '찾지 못함',
+  runnerTooOld:
+    '찾은 Node.js 가 22.12 보다 낮아 쓸 수 없습니다. 앱에 든 Node 를 쓰거나 Node.js 를 올려 주세요.',
   editors: '편집기',
   editorsDescription: '"편집기로 열기"에 쓸 편집기를 고릅니다.',
   editorsLabel: '편집기 고르기',

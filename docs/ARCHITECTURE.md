@@ -229,8 +229,14 @@ Electron main ── 창·메뉴·트레이, 파일 고르기 창, safeStorage(�
 
 - 사용자 코드가 백엔드를 죽이지 못한다. 사용자가 편집기에서 `npm run dev` 로 직접 돌릴 때와 같은 구조다.
 - **무엇으로 실행하나**: 기본은 앱에 든 Electron 을 Node 로 실행한다(`ELECTRON_RUN_AS_NODE=1`). 개발자가 아닌 사람이 Node.js 를
-  따로 설치하지 않아도 되게 하려는 것이다(소유자 결정, 2026-12-07). 설정에서 "이 컴퓨터의 Node.js 사용"으로 바꿀 수 있게
-  하는 것은 계획이다(22.12 이상을 찾았을 때만 — 아직 설정 화면에 없다).
+  따로 설치하지 않아도 되게 하려는 것이다(소유자 결정, 2026-12-07). 설정 > 봇 실행에서 "이 컴퓨터의 Node.js"로 바꿀 수 있다
+  (`bot.runner` · `bot.setRunner`, `packages/backend/src/bot/runner-choice.ts`). 고른 것과 그 node 경로는 설정 폴더의
+  `bot-runner.json` 에 두고, 다음에 시작하는 봇부터 쓴다.
+  - **이 컴퓨터의 Node.js 찾기**: PATH 의 폴더 → `/opt/homebrew/bin` · `/usr/local/bin` · `/usr/bin`(Finder 로 띄운 macOS 앱은
+    셸의 PATH 를 물려받지 못한다), Windows 는 `%ProgramFiles%\nodejs` · `%LOCALAPPDATA%\nodejs`. nvm 같은 판 관리자의 폴더는
+    찾지 않는다. 찾은 파일을 셸 없이 `-v` 로 실행해(5초) 22.12 이상일 때만 고를 수 있다. 찾은 파일을 실행하므로 POSIX 에서는
+    파일이나 그 폴더를 아무나 쓸 수 있으면(o+w) 건너뛴다. 사용자 자신이 쓸 수 있는 PATH 폴더의 것은 그 사용자의 것으로 보고
+    실행한다 — 고르기 전에 화면에 경로와 판을 보여 준다.
   - **npm**: 설치 파일의 `resources/npm` 에 npm 을 넣고(`apps/desktop/package.json` 에 판을 고정, lockfile 의 무결성 값으로 받은
     그대로 — 고지문은 그 안의 `LICENSE` 와 각 의존성의 것, 설정 > 오픈 소스 라이선스 목록에도 나온다) `npm-cli.js` 를 앱에 든
     Electron 으로 직접 실행한다. 포장 전 실행(`npm start`)에서는 그 npm(`npm_execpath`)을 쓴다.
