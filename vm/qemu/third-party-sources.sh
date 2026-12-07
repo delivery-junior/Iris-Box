@@ -28,7 +28,7 @@ case "$(uname -s)" in
       cp "$(brew --cache --build-from-source "$formula")" "$DIR/"
     done
     ;;
-  MINGW* | MSYS*)
+  MINGW* | MSYS* | UCRT64*)
     for pkg in $(grep -v '^#' "$BOM" | awk -F'\t' '{ print $2 }' | sort -u); do
       ver=$(pacman -Q "$pkg" | cut -d' ' -f2)
       # 나눠 만든 패키지(gcc-libs 등)는 만든 꾸러미(%BASE%) 이름으로 소스가 올라 있다
@@ -40,6 +40,15 @@ case "$(uname -s)" in
       [ -n "$ok" ] || { echo "소스를 찾지 못했습니다: $pkg $ver ($base)" >&2; exit 1; }
     done
     ;;
+  *)
+    echo "지원하지 않는 운영체제: $(uname -s)" >&2
+    exit 1
+    ;;
 esac
+# 목록의 라이브러리마다 소스 파일이 하나 이상 있어야 한다 (목록만 든 묶음을 내지 않게)
+if [ "$(find "$DIR" -type f ! -name '*-bom.txt' | wc -l)" -eq 0 ]; then
+  echo "받은 소스가 없습니다" >&2
+  exit 1
+fi
 ls -l "$DIR"
 tar -cf "$OUT/third-party-sources-$PLATFORM_ARCH.tar" -C "$(dirname "$DIR")" "$(basename "$DIR")"

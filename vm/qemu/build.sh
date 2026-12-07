@@ -25,6 +25,7 @@ OUT_ARG=${1:?출력 폴더를 주세요: vm/qemu/build.sh <출력 폴더>}
 mkdir -p "$OUT_ARG"
 OUT=$(cd "$OUT_ARG" && pwd)
 WORK=${WORK:-$(mktemp -d)}
+mkdir -p "$WORK"
 JOBS=${JOBS:-$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 4)}
 
 case "$(uname -s)" in
