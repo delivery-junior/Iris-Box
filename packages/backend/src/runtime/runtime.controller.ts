@@ -41,8 +41,8 @@ export class RuntimeController {
   }
 
   @MessagePattern('runtime.up')
-  up(): Promise<MethodOutput<'runtime.up'>> {
-    return this.runtime.up();
+  up(params: MethodInput<'runtime.up'>): Promise<MethodOutput<'runtime.up'>> {
+    return this.runtime.up(params.driver);
   }
 
   @MessagePattern('runtime.down')

@@ -13,6 +13,7 @@ import {
   IrisBoxError,
   isIrisBoxError,
   type ArtifactStore,
+  type DriverId,
   type DriverSelector,
   type LogSource,
   type Progress,
@@ -57,7 +58,18 @@ export const RUNTIME_MESSAGES = {
   denied: '고른 파일이 아닙니다. 파일을 다시 골라 주세요.',
   installFailed: '카카오톡을 설치하지 못했습니다. 로그를 확인해 주세요.',
   closing: '앱을 끝내는 중입니다.',
+  driverUnusable: (driver: string) =>
+    `이 컴퓨터에서는 ${driver} 방식을 쓸 수 없습니다. 점검 결과를 확인해 주세요.`,
+  switchBusy: (driver: string) =>
+    `지금 ${driver} 방식으로 켜져 있습니다. 끈 뒤에 방식을 바꿔 주세요.`,
 } as const;
+
+/** 이 상태에서만 다른 드라이버로 바꿀 수 있다 (켜져 있거나 켜고 끄는 중이면 안 된다) */
+const SWITCHABLE: ReadonlySet<RuntimeStatus['phase']> = new Set([
+  'absent',
+  'stopped',
+  'error',
+]);
 
 const firstLine = (text: string) => text.split('\n', 1)[0] as string;
 
@@ -111,10 +123,32 @@ export class RuntimeService {
     return { selected: driver?.id ?? null, probes };
   }
 
-  private async driver(): Promise<RuntimeDriver> {
-    if (this.chosen) return this.chosen;
-    const { driver } = await this.deps.selector.select();
-    if (!driver) throw new IrisBoxError('host', RUNTIME_MESSAGES.noDriver);
+  /**
+   * 쓸 드라이버. prefer(runtime.up 의 driver)를 주면 그것으로 — 다른 드라이버가 이미 켜져 있으면 끈 뒤에만 바꾼다.
+   * 고른 것은 이 백엔드가 떠 있는 동안만 기억한다 (다시 뜨면 자동 고르기)
+   */
+  private async driver(prefer?: DriverId): Promise<RuntimeDriver> {
+    if (this.chosen && (!prefer || this.chosen.id === prefer)) {
+      return this.chosen;
+    }
+    if (this.chosen) {
+      const now = await this.chosen.status();
+      if (!SWITCHABLE.has(now.phase)) {
+        throw new IrisBoxError(
+          'runtime',
+          RUNTIME_MESSAGES.switchBusy(this.chosen.id)
+        );
+      }
+    }
+    const { driver } = await this.deps.selector.select(prefer);
+    if (!driver) {
+      throw new IrisBoxError(
+        'host',
+        prefer
+          ? RUNTIME_MESSAGES.driverUnusable(prefer)
+          : RUNTIME_MESSAGES.noDriver
+      );
+    }
     this.chosen = driver;
     return driver;
   }
@@ -169,9 +203,9 @@ export class RuntimeService {
     }
   }
 
-  up(): Promise<RuntimeStatus> {
+  up(prefer?: DriverId): Promise<RuntimeStatus> {
     return this.exclusive(async () => {
-      const driver = await this.driver();
+      const driver = await this.driver(prefer);
       const before = this.remember(await driver.status());
       if (before.phase === 'ready') return before;
       let step = 'download';

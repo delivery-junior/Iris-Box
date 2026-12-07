@@ -500,3 +500,24 @@ it('createRuntimeDrivers: direct 가 되면 direct, 아니면 vm, 둘 다 안 �
     [false, false]
   );
 });
+
+it('createRuntimeDrivers: 고른 방식(prefer)이 있으면 그것만 — 쓸 수 없으면 다른 것으로 바꾸지 않고 없음', async () => {
+  const both = vmSys();
+  const a = createRuntimeDrivers(both, both.home);
+  assert.equal((await a.selector.select('vm')).driver, a.vm);
+  assert.equal((await a.selector.select('direct')).driver, a.direct);
+
+  const noBinder = vmSys({
+    capture: (cmd) => (cmd === 'docker' ? bad('no docker') : null),
+  });
+  const b = createRuntimeDrivers(noBinder, noBinder.home, {
+    direct: {},
+    vm: { pingTimeoutMs: 5 },
+  });
+  const pick = await b.selector.select('direct');
+  assert.equal(pick.driver, null);
+  assert.deepEqual(
+    pick.probes.map((p) => p.driver),
+    ['direct', 'vm']
+  );
+});
