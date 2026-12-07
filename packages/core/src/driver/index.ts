@@ -1,3 +1,15 @@
-// 실행 드라이버 direct · vm 과 자동 선택 (api/driver.ts 의 구현)
-// 아직 비어 있습니다. 채우는 작업: docs/WORK-BREAKDOWN.md WP-02
-export {};
+// 실행 드라이버 direct · vm 과 자동 선택 (api/driver.ts 의 구현). lib/driver.mjs, lib/vm/*, lib/cli.mjs 의 direct 부분을 옮겼다.
+//   - createDirectDriver · createVmDriver: 설정(.env) 단위 함수. CLI 가 직접 쓴다 (출력 글자를 옛 CLI 와 같게)
+//   - createDirectRuntime · createVmRuntime · createRuntimeDrivers: 같은 드라이버를 RuntimeDriver 로 (데스크톱)
+export * from './config.ts';
+export * from './direct.ts';
+export * from './iris-apk.ts';
+export * from './iris-info.ts';
+export * from './runtime.ts';
+export * from './select.ts';
+export * from './vm/agent.ts';
+export * from './vm/driver.ts';
+export * from './vm/flows.ts';
+export * from './vm/platform.ts';
+export * from './vm/qemu.ts';
+export * from './vm/tar.ts';

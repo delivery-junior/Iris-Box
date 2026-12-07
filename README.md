@@ -58,7 +58,7 @@
 |---|---|
 | 설계 문서 ([DESIGN](docs/DESIGN.md), [HOSTS](docs/HOSTS.md), [ROADMAP](docs/ROADMAP.md)) | 있음. 조사한 사실에는 출처를 적었습니다 |
 | 이미지 정의 ([`image/`](image), [`compose.yaml`](compose.yaml)) — redroid 14 + Iris-EX + init 서비스 | Linux x86_64 한 곳에서 빌드·부팅·자동 실행 확인 ([검증 현황](docs/VERIFICATION.md)). ARM64 미확인 |
-| CLI 시제품 ([`bin/`](bin), [`lib/`](lib)) — *direct 드라이버*: 호스트 Linux 커널에 binder 가 있을 때 docker 로 직접 실행 | 단위 테스트(커버리지 100%) + 같은 곳에서 모든 명령을 실제로 실행. **카카오톡 설치·로그인은 미확인** |
+| CLI 시제품 ([`bin/`](bin), [`packages/cli`](packages/cli), [`packages/core`](packages/core)) — *direct 드라이버*: 호스트 Linux 커널에 binder 가 있을 때 docker 로 직접 실행 | 단위 테스트(커버리지 100%) + 같은 곳에서 모든 명령을 실제로 실행. **카카오톡 설치·로그인은 미확인** |
 | *vm 드라이버* — binder 가 있는 작은 Linux VM 을 CLI 가 직접 띄워 그 안에서 같은 컨테이너 실행 (Windows·macOS·binder 없는 Linux 용) | **시제품** (`--driver vm` 으로 직접 골라야 켜짐). Linux x86_64 + KVM 한 곳에서 확인 항목 1~4 통과 ([검증 현황](docs/VERIFICATION.md)). 게스트 이미지는 [`vm/guest/build.sh`](vm/guest/build.sh) 로 직접 만들어야 함(배포 안 함). macOS·Windows 미검증 — 확인 절차: [macOS](docs/MACOS-TEST.md), [Windows 초안](docs/WINDOWS-TEST.md) |
 | `iris-box mcp` — AI 도구용 MCP 서버 (stdio, 기본 읽기 전용) | 있음. 단위 테스트(가짜 Iris-EX)와 Claude Code 실제 연결로 확인. **실제 Iris-EX·카카오톡으로는 미확인** |
 | scrcpy 연결 | **없음** (설계만) |
@@ -105,7 +105,7 @@ node bin/iris-box.mjs help            # 아직 npm 에 배포하지 않았습니
 
 iris-box doctor                       # 이 컴퓨터에서 direct 드라이버로 돌릴 수 있는지 확인
 iris-box init                         # 설정과 접속 토큰 만들기 (~/.iris-box)
-iris-box build                        # redroid + Iris-EX 이미지 만들기
+iris-box build Iris-EX.apk            # redroid + Iris-EX 이미지 만들기 (APK 는 직접 받은 것 — 고정 해시가 정해지기 전에는 자동으로 받지 않음)
 iris-box up                           # 안드로이드 켜기 (Iris-EX 는 부팅 때 자동 실행)
 iris-box install-kakao KakaoTalk.apk  # 내가 받은 카카오톡 APK 설치
 iris-box open                         # 대시보드 주소
@@ -185,8 +185,8 @@ claude mcp add --transport stdio iris-box -- node /path/to/Iris-Box/bin/iris-box
 
 ```bash
 npm ci              # 테스트·검사에 필요한 개발 의존성 설치 (CLI 실행만 할 때는 필요 없습니다)
-npm test            # 단위 테스트: 옛 CLI(node:test) + 패키지(vitest). docker·네트워크·홈 폴더를 쓰지 않습니다
-npm run coverage    # 커버리지 보고. 두 범위 모두 줄·분기·함수 100% 미만이면 실패
+npm test            # 단위 테스트(vitest). docker·QEMU·네트워크·홈 폴더를 쓰지 않습니다
+npm run coverage    # 커버리지 보고. 줄·분기·함수·문장 중 하나라도 100% 미만이면 실패
 npm run typecheck && npm run lint && npm run format:check
 
 # 데스크톱 앱 틀을 띄워 보려면 (Electron 바이너리를 한 번 받습니다)
