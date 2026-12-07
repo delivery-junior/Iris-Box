@@ -8,7 +8,12 @@ import type { CaptureResult, HostSystem } from '../api/system.ts';
 import { checkHost, formatChecks, type Check } from '../host/doctor.ts';
 import { bindWarning, envFileOf, fail, type EnvValues } from './config.ts';
 import { fetchIrisApk, irisApkSpec } from './iris-apk.ts';
-import { ADB_SESSION_OFF, ADB_SESSION_ON, ensureAdbKey } from './adb-key.ts';
+import {
+  adbSessionOff,
+  adbSessionOn,
+  ensureAdbKey,
+  sessionId,
+} from './adb-key.ts';
 import { forwardLoopback } from './loopback.ts';
 
 const VOLUME = 'iris-box_android-data';
@@ -340,6 +345,7 @@ export function createDirectDriver(
     async openAdb(config: Readonly<EnvValues>): Promise<DirectAdbLease> {
       requireRunning(config);
       const key = ensureAdbKey(home);
+      const id = sessionId();
       const r = sys.capture('docker', [
         'inspect',
         '-f',
@@ -356,12 +362,12 @@ export function createDirectDriver(
           containerName(config),
           '/system/bin/sh',
           '-c',
-          ADB_SESSION_ON,
+          adbSessionOn(id),
         ],
         { input: `${key.publicKey}\n` }
       );
       // 키를 넣다 실패했어도 adbd 가 켜졌을 수 있으니 끄고 멈춘다
-      const adbdOff = () => android(config, ADB_SESSION_OFF);
+      const adbdOff = () => android(config, adbSessionOff(id));
       if (!on.ok) {
         adbdOff();
         fail(

@@ -5,16 +5,25 @@ import {
   createPublicKey,
   generateKeyPairSync,
 } from 'node:crypto';
-import { mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
 import { join } from 'node:path';
 import { it } from 'vitest';
 import {
   ADB_KEYS_FILE,
-  ADB_SESSION_OFF,
-  ADB_SESSION_ON,
+  adbSessionOff,
+  adbSessionOn,
   androidPublicKey,
   ensureAdbKey,
   generateAdbPrivateKey,
+  sessionId,
 } from '../../src/driver/index.ts';
 import { fakeSys, isCli } from './helpers.ts';
 
@@ -91,18 +100,52 @@ it('ensureAdbKey: 쓰기 오류는 그대로, 깨진 키 파일은 지우라고 
   );
 });
 
-it('adbd 켜기·끄기 명령: 키 파일을 바꿔 넣고 세션 속성으로 켜고 끈다', () => {
-  assert.match(ADB_SESSION_ON, new RegExp(`cat > ${ADB_KEYS_FILE}\\.new`));
-  assert.match(ADB_SESSION_ON, /chmod 640 .* && mv .*adb_keys\.new .*adb_keys/);
+it('adbd 켜기·끄기 명령: 키 파일을 바꿔 넣고, 이 lease 의 표시로 켜고, 표시가 그대로일 때만 끈다', () => {
+  const id = sessionId();
+  assert.match(id, /^s[0-9a-f]{12}$/);
+  assert.notEqual(sessionId(), id);
+  const on = adbSessionOn(id);
+  assert.match(on, new RegExp(`cat > ${ADB_KEYS_FILE}\\.new`));
+  assert.match(on, /chmod 640 .* && mv .*adb_keys\.new .*adb_keys/);
   assert.match(
-    ADB_SESSION_ON,
-    /setprop iris\.adb\.session 1 && setprop ctl\.start adbd/
+    on,
+    new RegExp(`setprop iris\\.adb\\.session ${id} && setprop ctl\\.start adbd`)
   );
-  assert.match(ADB_SESSION_ON, /:15B3 .*0A" \/proc\/net\/tcp6/);
+  assert.match(on, /:15B3 .*0A" \/proc\/net\/tcp6/);
   assert.equal(
-    ADB_SESSION_OFF,
-    'setprop iris.adb.session 0; setprop ctl.stop adbd'
+    adbSessionOff(id),
+    `if [ "$(getprop iris.adb.session)" = ${id} ]; then setprop iris.adb.session 0; setprop ctl.stop adbd; fi`
   );
+  // 셸에 끼워 넣는 값이라 모양이 다르면 만들지 않는다
+  for (const bad of ['0', 's1; reboot', '', 'S0123456789ab'])
+    for (const make of [adbSessionOn, adbSessionOff])
+      assert.throws(() => make(bad), TypeError);
+});
+
+it('adbd 끄기: 그 사이 다른 화면 보기가 주인이 됐으면 건드리지 않는다 (진짜 sh)', () => {
+  const dir = fakeSys().home;
+  mkdirSync(dir, { recursive: true });
+  const prop = join(dir, 'prop');
+  const log = join(dir, 'setprop.log');
+  // 안드로이드의 getprop/setprop 대신: 값 하나를 파일에 두고, setprop 은 부른 인자를 적는다
+  writeFileSync(join(dir, 'getprop'), `#!/bin/sh\ncat "${prop}"\n`);
+  writeFileSync(join(dir, 'setprop'), `#!/bin/sh\necho "$1 $2" >> "${log}"\n`);
+  chmodSync(join(dir, 'getprop'), 0o755);
+  chmodSync(join(dir, 'setprop'), 0o755);
+  const mine = sessionId();
+  const run = (owner: string) => {
+    writeFileSync(prop, `${owner}\n`);
+    writeFileSync(log, '');
+    const r = spawnSync('sh', ['-c', adbSessionOff(mine)], {
+      env: { PATH: `${dir}:${process.env.PATH}` },
+      encoding: 'utf8',
+    });
+    assert.equal(r.status, 0);
+    return existsSync(log) ? readFileSync(log, 'utf8') : '';
+  };
+  assert.equal(run(mine), 'iris.adb.session 0\nctl.stop adbd\n');
+  assert.equal(run(sessionId()), '');
+  assert.equal(run('0'), '');
 });
 
 it('저장소의 구성: 두 드라이버 모두 ro.adb.secure=1 로 띄우고, 이미지는 세션 밖에서 adbd 를 끈다', () => {

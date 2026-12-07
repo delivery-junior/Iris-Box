@@ -31,8 +31,8 @@ adb 는 안드로이드 root 셸로 가는 가장 쉬운 길입니다. redroid �
 ### 겹겹이 한 것
 
 1. **adbd 는 화면 보기 동안만 켠다.** 이미지의 [`image/iris-ex.rc`](../image/iris-ex.rc) 가 부팅 맨 앞(`early-init`)에
-   `iris.adb.session=0` 을 두고, 그 값이 `0` 인 동안 adbd 가 켜지면 바로 끕니다. `RuntimeDriver.openAdb()` 가 `1` 로 바꾸고 켜며,
-   lease 를 닫으면 `0` 으로 돌리고 끕니다. 부팅 중에도 5555 가 열리지 않는 것을 0.2초 간격(direct)·1초 간격(vm)으로 확인했습니다.
+   `iris.adb.session=0` 을 두고, 그 값이 `0` 인 동안 adbd 가 켜지면 바로 끕니다. `RuntimeDriver.openAdb()` 가 lease 마다 다른 표시로 바꾸고 켜며,
+   lease 를 닫을 때 표시가 그대로면 `0` 으로 돌리고 끕니다. 부팅 중에도 5555 가 열리지 않는 것을 0.2초 간격(direct)·1초 간격(vm)으로 확인했습니다.
 2. **이 설치의 키로만 붙는다.** 부팅 인자 `ro.adb.secure=1`(direct 의 `compose.yaml`, vm 게스트의 `android-up`)로 인증을 켜고,
    설치마다 만든 RSA 2048 키(`~/.iris-box/adb/adbkey`, 600)의 공개 키만 `/data/misc/adb/adb_keys` 에 둡니다
    ([`adb-key.ts`](../packages/core/src/driver/adb-key.ts)). 화면을 열 때마다 이 파일을 그 한 줄로 **덮어씁니다**.

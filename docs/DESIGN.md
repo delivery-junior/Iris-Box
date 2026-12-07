@@ -98,7 +98,7 @@ adb(5555)는 안드로이드의 root 셸로 가는 길이다(redroid 는 `ro.deb
 [SECURITY.md](SECURITY.md#adb) 에 있다.
 
 - **adbd 는 화면 보기 동안만 켠다**: 이미지의 [`iris-ex.rc`](../image/iris-ex.rc) 가 `iris.adb.session` 이 `0` 이면 adbd 가 켜지자마자 끈다
-  (부팅 때 `sys.usb.config=adb` 가 켜도). `openAdb` 가 `1` 로 바꾸고 `ctl.start adbd`, lease 를 닫으면 `0` 으로 돌리고 `ctl.stop adbd`.
+  (부팅 때 `sys.usb.config=adb` 가 켜도). `openAdb` 가 lease 의 표시(`s` + 무작위 12자)로 바꾸고 `ctl.start adbd`, lease 를 닫으면 `0` 으로 돌리고 `ctl.stop adbd`.
   `service.adb.listen_addrs=tcp:127.0.0.1:5555` 로 주소를 좁히는 방법은 쓰지 않았다 — redroid 14 에서 adbd 가 떴지만 아무 데서도 듣지 않았다(2026-12-07).
 - **인증**: redroid 기본은 `ro.adb.secure=0`(인증 없음)이다. 부팅 인자로 `ro.adb.secure=1` 을 준다(direct 는 `compose.yaml`, vm 은 게스트의
   `android-up`). 키는 설치마다 하나(`~/.iris-box/adb/adbkey`, 600, RSA 2048 — [`adb-key.ts`](../packages/core/src/driver/adb-key.ts)),
@@ -110,7 +110,8 @@ adb(5555)는 안드로이드의 root 셸로 가는 길이다(redroid 는 `ro.deb
   `--network host` 라 게스트의 5555 가 곧 adbd 다. VM 을 끄면 전달도 사라진다. adbd 켜기·끄기는 게스트 에이전트로 한다.
 - 화면 보기(scrcpy)는 이 화면만 쓰는 adb 서버를 `127.0.0.1` 의 빈 포트에 띄우고(`ANDROID_ADB_SERVER_PORT`), 끝나면
   `adb disconnect` → `adb kill-server` 뒤 위의 포트를 닫고 adbd 를 끈다 — 끝난 뒤에는 adb 가 아무 포트도 듣지 않는다.
-- 화면은 한 번에 하나만 연다. 두 화면을 함께 열면 먼저 닫은 쪽이 adbd 를 꺼서 다른 화면도 끊긴다.
+- adbd 는 하나라 화면 보기도 한 번에 하나다. `openAdb` 는 `iris.adb.session` 에 lease 마다 다른 표시를 적고, 닫을 때 그 표시가 그대로일 때만 끈다 —
+  먼저 연 화면을 닫아도 나중 화면은 그대로지만, 나중 화면을 닫으면 먼저 연 화면도 끊긴다(vm 은 새 화면이 열 때 남은 포트 전달을 빼므로 바로 끊긴다).
 
 ### 3. 베이스는 redroid 14
 

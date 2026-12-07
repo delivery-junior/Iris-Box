@@ -6,8 +6,6 @@ import { join } from 'node:path';
 import { it } from 'vitest';
 import {
   ADB_PORT,
-  ADB_SESSION_OFF,
-  ADB_SESSION_ON,
   createDirectDriver,
   createDirectRuntime,
   createVmDriver,
@@ -25,6 +23,21 @@ import {
   vmSys,
   writeConfig,
 } from './helpers.ts';
+
+/** adbd 켜기·끄기 명령인지, 그 lease 의 표시 (adb-key.ts 의 adbSessionOn/Off) */
+const onId = (script: unknown) =>
+  /setprop iris\.adb\.session (s[0-9a-f]{12}) && setprop ctl\.start adbd/.exec(
+    String(script)
+  )?.[1];
+const offId = (script: unknown) =>
+  /^if \[ "\$\(getprop iris\.adb\.session\)" = (s[0-9a-f]{12}) \]/.exec(
+    String(script)
+  )?.[1];
+/** 실행한 명령을 'on:<id>' · 'off:<id>' 로 */
+const kinds = (scripts: readonly string[]) =>
+  scripts.map((x) =>
+    onId(x) ? `on:${onId(x)}` : offId(x) ? `off:${offId(x)}` : x
+  );
 
 /** 127.0.0.1 에서 받은 것을 그대로 돌려주는 서버 (adbd 대신) */
 async function echoServer() {
@@ -161,26 +174,27 @@ it('direct openAdb: 켜진 컨테이너의 내부 주소:5555 로 잇는 127.0.0
   ]);
   // adbd 를 켜며 이 설치의 공개 키 한 줄을 adb_keys 로 넣는다
   const on = sys.calls.at(-1);
-  assert.deepEqual(on?.args, [
+  assert.deepEqual(on?.args?.slice(0, 5), [
     'exec',
     '-i',
     'box1',
     '/system/bin/sh',
     '-c',
-    ADB_SESSION_ON,
   ]);
+  const id = onId(on?.args?.[5]);
+  assert.ok(id);
   assert.match(String(on?.options?.input), /^[A-Za-z0-9+/]{699}= iris-box\n$/);
   // close: 중계를 닫고 adbd 를 끈다. 두 번 불러도 한 번만
   const closing = f.close();
   assert.equal(f.close(), closing);
   await closing;
-  assert.deepEqual(sys.calls.at(-1)?.args, [
+  assert.deepEqual(sys.calls.at(-1)?.args?.slice(0, 4), [
     'exec',
     'box1',
     '/system/bin/sh',
     '-c',
-    ADB_SESSION_OFF,
   ]);
+  assert.equal(offId(sys.calls.at(-1)?.args?.[4]), id);
 
   // RuntimeDriver: 늘 127.0.0.1 lease, close 는 중계를 닫는다
   let closed = 0;
@@ -206,12 +220,12 @@ it('direct openAdb: adbd 를 켜지 못하거나 중계를 열지 못하면 adbd
           ? ok('true')
           : args[0] === 'inspect'
             ? ok('172.18.0.2')
-            : args.at(-1) === ADB_SESSION_ON
+            : onId(args.at(-1))
               ? on
               : null,
     });
   const offCalls = (sys: ReturnType<typeof fakeSys>) =>
-    sys.calls.filter((c) => c.args?.at(-1) === ADB_SESSION_OFF).length;
+    sys.calls.filter((c) => offId(c.args?.at(-1))).length;
 
   for (const [answer, re] of [
     [bad('adbd: not found\nmore'), /adb 를 켜지 못했습니다: adbd: not found$/],
@@ -340,16 +354,17 @@ it('vm openAdb: QEMU 에 127.0.0.1 포트 전달을 더하고 close 때 뺀다',
   assert.deepEqual(lines, ['hostfwd_add net0 tcp:127.0.0.1:40100-:5555']);
   // 전달을 더하기 전에 adbd 를 켜며 이 설치의 공개 키를 넣는다
   assert.equal(scripts.length, 1);
-  assert.equal(scripts[0]?.script, ADB_SESSION_ON);
+  assert.ok(onId(scripts[0]?.script));
   assert.match(String(scripts[0]?.input), /^[A-Za-z0-9+/]{699}= iris-box\n$/);
   const closing = f.close();
   assert.equal(f.close(), closing);
   await closing;
   assert.deepEqual(lines.at(-1), 'hostfwd_remove net0 tcp:127.0.0.1:40100');
-  assert.deepEqual(
-    scripts.map((x) => x.script),
-    [ADB_SESSION_ON, ADB_SESSION_OFF]
-  );
+  const vmId = onId(scripts[0]?.script);
+  assert.deepEqual(kinds(scripts.map((x) => x.script)), [
+    `on:${vmId}`,
+    `off:${vmId}`,
+  ]);
 
   const r = createVmRuntime(sys, sys.home, {
     pingTimeoutMs: 5,
@@ -375,7 +390,7 @@ it('vm openAdb: adbd 를 켜지 못하거나 전달을 더하지 못하면 adbd 
     const { sys, lines, scripts } = vmWithMonitor(
       () => '',
       USERNET,
-      (script) => (script === ADB_SESSION_ON ? answer : {})
+      (script) => (onId(script) ? answer : {})
     );
     await assert.rejects(
       createVmDriver(sys, sys.home, {
@@ -386,8 +401,8 @@ it('vm openAdb: adbd 를 켜지 못하거나 전달을 더하지 못하면 adbd 
     );
     assert.deepEqual(lines, []);
     assert.deepEqual(
-      scripts.map((x) => x.script),
-      [ADB_SESSION_ON, ADB_SESSION_OFF]
+      kinds(scripts.map((x) => x.script)).map((k) => k.slice(0, 3)),
+      ['on:', 'off']
     );
   }
 
@@ -396,7 +411,7 @@ it('vm openAdb: adbd 를 켜지 못하거나 전달을 더하지 못하면 adbd 
     () => 'Could not set up host forwarding rule',
     USERNET,
     (script) => {
-      if (script === ADB_SESSION_OFF) throw new Error('agent gone');
+      if (offId(script)) throw new Error('agent gone');
       return {};
     }
   );
@@ -408,8 +423,8 @@ it('vm openAdb: adbd 를 켜지 못하거나 전달을 더하지 못하면 adbd 
     isCli(/adb 포트를 열지 못했습니다: Could not set up/)
   );
   assert.deepEqual(
-    scripts.map((x) => x.script),
-    [ADB_SESSION_ON, ADB_SESSION_OFF]
+    kinds(scripts.map((x) => x.script)).map((k) => k.slice(0, 3)),
+    ['on:', 'off']
   );
 });
 
@@ -454,6 +469,19 @@ it('vm openAdb: 꺼져 있거나 QEMU 가 거절하면 알린다', async () => {
     freePort: async () => 40103,
   }).openAdb({});
   await assert.rejects(f.close(), isCli(/adb 포트를 닫지 못했습니다/));
+
+  // 그 사이 다른 화면 보기가 이 전달을 이미 뺐으면 닫기는 조용히 끝난다
+  const gone = vmWithMonitor((line) =>
+    line.startsWith('hostfwd_remove')
+      ? 'host forwarding rule for tcp:127.0.0.1:40109 not found\r\n'
+      : ''
+  );
+  await (
+    await createVmDriver(gone.sys, gone.sys.home, {
+      pingTimeoutMs: 5,
+      freePort: async () => 40109,
+    }).openAdb({})
+  ).close();
 
   const broken = vmWithMonitor(() => {
     throw new Error('The command human-monitor-command has not been found');

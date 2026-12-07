@@ -8,6 +8,7 @@ import {
   createPrivateKey,
   createPublicKey,
   generateKeyPairSync,
+  randomBytes,
   type KeyObject,
 } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -20,27 +21,41 @@ const KEY_BITS = 2048;
 const WORDS = KEY_BITS / 32;
 const COMMENT = 'iris-box';
 
-/**
- * 화면 보기를 시작할 때 안드로이드 root 셸에서 실행한다. 표준 입력: adb_keys 한 줄.
- * 키를 넣고 adbd 를 켠 뒤, 5555 를 듣기 시작할 때까지(최대 약 5초) 기다린다. 못 들으면 1 로 끝난다.
- * /proc/net/tcp6 의 `:15B3`(5555) · 상태 `0A`(LISTEN) 줄로 본다.
- */
-export const ADB_SESSION_ON = [
-  `cat > ${ADB_KEYS_FILE}.new`,
-  `chown system:shell ${ADB_KEYS_FILE}.new`,
-  `chmod 640 ${ADB_KEYS_FILE}.new`,
-  `mv ${ADB_KEYS_FILE}.new ${ADB_KEYS_FILE}`,
-  'setprop iris.adb.session 1',
-  'setprop ctl.start adbd',
-  'i=0; until grep -qE ":15B3 [0-9A-F]+:0000 0A" /proc/net/tcp6 /proc/net/tcp; do i=$((i+1)); [ $i -gt 50 ] && exit 1; sleep 0.1; done',
-].join(' && ');
+/** 이 lease 의 표시 (iris.adb.session 의 값). 0 은 "아무 화면도 열려 있지 않음" 이라 쓰지 않는다 */
+export function sessionId(): string {
+  return `s${randomBytes(6).toString('hex')}`;
+}
+
+const SESSION_ID = /^s[0-9a-f]{12}$/;
+const checked = (id: string) => {
+  if (!SESSION_ID.test(id)) throw new TypeError(`bad adb session id: ${id}`);
+  return id;
+};
 
 /**
- * 화면 보기를 끝낼 때. 새 이미지는 iris.adb.session=0 이 되면 init 이 adbd 를 끄고(image/iris-ex.rc),
- * 그 규칙이 없는 옛 이미지도 끄도록 직접 멈춘다.
+ * 화면 보기를 시작할 때 안드로이드 root 셸에서 실행한다. 표준 입력: adb_keys 한 줄.
+ * 키를 넣고, adbd 의 주인을 이 lease 로 적고(iris.adb.session=<id>) 켠 뒤, 5555 를 듣기 시작할 때까지(최대 약 5초) 기다린다.
+ * 못 들으면 1 로 끝난다. /proc/net/tcp6 의 `:15B3`(5555) · 상태 `0A`(LISTEN) 줄로 본다.
  */
-export const ADB_SESSION_OFF =
-  'setprop iris.adb.session 0; setprop ctl.stop adbd';
+export function adbSessionOn(id: string): string {
+  return [
+    `cat > ${ADB_KEYS_FILE}.new`,
+    `chown system:shell ${ADB_KEYS_FILE}.new`,
+    `chmod 640 ${ADB_KEYS_FILE}.new`,
+    `mv ${ADB_KEYS_FILE}.new ${ADB_KEYS_FILE}`,
+    `setprop iris.adb.session ${checked(id)}`,
+    'setprop ctl.start adbd',
+    'i=0; until grep -qE ":15B3 [0-9A-F]+:0000 0A" /proc/net/tcp6 /proc/net/tcp; do i=$((i+1)); [ $i -gt 50 ] && exit 1; sleep 0.1; done',
+  ].join(' && ');
+}
+
+/**
+ * 화면 보기를 끝낼 때. adbd 의 주인이 아직 이 lease 일 때만 끈다 — 그 사이 다른 화면 보기가 열렸으면 그쪽을 끊지 않는다.
+ * 새 이미지는 iris.adb.session=0 이 되면 init 이 adbd 를 끄고(image/iris-ex.rc), 그 규칙이 없는 옛 이미지도 끄도록 직접 멈춘다.
+ */
+export function adbSessionOff(id: string): string {
+  return `if [ "$(getprop iris.adb.session)" = ${checked(id)} ]; then setprop iris.adb.session 0; setprop ctl.stop adbd; fi`;
+}
 
 export interface AdbKey {
   /** 개인 키 파일 (PEM, 600). adb 의 ADB_VENDOR_KEYS 로 넘긴다 */
