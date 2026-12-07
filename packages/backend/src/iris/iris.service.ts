@@ -290,6 +290,27 @@ export class IrisService {
   }
 
   /**
+   * 봇 프로세스에 넘길 접속 정보 (bot 영역의 ConnectionResolver — BotAreaModule 의 connections: { useExisting: IrisService }).
+   * 모르는 프로필이면 undefined. 토큰은 봇의 환경 변수로만 가고, 부른 쪽(BotManager)이 가림에 등록한다.
+   */
+  async connection(
+    profileId: string
+  ): Promise<
+    { url: string; token?: string; tlsFingerprint?: string } | undefined
+  > {
+    const profile = this.profiles().find((p) => p.id === profileId);
+    if (!profile) return undefined;
+    const token = await this.secrets.get(profile.tokenSecret);
+    return {
+      url: profile.url,
+      ...(token ? { token } : {}),
+      ...(profile.tlsFingerprint === undefined
+        ? {}
+        : { tlsFingerprint: profile.tlsFingerprint }),
+    };
+  }
+
+  /**
    * 이 앱이 띄운 인스턴스를 'local' 접속 정보로 둔다 (runtime 영역이 켠 뒤 부른다). 토큰은 SecretStore 로만 간다.
    * 바뀐 것이 없으면 아무것도 쓰지 않는다. 사용자가 바꾼 이름은 그대로 둔다.
    */
