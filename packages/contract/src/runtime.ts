@@ -66,8 +66,18 @@ export const runtimeMethods = {
     Empty,
     Type.Object({ artifacts: Type.Array(ArtifactInfo) })
   ),
-  /** 준비(내려받기·빌드)부터 부팅까지. 진행은 runtime.progress 로 온다. 이미 켜져 있으면 바로 끝난다 */
-  'runtime.up': method(Empty, RuntimeStatus),
+  /**
+   * 준비(내려받기·빌드)부터 부팅까지. 진행은 runtime.progress 로 온다. 이미 켜져 있으면 바로 끝난다.
+   * driver 를 주면 점검의 자동 고르기(direct 가 되면 direct) 대신 그 방식으로 켠다 — 그 방식을 이 컴퓨터에서 쓸 수 없으면
+   * 'host' 오류, 다른 방식이 켜져 있으면 'runtime' 오류(끈 뒤에 바꾼다). 주지 않으면 지금처럼 자동.
+   */
+  'runtime.up': method(
+    Type.Object(
+      { driver: Type.Optional(Type.Enum(DRIVER_IDS)) },
+      { additionalProperties: false }
+    ),
+    RuntimeStatus
+  ),
   'runtime.down': method(Empty, RuntimeStatus),
   /**
    * 사용자가 고른 카카오톡 APK 파일을 설치한다.
