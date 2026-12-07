@@ -182,7 +182,8 @@ redroid 는 속성을 컨테이너 실행 인자로 받으므로 시스템 이�
 - 화면 인코더는 호스트의 `/dev/dma_heap/system` 이 없으면 동작하지 않을 수 있다 (`doctor` 가 주의로 알림).
   소프트웨어 렌더링(`redroid_gpu_mode=guest`)에서 scrcpy 가 실제로 되는지는 미확인.
 - scrcpy 를 사용자가 설치하게 할지, CLI 가 받아 올지 미정.
-- 그 전까지는 `iris-box shell` 과 수동 `screencap` 뿐이라, 사실상 로그인 단계가 아직 비어 있다.
+- 명령줄에서는 `iris-box screen` 이 연다(PATH 의 scrcpy — 없으면 설치 방법을 안내). 화면 보기([`viewer.ts`](../packages/core/src/screen/viewer.ts))에
+  드라이버의 `openAdb` 와 실제 자식 프로세스(`createProcessHost`)를 넘기고, 창을 닫거나 Ctrl+C 를 누르면 scrcpy → adb 서버 → adb 순으로 닫고 끝난다.
 
 ### 7. MCP 서버
 
