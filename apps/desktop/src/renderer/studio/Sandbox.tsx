@@ -51,7 +51,7 @@ const KINDS = ['message', 'join', 'leave', 'kicked'] as const;
 export function Sandbox({ onRan }: { onRan: (input: PreviewInput) => void }) {
   const { client, projectId, project, navigate } = useStudio();
   const { bot, setBot } = useBotStatus();
-  const hostsChecked = useAllowedHostsGate();
+  const guarded = useAllowedHostsGate();
   const iris = useIrisRooms(client, project);
   const features = useLoad(
     () => client.call('studio.features', { projectId }),
@@ -139,21 +139,19 @@ export function Sandbox({ onRan }: { onRan: (input: PreviewInput) => void }) {
   if (bot.state !== 'running') {
     const startBot = () => {
       setStarting(true);
-      hostsChecked()
-        .then((ok) => (ok ? client.call('bot.start', { projectId }) : null))
-        .then(
-          (status) => {
-            setStarting(false);
-            if (status) setBot(status);
-          },
-          (error: unknown) => {
-            setStarting(false);
-            setRun({
-              state: 'error',
-              message: errorText(error, SANDBOX.failed),
-            });
-          }
-        );
+      guarded(() => client.call('bot.start', { projectId })).then(
+        (status) => {
+          setStarting(false);
+          if (status) setBot(status);
+        },
+        (error: unknown) => {
+          setStarting(false);
+          setRun({
+            state: 'error',
+            message: errorText(error, SANDBOX.failed),
+          });
+        }
+      );
     };
     return (
       <section className="dj-stack" aria-label={SANDBOX.title}>

@@ -86,7 +86,7 @@ export function BotLogs() {
   const { client, projectId, notify, logs } = useStudio();
   const { lines, traces } = logs;
   const { bot, setBot } = useBotStatus();
-  const hostsChecked = useAllowedHostsGate();
+  const guarded = useAllowedHostsGate();
   const [view, setView] = useState<'log' | 'trace'>('log');
   const [filter, setFilter] = useState<'all' | 'errors'>('all');
   const [query, setQuery] = useState('');
@@ -102,22 +102,20 @@ export function BotLogs() {
 
   const act = (method: 'bot.start' | 'bot.restart') => {
     setBusy(true);
-    hostsChecked()
-      .then((ok) => (ok ? client.call(method, { projectId }) : null))
-      .then(
-        (status) => {
-          setBusy(false);
-          if (status) setBot(status);
-        },
-        (error: unknown) => {
-          setBusy(false);
-          notify({
-            tone: 'bad',
-            title: LOGS.startFailed,
-            message: errorText(error, ''),
-          });
-        }
-      );
+    guarded(() => client.call(method, { projectId })).then(
+      (status) => {
+        setBusy(false);
+        if (status) setBot(status);
+      },
+      (error: unknown) => {
+        setBusy(false);
+        notify({
+          tone: 'bad',
+          title: LOGS.startFailed,
+          message: errorText(error, ''),
+        });
+      }
+    );
   };
 
   const q = query.trim().toLowerCase();
