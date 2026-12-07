@@ -104,6 +104,13 @@ Dependabot 같은 자동화 PR 에는 적용하지 않습니다. 현재 CI 에�
 - 워크플로를 바꿨다면 액션이 커밋 SHA 로 고정되어 있고 권한이 필요한 만큼만이다.
 - 봇이 남긴 리뷰 코멘트는 실제로 고친 뒤에만 해결(resolve) 처리한다.
 
+## 화면 비교 기준 그림
+
+화면을 바꾼 PR 은 `desktop (ubuntu-latest)` 의 화면 비교가 "화면이 기준 그림과 다릅니다" 로 실패합니다. 기준 그림
+(`apps/desktop/e2e/visual/*.png`)은 **CI 가 찍은 그림으로만** 고칩니다. 같은 저장소 브랜치의 PR 이면 메인테이너가
+`update-visual` 라벨을 붙이고, CI 가 새 그림을 그 PR 에 커밋합니다. 포크 PR 은 실패한 실행의 `visual-actual` 산출물에서
+그림을 받아 커밋합니다. 자세한 절차와 보안 조건: [`apps/desktop/e2e/visual/README.md`](./apps/desktop/e2e/visual/README.md#기준-그림을-고치는-법).
+
 ## 배너 이미지
 
 README 맨 위 이미지(`.github/assets/og-iris-box.png`, 1280×640)는 [`.github/assets/src/`](./.github/assets/src) 의
