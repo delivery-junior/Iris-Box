@@ -118,6 +118,34 @@ describe('계약', () => {
     ).toBe(true);
   });
 
+  it('프로젝트 만들기의 folder 는 폴더 이름 하나만, 열기는 표(dir)만 받는다', () => {
+    const create = METHODS['studio.createProject'].input;
+    const base = { dir: 'g', name: '내 봇', connectionProfile: 'local' };
+    expect(Value.Check(create, base)).toBe(true);
+    for (const folder of ['내 봇', 'my-bot', 'bot.v2']) {
+      expect(Value.Check(create, { ...base, folder }), folder).toBe(true);
+    }
+    for (const folder of [
+      '',
+      '.',
+      '..',
+      '.hidden',
+      'a/b',
+      'a\\b',
+      'C:',
+      'a*b',
+      'a\u0001b',
+      'x'.repeat(61),
+    ]) {
+      expect(Value.Check(create, { ...base, folder }), folder).toBe(false);
+    }
+    const open = METHODS['studio.openProject'];
+    expect(Value.Check(open.input, { dir: 'g' })).toBe(true);
+    expect(Value.Check(open.input, {})).toBe(false);
+    expect(Value.Check(open.input, { dir: 'g', name: 'x' })).toBe(false);
+    expect(Value.Check(open.output, { projectId: 'my-bot' })).toBe(true);
+  });
+
   it('봇 실행기: 정해진 둘만 고를 수 있고, 찾은 Node.js 는 없어도 된다', () => {
     const set = METHODS['bot.setRunner'];
     expect(Value.Check(set.input, { runner: 'system' })).toBe(true);
