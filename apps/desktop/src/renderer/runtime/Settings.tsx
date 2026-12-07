@@ -27,7 +27,14 @@ import {
   SETUP,
 } from './copy.ts';
 import type { RuntimeScreenProps } from './Home.tsx';
+import {
+  effectiveDriver,
+  readDriverChoice,
+  writeDriverChoice,
+  type DriverChoice,
+} from './driver-choice.ts';
 import { LicensesView } from './Licenses.tsx';
+import { DRIVER_CHOICES } from './setup-steps.tsx';
 import { LoadError, StateTag, SupportMatrix, WaitingNote } from './parts.tsx';
 import { useCall } from './rpc.ts';
 
@@ -86,7 +93,7 @@ function SettingsView({
           />
         </SettingRow>
       </SettingSection>
-      <DriverSection client={client} />
+      <DriverSection client={client} store={store} />
       <ConnectionsSection client={client} />
       <AllowedHostsSection client={client} store={store} />
       <SettingSection
@@ -127,10 +134,21 @@ function SettingsView({
   );
 }
 
-function DriverSection({ client }: RuntimeScreenProps) {
+function DriverSection({
+  client,
+  store,
+}: RuntimeScreenProps & { store: Pick<Storage, 'getItem' | 'setItem'> }) {
   const probe = useCall(client, 'runtime.probe', {});
   const slow = probe.load.state === 'loading';
-  const selected = probe.load.state === 'ok' ? probe.load.data.selected : null;
+  const [choice, setChoice] = useState<DriverChoice>(() =>
+    readDriverChoice(store)
+  );
+  const selected =
+    probe.load.state === 'ok' ? effectiveDriver(choice, probe.load.data) : null;
+  const choose = (next: DriverChoice) => {
+    writeDriverChoice(next, store);
+    setChoice(next);
+  };
   return (
     <SettingSection
       title={SETTINGS.driver}
@@ -149,6 +167,18 @@ function DriverSection({ client }: RuntimeScreenProps) {
       {probe.load.state === 'error' ? (
         <LoadError load={probe.load} onRetry={probe.reload} />
       ) : null}
+      <SettingRow
+        title={SETTINGS.driverChoice}
+        description={SETTINGS.driverChoiceDescription}
+        layout="stack"
+      >
+        <SettingSegment
+          label={SETUP.check.choiceLabel}
+          value={choice}
+          onChange={choose}
+          options={DRIVER_CHOICES}
+        />
+      </SettingRow>
       {probe.load.state === 'ok' ? (
         <>
           <SettingRow title={SETTINGS.driverSelected}>
