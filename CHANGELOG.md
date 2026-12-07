@@ -27,6 +27,13 @@ x86_64 Linux(direct·vm)와 ARM64 Linux(direct)에서 확인했고, Mac·Windows
 ### 바뀐 것
 
 - **사이드바 머리에 앱 아이콘과 앱 버전** — 왼쪽 위에 앱 아이콘을 넣고 이름을 `Iris-Box` 로 대소문자 그대로 적습니다. 그 아래에 이 앱의 버전(예: `v0.0.1-rc.5`)을 작고 흐리게 적습니다(홈의 백엔드 버전과 다른 값).
+- **Iris-EX 0.3.0** — 받아서 얹는 Iris-EX APK 를 [ex-v0.3.0](https://github.com/delivery-junior/Iris-EX/releases/tag/ex-v0.3.0) 으로 올렸습니다
+  (고정한 SHA-256 으로 확인). 이 판에는 대화가 없던 방까지 모두 보는 방 목록(`GET /rooms?all=true`, 방 종류·인원 포함)과
+  오픈채팅 멤버 역할(`GET /room/{id}/members?roles=true` — 방장·부방장 등), 닉네임 변경 이벤트(`member_profile_changed`, **기본 꺼짐** —
+  `POST /config/memberevents` 로 켬)가 들어 있고, Iris-EX 대시보드가 답장 전송 상태·카카오톡 상태·데몬 로그를 보여 줍니다.
+  매개변수를 붙이거나 이벤트를 켜지 않으면 기존 응답은 0.2.0 과 같습니다. Iris-Box 는 아직 새 API 를 쓰지 않습니다(MCP 의 `list_rooms`·`get_room_members` 는 그대로).
+  이미 켜 둔 설치는 저절로 바뀌지 않습니다: direct 는 `iris-box build` 뒤 `down`·`up`(`restart` 는 옛 이미지의 컨테이너를 다시 켤 뿐), vm 은 `iris-box build`(받아 둔 APK 지우기) 뒤 `restart`.
+  0.3.0 을 얹은 이미지는 아직 실기에서 켜 보지 않았습니다(새 기능은 Iris-EX 쪽에서도 실제 카카오톡으로 확인 전).
 
 ## 0.0.1-rc.4 — 시험판 (태그 `app-v0.0.1-rc.4`, rc.3 이후 #131–#133)
 
