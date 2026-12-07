@@ -258,12 +258,14 @@ export function artifactRows(artifacts: readonly Artifact[]): ArtifactRow[] {
 
 function UpProgress({ up }: { up: UpRun }) {
   if (up.state !== 'running') return null;
-  const value = percent(up.progress?.fraction);
+  // 얼마나 남았는지 모르는 단계(게스트 부팅, VM 안의 안드로이드 이미지 받기 등)는 0% 가 아니라 숫자 없이 움직이는 막대로
+  const fraction = up.progress?.fraction;
+  const value = fraction === undefined ? undefined : percent(fraction);
   return (
     <div className="dj-card dj-pad" aria-live="polite">
       <p className="dj-row">
         <span>{up.progress?.message ?? SETUP.download.running}</span>
-        <span className="dj-num">{value}%</span>
+        {value === undefined ? null : <span className="dj-num">{value}%</span>}
       </p>
       <Meter value={value} max={100} label={SETUP.download.running} />
     </div>
