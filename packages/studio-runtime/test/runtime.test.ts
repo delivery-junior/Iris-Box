@@ -807,23 +807,16 @@ describe('샌드박스 — 그 밖의 경계', () => {
     expect(ipc.sent.at(-1)).toMatchObject({ type: 'ready', features: [] });
   });
 
-  it('검증기만 기본(studio-core 하위 경로)으로 찾는다 — WP-04 전에는 시작하지 못한다', async () => {
+  it('검증기만 기본(studio-core 하위 경로)으로 찾는다 — WP-04 의 진짜 검증기로 시작한다', async () => {
     const env = fakeEnv();
     writeProject(env, {});
     const { engineFactory } = await import('./fakes.ts');
     const runtime = createStudioRuntime(env, { engine: engineFactory() });
-    const started = await runtime
-      .start({
-        projectDir: DIR,
-        bot: { api: { reply: async () => undefined } },
-      })
-      .then(
-        () => 'started',
-        (error: Error) => error.message
-      );
-    expect(['started', expect.stringContaining('검증기')]).toContainEqual(
-      started
-    );
+    await runtime.start({
+      projectDir: DIR,
+      bot: { api: { reply: async () => undefined } },
+    });
+    expect(await runtime.reload()).toEqual({ ok: true, problems: [] });
   });
 });
 

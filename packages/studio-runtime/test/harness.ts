@@ -162,6 +162,8 @@ export interface HarnessOptions {
   nodeIris?: NodeIrisApi;
   /** 진짜 문구 엔진 등 (없으면 가짜 엔진) */
   engine?: EngineFactory;
+  /** true 면 검증기를 넣지 않는다 → 런타임이 @iris-box/studio-core/validate 의 진짜 검증기를 찾는다 */
+  realValidator?: boolean;
 }
 
 export function writeProject(env: FakeEnv, options: HarnessOptions): void {
@@ -193,7 +195,7 @@ export async function harness(options: HarnessOptions = {}): Promise<Harness> {
   const engines = engineFactory();
   const runtime = createStudioRuntime(env, {
     engine: options.engine ?? engines,
-    validator: fakeValidator(),
+    ...(options.realValidator ? {} : { validator: fakeValidator() }),
     ...(options.nodeIris ? { nodeIris: options.nodeIris } : {}),
   });
   const botSent: Sent[] = [];

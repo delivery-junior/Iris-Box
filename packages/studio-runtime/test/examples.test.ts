@@ -509,3 +509,29 @@ describe('진짜 문구 엔진(WP-04)으로', () => {
     ]);
   });
 });
+
+describe('진짜 검증기(WP-04)로', () => {
+  it('예제 네 기능이 통과해 동작하고, 틀린 기능은 반영하지 않고 옛 것을 쓴다', async () => {
+    const h = await harness({ realValidator: true });
+    const { hello } = generated(h.runtime);
+    const sent: Sent[] = [];
+    expect(await h.runtime.reload()).toEqual({ ok: true, problems: [] });
+    await new hello().run(message(sent, '안녕'));
+    expect(sent.map((s) => s.text)).toEqual(['어서 오세요, 홍길동님']);
+    const { hello: original } =
+      await import('../../studio-core/test/fixtures.ts');
+    // F001: 단계가 쓰는 문구 키가 templates 에 없다
+    h.put('studio/features/hello.json', {
+      ...original,
+      templates: {},
+    });
+    const result = await h.runtime.reload();
+    expect(result.ok).toBe(false);
+    expect(result.problems.join('\n')).toMatch(/features\/hello\.json: F001 /);
+    await new hello().run(message(sent, '안녕'));
+    expect(sent.map((s) => s.text)).toEqual([
+      '어서 오세요, 홍길동님',
+      '어서 오세요, 홍길동님',
+    ]);
+  });
+});
