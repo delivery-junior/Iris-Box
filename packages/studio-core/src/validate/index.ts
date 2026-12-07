@@ -25,6 +25,7 @@ import { characterNumber, parseTemplate } from '../template/parse.ts';
 import { isTimeZone } from './cron.ts';
 import { featureIssues } from './feature.ts';
 import { MESSAGES, PROJECT_ITEMS, REASONS, type FileKind } from './messages.ts';
+import { parseAllowedHost, ruleKey, type HostProblem } from './network.ts';
 import { itemLabel, schemaProblems, toPointer } from './schema.ts';
 
 export {
@@ -41,7 +42,25 @@ export {
   hasNestedRepetition,
   regexProblem,
 } from './regex.ts';
-export { urlProblem } from './url.ts';
+export { urlProblem, type UrlPolicy } from './url.ts';
+export {
+  DEFAULT_ALLOWED_PORTS,
+  WIDEST_RANGE,
+  allowRules,
+  allowsAddress,
+  allowsAddressOnOtherPort,
+  isAllowablePrivate,
+  isIrisHost,
+  parseAllowedHost,
+  parseIp,
+  ruleKey,
+  urlHost,
+  urlPort,
+  type AllowRule,
+  type HostProblem,
+  type HostRule,
+  type IpAddress,
+} from './network.ts';
 
 function result(issues: ValidationIssue[]): ValidationResult {
   return { ok: issues.every((i) => i.severity !== 'error'), issues };
@@ -125,7 +144,44 @@ function projectIssues(project: ProjectValue): ValidationIssue[] {
         REASONS.urlScheme
       );
   }
+  const seen = new Set<string>();
+  (project.network?.allowedHosts ?? []).forEach(({ host }, i) => {
+    const at = ['network', 'allowedHosts', String(i), 'host'];
+    const parsed = parseAllowedHost(host);
+    if (parsed.problem !== null) {
+      const warning = parsed.problem.kind === 'public';
+      issues.push({
+        code: 'P001',
+        severity: warning ? 'warning' : 'error',
+        path: toPointer(at),
+        message: MESSAGES.P001(
+          PROJECT_ITEMS.allowedHost,
+          hostReason(host, parsed.problem)
+        ),
+      });
+    }
+    if (!('rule' in parsed)) return;
+    const key = ruleKey(parsed.rule);
+    if (seen.has(key))
+      p001(at, PROJECT_ITEMS.allowedHost, REASONS.hostDuplicate(host));
+    seen.add(key);
+  });
   return issues;
+}
+
+function hostReason(host: string, problem: HostProblem): string {
+  switch (problem.kind) {
+    case 'unreadable':
+      return REASONS.hostUnreadable(host);
+    case 'tooWide':
+      return REASONS.hostTooWide(host);
+    case 'notStart':
+      return REASONS.hostNotStart(host, problem.start);
+    case 'notAllowable':
+      return REASONS.hostNotAllowable(host);
+    case 'public':
+      return REASONS.hostPublic(host);
+  }
 }
 
 function roomsIssues(
