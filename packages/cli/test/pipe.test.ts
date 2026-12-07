@@ -18,21 +18,27 @@ it('changesState: 잠금을 쓰는 명령만, --driver·--yes 를 건너뛰고 �
   assert.equal(changesState(['--driver', 'nope', 'up']), false);
 });
 
-it('quietOnBrokenPipe: 상태를 바꾸지 않는 명령은 바로 끝내고, 바꾸는 명령은 계속, 다른 오류는 던진다', () => {
+it('quietOnBrokenPipe: 표준 출력이 끊기면 상태를 바꾸지 않는 명령만 끝내고, 표준 오류만 끊기면 계속, 다른 오류는 던진다', () => {
   for (const [argv, exits] of [
     [['status'], 1],
     [['up'], 0],
   ] as const) {
-    const out = new EventEmitter();
-    const err = new EventEmitter();
+    const stdout = new EventEmitter();
+    const stderr = new EventEmitter();
     let exited = 0;
-    quietOnBrokenPipe(argv, [out, err], () => void exited++);
-    out.emit('error', epipe);
-    err.emit('error', epipe);
-    assert.equal(exited, exits * 2, argv[0]);
-    assert.throws(
-      () => out.emit('error', Object.assign(new Error('EIO'), { code: 'EIO' })),
-      /EIO/
-    );
+    quietOnBrokenPipe(argv, { stdout, stderr }, () => void exited++);
+    stderr.emit('error', epipe);
+    assert.equal(exited, 0, argv[0]);
+    stdout.emit('error', epipe);
+    assert.equal(exited, exits, argv[0]);
+    for (const stream of [stdout, stderr])
+      assert.throws(
+        () =>
+          stream.emit(
+            'error',
+            Object.assign(new Error('EIO'), { code: 'EIO' })
+          ),
+        /EIO/
+      );
   }
 });

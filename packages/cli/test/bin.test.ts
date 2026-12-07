@@ -35,7 +35,8 @@ it('bin: argv 와 실제 실행 환경(저장소 최상위)으로 main 을 부�
     onTestFinished(() => void stream.off('error', listener));
     listener(Object.assign(new Error('write EPIPE'), { code: 'EPIPE' }));
   }
-  assert.deepEqual(exit.mock.calls, [[7], [7]]);
+  // 표준 오류만 끊긴 것으로는 끝내지 않는다
+  assert.deepEqual(exit.mock.calls, [[7]]);
   process.exitCode = undefined;
   process.stdout
     .listeners('error')

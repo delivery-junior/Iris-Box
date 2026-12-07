@@ -172,3 +172,33 @@ it('진입점: 받는 쪽이 먼저 닫혀도(EPIPE) 스택을 찍지 않고 0 �
   assert.equal(err, '');
   assert.equal(code, 0);
 });
+
+it('표준 오류만 먼저 닫혀도 표준 출력은 끝까지 쓰고 정한 종료 코드로 끝난다 (실제 프로세스)', async () => {
+  const root = new URL('../../../', import.meta.url).href;
+  // 표준 오류에 쓴 뒤 잠시 있다가 표준 출력에 쓰는 작은 자식 — 진입점과 같은 방법으로 원본을 불러온다
+  const child = spawn(
+    process.execPath,
+    [
+      '--input-type=module',
+      '-e',
+      `import { registerHooks } from 'node:module';
+import { sourceOf } from '${root}bin/source.mjs';
+registerHooks({ resolve(s, c, next) { const url = sourceOf(s, new URL('${root}')); return url ? { url, shortCircuit: true } : next(s, c); } });
+const { quietOnBrokenPipe } = await import('${root}packages/cli/src/pipe.ts');
+quietOnBrokenPipe(['status'], { stdout: process.stdout, stderr: process.stderr }, () => process.exit(process.exitCode ?? 0));
+process.stderr.write('안내\\n');
+setTimeout(() => { process.stdout.write('끝까지\\n'); process.exitCode = 3; }, 200);`,
+    ],
+    { stdio: ['ignore', 'pipe', 'pipe'] }
+  );
+  child.stderr.destroy();
+  let out = '';
+  child.stdout.setEncoding('utf8').on('data', (chunk: string) => {
+    out += chunk;
+  });
+  const code = await new Promise<number | null>((done) =>
+    child.on('close', (c) => done(c))
+  );
+  assert.equal(out, '끝까지\n');
+  assert.equal(code, 3);
+});

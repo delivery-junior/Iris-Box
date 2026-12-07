@@ -8,7 +8,9 @@ import { quietOnBrokenPipe } from './pipe.ts';
 const root = fileURLToPath(new URL('../../../', import.meta.url));
 const argv = process.argv.slice(2);
 // `iris-box status | head -1` 처럼 받는 쪽이 먼저 끝나도 스택을 찍지 않는다 (pipe.ts)
-quietOnBrokenPipe(argv, [process.stdout, process.stderr], () =>
-  process.exit(process.exitCode ?? 0)
+quietOnBrokenPipe(
+  argv,
+  { stdout: process.stdout, stderr: process.stderr },
+  () => process.exit(process.exitCode ?? 0)
 );
 process.exitCode = await main(argv, createSystem(process, root));
