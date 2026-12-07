@@ -2,10 +2,13 @@
 import { fileURLToPath } from 'node:url';
 import { createSystem } from '@iris-box/core/host';
 import { main } from './main.ts';
+import { quietOnBrokenPipe } from './pipe.ts';
 
 // 패키지 최상위 폴더 (compose.yaml, image/ 가 있는 곳): packages/cli/{src,dist}/ 에서 세 단계 위
 const root = fileURLToPath(new URL('../../../', import.meta.url));
-process.exitCode = await main(
-  process.argv.slice(2),
-  createSystem(process, root)
+const argv = process.argv.slice(2);
+// `iris-box status | head -1` 처럼 받는 쪽이 먼저 끝나도 스택을 찍지 않는다 (pipe.ts)
+quietOnBrokenPipe(argv, [process.stdout, process.stderr], () =>
+  process.exit(process.exitCode ?? 0)
 );
+process.exitCode = await main(argv, createSystem(process, root));
