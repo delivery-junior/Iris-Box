@@ -396,15 +396,17 @@ describe('bot 영역의 처리기', () => {
     });
 
   it('bot.runner · bot.setRunner 를 계약의 이름으로 부른다', async () => {
-    const a = await area({ findNode: async () => NEW });
+    // npm 확인은 진짜 파일을 본다: CI 의 /usr/local/bin 옆에는 npm 이 없을 수 있다
+    const found = { ...NEW, path: fakeNode };
+    const a = await area({ findNode: async () => found });
     try {
       expect(await a.ok('bot.runner', {})).toEqual({
         selected: 'bundled',
-        system: NEW,
+        system: found,
       });
       expect(await a.ok('bot.setRunner', { runner: 'system' })).toEqual({
         selected: 'system',
-        system: NEW,
+        system: found,
       });
       const bad = await a.call('bot.setRunner', { runner: 'node' });
       expect(bad).toMatchObject({ t: 'res', ok: false });
