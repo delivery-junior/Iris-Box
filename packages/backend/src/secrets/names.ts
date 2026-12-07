@@ -7,7 +7,7 @@ export function checkSecretName(name: string): void {
   if (!SECRET_NAME.test(name)) {
     throw new IrisBoxError(
       'input',
-      '비밀값 이름은 영문·숫자·밑줄·점·하이픈으로 100자 안에서 지어 주세요.'
+      '비밀값 이름은 영문·숫자·밑줄·점·하이픈으로 100자 이내로 입력해 주세요.'
     );
   }
 }

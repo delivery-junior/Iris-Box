@@ -34,14 +34,14 @@ function discriminators(union: unknown, key = 'type'): string[] {
 
 describe('커밋된 JSON Schema', () => {
   it.each(names)(
-    '%s 는 원본(src/api/model.ts)에서 만든 것과 글자까지 같다',
+    '%s는 원본(src/api/model.ts)에서 만든 것과 글자까지 같다',
     (name) => {
       // 다르면 `npm run schema:write` 로 다시 만든다
       expect(committed(name)).toBe(renderSchemaFile(name));
     }
   );
 
-  it('공개 주소($id)와 draft 2020-12 를 가진다', () => {
+  it('공개 주소($id)와 draft 2020-12를 가진다', () => {
     for (const name of names) {
       const schema = JSON.parse(committed(name)) as Json;
       expect(schema.$schema).toBe(
@@ -75,7 +75,7 @@ describe('커밋된 JSON Schema', () => {
 
 describe('기능 모델 v1', () => {
   it.each(features.map((f) => [f.id, f] as const))(
-    '예제 %s 는 스키마에 맞는다',
+    '예제 %s는 스키마에 맞는다',
     (_id, feature) => {
       expect([...Value.Errors(Feature, feature)]).toEqual([]);
     }
@@ -87,11 +87,11 @@ describe('기능 모델 v1', () => {
   });
 
   const broken: [string, (f: Record<string, unknown>) => void][] = [
-    ['모르는 항목', (f) => (f.extra = 1)],
+    ['알 수 없는 항목', (f) => (f.extra = 1)],
     ['더 높은 schemaVersion', (f) => (f.schemaVersion = 2)],
     ['대문자가 든 기능 ID', (f) => (f.id = 'Hello')],
     ['빈 단계', (f) => (f.steps = [])],
-    ['모르는 트리거', (f) => (f.trigger = { type: 'nickname' })],
+    ['알 수 없는 트리거', (f) => (f.trigger = { type: 'nickname' })],
     ['공백이 든 문구 키', (f) => (f.templates = { 'bad key': 'x' })],
     [
       '폴백 없는 카드',
@@ -135,13 +135,13 @@ describe('기능 모델 v1', () => {
         ]),
     ],
   ];
-  it.each(broken)('%s 은(는) 거절한다', (_label, mutate) => {
+  it.each(broken)('%s은(는) 거절한다', (_label, mutate) => {
     const copy = structuredClone(hello) as unknown as Record<string, unknown>;
     mutate(copy);
     expect(Value.Check(Feature, copy)).toBe(false);
   });
 
-  it('방·사람 ID 는 문자열 숫자만 받는다', () => {
+  it('방·사람 ID는 문자열 숫자만 받는다', () => {
     const copy = structuredClone(lookupScore);
     copy.scope = { rooms: 'list', roomIds: ['room-1'] };
     expect(Value.Check(Feature, copy)).toBe(false);

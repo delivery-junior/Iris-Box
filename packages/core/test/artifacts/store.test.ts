@@ -141,7 +141,7 @@ async function failure(promise: Promise<unknown>): Promise<IrisBoxError> {
 }
 
 describe('ArtifactStore', () => {
-  it('required() 는 이 운영체제·CPU 에 맞는 것과 "any" 만 준다', async () => {
+  it('required()는 이 운영체제·CPU에 맞는 것과 "any"만 준다', async () => {
     const { store } = await setup();
     expect(store.required().map((e) => e.url)).toEqual([
       TOOL.url,
@@ -188,7 +188,7 @@ describe('ArtifactStore', () => {
     ]);
   });
 
-  it('zip 묶음도 설치한다 (Windows 에서는 폴더 fsync 를 하지 않는다)', async () => {
+  it('zip 묶음도 설치한다 (Windows에서는 폴더 fsync를 하지 않는다)', async () => {
     const { store, dir } = await setup({ platform: 'win32' });
     const state = await store.install(TOOL_WIN);
     expect(state.path?.startsWith(join(dir, 'scrcpy', '1~'))).toBe(true);
@@ -211,7 +211,7 @@ describe('ArtifactStore', () => {
     expect((await stat(qemu.path as string)).mode & 0o777).toBe(0o755);
   });
 
-  it('SHA-256 이 다르면 설치 위치에 아무것도 남지 않는다', async () => {
+  it('SHA-256이 다르면 설치 위치에 아무것도 남지 않는다', async () => {
     const { store, dir } = await setup({
       manifest: [{ ...TOOL, url: 'https://artifacts.test/tampered' }],
     });
@@ -238,7 +238,7 @@ describe('ArtifactStore', () => {
     expect(await list(join(dir, '..'))).toEqual(['artifacts']);
   });
 
-  it('앱의 목록과 한 글자라도 다른 spec 은 받지 않는다', async () => {
+  it('앱의 목록과 한 글자라도 다른 spec은 받지 않는다', async () => {
     const { store, server } = await setup();
     for (const spec of [
       { ...TOOL, url: 'https://evil.test/tool.tar.gz' },
@@ -444,7 +444,7 @@ describe('ArtifactStore', () => {
     });
   });
 
-  it('remove 는 그 항목의 설치 폴더와 받다 만 파일만 지운다', async () => {
+  it('remove는 그 항목의 설치 폴더와 받다 만 파일만 지운다', async () => {
     const { store, dir } = await setup();
     await store.remove('scrcpy'); // 아무것도 없어도 된다
     await store.install(TOOL);

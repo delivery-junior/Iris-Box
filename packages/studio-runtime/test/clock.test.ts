@@ -11,7 +11,7 @@ const SEOUL = 'Asia/Seoul';
 const NEW_YORK = 'America/New_York';
 
 describe('localTime · dayKey · clockOf', () => {
-  it('프로세스의 TZ 와 무관하게 그 시간대로 읽는다', () => {
+  it('프로세스의 TZ와 무관하게 그 시간대로 읽는다', () => {
     // 2026-12-06 15:30:05 UTC = 서울 12월 7일 00:30:05 (월요일)
     const ms = Date.UTC(2026, 11, 6, 15, 30, 5);
     expect(localTime(ms, SEOUL)).toEqual({
@@ -28,14 +28,14 @@ describe('localTime · dayKey · clockOf', () => {
     expect(clockOf(localTime(ms, SEOUL))).toBe('00:30');
   });
 
-  it('isTimeZone: 모르는 시간대를 거른다', () => {
+  it('isTimeZone: 알 수 없는 시간대를 거른다', () => {
     expect(isTimeZone(SEOUL)).toBe(true);
     expect(isTimeZone('Mars/Olympus')).toBe(false);
   });
 });
 
 describe('msUntilNextDay — 그 시간대의 다음 자정까지', () => {
-  it('서울: 23:59:30 이면 30초', () => {
+  it('서울: 23:59:30이면 30초', () => {
     const ms = Date.UTC(2026, 11, 7, 14, 59, 30); // 서울 23:59:30
     expect(msUntilNextDay(ms, SEOUL)).toBe(30_000);
   });

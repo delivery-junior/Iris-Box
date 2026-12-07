@@ -12,7 +12,7 @@ import {
 } from '@iris-box/core/artifacts';
 
 describe('앱에 든 목록', () => {
-  it('scrcpy 는 공식 릴리스 v5.0.1 의 값으로 고정되어 있다', () => {
+  it('scrcpy는 공식 릴리스 v5.0.1의 값으로 고정되어 있다', () => {
     expect(SCRCPY_VERSION).toBe('5.0.1');
     expect(
       SCRCPY_ARTIFACTS.map((e) => [
@@ -64,7 +64,7 @@ describe('앱에 든 목록', () => {
     }
   });
 
-  it('Iris-EX APK 는 릴리스 ex-v0.1.0 의 값으로 고정되어 있다', () => {
+  it('Iris-EX APK는 릴리스 ex-v0.1.0의 값으로 고정되어 있다', () => {
     expect(IRIS_EX_VERSION).toBe('0.1.0');
     expect(IRIS_EX_ARTIFACT).toMatchObject({
       id: 'iris-ex-apk',
@@ -88,7 +88,7 @@ describe('앱에 든 목록', () => {
     ]);
   });
 
-  it('정하지 않은 것은 "미정" 으로 두고, 카카오톡 APK 는 없다', () => {
+  it('정하지 않은 것은 "미정"으로 두고, 카카오톡 APK는 없다', () => {
     expect(PENDING).toBe('미정');
     // 지금 기본 목록에 "미정"인 것은 없다 (QEMU·게스트 이미지는 공개된 릴리스의 값 — test/artifacts/vm.test.ts)
     expect(DEFAULT_MANIFEST.filter(isPending)).toEqual([]);
@@ -105,7 +105,7 @@ describe('앱에 든 목록', () => {
     ['win32', 'x64', 'scrcpy-win64-v5.0.1'],
     // 공식 미리 빌드가 없다 → PATH 의 scrcpy 를 쓴다
     ['linux', 'arm64', undefined],
-  ] as const)('%s %s 의 scrcpy 는 %s', (platform, arch, prefix) => {
+  ] as const)('%s %s의 scrcpy는 %s', (platform, arch, prefix) => {
     const store = createArtifactStore({
       dir: '/nonexistent',
       platform,
@@ -124,7 +124,7 @@ describe('앱에 든 목록', () => {
     // 앱의 대상이 아니다. QEMU 도 없고, Windows ARM64 는 vm 드라이버가 받지 않지만 게스트 이미지 항목은 CPU 구조로만 고른다
     ['win32', 'arm64', ['guest-image', 'iris-ex-apk']],
     ['win32', 'ia32', ['iris-ex-apk']],
-  ] as const)('%s %s 에는 scrcpy·QEMU 가 없다', (platform, arch, ids) => {
+  ] as const)('%s %s에는 scrcpy·QEMU가 없다', (platform, arch, ids) => {
     const store = createArtifactStore({
       dir: '/nonexistent',
       platform,

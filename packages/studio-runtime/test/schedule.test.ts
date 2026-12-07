@@ -35,7 +35,7 @@ describe('parseCron — 5칸 cron', () => {
     expect(cron.anyWeekday).toBe(false);
   });
 
-  it('"5/15" 는 5 부터 끝까지 15 간격, 요일 7 은 일요일', () => {
+  it('"5/15"는 5부터 끝까지 15 간격, 요일 7은 일요일', () => {
     const cron = parseCron(' 5/15 * * * 7 ');
     expect([...cron.minutes]).toEqual([5, 20, 35, 50]);
     expect(cron.weekdays.has(0)).toBe(true);
@@ -49,7 +49,7 @@ describe('parseCron — 5칸 cron', () => {
     ['* * 0 * *', '범위가 아닙니다'],
     ['5-1 * * * *', '범위가 아닙니다'],
     ['*/0 * * * *', '범위가 아닙니다'],
-  ])('%s 은 던진다', (expression, message) => {
+  ])('%s은 던진다', (expression, message) => {
     expect(() => parseCron(expression)).toThrow(message);
   });
 });

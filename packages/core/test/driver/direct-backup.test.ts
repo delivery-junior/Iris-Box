@@ -63,7 +63,7 @@ it('메타데이터: 형식 · CPU 구조 · 바탕 이미지 · 기기 속성 �
   assert.equal(typeof directBackupMeta('x', 'y').createdAt, 'string');
 });
 
-it('만들기 → 봉하기 → 읽기: 600, 이미 있으면 쓰지 않음, SHA-256 이 덧붙인 내용과 맞음', async () => {
+it('만들기 → 봉하기 → 읽기: 600, 이미 있으면 쓰지 않음, SHA-256이 덧붙인 내용과 맞음', async () => {
   const dir = scratch();
   const data = Buffer.from('pretend volume tar'.repeat(100));
   const { file, layout } = await made(dir, data);
@@ -80,7 +80,7 @@ it('만들기 → 봉하기 → 읽기: 600, 이미 있으면 쓰지 않음, SHA
 });
 
 it(
-  '진짜 tar 로 들여다보고 풀 수 있다 (메타데이터 항목 + 볼륨 내용)',
+  '진짜 tar로 들여다보고 풀 수 있다 (메타데이터 항목 + 볼륨 내용)',
   { skip: spawnSync('tar', ['--version']).status !== 0 },
   async () => {
     const dir = scratch();
@@ -105,7 +105,7 @@ it(
 );
 
 it(
-  '옛 형식: 진짜 tar 는 끝까지 따라가 받아들이고, 어디서 잘려도 거절한다',
+  '옛 형식: 진짜 tar는 끝까지 따라가 받아들이고, 어디서 잘려도 거절한다',
   { skip: spawnSync('tar', ['--version']).status !== 0 },
   async () => {
     const dir = scratch();
@@ -129,14 +129,14 @@ it(
       writeFileSync(legacy, whole.subarray(0, cutAt));
       await assert.rejects(
         readDirectBackup(legacy),
-        isCli(/끝 표시 전에 끝납니다|tar 머리가 깨졌습니다/),
+        isCli(/끝 표시 전에 끝납니다|tar 헤더가 손상되었습니다/),
         String(cutAt)
       );
     }
   }
 );
 
-it('읽기: 메타데이터가 없는 옛 tar 는 null, 깨진 것은 이유와 함께 거절', async () => {
+it('읽기: 메타데이터가 없는 옛 tar는 null, 깨진 것은 이유와 함께 거절', async () => {
   const dir = scratch();
   const legacy = join(dir, 'legacy.tar');
   writeFileSync(legacy, LEGACY);
@@ -145,14 +145,14 @@ it('읽기: 메타데이터가 없는 옛 tar 는 null, 깨진 것은 이유와 
   const bads: [string, Buffer | string, RegExp][] = [];
   bads.push(['short', 'x', /파일이 너무 짧습니다/]);
   // 0 으로 찬 파일·tar 가 아닌 파일은 옛 형식으로 보지 않는다 (지운 뒤 빈 것을 풀게 된다)
-  bads.push(['zeros', Buffer.alloc(4096), /빈 tar 입니다/]);
+  bads.push(['zeros', Buffer.alloc(4096), /빈 tar입니다/]);
   bads.push(['garbage', Buffer.alloc(4096, 0x41), /tar 파일이 아닙니다/]);
   // 옛 형식인데 끝 표시가 없거나, 뒤의 머리가 깨졌거나, 내용이 모자람
   bads.push(['no end', LEGACY.subarray(0, 512), /끝 표시 전에 끝납니다/]);
   bads.push([
     'bad second header',
     Buffer.concat([LEGACY.subarray(0, 512), Buffer.alloc(512, 0x41)]),
-    /512 바이트 자리의 tar 머리가 깨졌습니다/,
+    /512 바이트 자리의 tar 헤더가 손상되었습니다/,
   ]);
   bads.push([
     'short content',
@@ -166,7 +166,7 @@ it('읽기: 메타데이터가 없는 옛 tar 는 null, 깨진 것은 이유와 
   bads.push([
     'truncated',
     Buffer.concat([header(100), Buffer.from('{')]),
-    /중간에 끝납니다/,
+    /중간에 잘렸습니다/,
   ]);
   const withJson = (json: string) => {
     const body = Buffer.from(json);
@@ -192,14 +192,14 @@ it('읽기: 메타데이터가 없는 옛 tar 는 null, 깨진 것은 이유와 
     bads.push([
       name,
       withJson(JSON.stringify({ ...good, ...change })),
-      /이 판의 형식과 다릅니다/,
+      /이 버전의 형식과 다릅니다/,
     ]);
-  bads.push(['null', withJson('null'), /이 판의 형식과 다릅니다/]);
-  bads.push(['array', withJson('[]'), /이 판의 형식과 다릅니다/]);
+  bads.push(['null', withJson('null'), /이 버전의 형식과 다릅니다/]);
+  bads.push(['array', withJson('[]'), /이 버전의 형식과 다릅니다/]);
   bads.push([
     'unsealed',
     withJson(JSON.stringify(good)),
-    /만들다 만 백업입니다/,
+    /완성되지 않은 백업입니다/,
   ]);
   for (const [name, bytes, re] of bads) {
     const f = join(dir, `${name}.tar`);
@@ -212,7 +212,7 @@ it('읽기: 메타데이터가 없는 옛 tar 는 null, 깨진 것은 이유와 
   appendFileSync(file, 'x');
   await assert.rejects(
     readDirectBackup(file),
-    isCli(/SHA-256 이 메타데이터와 다릅니다/)
+    isCli(/SHA-256이 메타데이터와 다릅니다/)
   );
 });
 
@@ -250,7 +250,7 @@ it('direct backup·restore: 같은 환경이면 되돌리고, CPU 구조·바탕
   await assert.rejects(
     d.restore({}, file, true),
     isCli(
-      /지금 환경과 맞지 않아 되돌리지 않습니다 — CPU 구조가 다릅니다 \(백업 amd64, 지금 arm64\)\. 데이터는 그대로입니다\./
+      /현재 환경과 맞지 않아 복원하지 않습니다: CPU 구조가 다릅니다 \(백업 amd64, 현재 arm64\)\. 데이터는 그대로입니다\./
     )
   );
   arch = 'amd64';
@@ -266,7 +266,7 @@ it('direct backup·restore: 같은 환경이면 되돌리고, CPU 구조·바탕
   writeFileSync(join(sys.root, 'image', 'Dockerfile'), 'FROM x\n');
   await assert.rejects(
     d.restore({}, file, true),
-    isCli(/안드로이드 이미지가 다릅니다 \(백업 .*, 지금 \)/)
+    isCli(/안드로이드 이미지가 다릅니다 \(백업 .*, 현재 \)/)
   );
   writeFileSync(
     join(sys.root, 'image', 'Dockerfile'),
@@ -328,6 +328,6 @@ it('direct backup: 이미지가 없으면 끄기 전에, 묶다 실패하면 만
   writeFileSync(old, LEGACY);
   await createDirectDriver(legacy, legacy.home).restore({}, old, true);
   assert.deepEqual(legacy.lines.err, [
-    '주의: 메타데이터가 없는 옛 형식의 백업이라 CPU 구조·안드로이드 이미지가 같은지 확인하지 못했습니다.',
+    '주의: 메타데이터가 없는 이전 형식의 백업이라 CPU 구조·안드로이드 이미지가 같은지 확인하지 못했습니다.',
   ]);
 });

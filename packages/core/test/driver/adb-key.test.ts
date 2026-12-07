@@ -37,7 +37,7 @@ const fromLittleEndian = (b: Buffer) => {
   return x;
 };
 
-it('androidPublicKey: 단어 수 · n0inv · n · R² mod n · e 를 작은 쪽부터, base64 뒤에 이름', () => {
+it('androidPublicKey: 단어 수 · n0inv · n · R² mod n · e를 작은 쪽부터, base64 뒤에 이름', () => {
   const pem = generateAdbPrivateKey();
   assert.match(pem, /^-----BEGIN RSA PRIVATE KEY-----\n/);
   const pub = createPublicKey(createPrivateKey(pem));
@@ -122,7 +122,7 @@ it('ensureAdbKey: 키 자리가 심볼릭 링크·폴더면 거절한다', () =>
     plant(keyFile);
     assert.throws(
       () => ensureAdbKey(sys.home),
-      isCli(/adb 키 경로가 보통 파일·폴더가 아닙니다.*adbkey — 지우면/)
+      isCli(/adb 키 경로가 일반 파일·폴더가 아닙니다.*adbkey\. 삭제하면/)
     );
     assert.deepEqual(readdirSync(join(sys.home, 'adb')), ['adbkey']);
   }
@@ -132,7 +132,7 @@ it('ensureAdbKey: 키 자리가 심볼릭 링크·폴더면 거절한다', () =>
   symlinkSync(sys.home, join(sys.home, 'adb'));
   assert.throws(
     () => ensureAdbKey(sys.home),
-    isCli(/adb 키 경로가 보통 파일·폴더가 아닙니다/)
+    isCli(/adb 키 경로가 일반 파일·폴더가 아닙니다/)
   );
 });
 
@@ -150,11 +150,11 @@ it('ensureAdbKey: 쓰기 오류는 그대로, 깨진 키 파일은 지우라고 
   writeFileSync(join(sys.home, 'adb', 'adbkey'), 'not a key');
   assert.throws(
     () => ensureAdbKey(sys.home),
-    isCli(/adb 키 파일을 읽지 못했습니다: .*adbkey — 지우면/)
+    isCli(/adb 키 파일을 읽지 못했습니다: .*adbkey\. 삭제하면/)
   );
 });
 
-it('adbd 켜기·끄기 명령: 키 파일을 바꿔 넣고, 이 lease 의 표시로 켜고, 표시가 그대로일 때만 끈다', () => {
+it('adbd 켜기·끄기 명령: 키 파일을 바꿔 넣고, 이 lease의 표시로 켜고, 표시가 그대로일 때만 끈다', () => {
   const id = sessionId();
   assert.match(id, /^s[0-9a-f]{12}$/);
   assert.notEqual(sessionId(), id);
@@ -207,7 +207,7 @@ it('adbd 끄기: 그 사이 다른 화면 보기가 주인이 됐으면 건드�
   assert.equal(run('0'), '');
 });
 
-it('adbd 켜기: 인증이 꺼진 채 뜬 안드로이드에서는 키도 adbd 도 건드리지 않고 3 으로 끝난다 (진짜 sh)', () => {
+it('adbd 켜기: 인증이 꺼진 채 뜬 안드로이드에서는 키도 adbd도 건드리지 않고 3으로 끝난다 (진짜 sh)', () => {
   const dir = fakeSys().home;
   mkdirSync(dir, { recursive: true });
   const log = join(dir, 'calls.log');
@@ -226,7 +226,7 @@ it('adbd 켜기: 인증이 꺼진 채 뜬 안드로이드에서는 키도 adbd �
   assert.equal(existsSync(log), false);
 });
 
-it('저장소의 구성: 두 드라이버 모두 ro.adb.secure=1 로 띄우고, 이미지는 세션 밖에서 adbd 를 끈다', () => {
+it('저장소의 구성: 두 드라이버 모두 ro.adb.secure=1로 띄우고, 이미지는 세션 밖에서 adbd를 끈다', () => {
   const repo = (path: string) =>
     readFileSync(new URL(`../../../../${path}`, import.meta.url), 'utf8');
   assert.match(repo('compose.yaml'), /^ {6}- ro\.adb\.secure=1$/m);

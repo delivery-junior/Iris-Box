@@ -22,10 +22,10 @@ export type Entry =
 
 export const FILE_MESSAGES = {
   outside: (path: string) =>
-    `프로젝트 폴더 밖이나 쓸 수 없는 곳을 가리키는 경로입니다: ${JSON.stringify(path)}`,
+    `프로젝트 폴더 밖이나 사용할 수 없는 곳을 가리키는 경로입니다: ${JSON.stringify(path)}`,
   notFile: (path: string) =>
-    `${path} 는 보통 파일이 아니거나 심볼릭 링크를 거쳐 있어 다루지 않습니다.`,
-  exists: (path: string) => `${path} 가 이미 있어 건드리지 않습니다.`,
+    `${path}는 일반 파일이 아니거나 심볼릭 링크를 거쳐 있어 다루지 않습니다.`,
+  exists: (path: string) => `${path}가 이미 있어 건드리지 않습니다.`,
   refused: '프로젝트 폴더 밖이나 심볼릭 링크를 거치는 곳에는 쓰지 않습니다.',
   noDir: '프로젝트 폴더를 찾을 수 없습니다.',
 } as const;

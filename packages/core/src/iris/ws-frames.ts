@@ -70,7 +70,7 @@ export function createFrameReader(handlers: FrameHandlers): {
       }
       if (opcode === OPCODE.PING) handlers.ping(payload);
       else if (opcode !== OPCODE.PONG) {
-        fail(`모르는 opcode ${opcode}`);
+        fail(`알 수 없는 opcode ${opcode}`);
         return false;
       }
       return true;
@@ -81,7 +81,7 @@ export function createFrameReader(handlers: FrameHandlers): {
         return false;
       }
     } else if (opcode !== OPCODE.TEXT && opcode !== OPCODE.BINARY) {
-      fail(`모르는 opcode ${opcode}`);
+      fail(`알 수 없는 opcode ${opcode}`);
       return false;
     } else if (fragments) {
       fail('조각난 메시지가 끝나기 전에 새 메시지');

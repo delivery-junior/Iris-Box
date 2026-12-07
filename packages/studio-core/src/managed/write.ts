@@ -59,7 +59,7 @@ export function checkRelativePath(path: string): string[] {
   for (const part of parts) {
     if (!SEGMENT.test(part)) {
       throw new ManagedWriteError(
-        `프로젝트 폴더 밖이나 쓸 수 없는 곳을 가리키는 경로입니다: ${JSON.stringify(path)}`
+        `프로젝트 폴더 밖이나 사용할 수 없는 곳을 가리키는 경로입니다: ${JSON.stringify(path)}`
       );
     }
   }
@@ -96,7 +96,7 @@ async function locate(
 ): Promise<{ directory: string; target: string; temporary: string }> {
   if (!/^[A-Za-z0-9]{1,64}$/.test(options.unique)) {
     throw new ManagedWriteError(
-      '임시 파일 이름에는 영문과 숫자만 쓸 수 있습니다.'
+      '임시 파일 이름에는 영문과 숫자만 사용할 수 있습니다.'
     );
   }
   const names = checkRelativePath(path);
@@ -121,7 +121,7 @@ export async function writeManagedFile(
   // 기능 ID 가 경로를 벗어나는 값이면 여기서 RangeError
   if (generated.path !== generatedFile(generated.featureId)) {
     throw new ManagedWriteError(
-      `생성 파일의 경로가 기능 ID 와 맞지 않습니다: ${generated.path}`
+      `생성 파일의 경로가 기능 ID와 맞지 않습니다: ${generated.path}`
     );
   }
   const { target, temporary } = await locate(fs, generated.path, options);

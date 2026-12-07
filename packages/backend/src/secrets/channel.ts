@@ -17,7 +17,7 @@ export type SecretRequest =
 function broken(): never {
   throw new IrisBoxError(
     'config',
-    '비밀값 저장소의 답이 올바르지 않습니다. 앱을 다시 시작해 주세요.'
+    '비밀값 저장소의 응답이 올바르지 않습니다. 앱을 다시 시작해 주세요.'
   );
 }
 

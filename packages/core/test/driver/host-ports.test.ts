@@ -49,7 +49,7 @@ it('canListen: 비어 있으면 true, 다른 것이 듣고 있으면 false, 열 
   await assert.rejects(canListen('192.0.2.1', port));
 });
 
-it('isAutoPort: 값이 없음 · 앱이 적은 것 · 예전 판이 적은 3000 은 앱이 고른 포트, 그 밖은 사용자가 정한 것', () => {
+it('isAutoPort: 값이 없음 · 앱이 적은 것 · 예전 판이 적은 3000은 앱이 고른 포트, 그 밖은 사용자가 정한 것', () => {
   assert.equal(isAutoPort({}, 'IRIS_BOX_PORT'), true);
   assert.equal(
     isAutoPort(
@@ -81,22 +81,22 @@ it('portOf: 값이 없으면 fallback, 포트 번호가 아니면 IrisBoxError(c
   for (const bad of ['abc', '0', '70000', '80.5'])
     assert.throws(
       () => portOf({ IRIS_BOX_PORT: bad }, IRIS),
-      isCli(/IRIS_BOX_PORT 은\(는\) 1~65535/)
+      isCli(/IRIS_BOX_PORT은\(는\) 1~65535/)
     );
 });
 
-it('portBusyText: 포트와 바꾸는 방법을 알려 준다 (CLI 의 Iris-EX 는 init --port, 그 밖은 설정 파일의 줄)', () => {
+it('portBusyText: 포트와 바꾸는 방법을 알려 준다 (CLI의 Iris-EX는 init --port, 그 밖은 설정 파일의 줄)', () => {
   assert.equal(
     portBusyText(IRIS, 3100, '/h/.env', 'cli'),
-    '포트 3100(Iris-EX)를 이 컴퓨터의 다른 프로그램이 쓰고 있어 켤 수 없습니다. 직접 정한 번호라 바꾸지 않았습니다. 그 프로그램을 끄거나, `iris-box init --port auto` 로 빈 포트를 자동으로 고르게 하거나, `iris-box init --port <다른 번호>` 로 바꾸세요.'
+    '포트 3100(Iris-EX)를 이 컴퓨터의 다른 프로그램이 사용 중이어서 시작할 수 없습니다. 직접 지정한 번호라 변경하지 않았습니다. 그 프로그램을 종료하거나, `iris-box init --port auto`로 빈 포트를 자동으로 선택하게 하거나, `iris-box init --port <다른 번호>`로 변경하세요.'
   );
   assert.match(
     portBusyText(IRIS, 3100, '/h/.env', 'app'),
-    /설정 파일 \/h\/\.env 에서 IRIS_BOX_PORT 줄을 지우면 빈 포트를 자동으로 고릅니다/
+    /설정 파일 \/h\/\.env에서 IRIS_BOX_PORT 줄을 삭제하면 빈 포트를 자동으로 선택합니다/
   );
   assert.match(
     portBusyText(QMP, 5000, '/h/.env', 'cli'),
-    /포트 5000\(VM 제어\(QMP\)\).*IRIS_BOX_VM_QMP_PORT 줄을 지우면/
+    /포트 5000\(VM 제어\(QMP\)\).*IRIS_BOX_VM_QMP_PORT 줄을 삭제하면/
   );
 });
 
@@ -126,7 +126,7 @@ it('portStates · portDetail: 점검 한 줄 (아직 없음 · 비어 있음 · 
   assert.equal(portDetail(busy, false, '/h/.env', 'cli').level, 'warn');
   assert.match(
     portDetail(busy, false, '/h/.env', 'cli').detail,
-    /포트 3100\(Iris-EX\)를 이 컴퓨터의 다른 프로그램이 쓰고 있어/
+    /포트 3100\(Iris-EX\)를 이 컴퓨터의 다른 프로그램이 사용 중이어서/
   );
   // 우리 안드로이드가 켜져 있어 그 포트를 쓰는 것은 괜찮다
   assert.deepEqual(portDetail(busy, true, '/h/.env', 'cli'), {
@@ -137,19 +137,19 @@ it('portStates · portDetail: 점검 한 줄 (아직 없음 · 비어 있음 · 
   const [none] = await portStates({}, [IRIS], ports);
   assert.deepEqual(portDetail(none!, false, '/h/.env', 'app'), {
     level: 'ok',
-    detail: '처음 켤 때 127.0.0.1 의 빈 포트를 골라 설정에 적습니다.',
+    detail: '처음 시작할 때 127.0.0.1의 빈 포트를 선택해 설정에 저장합니다.',
   });
   const [legacy] = await portStates({ IRIS_BOX_PORT: '3000' }, [IRIS], ports);
   assert.deepEqual(portDetail(legacy!, false, '/h/.env', 'app'), {
     level: 'ok',
     detail:
-      '127.0.0.1:3000 를 지금 다른 프로그램이 쓰고 있어 켤 때 빈 포트로 바꿉니다 (설정에 적고 접속 주소도 함께 바뀝니다).',
+      '127.0.0.1:3000를 현재 다른 프로그램이 사용 중이어서 시작할 때 빈 포트로 변경합니다 (설정에 저장하며 접속 주소도 함께 바뀝니다).',
   });
   ports.busy.clear();
   const [mine] = await portStates({ IRIS_BOX_PORT: '3000' }, [IRIS], ports);
   assert.equal(
     portDetail(mine!, false, '/h/.env', 'app').detail,
-    '127.0.0.1:3000 (자동으로 고른 포트)'
+    '127.0.0.1:3000 (자동 선택된 포트)'
   );
 });
 
@@ -192,7 +192,7 @@ it('ensureHostPorts: 처음이면 빈 포트를 받아 적고, 다음에는 그�
   );
   assert.equal(
     portChangeText(first.changes[0]!),
-    'Iris-EX 포트로 127.0.0.1:41000 를 골랐습니다.'
+    'Iris-EX 포트로 127.0.0.1:41000를 선택했습니다.'
   );
 
   // 다음 켜기: 비어 있으면 그대로 (파일을 다시 쓰지 않는다)
@@ -208,7 +208,7 @@ it('ensureHostPorts: 처음이면 빈 포트를 받아 적고, 다음에는 그�
   assert.equal(readFileSync(file, 'utf8'), `${written}# 그대로\n`);
 });
 
-it('ensureHostPorts: 앱이 고른 포트(예전 판의 3000 포함)를 다른 프로그램이 쓰고 있으면 새 빈 포트로 바꿔 적는다', async () => {
+it('ensureHostPorts: 앱이 고른 포트(예전 판의 3000 포함)를 다른 프로그램이 사용 중이면 새 빈 포트로 바꿔 적는다', async () => {
   const sys = fakeSys();
   // 받은 첫 번호도 이미 다른 프로그램이 가져갔으면 다시 받는다
   const ports = fakePorts([3000, 41000], [41000, 41005]);
@@ -223,7 +223,7 @@ it('ensureHostPorts: 앱이 고른 포트(예전 판의 3000 포함)를 다른 �
   assert.equal(config[AUTO_PORTS_KEY], 'IRIS_BOX_PORT');
   assert.equal(
     portChangeText(changes[0]!),
-    '포트 3000(Iris-EX)를 다른 프로그램이 쓰고 있어 41005 로 바꿨습니다.'
+    '포트 3000(Iris-EX)를 다른 프로그램이 사용 중이어서 41005로 변경했습니다.'
   );
 
   // 예전 판의 3000 이 비어 있으면 그대로 쓰되, 앱이 고른 것으로 목록에 남긴다 (나중에 목록 키가 생겨도 직접 정한 값이 되지 않게)
@@ -274,11 +274,11 @@ it('ensureHostPorts: 빈 포트를 끝내 받지 못하면 IrisBoxError', async 
   const always = fakePorts([41000], Array(20).fill(41000));
   await assert.rejects(
     ensureHostPorts(sys.home, {}, [IRIS], always, 'cli'),
-    isCli(/Iris-EX 에 쓸 빈 포트를 찾지 못했습니다/)
+    isCli(/Iris-EX에 사용할 빈 포트를 찾지 못했습니다/)
   );
 });
 
-it('setUserPort: 번호는 직접 정한 값으로, undefined 는 지워서 다음 켜기에 고르게. 둘 다 앱이 고른 목록에서 뺀다', () => {
+it('setUserPort: 번호는 직접 정한 값으로, undefined는 지워서 다음 켜기에 고르게. 둘 다 앱이 고른 목록에서 뺀다', () => {
   const sys = fakeSys();
   const file = join(sys.home, '.env');
   writeConfig(
@@ -299,7 +299,7 @@ it('setUserPort: 번호는 직접 정한 값으로, undefined 는 지워서 다�
   assert.match(readFileSync(file, 'utf8'), /^IRIS_BOX_AUTO_PORTS=$/m);
 });
 
-it('direct: 점검은 포트를 쓰는 것이 우리 컨테이너인지 보고, 켜기는 꺼져 있을 때만 포트를 확인해 고른 것을 compose 가 읽을 설정에 적는다', async () => {
+it('direct: 점검은 포트를 쓰는 것이 우리 컨테이너인지 보고, 켜기는 꺼져 있을 때만 포트를 확인해 고른 것을 compose가 읽을 설정에 적는다', async () => {
   const answer = (running: string) =>
     fakeSys({
       capture: (_c, args) => (args[0] === 'inspect' ? ok(running) : null),
@@ -329,7 +329,7 @@ it('direct: 점검은 포트를 쓰는 것이 우리 컨테이너인지 보고, 
   );
   assert.ok(
     off.lines.out.includes(
-      '포트 3000(Iris-EX)를 다른 프로그램이 쓰고 있어 41000 로 바꿨습니다.'
+      '포트 3000(Iris-EX)를 다른 프로그램이 사용 중이어서 41000로 변경했습니다.'
     )
   );
 

@@ -15,30 +15,30 @@ import type { CliContext } from './index.ts';
 import { vmCommands } from './vm-commands.ts';
 
 export const HELP = `Iris-Box — 카카오톡 봇 환경(안드로이드 + Iris-EX)을 명령 하나로
-시제품: 아래 명령은 binder 가 있는 Linux 호스트용입니다. 확인된 범위는 docs/VERIFICATION.md 에 있습니다.
+시제품: 아래 명령은 binder가 있는 Linux 호스트용입니다. 확인된 범위는 docs/VERIFICATION.md에 있습니다.
 
-  iris-box doctor                이 컴퓨터에서 돌릴 수 있는지 확인
-  iris-box accel [enable]        가상화 가속(KVM·WHPX·HVF) 상태 / Windows 에서 켜기 (관리자 권한 창이 뜹니다)
+  iris-box doctor                이 컴퓨터에서 실행할 수 있는지 확인
+  iris-box accel [enable]        가상화 가속(KVM·WHPX·HVF) 상태 / Windows에서 켜기 (관리자 권한 창이 뜹니다)
   iris-box init                  설정과 접속 토큰 만들기 (~/.iris-box)
-  iris-box init --tcp-control    Windows 의 vm 제어 채널(127.0.0.1 TCP, 인증 없음) 허용 — 혼자 쓰는 PC 에서만 (거두기: --no-tcp-control)
-  iris-box init --port <번호|auto>  Iris-EX 포트를 직접 정하기 / auto: 켤 때 빈 포트를 자동으로 고르기 (기본)
-  iris-box build [Iris-EX.apk]   이미지 만들기 (APK 를 주지 않으면 고정한 판을 받아 SHA-256 확인)
-  iris-box up | down | restart   안드로이드 컨테이너 켜기 / 끄기 / 다시 켜기
+  iris-box init --tcp-control    Windows의 vm 제어 채널(127.0.0.1 TCP, 인증 없음) 허용 — 혼자 사용하는 PC에서만 (해제: --no-tcp-control)
+  iris-box init --port <번호|auto>  Iris-EX 포트를 직접 지정 / auto: 시작할 때 빈 포트 자동 선택 (기본)
+  iris-box build [Iris-EX.apk]   이미지 만들기 (APK를 지정하지 않으면 고정 버전을 다운로드해 SHA-256 확인)
+  iris-box up | down | restart   안드로이드 컨테이너 시작 / 중지 / 다시 시작
   iris-box status                부팅·카카오톡·Iris-EX 상태
-  iris-box install-kakao <apk…>  카카오톡 APK 설치 (여러 파일이면 분할 APK 로 설치)
+  iris-box install-kakao <apk…>  카카오톡 APK 설치 (여러 파일이면 분할 APK로 설치)
   iris-box open                  대시보드 주소 보기
   iris-box token                 접속 토큰 보기
-  iris-box logs [--android] [-f] Iris-EX 로그 (--android 는 logcat, -f 는 새 줄을 이어서 — Ctrl+C 로 끝)
+  iris-box logs [--android] [-f] Iris-EX 로그 (--android는 logcat, -f는 새 줄을 이어서 — Ctrl+C로 종료)
   iris-box shell                 안드로이드 root 셸
-  iris-box screen                안드로이드 화면 보기 (scrcpy 창 — 보는 동안만 adb 를 127.0.0.1 에, Ctrl+C 로 끝)
-  iris-box iris-restart          Iris-EX 만 다시 시작
-  iris-box backup <파일.tar>     로그인 상태 포함 전체 백업 (컨테이너·VM 을 잠시 끕니다)
-  iris-box restore <파일.tar>    백업 되돌리기 (지금 데이터는 지워집니다)
+  iris-box screen                안드로이드 화면 보기 (scrcpy 창 — 보는 동안만 adb를 127.0.0.1에, Ctrl+C로 종료)
+  iris-box iris-restart          Iris-EX만 다시 시작
+  iris-box backup <파일.tar>     로그인 상태 포함 전체 백업 (컨테이너·VM을 잠시 중지합니다)
+  iris-box restore <파일.tar>    백업 복원 (현재 데이터는 삭제됩니다)
   iris-box bot <폴더>            이 환경에 연결된 봇 프로젝트 만들기 (create-node-iris-app)
   iris-box mcp [옵션]            AI 도구용 MCP 서버 (stdio, 기본 읽기 전용 — iris-box mcp --help)
 
-  --driver direct|vm             실행 방식. direct(기본): 이 컴퓨터의 Docker 로 바로 · vm(시제품): 작은 Linux VM 을 QEMU 로 띄워 그 안에서.
-                                 iris-box init --driver vm 으로 정해 두거나 환경변수 IRIS_BOX_DRIVER 로 줄 수 있습니다.
+  --driver direct|vm             실행 방식. direct(기본): 이 컴퓨터의 Docker로 바로 · vm(시제품): 작은 Linux VM을 QEMU로 실행해 그 안에서.
+                                 iris-box init --driver vm으로 지정해 두거나 환경변수 IRIS_BOX_DRIVER로 지정할 수 있습니다.
 `;
 
 /**
@@ -92,7 +92,7 @@ export async function main(
     return 0;
   }
   if (!Object.hasOwn(commands, name)) {
-    sys.err(`모르는 명령입니다: ${name}\n`);
+    sys.err(`알 수 없는 명령입니다: ${name}\n`);
     sys.out(HELP);
     return 1;
   }

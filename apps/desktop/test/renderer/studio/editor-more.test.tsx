@@ -174,7 +174,7 @@ describe('방', () => {
     const { rpc } = await openEditor('인사');
     const p = tab('방');
     segment(p, '어느 방에서', '고른 방만');
-    expect(p.getByText('방을 하나 이상 골라 주세요.')).toBeTruthy();
+    expect(p.getByText('방을 하나 이상 선택해 주세요.')).toBeTruthy();
     // 운영진은 Iris 방 목록에서만 온다 (늦게 도착)
     await p.findByRole('checkbox', { name: /운영진/ });
     fireEvent.change(p.getByRole('searchbox', { name: '방 찾기' }), {
@@ -621,7 +621,7 @@ describe('그 밖의 경우', () => {
     expect(
       within(select).getByRole('option', { name: 'nokey (없음)' })
     ).toBeTruthy();
-    expect(p.getAllByText(/문구 `nokey` 가 없습니다/)).toHaveLength(1);
+    expect(p.getAllByText(/문구 `nokey`가 없습니다/)).toHaveLength(1);
     fireEvent.change(select, { target: { value: 'reply' } });
     const saved = await saveAndGet(r);
     expect(saved.steps[0]).toMatchObject({

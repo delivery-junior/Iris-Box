@@ -76,7 +76,7 @@ it('bindWarning: 이 컴퓨터 밖에서 닿는 주소일 때만 경고', () => 
     assert.equal(bindWarning(bind ? { IRIS_BOX_BIND: bind } : {}), null);
   assert.match(
     bindWarning({ IRIS_BOX_BIND: '0.0.0.0' }) as string,
-    /^IRIS_BOX_BIND=0\.0\.0\.0 — Iris-EX 포트가 이 컴퓨터 밖/
+    /^IRIS_BOX_BIND=0\.0\.0\.0 설정 때문에 Iris-EX 포트가 이 컴퓨터 밖/
   );
   assert.match(
     bindWarning({ IRIS_BOX_BIND: '192.0.2.7' }) as string,
@@ -130,7 +130,7 @@ it('toProbe · vmPhase', () => {
     assert.equal(vmPhase(state), 'starting');
 });
 
-it('direct: probe 는 doctor 와 같은 점검 + 열린 주소 경고, endpoints 는 늘 127.0.0.1 로 안내', async () => {
+it('direct: probe는 doctor와 같은 점검 + 열린 주소 경고, endpoints는 늘 127.0.0.1로 안내', async () => {
   const sys = fakeSys();
   const d = createDirectRuntime(sys, sys.home, { ports: fakePorts() });
   assert.equal(d.id, 'direct');
@@ -146,7 +146,7 @@ it('direct: probe 는 doctor 와 같은 점검 + 열린 주소 경고, endpoints
   assert.deepEqual(await d.endpoints(), { irisUrl: 'http://127.0.0.1:3100' });
 });
 
-it('direct: prepare 는 이미지를 만든다 (고정 해시로 받은 APK), 실패하면 한 줄 오류', async () => {
+it('direct: prepare는 이미지를 만든다 (고정 해시로 받은 APK), 실패하면 한 줄 오류', async () => {
   const sys = fakeSys({
     fetch: async () => new Response('APK', { status: 200 }),
   });
@@ -175,7 +175,7 @@ it('direct: prepare 는 이미지를 만든다 (고정 해시로 받은 APK), �
   );
 });
 
-it('direct: up 은 켜져 있으면 아무것도 안 하고, 꺼져 있으면 켜고 토큰을 넣는다. 0.0.0.0 이면 경고', async () => {
+it('direct: up은 켜져 있으면 아무것도 안 하고, 꺼져 있으면 켜고 토큰을 넣는다. 0.0.0.0이면 경고', async () => {
   const on = fakeSys();
   writeConfig(on);
   await createDirectRuntime(on, on.home).up();
@@ -202,11 +202,11 @@ it('direct: up 은 켜져 있으면 아무것도 안 하고, 꺼져 있으면 �
   writeConfig(broken);
   await assert.rejects(
     createDirectRuntime(broken, broken.home, { ports }).up(),
-    isCli(/컨테이너를 켜지 못했습니다/)
+    isCli(/컨테이너를 시작하지 못했습니다/)
   );
 });
 
-it('direct: down 은 정상 종료를 요청하고, docker 가 실패하면 한 줄 오류', async () => {
+it('direct: down은 정상 종료를 요청하고, docker가 실패하면 한 줄 오류', async () => {
   const sys = fakeSys();
   writeConfig(sys);
   await createDirectRuntime(sys, sys.home).down();
@@ -215,7 +215,7 @@ it('direct: down 은 정상 종료를 요청하고, docker 가 실패하면 한 
   writeConfig(failing);
   await assert.rejects(
     createDirectRuntime(failing, failing.home).down(),
-    isCli(/끄지 못했습니다 \(docker compose stop 종료 코드 3\)/)
+    isCli(/중지하지 못했습니다 \(docker compose stop 종료 코드 3\)/)
   );
 });
 
@@ -300,7 +300,7 @@ it('direct: android · installApk · logs · backup · restore', async () => {
   // backup: 켜진 컨테이너가 끝내 꺼지지 않으면 묶지 않는다
   await assert.rejects(
     d.backup(join(sys.base, 'b.tar')),
-    isCli(/끄지 못해 백업하지 않았습니다/)
+    isCli(/중지하지 못해 백업하지 않았습니다/)
   );
 
   const box = fakeSys({
@@ -333,7 +333,7 @@ it('direct: android · installApk · logs · backup · restore', async () => {
   ]);
   await assert.rejects(
     r.restore(join(box.base, 'none.tar')),
-    isCli(/되돌릴 백업 파일을 지정하세요/)
+    isCli(/복원할 백업 파일을 지정하세요/)
   );
 });
 
@@ -352,7 +352,7 @@ function runningVm(run: Parameters<typeof execAgent>[0], opts = {}) {
   };
 }
 
-it('vm: probe 는 고른 가속 방식을 알려 준다 (모르는 값·지원하지 않는 환경은 없음)', async () => {
+it('vm: probe는 고른 가속 방식을 알려 준다 (알 수 없는 값·지원하지 않는 환경은 없음)', async () => {
   const sys = vmSys();
   const v = createVmRuntime(sys, sys.home, {
     pingTimeoutMs: 5,
@@ -373,7 +373,7 @@ it('vm: probe 는 고른 가속 방식을 알려 준다 (모르는 값·지원�
   assert.equal('accelerator' in p, false);
 });
 
-it('vm: prepare · up · down 은 드라이버의 같은 흐름을 쓴다', async () => {
+it('vm: prepare · up · down은 드라이버의 같은 흐름을 쓴다', async () => {
   // QEMU 는 끝나지 않는 것처럼 보이고(가짜), QMP 의 quit 에 답한 뒤 강제로 끝낸다
   // 게스트가 적는 진행 상태: 이미지 받기(두 번 읽음) → 이미지 만들기 → 안드로이드 켜기 → 켜짐
   const states = [
@@ -433,7 +433,7 @@ it('vm: prepare · up · down 은 드라이버의 같은 흐름을 쓴다', asyn
   assert.deepEqual(await v.endpoints(), { irisUrl: 'http://127.0.0.1:41000' });
 });
 
-it('vmBootProgress: 게스트 상태마다 단계와 쉬운 글, 1분이 넘으면 몇 분째인지. 남은 양은 알 수 없어 fraction 이 없다', () => {
+it('vmBootProgress: 게스트 상태마다 단계와 쉬운 글, 1분이 넘으면 몇 분째인지. 남은 양은 알 수 없어 fraction이 없다', () => {
   assert.deepEqual(vmBootProgress('booting', 0), {
     step: 'boot-guest',
     message: '게스트 부팅 중',
@@ -443,7 +443,7 @@ it('vmBootProgress: 게스트 상태마다 단계와 쉬운 글, 1분이 넘으�
   assert.equal(pulling.step, 'pull-android');
   assert.match(
     pulling.message,
-    /^안드로이드 이미지를 받는 중 \(처음 한 번, 약 0\.87GB/
+    /^안드로이드 이미지를 다운로드하는 중 \(처음 한 번, 약 0\.87GB/
   );
   assert.equal('fraction' in pulling, false);
   assert.match(
@@ -452,13 +452,13 @@ it('vmBootProgress: 게스트 상태마다 단계와 쉬운 글, 1분이 넘으�
   );
   assert.deepEqual(vmBootProgress('building', 60_000), {
     step: 'build-android',
-    message: '안드로이드 이미지에 Iris-EX 를 얹는 중 · 1분째',
+    message: '안드로이드 이미지에 Iris-EX를 추가하는 중 · 1분째',
   });
-  assert.equal(vmBootProgress('starting', 0).message, '안드로이드 켜는 중');
+  assert.equal(vmBootProgress('starting', 0).message, '안드로이드 시작 중');
   assert.equal(vmBootProgress('restarting', 0).step, 'boot-android');
 });
 
-it('vm: up 은 게스트가 오류를 적거나, VM 이 꺼지거나, 너무 오래 걸리면 쉬운 글로 실패한다', async () => {
+it('vm: up은 게스트가 오류를 적거나, VM이 꺼지거나, 너무 오래 걸리면 쉬운 글로 실패한다', async () => {
   const make = (
     state: () => string,
     alive?: (pid: number, n: number) => boolean
@@ -481,13 +481,15 @@ it('vm: up 은 게스트가 오류를 적거나, VM 이 꺼지거나, 너무 오
   };
   await assert.rejects(
     make(() => 'error: could not pull docker.io/redroid/redroid:14').v.up(),
-    isCli(/^안드로이드를 켜지 못했습니다: could not pull docker\.io/)
+    isCli(/^안드로이드를 시작하지 못했습니다: could not pull docker\.io/)
   );
   const slow = make(() => 'pulling x');
   const seen: string[] = [];
   await assert.rejects(
     slow.v.up((p) => seen.push(p.message)),
-    isCli(/^2분을 기다렸지만 안드로이드가 켜지지 않았습니다\. 로그 보기로/)
+    isCli(
+      /^2분 동안 기다렸지만 안드로이드가 시작되지 않았습니다\. 로그 보기에서/
+    )
   );
   // 몇 분째인지가 바뀌면 다시 알린다 (0초 · 30초 · 1분)
   assert.equal(seen.filter((m) => m.startsWith('안드로이드 이미지')).length, 2);
@@ -503,7 +505,7 @@ it('vm: up 은 게스트가 오류를 적거나, VM 이 꺼지거나, 너무 오
   );
   await assert.rejects(
     died.v.up(),
-    isCli(/^안드로이드를 켜는 중에 VM 이 꺼졌습니다/)
+    isCli(/^안드로이드를 시작하는 중에 VM이 종료되었습니다/)
   );
 });
 
@@ -586,10 +588,10 @@ it('vm: android · installApk · logs · backup · restore', async () => {
 
   // backup · restore 는 드라이버의 것을 부른다 (자세한 경우는 vm-backup.test.ts)
   await assert.rejects(v.backup('/x.tar'), isCli(/data\.qcow2/));
-  await assert.rejects(v.restore('/x.tar'), isCli(/되돌릴 백업 파일/));
+  await assert.rejects(v.restore('/x.tar'), isCli(/복원할 백업 파일/));
 });
 
-it('logs follow: direct·vm 모두 새 줄을 이어서 (멈추면 끝), vm 은 게스트 콘솔도', async () => {
+it('logs follow: direct·vm 모두 새 줄을 이어서 (멈추면 끝), vm은 게스트 콘솔도', async () => {
   // direct: 두 번째 물음에서 멈춘다
   const stop = new AbortController();
   let polls = 0;
@@ -628,7 +630,7 @@ it('logs follow: direct·vm 모두 새 줄을 이어서 (멈추면 끝), vm 은 
       .logs('iris-ex', new AbortController().signal, { follow: true })
       [Symbol.asyncIterator]()
       .next(),
-    isCli(/컨테이너가 꺼져 있습니다/)
+    isCli(/컨테이너가 중지되어 있습니다/)
   );
 
   // vm: 안드로이드 쪽은 게스트 에이전트로 같은 스크립트를, 콘솔은 호스트 파일을
@@ -664,7 +666,7 @@ it('logs follow: direct·vm 모두 새 줄을 이어서 (멈추면 끝), vm 은 
   ]);
 });
 
-it('createRuntimeDrivers: direct 가 되면 direct, 아니면 vm, 둘 다 안 되면 없음 — 점검 결과는 늘 둘 다', async () => {
+it('createRuntimeDrivers: direct가 되면 direct, 아니면 vm, 둘 다 안 되면 없음 — 점검 결과는 늘 둘 다', async () => {
   const both = vmSys();
   const a = createRuntimeDrivers(both, both.home);
   const pickA = await a.selector.select();
@@ -713,7 +715,7 @@ it('createRuntimeDrivers: 제어 채널 허용을 다루고, 안내 글은 앱�
   )!;
   const line = probe.checks.find((c) => c.title === '제어 채널')!;
   assert.equal(line.level, 'fail');
-  assert.match(line.detail!, /앱의 "제어 채널" 칸/);
+  assert.match(line.detail!, /앱의 "제어 채널" 항목/);
   assert.equal(probe.usable, false);
 
   assert.deepEqual(await drivers.controlChannel.set(true), {

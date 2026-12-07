@@ -37,7 +37,7 @@ const redirectToAot = () => ({
   json: {},
 });
 
-test('넘겨주기(3xx)를 따라가지 않는다 — 허용 경로가 /aot 로 넘겨도 /aot 요청은 0건 (http, https 고정)', async () => {
+test('넘겨주기(3xx)를 따라가지 않는다 — 허용 경로가 /aot로 넘겨도 /aot 요청은 0건 (http, https 고정)', async () => {
   for (const options of [{}, { tls: cert }]) {
     const fake = await fakeIris({
       ...options,
@@ -78,7 +78,7 @@ test('넘겨주기(3xx)를 따라가지 않는다 — 허용 경로가 /aot 로 
   assert.deepEqual([health, seen], [false, ['/healthz manual']]);
 });
 
-test('waitFor: match 가 던지면 그 오류로 reject 하고 연결을 닫는다', async () => {
+test('waitFor: match가 던지면 그 오류로 reject 하고 연결을 닫는다', async () => {
   const fake = await fakeIris({ routes: defaultRoutes() });
   const c = createIrisClient({
     url: fake.url,
@@ -86,7 +86,7 @@ test('waitFor: match 가 던지면 그 오류로 reject 하고 연결을 닫는�
     fetch: globalThis.fetch,
     WebSocket: globalThis.WebSocket,
   });
-  const boom = new TypeError('match 의 버그');
+  const boom = new TypeError('match의 버그');
   const p = c.waitFor(
     () => {
       throw boom;
@@ -101,7 +101,7 @@ test('waitFor: match 가 던지면 그 오류로 reject 하고 연결을 닫는�
   assert.equal(fake.wsClients, 0);
 });
 
-test('ID 는 부호 있는 64비트 범위 안이어야 한다 (요청 전에 input 오류)', async () => {
+test('ID는 부호 있는 64비트 범위 안이어야 한다 (요청 전에 input 오류)', async () => {
   const fake = await fakeIris({
     routes: defaultRoutes({
       'GET /room/-9223372036854775808/members': () => ({ json: {} }),
@@ -120,7 +120,7 @@ test('ID 는 부호 있는 64비트 범위 안이어야 한다 (요청 전에 in
   assert.equal(fake.requests.length, n);
 });
 
-test('asIrisFrame: json 이 객체인 것만 프레임, json 의 값은 문자열이나 null 로', () => {
+test('asIrisFrame: json이 객체인 것만 프레임, json의 값은 문자열이나 null로', () => {
   assert.equal(asIrisFrame(null), null);
   assert.equal(asIrisFrame([]), null);
   assert.equal(asIrisFrame({ msg: 'x' }), null);
@@ -148,7 +148,7 @@ test('asIrisFrame: json 이 객체인 것만 프레임, json 의 값은 문자�
   assert.deepEqual(asIrisFrame(f), f);
 });
 
-test('messages · deleted · subscribe 는 프레임 모양이 아닌 것을 건너뛰고 64비트 ID 를 문자열로 준다', async () => {
+test('messages · deleted · subscribe는 프레임 모양이 아닌 것을 건너뛰고 64비트 ID를 문자열로 준다', async () => {
   const fake = await fakeIris({
     routes: defaultRoutes({
       [`GET /chat/${ROOM}/messages`]: () => ({

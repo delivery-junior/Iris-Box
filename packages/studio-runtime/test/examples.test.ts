@@ -122,7 +122,7 @@ describe('예제 2 — 명령 + 인자 → HTTP → 카드 (lookup-score)', () =
     ]);
   });
 
-  it('인자가 없으면 node-iris 의 @HasParam 이 막는다', async () => {
+  it('인자가 없으면 node-iris의 @HasParam이 막는다', async () => {
     const h = await harness();
     const { lookupScore: Controller } = generated(h.runtime);
     const sent: Sent[] = [];
@@ -130,7 +130,7 @@ describe('예제 2 — 명령 + 인자 → HTTP → 카드 (lookup-score)', () =
     expect(h.env.requests).toEqual([]);
   });
 
-  it('꺼진 방에서는 @HasRole(F.isEnabledIn) 이 조용히 막는다', async () => {
+  it('꺼진 방에서는 @HasRole(F.isEnabledIn)이 조용히 막는다', async () => {
     const h = await harness();
     const { lookupScore: Controller } = generated(h.runtime);
     const sent: Sent[] = [];
@@ -156,7 +156,7 @@ describe('예제 2 — 명령 + 인자 → HTTP → 카드 (lookup-score)', () =
     expect(h.env.cardCalls).toEqual([]);
   });
 
-  it('HTTP 가 실패하면 onError 문구. 오류에 비밀값이 섞여도 로그·기록에 나오지 않는다', async () => {
+  it('HTTP가 실패하면 onError 문구. 오류에 비밀값이 섞여도 로그·기록에 나오지 않는다', async () => {
     const h = await harness({ ipc: true });
     const { lookupScore: Controller } = generated(h.runtime);
     const sent: Sent[] = [];
@@ -165,7 +165,7 @@ describe('예제 2 — 명령 + 인자 → HTTP → 카드 (lookup-score)', () =
     };
     await new Controller().run(message(sent, '/점수 홍길동'));
     expect(sent.map((s) => s.text)).toEqual([
-      '조회 중 문제가 생겼어요. 잠시 뒤 다시 시도해 주세요.',
+      '조회 중 문제가 생겼어요. 잠시 후 다시 시도해 주세요.',
     ]);
     const everything = JSON.stringify(h.ipc?.sent);
     expect(everything).toContain('거절됨: [비밀값]');
@@ -246,7 +246,7 @@ describe('예제 2 — 명령 + 인자 → HTTP → 카드 (lookup-score)', () =
 });
 
 describe('예제 3 — 정해진 시각 공지 (morning-notice)', () => {
-  it('평일 09:00 에 목록의 방으로 한 번만 보낸다 (같은 분에 두 번 보내지 않는다)', async () => {
+  it('평일 09:00에 목록의 방으로 한 번만 보낸다 (같은 분에 두 번 보내지 않는다)', async () => {
     const h = await harness();
     const { morningNotice: Controller } = generated(h.runtime);
     await new Controller().tick();
@@ -375,7 +375,7 @@ describe('예제 4 — 입장 환영 (welcome)', () => {
   });
 });
 
-describe('내용만 바꾼 JSON 은 다시 시작하지 않고 반영된다', () => {
+describe('내용만 바꾼 JSON은 다시 시작하지 않고 반영된다', () => {
   it('reload 뒤 다음 메시지부터 새 문구 · 새 키워드', async () => {
     const h = await harness();
     const { hello } = generated(h.runtime);

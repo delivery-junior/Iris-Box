@@ -160,12 +160,12 @@ export function createIrisClient({
       });
     } catch (e) {
       throw new IrisError(
-        `Iris-EX 에 연결하지 못했습니다 (${base.origin}): ${errorName(e) === 'TimeoutError' ? '시간 초과' : errorMessage(e)}`
+        `Iris-EX에 연결하지 못했습니다 (${base.origin}): ${errorName(e) === 'TimeoutError' ? '시간 초과' : errorMessage(e)}`
       );
     }
     if (res.status === 401)
       throw new IrisError(
-        'Iris-EX 가 토큰을 거절했습니다 (401). 토큰 설정을 확인하세요.'
+        'Iris-EX가 토큰을 거절했습니다 (401). 토큰 설정을 확인하세요.'
       );
     const text = await res.text();
     if (!res.ok)
@@ -173,7 +173,7 @@ export function createIrisClient({
     try {
       return parseJsonLossless(text);
     } catch {
-      throw new IrisError('Iris-EX 응답이 JSON 이 아닙니다');
+      throw new IrisError('Iris-EX 응답이 JSON이 아닙니다');
     }
   }
 
@@ -285,7 +285,7 @@ export function createIrisClient({
         // 이미 열렸으면 아무 일도 없다
         notOpen(
           err ??
-            new IrisError('Iris-EX WebSocket(/ws) 이 열리기 전에 닫았습니다')
+            new IrisError('Iris-EX WebSocket(/ws)이 열리기 전에 닫았습니다')
         );
       };
       ws.onopen = () => markOpen();

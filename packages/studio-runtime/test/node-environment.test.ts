@@ -119,7 +119,7 @@ describe('guardedLookup — 풀어 나온 주소를 모두 검사한 뒤에만 �
     expect((error as Error).message).toBe('사설망');
   });
 
-  it('통과하면 all 이면 목록, 아니면 첫 주소', async () => {
+  it('통과하면 all이면 목록, 아니면 첫 주소', async () => {
     const list = [{ address: '8.8.8.8', family: 4 }];
     expect(await run(resolver(list), true)).toEqual([null, list]);
     expect(await run(resolver(list), false)).toEqual([null, '8.8.8.8', 4]);
@@ -131,7 +131,7 @@ describe('guardedLookup — 풀어 나온 주소를 모두 검사한 뒤에만 �
   });
 });
 
-describe('sendRequest — 127.0.0.1 의 시험 서버', () => {
+describe('sendRequest — 127.0.0.1의 시험 서버', () => {
   let server: Server | null = null;
   afterEach(() => {
     server?.closeAllConnections();
@@ -161,7 +161,7 @@ describe('sendRequest — 127.0.0.1 의 시험 서버', () => {
     ...extra,
   });
 
-  it('응답 코드와 본문을 돌려준다 (POST 본문과 헤더를 보내고, Host 는 바꾸지 못한다)', async () => {
+  it('응답 코드와 본문을 돌려준다 (POST 본문과 헤더를 보내고, Host는 바꾸지 못한다)', async () => {
     const base = await serve((req, res) => {
       let body = '';
       req.on('data', (c: Buffer) => (body += c.toString()));
@@ -188,7 +188,7 @@ describe('sendRequest — 127.0.0.1 의 시험 서버', () => {
     });
   });
 
-  it('주소가 IP 면 연결 전에 검사한다', async () => {
+  it('주소가 IP면 연결 전에 검사한다', async () => {
     await expect(
       sendRequest(request('http://10.0.0.1/'), () => '사설망')
     ).rejects.toThrow('사설망');
@@ -199,7 +199,7 @@ describe('sendRequest — 127.0.0.1 의 시험 서버', () => {
     ).rejects.toThrow('루프백');
   });
 
-  it('이름이면 풀어 나온 주소를 검사한다 (https 도 같다)', async () => {
+  it('이름이면 풀어 나온 주소를 검사한다 (https도 같다)', async () => {
     await expect(
       sendRequest(request('https://localhost:1/'), () => '막음')
     ).rejects.toThrow('막음');
@@ -244,7 +244,7 @@ describe('sendRequest — 127.0.0.1 의 시험 서버', () => {
 });
 
 describe('kakaoLinkCards', () => {
-  it('방 이름 정확히, 채팅방에서만 찾는다. http:// 는 떼고 토큰·지문을 넘긴다', async () => {
+  it('방 이름 정확히, 채팅방에서만 찾는다. http://는 떼고 토큰·지문을 넘긴다', async () => {
     const made: unknown[][] = [];
     const sends: unknown[][] = [];
     class FakeLink {
@@ -279,7 +279,7 @@ describe('kakaoLinkCards', () => {
     ]);
   });
 
-  it('기본은 node-iris 의 KakaoLink (만들기만 하고 보내지 않는다)', () => {
+  it('기본은 node-iris의 KakaoLink (만들기만 하고 보내지 않는다)', () => {
     const cards = kakaoLinkCards({
       irisUrl: 'https://10.0.0.2:3000',
       appKey: 'key',
@@ -315,8 +315,8 @@ function fakeProcess(env: Record<string, string | undefined>, withSend = true) {
   return { proc, listeners, sent, exits };
 }
 
-describe('processIpc — IRIS_BOX_STUDIO 가 있을 때만', () => {
-  it('없거나 send 가 없으면 null', () => {
+describe('processIpc — IRIS_BOX_STUDIO가 있을 때만', () => {
+  it('없거나 send가 없으면 null', () => {
     expect(processIpc(fakeProcess({}).proc)).toBeNull();
     expect(
       processIpc(fakeProcess({ [BOT_ENV.managed]: '1' }, false).proc)
@@ -344,7 +344,7 @@ describe('processIpc — IRIS_BOX_STUDIO 가 있을 때만', () => {
 describe('nodeEnvironment', () => {
   afterEach(() => vi.restoreAllMocks());
 
-  it('process 의 값과 Node 의 도구를 잇는다', async () => {
+  it('process의 값과 Node의 도구를 잇는다', async () => {
     const { proc, exits } = fakeProcess({ A: '1' });
     const env = nodeEnvironment(proc);
     expect(Math.abs(env.now() - Date.now())).toBeLessThan(1000);
@@ -415,7 +415,7 @@ describe('nodeEnvironment', () => {
     ]);
   });
 
-  it('IRIS_BOX_STUDIO 가 있으면 IPC 를 쓴다', () => {
+  it('IRIS_BOX_STUDIO가 있으면 IPC를 쓴다', () => {
     const env = nodeEnvironment(fakeProcess({ [BOT_ENV.managed]: '1' }).proc);
     expect(env.ipc).not.toBeNull();
   });

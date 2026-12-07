@@ -46,7 +46,7 @@ describe('Redactor', () => {
     expect(redactor.redact('nothing here')).toBe('nothing here');
   });
 
-  it('JSON 으로 이스케이프된 모양도 가리고 찾는다', () => {
+  it('JSON으로 이스케이프된 모양도 가리고 찾는다', () => {
     const redactor = new Redactor();
     redactor.remember('p"a\\ss');
     expect(redactor.size).toBe(2);
@@ -128,7 +128,7 @@ describe('Logger', () => {
     expect(JSON.stringify(records)).not.toContain(TOKEN);
   });
 
-  it('debug 까지 받을 수 있고, 받는 곳이 던져도 다른 곳과 부른 쪽은 계속한다', () => {
+  it('debug까지 받을 수 있고, 받는 곳이 던져도 다른 곳과 부른 쪽은 계속한다', () => {
     const onSinkError = vi.fn();
     const logger = new Logger({
       clock: () => 1,
@@ -168,7 +168,7 @@ describe('LogHub (화면의 로그 탭)', () => {
     fields: { stack: 'only-in-file' },
   });
 
-  it('최근 줄을 먼저, 이어서 새 줄을 계약의 모양으로 보낸다 (fields 는 빼고)', async () => {
+  it('최근 줄을 먼저, 이어서 새 줄을 계약의 모양으로 보낸다 (fields는 빼고)', async () => {
     const hub = new LogHub(2);
     hub.write(record(1));
     hub.write(record(2));

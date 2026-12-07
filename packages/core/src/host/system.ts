@@ -49,7 +49,7 @@ export function createSystem(proc: ProcessLike, root: string): HostSystem {
       if (r.error)
         throw new IrisBoxError(
           'host',
-          `${cmd} 를 실행하지 못했습니다: ${r.error.message}`
+          `${cmd}를 실행하지 못했습니다: ${r.error.message}`
         );
       return r.status ?? 1;
     },
@@ -101,7 +101,7 @@ export function createSystem(proc: ProcessLike, root: string): HostSystem {
           reject(
             new IrisBoxError(
               'host',
-              `${cmd} 를 실행하지 못했습니다: ${e.message}`
+              `${cmd}를 실행하지 못했습니다: ${e.message}`
             )
           );
         });

@@ -125,7 +125,7 @@ export function planWriteBytes(
 function plan(generated: GeneratedFile, found: ManagedInspection): WritePlan {
   if (found.file !== generated.path) {
     throw new RangeError(
-      `생성 파일의 경로가 기능 ID 와 맞지 않습니다: ${generated.path}`
+      `생성 파일의 경로가 기능 ID와 맞지 않습니다: ${generated.path}`
     );
   }
   const decision = (action: WriteDecision['action']): WriteDecision => ({

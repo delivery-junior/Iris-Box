@@ -67,7 +67,7 @@ const deps = () => ({
 });
 
 describe('IrisService.connection', () => {
-  it('프로필의 주소·토큰·지문을 돌려주고, 토큰이 없으면 넣지 않고, 모르는 프로필은 undefined', async () => {
+  it('프로필의 주소·토큰·지문을 돌려주고, 토큰이 없으면 넣지 않고, 알 수 없는 프로필은 undefined', async () => {
     const log = { debug() {}, info() {}, warn() {}, error() {} };
     const service = new IrisService({
       deps: deps(),
@@ -138,7 +138,7 @@ describe('bot 영역 + iris 영역 (connections: { useExisting: IrisService })',
     return { area, host };
   }
 
-  it('저장된 접속 정보의 주소·토큰이 봇의 환경 변수로 간다', async () => {
+  it('저장된 연결 정보의 주소·토큰이 봇의 환경 변수로 간다', async () => {
     const { area, host } = await start('local');
     expect(area.backend.placeholders).toEqual(['runtime', 'studio']);
     // 빌드는 곧바로 성공으로 끝내고, 봇(node dist/index.js)이 받은 환경을 본다
@@ -154,7 +154,7 @@ describe('bot 영역 + iris 영역 (connections: { useExisting: IrisService })',
     });
   });
 
-  it('모르는 프로필이면 띄우지 않고 config 오류', async () => {
+  it('알 수 없는 프로필이면 띄우지 않고 config 오류', async () => {
     const { area, host } = await start('nope');
     const frame = await area.call('bot.start', { projectId: PROJECT_ID });
     expect(frame).toMatchObject({

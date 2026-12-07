@@ -108,7 +108,7 @@ describe('읽기', () => {
     }
   });
 
-  it('폴더 안의 보통 파일 이름만 (이름 순)', async () => {
+  it('폴더 안의 일반 파일 이름만 (이름 순)', async () => {
     const dir = temp();
     const outside = temp();
     mkdirSync(join(dir, 'studio', 'features', 'sub'), { recursive: true });
@@ -251,7 +251,7 @@ describe('쓰기', () => {
 });
 
 describe('옮기기·지우기', () => {
-  it('보통 파일만 옮기고, 받는 자리에 무엇이 있으면 거절한다', async () => {
+  it('일반 파일만 옮기고, 받는 자리에 무엇이 있으면 거절한다', async () => {
     const dir = temp();
     const outside = temp();
     mkdirSync(join(dir, 'studio', 'features'), { recursive: true });

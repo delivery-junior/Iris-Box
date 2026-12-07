@@ -71,7 +71,7 @@ async function rawTlsServer(
   return `https://127.0.0.1:${(server.address() as AddressInfo).port}`;
 }
 
-test('normalizeFingerprint: 쌍점·대소문자·공백을 맞추고, SHA-256 이 아니면 input 오류', () => {
+test('normalizeFingerprint: 쌍점·대소문자·공백을 맞추고, SHA-256이 아니면 input 오류', () => {
   const hex = cert.fingerprint256.replace(/:/g, '');
   assert.equal(normalizeFingerprint(hex.toLowerCase()), cert.fingerprint256);
   assert.equal(
@@ -87,7 +87,7 @@ test('normalizeFingerprint: 쌍점·대소문자·공백을 맞추고, SHA-256 �
   assert.throws(() => createPinnedTransport('nope'), IrisBoxError);
 });
 
-test('https: 지문이 맞으면 토큰을 헤더로 보내고 64비트 ID 를 지킨다', async () => {
+test('https: 지문이 맞으면 토큰을 헤더로 보내고 64비트 ID를 지킨다', async () => {
   const fake = await tlsIris({ routes: defaultRoutes() });
   assert.match(fake.url, /^https:\/\/127\.0\.0\.1:\d+$/);
   const iris = pinnedClient(
@@ -195,7 +195,7 @@ test('fetch: http 주소·취소·시간 초과·연결 실패·응답 도중 �
   await assert.rejects(t.fetch(new URL(`${cut}/rooms`), init()));
 });
 
-test('wss: 지문이 맞으면 프레임을 받고, ping 에 pong, 바이너리·깨진 것은 건너뜀, 조각난 메시지를 합친다', async () => {
+test('wss: 지문이 맞으면 프레임을 받고, ping에 pong, 바이너리·깨진 것은 건너뜀, 조각난 메시지를 합친다', async () => {
   const fake = await tlsIris();
   const pongs: Buffer[] = [];
   fake.state.onWsData = (d) => {
@@ -296,7 +296,7 @@ test('wss: 서버가 닫거나 끊거나 거절하거나 규약을 어기면 끝
   );
 });
 
-test('wss: Sec-WebSocket-Accept 가 틀린 핸드셰이크는 거절', async () => {
+test('wss: Sec-WebSocket-Accept가 틀린 핸드셰이크는 거절', async () => {
   const url = await rawTlsServer((socket) => {
     socket.write(
       'HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: wrong\r\n\r\n'
@@ -377,8 +377,8 @@ test('createFrameReader: 조각난 헤더, 길이 세 가지, 규약 위반', ()
     [[tooBig], /너무 큽니다/],
     [[wsFrame(Buffer.from('x'), OPCODE.PING, false)], /조각난 제어 프레임/],
     [[wsFrame(Buffer.alloc(126), OPCODE.PING)], /조각난 제어 프레임/],
-    [[wsFrame(Buffer.from('x'), 0x0b)], /모르는 opcode 11/],
-    [[wsFrame(Buffer.from('x'), 3)], /모르는 opcode 3/],
+    [[wsFrame(Buffer.from('x'), 0x0b)], /알 수 없는 opcode 11/],
+    [[wsFrame(Buffer.from('x'), 3)], /알 수 없는 opcode 3/],
     [[wsFrame(Buffer.from('x'), OPCODE.CONTINUATION)], /시작 없는/],
     [
       [
@@ -416,7 +416,7 @@ test('encodeControlFrame: 가린 제어 프레임 (본문 없어도)', () => {
   );
 });
 
-test('https 서버는 진짜 TLS 다 (Node https 로 지문을 확인)', async () => {
+test('https 서버는 진짜 TLS 다 (Node https로 지문을 확인)', async () => {
   const fake = await tlsIris();
   const fp = await new Promise<string>((resolve, reject) => {
     const req = https.get(

@@ -35,23 +35,23 @@ describe('예제는 오류 0', () => {
 describe('S001 — 표의 네 가지 세부', () => {
   it('꼭 있어야 합니다', () => {
     expect(s001(helloWith((f) => delete f.name))).toEqual([
-      ['/name', '`name` 의 값이 올바르지 않습니다. 꼭 있어야 합니다.'],
+      ['/name', '`name`의 값이 올바르지 않습니다. 필수 항목입니다.'],
     ]);
   });
   it('글자여야 합니다', () => {
     expect(s001(helloWith((f) => (f.name = 3)))).toEqual([
-      ['/name', '`name` 의 값이 올바르지 않습니다. 글자여야 합니다.'],
+      ['/name', '`name`의 값이 올바르지 않습니다. 텍스트여야 합니다.'],
     ]);
   });
   it('{n}자 이하여야 합니다 (글자 수는 코드 포인트로 센다)', () => {
     expect(s001(helloWith((f) => (f.name = '가'.repeat(41))))).toEqual([
-      ['/name', '`name` 의 값이 올바르지 않습니다. 40자 이하여야 합니다.'],
+      ['/name', '`name`의 값이 올바르지 않습니다. 40자 이하여야 합니다.'],
     ]);
     expect(s001(helloWith((f) => (f.name = '😀'.repeat(40))))).toEqual([]);
   });
-  it('모르는 항목입니다', () => {
+  it('알 수 없는 항목입니다', () => {
     expect(s001(helloWith((f) => (f.color = 'red')))).toEqual([
-      ['/color', '`color` 의 값이 올바르지 않습니다. 모르는 항목입니다.'],
+      ['/color', '`color`의 값이 올바르지 않습니다. 알 수 없는 항목입니다.'],
     ]);
   });
   it('걸리지 않는 가장 가까운 예: 40자, 있어도 되는 항목', () => {
@@ -71,37 +71,37 @@ describe('S001 — 그 밖의 세부와 세부 없는 문장', () => {
       '파일 전체가 객체가 아님',
       () => {},
       '',
-      '`(전체)` 의 값이 올바르지 않습니다.',
+      '`(전체)`의 값이 올바르지 않습니다.',
     ],
     [
       '글자 수 하한',
       (f) => (f.name = ''),
       '/name',
-      '`name` 의 값이 올바르지 않습니다. 1자 이상이어야 합니다.',
+      '`name`의 값이 올바르지 않습니다. 1자 이상이어야 합니다.',
     ],
     [
       '정수',
       (f) => ((f.guards as Record<string, unknown>[])[0]!.max = 1.5),
       '/guards/0/max',
-      '`guards.0.max` 의 값이 올바르지 않습니다. 정수여야 합니다.',
+      '`guards.0.max`의 값이 올바르지 않습니다. 정수여야 합니다.',
     ],
     [
       '하한',
       (f) => ((f.guards as Record<string, unknown>[])[0]!.max = 0),
       '/guards/0/max',
-      '`guards.0.max` 의 값이 올바르지 않습니다. 1 이상이어야 합니다.',
+      '`guards.0.max`의 값이 올바르지 않습니다. 1 이상이어야 합니다.',
     ],
     [
       '상한',
       (f) => ((f.guards as Record<string, unknown>[])[0]!.max = 1001),
       '/guards/0/max',
-      '`guards.0.max` 의 값이 올바르지 않습니다. 1000 이하여야 합니다.',
+      '`guards.0.max`의 값이 올바르지 않습니다. 1000 이하여야 합니다.',
     ],
     [
       '목록 하한',
       (f) => (f.steps = []),
       '/steps',
-      '`steps` 의 값이 올바르지 않습니다. 1개 이상 있어야 합니다.',
+      '`steps`의 값이 올바르지 않습니다. 1개 이상 있어야 합니다.',
     ],
     [
       '목록 상한',
@@ -111,68 +111,68 @@ describe('S001 — 그 밖의 세부와 세부 없는 문장', () => {
           template: 'reply',
         }))),
       '/steps',
-      '`steps` 의 값이 올바르지 않습니다. 30개 이하여야 합니다.',
+      '`steps`의 값이 올바르지 않습니다. 30개 이하여야 합니다.',
     ],
     [
       '같은 값 두 번',
       (f) =>
         ((f.trigger as Record<string, unknown>).patterns = ['안녕', '안녕']),
       '/trigger/patterns',
-      '`trigger.patterns` 의 값이 올바르지 않습니다. 같은 값이 두 번 있습니다.',
+      '`trigger.patterns`의 값이 올바르지 않습니다. 같은 값이 두 번 있습니다.',
     ],
     [
       '정해진 값 (enum)',
       (f) => ((f.trigger as Record<string, unknown>).match = 'fuzzy'),
       '/trigger/match',
-      '`trigger.match` 의 값이 올바르지 않습니다. 정해진 값 가운데 하나여야 합니다.',
+      '`trigger.match`의 값이 올바르지 않습니다. 정해진 값 중 하나여야 합니다.',
     ],
     [
-      '정해진 값 (모르는 종류)',
+      '정해진 값 (알 수 없는 종류)',
       (f) => ((f.steps as unknown[])[0] = { type: 'dance' }),
       '/steps/0/type',
-      '`steps.0.type` 의 값이 올바르지 않습니다. 정해진 값 가운데 하나여야 합니다.',
+      '`steps.0.type`의 값이 올바르지 않습니다. 정해진 값 중 하나여야 합니다.',
     ],
     [
       '종류 없음',
       (f) => ((f.steps as unknown[])[0] = { template: 'reply' }),
       '/steps/0/type',
-      '`steps.0.type` 의 값이 올바르지 않습니다. 꼭 있어야 합니다.',
+      '`steps.0.type`의 값이 올바르지 않습니다. 필수 항목입니다.',
     ],
     [
       '종류가 있는 묶음인데 객체가 아님',
       (f) => (f.trigger = 'keyword'),
       '/trigger',
-      '`trigger` 의 값이 올바르지 않습니다.',
+      '`trigger`의 값이 올바르지 않습니다.',
     ],
     [
       '모양(pattern)',
       (f) => (f.id = 'Hello'),
       '/id',
-      '`id` 의 값이 올바르지 않습니다.',
+      '`id`의 값이 올바르지 않습니다.',
     ],
     [
       '목록이 아님',
       (f) => (f.guards = {}),
       '/guards',
-      '`guards` 의 값이 올바르지 않습니다.',
+      '`guards`의 값이 올바르지 않습니다.',
     ],
     [
       '객체가 아님',
       (f) => (f.scope = ['enabled']),
       '/scope',
-      '`scope` 의 값이 올바르지 않습니다.',
+      '`scope`의 값이 올바르지 않습니다.',
     ],
     [
       '참·거짓이 아님',
       (f) => (f.enabledByDefault = 'no'),
       '/enabledByDefault',
-      '`enabledByDefault` 의 값이 올바르지 않습니다.',
+      '`enabledByDefault`의 값이 올바르지 않습니다.',
     ],
     [
       '문구 키의 모양',
       (f) => ((f.templates as Record<string, string>).Reply = 'x'),
       '/templates/Reply',
-      '`templates.Reply` 의 값이 올바르지 않습니다.',
+      '`templates.Reply`의 값이 올바르지 않습니다.',
     ],
   ];
   it.each(cases)('%s', (_name, change, path, message) => {
@@ -180,19 +180,19 @@ describe('S001 — 그 밖의 세부와 세부 없는 문장', () => {
     expect(s001(input)).toEqual([[path, message]]);
   });
 
-  it('schemaVersion 이 정수가 아니거나 낮으면 S001', () => {
+  it('schemaVersion이 정수가 아니거나 낮으면 S001', () => {
     for (const v of [0, 1.5, '1'])
       expect(s001(helloWith((f) => (f.schemaVersion = v)))).toEqual([
         [
           '/schemaVersion',
-          '`schemaVersion` 의 값이 올바르지 않습니다. 정해진 값 가운데 하나여야 합니다.',
+          '`schemaVersion`의 값이 올바르지 않습니다. 정해진 값 중 하나여야 합니다.',
         ],
       ]);
   });
 
-  it('null 과 목록도 파일 전체 오류', () => {
-    expect(s001(null)).toEqual([['', '`(전체)` 의 값이 올바르지 않습니다.']]);
-    expect(s001([])).toEqual([['', '`(전체)` 의 값이 올바르지 않습니다.']]);
+  it('null과 목록도 파일 전체 오류', () => {
+    expect(s001(null)).toEqual([['', '`(전체)`의 값이 올바르지 않습니다.']]);
+    expect(s001([])).toEqual([['', '`(전체)`의 값이 올바르지 않습니다.']]);
   });
 
   it('종류 없는 묶음(조건의 right: 글자 또는 숫자, 헤더: 글자 또는 비밀값)', () => {
@@ -206,19 +206,19 @@ describe('S001 — 그 밖의 세부와 세부 없는 문장', () => {
     expect(s001(withRight('가'.repeat(201)))).toEqual([
       [
         '/steps/1/cases/0/when/right',
-        '`steps.1.cases.0.when.right` 의 값이 올바르지 않습니다. 200자 이하여야 합니다.',
+        '`steps.1.cases.0.when.right`의 값이 올바르지 않습니다. 200자 이하여야 합니다.',
       ],
     ]);
     expect(s001(withRight(Infinity))).toEqual([
       [
         '/steps/1/cases/0/when/right',
-        '`steps.1.cases.0.when.right` 의 값이 올바르지 않습니다. 숫자여야 합니다.',
+        '`steps.1.cases.0.when.right`의 값이 올바르지 않습니다. 숫자여야 합니다.',
       ],
     ]);
     expect(s001(withRight(true))).toEqual([
       [
         '/steps/1/cases/0/when/right',
-        '`steps.1.cases.0.when.right` 의 값이 올바르지 않습니다.',
+        '`steps.1.cases.0.when.right`의 값이 올바르지 않습니다.',
       ],
     ]);
 
@@ -230,19 +230,19 @@ describe('S001 — 그 밖의 세부와 세부 없는 문장', () => {
     expect(s001(withHeader('a/b~c', { secret: 'lower' }))).toEqual([
       [
         '/steps/0/headers/a~1b~0c/secret',
-        '`steps.0.headers.a/b~c.secret` 의 값이 올바르지 않습니다.',
+        '`steps.0.headers.a/b~c.secret`의 값이 올바르지 않습니다.',
       ],
     ]);
     expect(s001(withHeader('X', 3))).toEqual([
-      ['/steps/0/headers/X', '`steps.0.headers.X` 의 값이 올바르지 않습니다.'],
+      ['/steps/0/headers/X', '`steps.0.headers.X`의 값이 올바르지 않습니다.'],
     ]);
     expect(s001(withHeader('X', ['a']))).toEqual([
-      ['/steps/0/headers/X', '`steps.0.headers.X` 의 값이 올바르지 않습니다.'],
+      ['/steps/0/headers/X', '`steps.0.headers.X`의 값이 올바르지 않습니다.'],
     ]);
     expect(s001(withRight(null))).toEqual([
       [
         '/steps/1/cases/0/when/right',
-        '`steps.1.cases.0.when.right` 의 값이 올바르지 않습니다.',
+        '`steps.1.cases.0.when.right`의 값이 올바르지 않습니다.',
       ],
     ]);
   });
@@ -269,10 +269,10 @@ describe('S001 — 그 밖의 세부와 세부 없는 문장', () => {
   });
 
   it('세부 문구 목록', () => {
-    expect(SCHEMA_DETAILS.required).toBe('꼭 있어야 합니다.');
-    expect(SCHEMA_DETAILS.string).toBe('글자여야 합니다.');
+    expect(SCHEMA_DETAILS.required).toBe('필수 항목입니다.');
+    expect(SCHEMA_DETAILS.string).toBe('텍스트여야 합니다.');
     expect(SCHEMA_DETAILS.maxLength(40)).toBe('40자 이하여야 합니다.');
-    expect(SCHEMA_DETAILS.unknown).toBe('모르는 항목입니다.');
+    expect(SCHEMA_DETAILS.unknown).toBe('알 수 없는 항목입니다.');
   });
 });
 
@@ -287,7 +287,7 @@ describe('S002 — 더 새로운 schemaVersion', () => {
           severity: 'error',
           path: '/schemaVersion',
           message:
-            '더 새로운 Studio 에서 만든 기능입니다. 읽을 수만 있습니다. 앱을 최신으로 바꿔 주세요.',
+            '더 새로운 Studio에서 만든 기능입니다. 읽을 수만 있습니다. 앱을 최신 버전으로 업데이트해 주세요.',
         },
       ],
     });
@@ -295,10 +295,10 @@ describe('S002 — 더 새로운 schemaVersion', () => {
     expect(
       validator.project({ ...newer, schemaVersion: 3 }).issues[0]?.message
     ).toBe(
-      '더 새로운 Studio 에서 만든 프로젝트입니다. 읽을 수만 있습니다. 앱을 최신으로 바꿔 주세요.'
+      '더 새로운 Studio에서 만든 프로젝트입니다. 읽을 수만 있습니다. 앱을 최신 버전으로 업데이트해 주세요.'
     );
     expect(validator.rooms(newer, { featureIds: [] }).issues[0]?.message).toBe(
-      '더 새로운 Studio 에서 만든 방별 설정입니다. 읽을 수만 있습니다. 앱을 최신으로 바꿔 주세요.'
+      '더 새로운 Studio에서 만든 방별 설정입니다. 읽을 수만 있습니다. 앱을 최신 버전으로 업데이트해 주세요.'
     );
   });
   it('걸리지 않는 가장 가까운 예: schemaVersion 1', () => {
@@ -310,10 +310,10 @@ describe('S002 — 더 새로운 schemaVersion', () => {
 
 describe('프로젝트의 옛 버전(v1)', () => {
   const v1 = { ...project, schemaVersion: 1 };
-  it('v1 은 v2 로 올려서 보고, 오류가 없으면 통과한다', () => {
+  it('v1은 v2로 올려서 보고, 오류가 없으면 통과한다', () => {
     expect(validator.project(v1)).toEqual({ ok: true, issues: [] });
   });
-  it('v1 의 모양 오류는 같은 경로로 나온다', () => {
+  it('v1의 모양 오류는 같은 경로로 나온다', () => {
     expect(
       validator.project({ ...v1, bot: { ...project.bot, prefix: 7 } }).issues
     ).toEqual([
@@ -321,11 +321,11 @@ describe('프로젝트의 옛 버전(v1)', () => {
         code: 'S001',
         severity: 'error',
         path: '/bot/prefix',
-        message: '`bot.prefix` 의 값이 올바르지 않습니다. 글자여야 합니다.',
+        message: '`bot.prefix`의 값이 올바르지 않습니다. 텍스트여야 합니다.',
       },
     ]);
   });
-  it('v1 파일에 v2 에만 있는 network 를 적으면 S001 (올려서 받아 주지 않는다)', () => {
+  it('v1 파일에 v2에만 있는 network를 적으면 S001 (올려서 받아 주지 않는다)', () => {
     expect(
       validator.project({ ...v1, network: { allowedHosts: [] } }).issues
     ).toEqual([
@@ -333,11 +333,11 @@ describe('프로젝트의 옛 버전(v1)', () => {
         code: 'S001',
         severity: 'error',
         path: '/network',
-        message: '`network` 의 값이 올바르지 않습니다. 모르는 항목입니다.',
+        message: '`network`의 값이 올바르지 않습니다. 알 수 없는 항목입니다.',
       },
     ]);
   });
-  it('v2 의 버전으로 v2 에만 있는 항목을 쓰면 통과, 버전이 2 보다 낮은 0 은 S001', () => {
+  it('v2의 버전으로 v2에만 있는 항목을 쓰면 통과, 버전이 2보다 낮은 0은 S001', () => {
     expect(
       validator.project({ ...project, network: { allowedHosts: [] } }).ok
     ).toBe(true);
@@ -349,7 +349,7 @@ describe('프로젝트의 옛 버전(v1)', () => {
   });
 });
 
-describe('모양 검사가 TypeBox 의 Value.Check 와 같은 답을 낸다', () => {
+describe('모양 검사가 TypeBox의 Value.Check와 같은 답을 낸다', () => {
   const variants: [string, object, unknown][] = [
     ['hello', Feature, hello],
     ['lookupScore', Feature, lookupScore],
@@ -358,9 +358,9 @@ describe('모양 검사가 TypeBox 의 Value.Check 와 같은 답을 낸다', ()
     ['빈 객체', Feature, {}],
     ['null', Feature, null],
     ['이름 숫자', Feature, { ...hello, name: 3 }],
-    ['모르는 항목', Project, { ...project, token: 'x' }],
+    ['알 수 없는 항목', Project, { ...project, token: 'x' }],
     [
-      '시험 방 6개',
+      '테스트 방 6개',
       Project,
       {
         ...project,

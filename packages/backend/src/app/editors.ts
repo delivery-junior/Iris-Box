@@ -245,7 +245,7 @@ export async function resolveInside(
   }
   const relative = path.relative(root, real);
   if (relative === '') {
-    throw new IrisBoxError('input', '폴더가 아니라 파일을 골라 주세요.');
+    throw new IrisBoxError('input', '폴더가 아니라 파일을 선택해 주세요.');
   }
   if (
     relative === '..' ||

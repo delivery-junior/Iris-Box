@@ -118,7 +118,7 @@ const refused = (frame: ServerFrame) =>
   frame.t === 'res' && !frame.ok ? frame.error.code : 'ok';
 
 describe('studio 영역 (createBackend)', () => {
-  it('studio.openProject 는 프로젝트가 아닌 폴더를 거절하고 아무것도 쓰지 않는다. createProject 의 folder 는 그 아래에 새 폴더로', async () => {
+  it('studio.openProject는 프로젝트가 아닌 폴더를 거절하고 아무것도 쓰지 않는다. createProject의 folder는 그 아래에 새 폴더로', async () => {
     const { area, dir } = await start();
     const open = await area.call('studio.openProject', { dir: 'g1' });
     expect(refused(open)).toBe('input');
@@ -146,7 +146,7 @@ describe('studio 영역 (createBackend)', () => {
     });
   });
 
-  it('모든 이름에 처리기가 있고, confirm: true 가 없는 revert · eject · testSend 는 계약 단계에서 거절된다', async () => {
+  it('모든 이름에 처리기가 있고, confirm: true가 없는 revert · eject · testSend는 계약 단계에서 거절된다', async () => {
     const { area, sent } = await start();
     expect(area.backend.placeholders).toEqual(['runtime', 'iris']);
     const projectId = await prepared(area);
@@ -183,7 +183,7 @@ describe('studio 영역 (createBackend)', () => {
     expect(sent).toHaveLength(1);
   });
 
-  it('쓰는 곳은 studio/ 와 src/studio/generated/ 뿐: 모든 studio.* 를 부른 뒤 그 밖의 파일이 글자까지 같다', async () => {
+  it('쓰는 곳은 studio/와 src/studio/generated/뿐: 모든 studio.*를 부른 뒤 그 밖의 파일이 글자까지 같다', async () => {
     const { area, dir } = await start();
     const projectId = await prepared(area);
     const before = snapshot(dir);
@@ -278,7 +278,7 @@ describe('studio 영역 (createBackend)', () => {
     expect(readFileSync(path, 'utf8')).toBe('// 내가 고친 함수\n');
   });
 
-  it('studio.features 는 봇이 보고한 손코드 명령도 함께 (봇이 떠 있을 때)', async () => {
+  it('studio.features는 봇이 보고한 손코드 명령도 함께 (봇이 떠 있을 때)', async () => {
     const { area, host } = await start();
     const projectId = await prepared(area);
     host.onSpawn = (child) => {
@@ -319,7 +319,7 @@ describe('studio 영역 (createBackend)', () => {
     });
   });
 
-  it('끝에서 끝: 예제 기능 다섯 개로 만든 프로젝트를 진짜 node-iris 의 형으로 검사한다 (app.ts 포함, 오류 없음)', async () => {
+  it('끝에서 끝: 예제 기능 다섯 개로 만든 프로젝트를 진짜 node-iris의 형으로 검사한다 (app.ts 포함, 오류 없음)', async () => {
     const { area, dir } = await start();
     const projectId = await prepared(area);
     const { decisions } = await area.ok<MethodOutput<'studio.generate'>>(

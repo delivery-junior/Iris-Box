@@ -54,7 +54,7 @@ async function withFixtures(h: ReturnType<typeof setup>) {
 }
 
 describe('프로젝트 만들기·열기', () => {
-  it('빈 폴더: create-node-iris-app 의 simple 모양 + studio/ 를 만들고 목록에 더한다', async () => {
+  it('빈 폴더: create-node-iris-app의 simple 모양 + studio/를 만들고 목록에 더한다', async () => {
     const h = setup();
     const projectId = await h.create();
     expect(projectId).toBe('my-bot');
@@ -91,7 +91,7 @@ describe('프로젝트 만들기·열기', () => {
     });
   });
 
-  it('이미 있는 node-iris 프로젝트: studio/ 와 생성 폴더만 만들고 app.ts 는 건드리지 않는다', async () => {
+  it('이미 있는 node-iris 프로젝트: studio/와 생성 폴더만 만들고 app.ts는 건드리지 않는다', async () => {
     const h = setup();
     h.write('package.json', '{"name":"mine"}');
     h.write('src/app.ts', '// 내 코드\n');
@@ -108,7 +108,7 @@ describe('프로젝트 만들기·열기', () => {
     expect(h.read('src/app.ts')).toBe('// 내 코드\n');
   });
 
-  it('studio/project.json 이 있으면 쓰지 않고 연다 (같은 폴더는 같은 id)', async () => {
+  it('studio/project.json이 있으면 쓰지 않고 연다 (같은 폴더는 같은 id)', async () => {
     const h = setup();
     h.write(
       'studio/project.json',
@@ -129,7 +129,7 @@ describe('프로젝트 만들기·열기', () => {
     });
   });
 
-  it('id 가 겹치면 뒤에 수를 붙인다. 폴더가 없어진 프로젝트도 목록에는 남는다', async () => {
+  it('id가 겹치면 뒤에 수를 붙인다. 폴더가 없어진 프로젝트도 목록에는 남는다', async () => {
     const h = setup();
     await h.create();
     const second = join(h.root, 'my_bot');
@@ -156,7 +156,7 @@ describe('프로젝트 만들기·열기', () => {
     expect(await h.service.projects()).toEqual({ projects: [] });
   });
 
-  it('모르는 프로젝트는 input', async () => {
+  it('알 수 없는 프로젝트는 input', async () => {
     const h = setup();
     await expect(h.service.project('nope')).rejects.toMatchObject({
       code: 'input',
@@ -166,7 +166,7 @@ describe('프로젝트 만들기·열기', () => {
 });
 
 describe('이미 있는 프로젝트 열기 (studio.openProject)', () => {
-  it('studio/project.json 이 있으면 쓰지 않고 목록에 더한다 (같은 폴더는 같은 id)', async () => {
+  it('studio/project.json이 있으면 쓰지 않고 목록에 더한다 (같은 폴더는 같은 id)', async () => {
     const h = setup();
     h.write(
       'studio/project.json',
@@ -191,7 +191,7 @@ describe('이미 있는 프로젝트 열기 (studio.openProject)', () => {
     });
   });
 
-  it('Studio 프로젝트가 아닌 폴더(빈 폴더, 평범한 node-iris 프로젝트)는 input 이고 아무것도 쓰지 않는다', async () => {
+  it('Studio 프로젝트가 아닌 폴더(빈 폴더, 평범한 node-iris 프로젝트)는 input이고 아무것도 쓰지 않는다', async () => {
     const h = setup();
     await expect(h.service.openProject({ dir: GRANT })).rejects.toMatchObject({
       code: 'input',
@@ -214,7 +214,7 @@ describe('이미 있는 프로젝트 열기 (studio.openProject)', () => {
   });
 });
 
-describe('새 폴더에 만들기 (createProject 의 folder)', () => {
+describe('새 폴더에 만들기 (createProject의 folder)', () => {
   const create = (
     h: ReturnType<typeof setup>,
     folder: string,
@@ -227,7 +227,7 @@ describe('새 폴더에 만들기 (createProject 의 folder)', () => {
       folder,
     });
 
-  it('고른 폴더 아래에 새 폴더를 만들어 거기에 만든다. id 는 폴더 이름에서 (한글뿐이면 bot)', async () => {
+  it('선택한 폴더 아래에 새 폴더를 만들어 거기에 만든다. id는 폴더 이름에서 (한글뿐이면 bot)', async () => {
     const h = setup();
     expect(await create(h, '내 봇')).toEqual({ projectId: 'bot' });
     expect(await create(h, 'Ping Bot', '핑 봇')).toEqual({
@@ -259,7 +259,7 @@ describe('새 폴더에 만들기 (createProject 의 folder)', () => {
     expect(await h.service.projects()).toEqual({ projects: [] });
   });
 
-  it('폴더 이름이 아닌 것은 (계약을 거치지 않고 불러도) input 이고 아무것도 만들지 않는다', async () => {
+  it('폴더 이름이 아닌 것은 (계약을 거치지 않고 불러도) input이고 아무것도 만들지 않는다', async () => {
     const h = setup();
     for (const folder of ['../밖', 'a/b', '..', 'CON', 'bot.']) {
       await expect(create(h, folder)).rejects.toMatchObject({
@@ -322,7 +322,7 @@ describe('새 폴더에 만들기 (createProject 의 folder)', () => {
     expect(await create(h, '새 봇')).toEqual({ projectId: 'bot' });
   });
 
-  it('고른 폴더 자체가 Studio 프로젝트여도 folder 가 있으면 그 아래에 새로 만든다', async () => {
+  it('선택한 폴더 자체가 Studio 프로젝트여도 folder가 있으면 그 아래에 새로 만든다', async () => {
     const h = setup();
     h.write('studio/project.json', JSON.stringify(fixtureProject));
     expect(await create(h, 'child')).toEqual({ projectId: 'child' });
@@ -344,7 +344,7 @@ describe('런타임 묶음 (runtimePackages)', () => {
     },
   ];
 
-  it('새 프로젝트의 vendor/ 에 넣고 package.json 의 의존성이 그 파일을 가리킨다 (다른 값은 틀 그대로)', async () => {
+  it('새 프로젝트의 vendor/에 넣고 package.json의 의존성이 그 파일을 가리킨다 (다른 값은 틀 그대로)', async () => {
     const h = setup({ deps: { runtimePackages: async () => packages } });
     await h.create();
     expect([
@@ -373,7 +373,7 @@ describe('런타임 묶음 (runtimePackages)', () => {
     );
   });
 
-  it('묶음이 없거나 비었으면 runtimeVersion 을 적고 vendor/ 를 만들지 않는다', async () => {
+  it('묶음이 없거나 비었으면 runtimeVersion을 적고 vendor/를 만들지 않는다', async () => {
     for (const runtimePackages of [undefined, async () => []]) {
       const h = setup({ deps: { runtimePackages } });
       await h.create();
@@ -388,7 +388,7 @@ describe('런타임 묶음 (runtimePackages)', () => {
     }
   });
 
-  it('이미 있는 node-iris 프로젝트에는 넣지 않는다 (package.json 은 사람 것)', async () => {
+  it('이미 있는 node-iris 프로젝트에는 넣지 않는다 (package.json은 사람 것)', async () => {
     let asked = 0;
     const h = setup({
       deps: {
@@ -405,7 +405,7 @@ describe('런타임 묶음 (runtimePackages)', () => {
     expect(h.read('package.json')).toBe('{"name":"mine"}');
   });
 
-  it('vendor/ 에 같은 내용이 이미 있으면 그대로 두고, 다른 것이 있으면 아무것도 쓰지 않고 input', async () => {
+  it('vendor/에 같은 내용이 이미 있으면 그대로 두고, 다른 것이 있으면 아무것도 쓰지 않고 input', async () => {
     const same = setup({ deps: { runtimePackages: async () => packages } });
     mkdirSync(join(same.dir, VENDOR_DIR));
     writeFileSync(
@@ -496,7 +496,7 @@ describe('프로젝트·방별 설정', () => {
     expect(h.bots.calls).toHaveLength(1);
   });
 
-  it('방별 설정 저장: 내용이므로 다시 시작 없이 반영 (reloaded 는 봇의 답)', async () => {
+  it('방별 설정 저장: 내용이므로 다시 시작 없이 반영 (reloaded는 봇의 답)', async () => {
     const h = setup();
     const projectId = await h.create();
     h.bots.reloadResult = false;
@@ -583,7 +583,7 @@ describe('기능 목록', () => {
     ]);
   });
 
-  it('JSON 이 아닌 파일, 모양이 틀린 파일, 더 새 판, 파일 이름이 다른 파일 (X002), .json 이 아닌 파일은 빼고', async () => {
+  it('JSON이 아닌 파일, 모양이 틀린 파일, 더 새 판, 파일 이름이 다른 파일 (X002), .json이 아닌 파일은 빼고', async () => {
     const h = setup();
     const projectId = await withFixtures(h);
     h.write('studio/features/broken.json', '{');
@@ -637,7 +637,7 @@ describe('기능 목록', () => {
     );
   });
 
-  it('studio/features 가 링크면 읽지 않는다 (프로젝트 밖)', async () => {
+  it('studio/features가 링크면 읽지 않는다 (프로젝트 밖)', async () => {
     const h = setup();
     const projectId = await h.create();
     const outside = join(h.root, 'outside');
@@ -779,7 +779,7 @@ describe('기능 저장', () => {
 });
 
 describe('기능 지우기', () => {
-  it('없는 기능이면 deleted: false, 틀린 id 는 input', async () => {
+  it('없는 기능이면 deleted: false, 틀린 id는 input', async () => {
     const h = setup();
     const projectId = await h.create();
     expect(
@@ -832,7 +832,7 @@ describe('기능 지우기', () => {
 });
 
 describe('방별 설정이 없을 때·손으로 고친 기능', () => {
-  it('rooms.json 이 없으면 켜진 방 0, 저장도 빈 설정으로 검증한다', async () => {
+  it('rooms.json이 없으면 켜진 방 0, 저장도 빈 설정으로 검증한다', async () => {
     const h = setup();
     const projectId = await h.create();
     rmSync(join(h.dir, 'studio/rooms.json'));
@@ -881,7 +881,7 @@ describe('방별 설정이 없을 때·손으로 고친 기능', () => {
 });
 
 describe('예전 판 프로젝트 파일', () => {
-  it('schemaVersion 1 의 project.json 은 올려 읽는다 (studio.project 는 2 로 돌려준다)', async () => {
+  it('schemaVersion 1의 project.json은 올려 읽는다 (studio.project는 2로 돌려준다)', async () => {
     const h = setup();
     h.write(
       'studio/project.json',

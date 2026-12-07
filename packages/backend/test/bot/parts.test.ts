@@ -32,7 +32,7 @@ import {
 import { harness } from './harness.ts';
 
 describe('실행기', () => {
-  it('앱에 든 Electron 을 Node 로: ELECTRON_RUN_AS_NODE=1, npm 은 함께 넣은 npm-cli.js', () => {
+  it('앱에 든 Electron을 Node로: ELECTRON_RUN_AS_NODE=1, npm은 함께 넣은 npm-cli.js', () => {
     const runner = bundledNode({
       execPath: '/Applications/Iris-Box.app/Contents/MacOS/Iris-Box',
       npmCli:
@@ -58,7 +58,7 @@ describe('실행기', () => {
     });
   });
 
-  it('이 컴퓨터의 Node: 셸 없이 npm-cli.js 를 Node 로 실행한다 (공식 설치 파일의 배치에서 찾는다)', () => {
+  it('이 컴퓨터의 Node: 셸 없이 npm-cli.js를 Node로 실행한다 (공식 설치 파일의 배치에서 찾는다)', () => {
     const linux = systemNode({
       nodePath: '/usr/local/bin/node',
       platform: 'linux',
@@ -99,7 +99,7 @@ describe('실행기', () => {
   });
 });
 
-describe('node 대리 스크립트 (Node.js 를 설치하지 않은 컴퓨터에서 tsc 같은 스크립트가 찾는 node)', () => {
+describe('node 대리 스크립트 (Node.js를 설치하지 않은 컴퓨터에서 tsc 같은 스크립트가 찾는 node)', () => {
   const dirs: string[] = [];
   const temp = (name = 'iris-box-shim-') => {
     const dir = mkdtempSync(join(tmpdir(), name));
@@ -112,7 +112,7 @@ describe('node 대리 스크립트 (Node.js 를 설치하지 않은 컴퓨터에
     }
   });
 
-  it('POSIX: 빈칸·작은따옴표·$ 가 든 경로도 글자 그대로, ELECTRON_RUN_AS_NODE=1 로 exec 한다', () => {
+  it('POSIX: 빈칸·작은따옴표·$ 가 든 경로도 글자 그대로, ELECTRON_RUN_AS_NODE=1로 exec 한다', () => {
     expect(nodeShim("/Apps/Iris Box's $HOME/`x`", 'darwin')).toEqual({
       name: 'node',
       text: [
@@ -125,7 +125,7 @@ describe('node 대리 스크립트 (Node.js 를 설치하지 않은 컴퓨터에
     });
   });
 
-  it('Windows: node.cmd 가 경로를 큰따옴표로 감싸고 % 를 %% 로 바꾼다. 종료 코드를 돌려준다', () => {
+  it('Windows: node.cmd가 경로를 큰따옴표로 감싸고 %를 %%로 바꾼다. 종료 코드를 돌려준다', () => {
     expect(
       nodeShim('C:\\Program Files\\Iris-Box 100%\\Iris-Box.exe', 'win32')
     ).toEqual({
@@ -144,7 +144,7 @@ describe('node 대리 스크립트 (Node.js 를 설치하지 않은 컴퓨터에
   // 권한 비트는 POSIX 에서만 뜻이 있다 (Windows 의 chmod 는 읽기 전용 표시만 바꾼다)
   const posixOnly = process.platform !== 'win32';
 
-  it('설정 폴더 아래 설치(실행 파일 경로)마다 다른 폴더에 0700 으로 만들고, 같은 내용이면 다시 쓰지 않는다', () => {
+  it('설정 폴더 아래 설치(실행 파일 경로)마다 다른 폴더에 0700으로 만들고, 같은 내용이면 다시 쓰지 않는다', () => {
     // 설정 폴더가 아직 없어도 만든다
     const data = join(temp(), 'new', 'home');
     const execPath = '/Applications/Iris-Box.app/Contents/MacOS/Iris-Box';
@@ -203,7 +203,7 @@ describe('node 대리 스크립트 (Node.js 를 설치하지 않은 컴퓨터에
       writeFileSync(outside, 'keep');
       mkdirSync(nodeShimDir(linked, execPath), { recursive: true });
       symlinkSync(outside, join(nodeShimDir(linked, execPath), 'node'));
-      expect(() => runner.nodeDir(linked)).toThrow(/보통 파일이 아닙니다/);
+      expect(() => runner.nodeDir(linked)).toThrow(/일반 파일이 아닙니다/);
       expect(readFileSync(outside, 'utf8')).toBe('keep');
 
       // 스크립트 자리가 폴더
@@ -211,7 +211,7 @@ describe('node 대리 스크립트 (Node.js 를 설치하지 않은 컴퓨터에
       mkdirSync(join(nodeShimDir(folder, execPath), 'node'), {
         recursive: true,
       });
-      expect(() => runner.nodeDir(folder)).toThrow(/보통 파일이 아닙니다/);
+      expect(() => runner.nodeDir(folder)).toThrow(/일반 파일이 아닙니다/);
 
       // node-shim 폴더가 밖을 가리키는 링크 — 그 너머에 해시 폴더를 만들지 않는다
       const redirected = temp();
@@ -228,7 +228,7 @@ describe('node 대리 스크립트 (Node.js 를 설치하지 않은 컴퓨터에
     }
   );
 
-  it('이 컴퓨터의 Node.js 이름이 node 가 아니면(Debian 의 nodejs) 그것을 부르는 대리를 만든다', () => {
+  it('이 컴퓨터의 Node.js 이름이 node가 아니면(Debian의 nodejs) 그것을 부르는 대리를 만든다', () => {
     const data = temp();
     const debian = systemNode({
       nodePath: '/usr/bin/nodejs',
@@ -258,7 +258,7 @@ describe('node 대리 스크립트 (Node.js 를 설치하지 않은 컴퓨터에
   });
 
   it.skipIf(process.platform === 'win32')(
-    '실제로: PATH 에 대리 폴더만 있어도 셸 스크립트의 node 가 그 실행 파일을 ELECTRON_RUN_AS_NODE=1 로 실행한다 (빈칸 든 경로)',
+    '실제로: PATH에 대리 폴더만 있어도 셸 스크립트의 node가 그 실행 파일을 ELECTRON_RUN_AS_NODE=1로 실행한다 (빈칸 든 경로)',
     () => {
       const data = join(temp(), "Iris Box's data");
       const runner = bundledNode({
@@ -302,7 +302,7 @@ describe('PATH 맨 앞에 node 폴더', () => {
     });
   });
 
-  it('Windows: Path·PATH 를 처음 이름 하나로 모으고 ; 로 잇는다', () => {
+  it('Windows: Path·PATH를 처음 이름 하나로 모으고 ; 로 잇는다', () => {
     expect(
       withNodeFirst(
         { Path: 'C:\\Windows', PATH: 'C:\\dup', SystemRoot: 'C:\\Windows' },
@@ -446,7 +446,7 @@ describe('봇이 보낸 값', () => {
 });
 
 describe('Iris 호스트 (검증의 irisHosts)', () => {
-  it('접속 주소의 호스트, 모르는 프로필·읽을 수 없는 주소는 undefined', async () => {
+  it('접속 주소의 호스트, 알 수 없는 프로필·읽을 수 없는 주소는 undefined', async () => {
     const h = harness({
       connections: {
         connection: async (profile) =>

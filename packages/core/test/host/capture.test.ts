@@ -35,7 +35,7 @@ it('processCapture: 진짜 자식 프로세스의 표준 출력·오류를 앞�
   assert.equal(absent.missing, true);
 });
 
-it('processCapture: 기다리는 동안 이벤트 루프가 다른 일을 한다 (spawnSync 와 다른 점)', async () => {
+it('processCapture: 기다리는 동안 이벤트 루프가 다른 일을 한다 (spawnSync와 다른 점)', async () => {
   const capture = processCapture(createProcessHost({ closeGraceMs: 50 }));
   let ticks = 0;
   const timer = setInterval(() => ticks++, 10);
@@ -83,14 +83,14 @@ it('processCapture: 정해진 시간 안에 끝나지 않으면 끝내고 실패
   assert.deepEqual(r, {
     ok: false,
     out: 'partial',
-    err: 'powershell.exe 이(가) 0.02초 안에 끝나지 않았습니다.',
+    err: 'powershell.exe이(가) 0.02초 안에 끝나지 않았습니다.',
     missing: false,
   });
   assert.deepEqual(stops, [1_000]);
   assert.equal(PROBE_TIMEOUT_MS, 15_000);
 });
 
-it('syncCapture: sys.capture 의 답을 그대로', async () => {
+it('syncCapture: sys.capture의 답을 그대로', async () => {
   const calls: string[][] = [];
   const capture = syncCapture({
     capture: (cmd, args) => {

@@ -20,7 +20,7 @@ export function serializeEnv(env: Readonly<Record<string, string>>): string {
     if (!/^[A-Z][A-Z0-9_]*$/.test(key))
       throw new Error(`잘못된 설정 이름: ${key}`);
     if (/[\r\n]/.test(String(value)))
-      throw new Error(`${key} 값에 줄바꿈을 넣을 수 없습니다`);
+      throw new Error(`${key} 값에는 줄바꿈을 포함할 수 없습니다`);
   }
   return (
     Object.entries(env)

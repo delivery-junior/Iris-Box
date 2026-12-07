@@ -59,7 +59,7 @@ export class JsonStateStore<S extends TSchema> {
       value = undefined;
     }
     if (!Value.Check(schema, value)) {
-      log.warn(`설정 파일을 읽지 못해 기본값을 씁니다: ${name}`);
+      log.warn(`설정 파일을 읽지 못해 기본값을 사용합니다: ${name}`);
       return structuredClone(defaults);
     }
     return value;
@@ -68,12 +68,12 @@ export class JsonStateStore<S extends TSchema> {
   write(value: Static<S>): void {
     const { files, schema, redactor } = this.options;
     if (!Value.Check(schema, value)) {
-      throw new IrisBoxError('input', '설정 값의 모양이 올바르지 않습니다.');
+      throw new IrisBoxError('input', '설정 값의 형식이 올바르지 않습니다.');
     }
     if (hasSecret(value, redactor)) {
       throw new IrisBoxError(
         'denied',
-        '설정 파일에는 비밀값을 적을 수 없습니다. 비밀값 저장소에 넣고 이름만 적어 주세요.'
+        '설정 파일에는 비밀값을 저장할 수 없습니다. 비밀값 저장소에 저장하고 이름만 입력해 주세요.'
       );
     }
     files.writeAtomic(this.path, `${JSON.stringify(value, null, 2)}\n`);

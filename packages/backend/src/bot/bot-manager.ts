@@ -87,32 +87,32 @@ export interface BotLink {
 export const BOT_MESSAGES = {
   noProject: '프로젝트를 찾을 수 없습니다.',
   badProject:
-    '프로젝트 설정(studio/project.json)에 오류가 있어 시작하지 않습니다. Studio 의 설정 화면에서 고쳐 주세요.',
+    '프로젝트 설정(studio/project.json)에 오류가 있어 시작하지 않습니다. Studio의 설정 화면에서 수정해 주세요.',
   allowedHostsUnconfirmed:
     '이 프로젝트에는 사설망 허용 주소가 있습니다. 설정 → 허용 주소에서 목록을 확인한 뒤 시작할 수 있습니다.',
   noConnection: (profile: string) =>
-    `접속 정보 "${profile}" 를 찾을 수 없습니다. 설정에서 Iris 연결을 먼저 저장해 주세요.`,
+    `연결 정보 "${profile}"를 찾을 수 없습니다. 설정에서 Iris 연결을 먼저 저장해 주세요.`,
   installFailed: (line: string) => `의존성을 설치하지 못했습니다. ${line}`,
   buildFailed: (line: string) => `빌드에 실패했습니다. ${line}`,
   exited: (code: number | null) =>
     code === null
-      ? '봇이 신호를 받아 끝났습니다.'
-      : `봇이 끝났습니다 (종료 코드 ${String(code)}).`,
-  startFailed: '봇을 띄우지 못했습니다. 백엔드 로그를 확인해 주세요.',
+      ? '봇이 신호를 받아 종료되었습니다.'
+      : `봇이 종료되었습니다 (종료 코드 ${String(code)}).`,
+  startFailed: '봇을 시작하지 못했습니다. 백엔드 로그를 확인해 주세요.',
   notReady:
-    '봇은 떠 있지만 Studio 런타임이 시작되지 않았습니다 — app.ts 에 studio.start() 가 있는지 확인하세요.',
+    '봇은 실행 중이지만 Studio 런타임이 시작되지 않았습니다. app.ts에 studio.start()가 있는지 확인하세요.',
   reloadFailed: (message: string) =>
-    `[Studio] 바뀐 내용을 반영하지 못해 이전 내용을 계속 씁니다: ${message}`,
+    `[Studio] 바뀐 내용을 반영하지 못해 이전 내용을 계속 사용합니다: ${message}`,
   sandboxNotInstalled:
-    '아직 의존성이 설치되지 않았습니다. 봇을 한 번 시작해 설치한 뒤 시험해 주세요.',
-  sandboxBusy: '봇을 준비하는 중입니다. 끝난 뒤 다시 시험해 주세요.',
+    '아직 의존성이 설치되지 않았습니다. 봇을 한 번 시작해 설치한 뒤 테스트해 주세요.',
+  sandboxBusy: '봇을 준비하는 중입니다. 완료된 뒤 다시 테스트해 주세요.',
   sandboxBuildFailed:
-    '빌드에 실패해 시험할 수 없습니다. 봇 로그에서 오류를 확인해 주세요.',
+    '빌드에 실패해 테스트할 수 없습니다. 봇 로그에서 오류를 확인해 주세요.',
   sandboxStartFailed: (line: string) =>
     `샌드박스를 시작하지 못했습니다. ${line}`,
-  sandboxEnded: '샌드박스 프로세스가 끝났습니다. 다시 시험해 주세요.',
-  sandboxTimeout: '샌드박스가 제시간에 답하지 않았습니다.',
-  sandboxBadResult: '샌드박스 결과의 모양이 올바르지 않습니다.',
+  sandboxEnded: '샌드박스 프로세스가 종료되었습니다. 다시 테스트해 주세요.',
+  sandboxTimeout: '샌드박스가 제한 시간 안에 응답하지 않았습니다.',
+  sandboxBadResult: '샌드박스 결과의 형식이 올바르지 않습니다.',
 } as const;
 
 /** 봇 로그를 메모리에 남기는 줄 수 (docs/ARCHITECTURE.md "로그") */
@@ -569,7 +569,7 @@ export class BotManager implements BotLink {
       [BOT_ENV.managed]: '1',
     });
     void this.sequence(projectId, prepared, runEnv).catch((error: unknown) => {
-      this.log.error('봇을 띄우지 못했습니다', { error });
+      this.log.error('봇을 시작하지 못했습니다', { error });
       this.update(projectId, {
         state: 'crashed',
         exitCode: null,

@@ -201,7 +201,7 @@ export async function createBackend(
     await app.close();
     throw new Error(
       [
-        '백엔드를 띄우지 않습니다 — 계약의 이름마다 처리기가 정확히 하나여야 합니다.',
+        '백엔드를 시작하지 않습니다. 계약의 이름마다 처리기가 정확히 하나여야 합니다.',
         unfilled.length > 0 ? `처리기 없음: ${unfilled.join(', ')}` : '',
         duplicated.length > 0 ? `두 번 등록: ${duplicated.join(', ')}` : '',
         trespassing.length > 0
@@ -217,7 +217,7 @@ export async function createBackend(
     server.addHandler(name, () => Promise.reject(notImplemented(name)));
   }
   const placeholders = DOMAIN_AREAS.filter((area) => !supplied.includes(area));
-  logger.for('app').info('백엔드가 떴습니다', {
+  logger.for('app').info('백엔드를 시작했습니다', {
     version: environment.version,
     placeholders,
   });
@@ -231,7 +231,7 @@ export async function createBackend(
     events,
     close: () =>
       (closing ??= (async () => {
-        logger.for('app').info('백엔드를 끝냅니다');
+        logger.for('app').info('백엔드를 종료합니다');
         await lifecycle.shutdown();
         await app.close();
       })()),

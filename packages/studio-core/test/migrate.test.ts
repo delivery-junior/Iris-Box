@@ -40,14 +40,14 @@ describe('프로젝트 v1 → v2', () => {
     expect(example.schemaVersion).toBe(1);
   });
 
-  it('$schema 가 없으면 만들지 않는다', () => {
+  it('$schema가 없으면 만들지 않는다', () => {
     const plain: ProjectV1Value = { ...example };
     delete plain.$schema;
     expect(migrateProject1to2(plain)).toEqual({ ...plain, schemaVersion: 2 });
     expect('$schema' in migrateProject1to2(plain)).toBe(false);
   });
 
-  it('upgradeProject 는 schemaVersion 1 인 객체만 바꾼다', () => {
+  it('upgradeProject는 schemaVersion 1인 객체만 바꾼다', () => {
     expect(upgradeProject(example)).toEqual(migrateProject1to2(example));
     for (const other of [
       project,

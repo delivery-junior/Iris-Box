@@ -30,7 +30,7 @@ export const ADB_KEYS_FILE = '/data/misc/adb/adb_keys';
 const KEY_BITS = 2048;
 /** adbSessionOn 이 인증이 꺼진 안드로이드에서 멈출 때 남기는 말 (오류 첫 줄로 사용자에게 보인다) */
 export const INSECURE =
-  'adb 인증이 꺼진 채 켜져 있어 열지 않습니다(ro.adb.secure=0). iris-box down 뒤 up 으로 다시 켜세요(vm 은 게스트도 새로 만드세요)';
+  'adb 인증이 꺼진 상태로 실행 중이어서 열지 않습니다 (ro.adb.secure=0). iris-box down 뒤 up으로 다시 시작하세요 (vm은 게스트도 새로 만드세요)';
 const WORDS = KEY_BITS / 32;
 const COMMENT = 'iris-box';
 
@@ -161,7 +161,7 @@ export function ensureAdbKey(
     key = createPublicKey(createPrivateKey(readFileSync(keyFile, 'utf8')));
   } catch {
     fail(
-      `adb 키 파일을 읽지 못했습니다: ${keyFile} — 지우면 다음 화면 보기 때 새로 만듭니다.`,
+      `adb 키 파일을 읽지 못했습니다: ${keyFile}. 삭제하면 다음 화면 보기 때 새로 만듭니다.`,
       'config'
     );
   }
@@ -173,7 +173,7 @@ function narrow(path: string, mode: number, kind: (s: Stats) => boolean): void {
   const stat = lstatSync(path);
   if (!kind(stat))
     fail(
-      `adb 키 경로가 보통 파일·폴더가 아닙니다(심볼릭 링크 등): ${path} — 지우면 다음 화면 보기 때 새로 만듭니다.`,
+      `adb 키 경로가 일반 파일·폴더가 아닙니다(심볼릭 링크 등): ${path}. 삭제하면 다음 화면 보기 때 새로 만듭니다.`,
       'config'
     );
   if (stat.mode & 0o077) chmodSync(path, mode);

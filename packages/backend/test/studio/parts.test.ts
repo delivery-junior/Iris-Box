@@ -17,7 +17,7 @@ import { memoryFiles } from '../memory-port.ts';
 const labels = { before: 'a', after: 'b' };
 
 describe('통합 diff', () => {
-  it('같으면 빈 글자 (CRLF 만 다른 것도 같다)', () => {
+  it('같으면 빈 글자 (CRLF만 다른 것도 같다)', () => {
     expect(unifiedDiff('a\nb\n', 'a\r\nb\r\n', labels)).toBe('');
     expect(unifiedDiff('', '', labels)).toBe('');
   });
@@ -131,7 +131,7 @@ describe('언제 칸', () => {
 });
 
 describe('프로젝트 목록', () => {
-  it('폴더 이름에서 id 를 짓는다', () => {
+  it('폴더 이름에서 id를 짓는다', () => {
     expect(slugOf('My Bot_2')).toBe('my-bot-2');
     expect(slugOf('우리봇')).toBe('bot');
     expect(slugOf('2024-bot')).toBe('bot');
@@ -167,7 +167,7 @@ describe('프로젝트 목록', () => {
   });
 });
 
-describe('시험 전송 주입', () => {
+describe('테스트 전송 주입', () => {
   it('값 그대로, 또는 다른 영역이 내놓은 것의 토큰', () => {
     const sender = { sendTest: async () => ({ delivered: false }) };
     expect(testSenderProvider(sender)).toEqual({

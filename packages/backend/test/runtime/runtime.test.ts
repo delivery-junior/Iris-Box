@@ -52,7 +52,7 @@ const quiet: SourceLogger = {
 };
 
 describe('runtime 영역 — 조립', () => {
-  it('꽂으면 runtime 은 자리 표시가 아니고 계약의 이름이 모두 채워진다', async () => {
+  it('꽂으면 runtime은 자리 표시가 아니고 계약의 이름이 모두 채워진다', async () => {
     const { backend } = await start(fakeDriver());
     expect(backend.placeholders).not.toContain('runtime');
     expect(backend.missing()).toEqual([]);
@@ -90,7 +90,7 @@ describe('runtime.controlChannel · runtime.setControlChannel', () => {
           if (!next && allowed)
             throw new IrisBoxError(
               'runtime',
-              '안드로이드를 끈 뒤 다시 하세요.'
+              '안드로이드를 중지한 뒤 다시 시도하세요.'
             );
           allowed = next;
           return { required: true, allowed };
@@ -109,12 +109,15 @@ describe('runtime.controlChannel · runtime.setControlChannel', () => {
       allowed: true,
     });
     expect(
-      records.find((r) => r.message === 'vm 제어 채널 허용을 바꿨습니다')
+      records.find((r) => r.message === 'vm 제어 채널 허용을 변경했습니다')
         ?.fields
     ).toEqual({ allowed: true });
     expect(
       errorOf(await call('runtime.setControlChannel', { allowed: false }))
-    ).toEqual({ code: 'runtime', message: '안드로이드를 끈 뒤 다시 하세요.' });
+    ).toEqual({
+      code: 'runtime',
+      message: '안드로이드를 중지한 뒤 다시 시도하세요.',
+    });
     expect(sets).toEqual([true, false]);
     await backend.close();
   });
@@ -273,7 +276,7 @@ describe('runtime.probe · runtime.status', () => {
     await backend.close();
   });
 
-  it('쓸 수 있는 드라이버가 없으면 selected 는 null, status 는 host 오류', async () => {
+  it('사용할 수 있는 드라이버가 없으면 selected는 null, status는 host 오류', async () => {
     const { backend, call } = await start(null);
     expect(resultOf(await call('runtime.probe'))).toMatchObject({
       selected: null,
@@ -285,7 +288,7 @@ describe('runtime.probe · runtime.status', () => {
     await backend.close();
   });
 
-  it('드라이버는 한 번만 고른다 (probe 뒤 status 는 다시 고르지 않는다)', async () => {
+  it('드라이버는 한 번만 고른다 (probe 뒤 status는 다시 고르지 않는다)', async () => {
     const { backend, call, deps: value } = await start(fakeDriver());
     await call('runtime.probe');
     await call('runtime.status');
@@ -294,7 +297,7 @@ describe('runtime.probe · runtime.status', () => {
     await backend.close();
   });
 
-  it('status 가 바뀌면 statusChanged 를 내고, 늦게 구독해도 마지막 상태를 받는다', async () => {
+  it('status가 바뀌면 statusChanged를 내고, 늦게 구독해도 마지막 상태를 받는다', async () => {
     const driver = fakeDriver();
     const h = await start(driver);
     expect(resultOf(await h.call('runtime.status'))).toEqual(status());
@@ -443,28 +446,28 @@ describe('runtime.up', () => {
       'up',
     ]);
     expect(h.events(progress)).toEqual([
-      { step: 'download-qemu', message: 'qemu 받는 중', fraction: 0 },
-      { step: 'download-qemu', message: 'qemu 받는 중', fraction: 0.5 },
-      { step: 'download-qemu', message: 'qemu 받는 중', fraction: 1 },
-      { step: 'download-qemu', message: 'qemu 받는 중', fraction: 0 },
+      { step: 'download-qemu', message: 'qemu 다운로드 중', fraction: 0 },
+      { step: 'download-qemu', message: 'qemu 다운로드 중', fraction: 0.5 },
+      { step: 'download-qemu', message: 'qemu 다운로드 중', fraction: 1 },
+      { step: 'download-qemu', message: 'qemu 다운로드 중', fraction: 0 },
       {
         step: 'download-guest-image',
-        message: 'guest-image 받는 중',
+        message: 'guest-image 다운로드 중',
         fraction: 0,
       },
       {
         step: 'download-guest-image',
-        message: 'guest-image 받는 중',
+        message: 'guest-image 다운로드 중',
         fraction: 0.5,
       },
       {
         step: 'download-guest-image',
-        message: 'guest-image 받는 중',
+        message: 'guest-image 다운로드 중',
         fraction: 1,
       },
       {
         step: 'download-guest-image',
-        message: 'guest-image 받는 중',
+        message: 'guest-image 다운로드 중',
         fraction: 0,
       },
       ...driver.steps.prepare,
@@ -486,11 +489,11 @@ describe('runtime.up', () => {
     await h.backend.close();
   });
 
-  it('IrisBoxError 로 실패하면 그 단계에서 멈추고 error + 그 문구의 첫 줄', async () => {
+  it('IrisBoxError로 실패하면 그 단계에서 멈추고 error + 그 문구의 첫 줄', async () => {
     const driver = fakeDriver();
     driver.fail.prepare = new IrisBoxError(
       'runtime',
-      'docker 가 응답하지 않습니다.\n자세한 출력'
+      'docker가 응답하지 않습니다.\n자세한 출력'
     );
     const h = await start(driver);
     const changes = await h.subscribe('runtime.statusChanged');
@@ -498,7 +501,7 @@ describe('runtime.up', () => {
     expect(result).toEqual({
       ...status(),
       phase: 'error',
-      message: 'docker 가 응답하지 않습니다.',
+      message: 'docker가 응답하지 않습니다.',
     });
     expect(driver.calls).not.toContain('up');
     await h.until(() => h.events(changes).length === 3);
@@ -591,7 +594,7 @@ describe('runtime.up', () => {
 });
 
 describe('runtime.down', () => {
-  it('켜져 있으면 stopping 을 거쳐 끈다', async () => {
+  it('켜져 있으면 stopping을 거쳐 끈다', async () => {
     const driver = fakeDriver(READY);
     const h = await start(driver);
     const changes = await h.subscribe('runtime.statusChanged');
@@ -622,10 +625,10 @@ describe('runtime.down', () => {
       phase: 'error',
       message: RUNTIME_MESSAGES.downFailed,
     });
-    driver.fail.down = new IrisBoxError('runtime', 'VM 이 응답하지 않습니다.');
+    driver.fail.down = new IrisBoxError('runtime', 'VM이 응답하지 않습니다.');
     expect(resultOf(await h.call('runtime.down'))).toMatchObject({
       phase: 'error',
-      message: 'VM 이 응답하지 않습니다.',
+      message: 'VM이 응답하지 않습니다.',
     });
     await h.backend.close();
   });
@@ -645,7 +648,7 @@ describe('runtime.down', () => {
 });
 
 describe('runtime.installKakaoTalk', () => {
-  it('main 이 알려 준 표의 경로만 설치하고, 쓴 표는 다시 쓰지 못한다', async () => {
+  it('main이 알려 준 표의 경로만 설치하고, 쓴 표는 다시 쓰지 못한다', async () => {
     const driver = fakeDriver(READY);
     const apkGrants = new ApkGrantTable();
     const base = apkGrants.grant('/picked/base.apk');
@@ -670,7 +673,7 @@ describe('runtime.installKakaoTalk', () => {
     await h.backend.close();
   });
 
-  it('표에 없는 값(경로를 직접 넘긴 것 포함)은 denied 이고 드라이버를 부르지 않는다', async () => {
+  it('표에 없는 값(경로를 직접 넘긴 것 포함)은 denied이고 드라이버를 부르지 않는다', async () => {
     const driver = fakeDriver(READY);
     const h = await start(driver, { apkGrants: new ApkGrantTable() });
     expect(
@@ -704,13 +707,13 @@ describe('runtime.installKakaoTalk', () => {
     await h.backend.close();
   });
 
-  it('설치가 실패하면 runtime 오류 한 줄 (IrisBoxError 는 그 문구, 그 밖은 정해진 문구)', async () => {
+  it('설치가 실패하면 runtime 오류 한 줄 (IrisBoxError는 그 문구, 그 밖은 정해진 문구)', async () => {
     const driver = fakeDriver(READY);
     const apkGrants = new ApkGrantTable();
     const h = await start(driver, { apkGrants });
     driver.fail.install = new IrisBoxError(
       'input',
-      'APK 가 아닙니다.\n자세한 출력'
+      'APK가 아닙니다.\n자세한 출력'
     );
     expect(
       errorOf(
@@ -718,7 +721,7 @@ describe('runtime.installKakaoTalk', () => {
           files: [apkGrants.grant('/a.apk')],
         })
       )
-    ).toEqual({ code: 'runtime', message: 'APK 가 아닙니다.' });
+    ).toEqual({ code: 'runtime', message: 'APK가 아닙니다.' });
     driver.fail.install = new Error('adb: /private/path');
     expect(
       errorOf(
@@ -841,7 +844,7 @@ describe('runtime.openScreen', () => {
     void both;
   });
 
-  it('scrcpy 가 없으면 host 오류', async () => {
+  it('scrcpy가 없으면 host 오류', async () => {
     const h = await start(fakeDriver(READY), { screen: fakeScreen(false) });
     expect(errorOf(await h.call('runtime.openScreen')).code).toBe('host');
     await h.backend.close();
@@ -927,7 +930,7 @@ describe('runtime.log', () => {
 });
 
 describe('끝낼 때', () => {
-  it('stopOnShutdown 이 true 면 안드로이드를 끈다', async () => {
+  it('stopOnShutdown이 true면 안드로이드를 끈다', async () => {
     const driver = fakeDriver(READY);
     const h = await start(driver, { stopOnShutdown: async () => true });
     await h.call('runtime.status');
@@ -935,7 +938,7 @@ describe('끝낼 때', () => {
     expect(driver.calls).toContain('down');
   });
 
-  it('기본(묻지 않음)이나 false 면 끄지 않는다', async () => {
+  it('기본(묻지 않음)이나 false면 끄지 않는다', async () => {
     for (const stopOnShutdown of [undefined, () => false]) {
       const driver = fakeDriver(READY);
       const h = await start(driver, { stopOnShutdown });

@@ -67,7 +67,7 @@ async function sandboxHarness(features: Feature[] = EXAMPLES) {
 }
 
 describe('버전', () => {
-  it('RUNTIME_VERSION 은 package.json 의 version 과 같다', () => {
+  it('RUNTIME_VERSION은 package.json의 version과 같다', () => {
     const packageJson = JSON.parse(
       readFileSync(new URL('../package.json', import.meta.url), 'utf8')
     ) as { version: string };
@@ -76,7 +76,7 @@ describe('버전', () => {
 });
 
 describe('부모와의 IPC', () => {
-  it('시작하면 ready 로 기능 목록과 손코드 명령을 알린다 (Studio 의 것은 빼고)', async () => {
+  it('시작하면 ready로 기능 목록과 손코드 명령을 알린다 (Studio의 것은 빼고)', async () => {
     const h = await harness({ ipc: true });
     generated(h.runtime); // Studio_lookup_score 의 /점수 가 등록표에 들어간다
     const ready = h.ipc?.sent[0];
@@ -101,7 +101,7 @@ describe('부모와의 IPC', () => {
       type: 'reloaded',
       ok: false,
       message:
-        'studio/features/hello.json: JSON 으로 읽을 수 없습니다 (쓰는 중이었을 수 있습니다)',
+        'studio/features/hello.json: JSON으로 읽을 수 없습니다 (쓰는 중이었을 수 있습니다)',
     });
   });
 
@@ -119,7 +119,7 @@ describe('부모와의 IPC', () => {
     expect(h.env.exits).toEqual([0]);
   });
 
-  it('모르는 메시지는 무시하고, 처리 중 오류는 로그로 알린다', async () => {
+  it('알 수 없는 메시지는 무시하고, 처리 중 오류는 로그로 알린다', async () => {
     const h = await harness({ ipc: true });
     const before = h.ipc?.sent.length;
     h.ipc?.emit('text');
@@ -133,7 +133,7 @@ describe('부모와의 IPC', () => {
     expect(h.ipc?.sent.at(-1)).toMatchObject({ type: 'log', level: 'error' });
   });
 
-  it('IPC 가 없으면 로그는 환경의 로그로 간다', async () => {
+  it('IPC가 없으면 로그는 환경의 로그로 간다', async () => {
     const h = await harness({
       features: [{ ...lookupScore, name: 'INVALID' }],
     });
@@ -174,7 +174,7 @@ describe('샌드박스 — 보내지 않고 시험', () => {
     expect(sent.map((s) => s.text)).toEqual(['어서 오세요, 홍길동님']);
   });
 
-  it('명령: node-iris 와 같은 비교(같거나 뒤에 공백), http 는 가짜 응답, 카드는 기록만', async () => {
+  it('명령: node-iris와 같은 비교(같거나 뒤에 공백), http는 모의 응답, 카드는 기록만', async () => {
     const h = await sandboxHarness();
     const result = await h.runtime.sandbox(input({ text: '/점수 홍길동' }), {
       mode: 'fake',
@@ -202,20 +202,20 @@ describe('샌드박스 — 보내지 않고 시험', () => {
     ).toEqual(['lookup-score']);
   });
 
-  it('가짜 응답이 없으면 http 단계가 실패해 onError 를 보낸다', async () => {
+  it('모의 응답이 없으면 http 단계가 실패해 onError를 보낸다', async () => {
     const h = await sandboxHarness();
     const result = await h.runtime.sandbox(input({ text: '/점수 홍길동' }));
     expect(result.sends.map((s) => s.body)).toEqual([
-      '조회 중 문제가 생겼어요. 잠시 뒤 다시 시도해 주세요.',
+      '조회 중 문제가 생겼어요. 잠시 후 다시 시도해 주세요.',
     ]);
     expect(result.trace.at(-1)).toMatchObject({
       at: 'step:0:http',
       outcome: 'error',
-      note: '가짜 응답이 없습니다',
+      note: '모의 응답이 없습니다',
     });
   });
 
-  it('"실제로 요청"은 GET 만. POST 는 샌드박스에서 보내지 않는다', async () => {
+  it('"실제로 요청"은 GET만. POST는 샌드박스에서 보내지 않는다', async () => {
     const post: Feature = {
       ...lookupScore,
       steps: lookupScore.steps.map((s) =>
@@ -271,14 +271,14 @@ describe('샌드박스 — 보내지 않고 시험', () => {
         featureId: 'bye',
         at: 'trigger',
         outcome: 'error',
-        note: '생성된 코드를 찾지 못했습니다. 코드를 만들고 빌드해 주세요',
+        note: '생성된 코드를 찾지 못했습니다. 코드를 만든 뒤 빌드해 주세요',
       },
     ]);
     const left = await h.runtime.sandbox(input({ kind: 'leave' }));
     expect(left.matched).toEqual(['bye']);
   });
 
-  it('스케줄 기능을 "지금 실행": 시각과 무관하게 한 번 돌고 bot.api 로 보내지 않는다', async () => {
+  it('스케줄 기능을 "지금 실행": 시각과 무관하게 한 번 돌고 bot.api로 보내지 않는다', async () => {
     const h = await sandboxHarness();
     h.env.setNow(Date.UTC(2026, 11, 7, 5, 0)); // 서울 14:00 — 스케줄 시각이 아니다
     const result = await h.runtime.sandbox(
@@ -291,12 +291,12 @@ describe('샌드박스 — 보내지 않고 시험', () => {
     expect(other.matched).toEqual([]);
   });
 
-  it('스케줄이 아닌 기능은 "지금 실행" 중에 due 가 false', async () => {
+  it('스케줄이 아닌 기능은 "지금 실행" 중에 due가 false', async () => {
     const h = await sandboxHarness();
     const run = await h.runtime.sandbox(
       input({ runScheduleOf: 'morning-notice' })
     );
-    expect(run.trace[0]).toMatchObject({ at: 'trigger', note: '지금 실행' });
+    expect(run.trace[0]).toMatchObject({ at: 'trigger', note: '즉시 실행' });
     expect(await h.runtime.feature('hello').due()).toBe(false);
   });
 
@@ -351,7 +351,7 @@ describe('샌드박스 — 보내지 않고 시험', () => {
     expect(again.trace.at(-1)?.note).toBe('실패 이번달 [비밀값]');
   });
 
-  it('방·사람 ID 가 숫자가 아니면 아무것도 돌리지 않는다', async () => {
+  it('방·사람 ID가 숫자가 아니면 아무것도 돌리지 않는다', async () => {
     const h = await sandboxHarness();
     const result = await h.runtime.sandbox(input({ roomId: '../etc' }));
     expect(result).toEqual({
@@ -361,7 +361,7 @@ describe('샌드박스 — 보내지 않고 시험', () => {
           featureId: '',
           at: 'input',
           outcome: 'error',
-          note: '방 ID 와 보낸 사람 ID 는 숫자여야 합니다',
+          note: '방 ID와 보낸 사람 ID는 숫자여야 합니다',
         },
       ],
       sends: [],
@@ -371,7 +371,7 @@ describe('샌드박스 — 보내지 않고 시험', () => {
     expect(badUser.matched).toEqual([]);
   });
 
-  it('역할: 고른 역할로 node-iris 의 getType 에 답한다 (REAL_PROFILE 은 역할 없음)', async () => {
+  it('역할: 고른 역할로 node-iris의 getType에 답한다 (REAL_PROFILE은 역할 없음)', async () => {
     const hostOnly: Feature = {
       ...lookupScore,
       guards: [
@@ -394,7 +394,7 @@ describe('샌드박스 — 보내지 않고 시험', () => {
     );
     expect(denied.trace.find((t) => t.at === 'guard:role')).toMatchObject({
       outcome: 'block',
-      note: 'MANAGER 은 쓸 수 없습니다',
+      note: 'MANAGER은 사용할 수 없습니다',
     });
     const host = await h.runtime.sandbox(
       input({ text: '/점수 a', senderRole: 'HOST' }),
@@ -407,11 +407,11 @@ describe('샌드박스 — 보내지 않고 시험', () => {
     );
     expect(real.trace.find((t) => t.at === 'guard:role')).toMatchObject({
       outcome: 'block',
-      note: 'REAL_PROFILE 은 쓸 수 없습니다',
+      note: 'REAL_PROFILE은 사용할 수 없습니다',
     });
   });
 
-  it('기록용 API 는 보내기를 모두 기록하고, 모르는 호출은 거절한다', async () => {
+  it('기록용 API는 보내기를 모두 기록하고, 알 수 없는 호출은 거절한다', async () => {
     let classes: Map<string, Array<new () => unknown>> = new Map();
     const h = await harness({
       features: [{ ...codeHook, guards: [], enabledByDefault: true }],
@@ -450,11 +450,11 @@ describe('샌드박스 — 보내지 않고 시험', () => {
       { kind: 'text', roomId: MAIN_ROOM, body: '글' },
     ]);
     expect(result.trace.at(-1)?.note).toBe(
-      '샌드박스에서는 getRoomInfo 을 쓸 수 없습니다'
+      '샌드박스에서는 getRoomInfo을 사용할 수 없습니다'
     );
   });
 
-  it('IPC 의 sandbox 요청에 sandbox-result 로 답한다', async () => {
+  it('IPC의 sandbox 요청에 sandbox-result로 답한다', async () => {
     const h = await sandboxHarness();
     h.ipc?.emit({
       type: 'sandbox',
@@ -488,7 +488,7 @@ describe('샌드박스 — 보내지 않고 시험', () => {
 });
 
 describe('샌드박스 전용 프로세스', () => {
-  it('Studio 가 띄운 것이 아니면(IPC 없음) 바로 끝난다', async () => {
+  it('Studio가 띄운 것이 아니면(IPC 없음) 바로 끝난다', async () => {
     const env = fakeEnv();
     const runtime = createStudioRuntime(env, {});
     await runtime.startSandbox({});
@@ -543,7 +543,7 @@ describe('샌드박스 전용 프로세스', () => {
     expect(ipc.sent).toContainEqual({
       type: 'log',
       level: 'error',
-      message: `생성 코드(${GENERATED_ENTRY})를 불러오지 못했습니다. 코드를 만들고 빌드해 주세요: Cannot find module`,
+      message: `생성 코드(${GENERATED_ENTRY})를 불러오지 못했습니다. 코드를 만든 뒤 빌드해 주세요: Cannot find module`,
     });
     expect(ipc.sent.at(-1)).toMatchObject({ type: 'ready' });
   });
@@ -605,7 +605,7 @@ describe('시작과 끝', () => {
     expect(h.env.timers).toEqual([]);
   });
 
-  it('project.json 이 없으면 아무 기능도 쓰지 않고 이유를 알린다', async () => {
+  it('project.json이 없으면 아무 기능도 쓰지 않고 이유를 알린다', async () => {
     const env = fakeEnv();
     const { engineFactory, fakeValidator } = await import('./fakes.ts');
     const runtime = createStudioRuntime(env, {
@@ -623,7 +623,7 @@ describe('시작과 끝', () => {
     expect(vars).toMatchObject({ room: '', config: {} });
   });
 
-  it('start 의 secret 으로 비밀값을 읽는다 (기본은 환경 변수)', async () => {
+  it('start의 secret으로 비밀값을 읽는다 (기본은 환경 변수)', async () => {
     const env = fakeEnv({ vars: { IRIS_URL: '10.0.0.5:3000' } });
     writeProject(env, { features: [lookupScore] });
     const { engineFactory, fakeValidator } = await import('./fakes.ts');
@@ -670,7 +670,7 @@ describe('시작과 끝', () => {
 });
 
 describe('스케줄 기능의 시간대', () => {
-  it('기능의 timezone 이 프로젝트의 것보다 먼저다', async () => {
+  it('기능의 timezone이 프로젝트의 것보다 먼저다', async () => {
     const berlin: Feature = {
       ...morningNotice,
       guards: [],
@@ -703,7 +703,7 @@ describe('스케줄 기능의 시간대', () => {
   });
 });
 
-describe('손코드 명령 보고 (ready 의 codeCommands)', () => {
+describe('손코드 명령 보고 (ready의 codeCommands)', () => {
   it('Studio 것을 빼고, 별칭을 하나로 묶고, 설명·분류가 있으면 싣는다', async () => {
     const commands = new Map<string, unknown>([
       [
@@ -807,7 +807,7 @@ describe('샌드박스 — 그 밖의 경계', () => {
     expect(ipc.sent.at(-1)).toMatchObject({ type: 'ready', features: [] });
   });
 
-  it('검증기만 기본(studio-core 하위 경로)으로 찾는다 — WP-04 의 진짜 검증기로 시작한다', async () => {
+  it('검증기만 기본(studio-core 하위 경로)으로 찾는다 — WP-04의 진짜 검증기로 시작한다', async () => {
     const env = fakeEnv();
     writeProject(env, {});
     const { engineFactory } = await import('./fakes.ts');
@@ -867,7 +867,7 @@ describe('검토 반영 (#27)', () => {
     expect(sent).toEqual([]);
   });
 
-  it('처음에 없던 features/ 가 생겨도 다시 읽을 때 보기를 새로 건다', async () => {
+  it('처음에 없던 features/가 생겨도 다시 읽을 때 보기를 새로 건다', async () => {
     const h = await harness();
     const watch = h.env.watch;
     const calls: string[] = [];

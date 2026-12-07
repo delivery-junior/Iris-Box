@@ -19,7 +19,7 @@ it('resolveHome: IRIS_BOX_HOME > HOME > USERPROFILE > 현재 폴더 아래 .iris
   assert.equal(resolveHome({}), join('.', '.iris-box'));
 });
 
-it('irisEndpoint: 기본 127.0.0.1:3000, 0.0.0.0 에 열었어도 접속은 127.0.0.1 로 안내', () => {
+it('irisEndpoint: 기본 127.0.0.1:3000, 0.0.0.0에 열었어도 접속은 127.0.0.1로 안내', () => {
   assert.deepEqual(irisEndpoint({}), { host: '127.0.0.1', port: '3000' });
   assert.deepEqual(
     irisEndpoint({ IRIS_BOX_BIND: '0.0.0.0', IRIS_BOX_PORT: '3100' }),

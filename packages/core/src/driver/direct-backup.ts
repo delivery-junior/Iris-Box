@@ -112,7 +112,7 @@ export async function sealDirectBackup(
   }
 }
 
-const BAD = '이 파일은 Iris-Box direct 드라이버의 백업이 아닙니다';
+const BAD = '이 파일은 Iris-Box direct 방식의 백업이 아닙니다';
 
 /**
  * 메타데이터가 없는 tar 의 머리를 처음부터 끝까지 따라간다. 모든 항목의 내용이 파일 안에 있고 끝 표시(0 블록)까지 있어야 한다.
@@ -129,7 +129,7 @@ function walkLegacyTar(fd: number): null {
       header = readHeader(block);
     } catch {
       return fail(
-        `${BAD}: ${offset} 바이트 자리의 tar 머리가 깨졌습니다`,
+        `${BAD}: ${offset} 바이트 자리의 tar 헤더가 손상되었습니다`,
         'input'
       );
     }
@@ -137,7 +137,7 @@ function walkLegacyTar(fd: number): null {
     offset += BLOCK + header.size + padding(header.size).length;
   }
   return fail(
-    `${BAD}: tar 가 끝 표시 전에 끝납니다 (잘린 파일일 수 있습니다)`,
+    `${BAD}: tar가 끝 표시 전에 끝납니다 (잘린 파일일 수 있습니다)`,
     'input'
   );
 }
@@ -186,7 +186,7 @@ export async function readDirectBackup(
     } catch {
       return fail(`${BAD}: tar 파일이 아닙니다`, 'input');
     }
-    if (!header) fail(`${BAD}: 빈 tar 입니다`, 'input');
+    if (!header) fail(`${BAD}: 빈 tar입니다`, 'input');
     // 옛 형식: 확인할 해시가 없으니 tar 머리를 끝까지 따라가 잘리거나 깨지지 않았는지 본다
     if (header.name !== META_NAME) return walkLegacyTar(fd);
     const { size } = header;
@@ -194,7 +194,7 @@ export async function readDirectBackup(
       fail(`${BAD}: 메타데이터 크기가 이상합니다`, 'input');
     const json = Buffer.alloc(size);
     if (readSync(fd, json, 0, size, BLOCK) !== size)
-      fail(`${BAD}: 파일이 중간에 끝납니다`, 'input');
+      fail(`${BAD}: 파일이 중간에 잘렸습니다`, 'input');
     try {
       parsed = JSON.parse(json.toString('utf8')) as unknown;
     } catch {
@@ -205,13 +205,13 @@ export async function readDirectBackup(
     closeSync(fd);
   }
   if (!isDirectBackupMeta(parsed))
-    fail(`${BAD}: 메타데이터가 이 판의 형식과 다릅니다`, 'input');
+    fail(`${BAD}: 메타데이터가 이 버전의 형식과 다릅니다`, 'input');
   const meta = parsed;
   if (meta.data.sha256 === UNSEALED)
-    fail(`${BAD}: 만들다 만 백업입니다`, 'input');
+    fail(`${BAD}: 완성되지 않은 백업입니다`, 'input');
   if ((await hashFrom(file, dataOffset)) !== meta.data.sha256)
     fail(
-      `${BAD}: 내용의 SHA-256 이 메타데이터와 다릅니다 (파일이 깨졌을 수 있습니다)`,
+      `${BAD}: 내용의 SHA-256이 메타데이터와 다릅니다 (파일이 손상되었을 수 있습니다)`,
       'input'
     );
   return meta;

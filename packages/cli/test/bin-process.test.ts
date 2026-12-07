@@ -43,7 +43,7 @@ it('진입점: help, 모르는 명령, init → token', () => {
 
   const unknown = cli(home, 'nope');
   assert.equal(unknown.code, 1);
-  assert.match(unknown.err, /모르는 명령입니다: nope/);
+  assert.match(unknown.err, /알 수 없는 명령입니다: nope/);
 
   const early = cli(home, 'token');
   assert.equal(early.code, 1);
@@ -62,7 +62,7 @@ it('진입점: help, 모르는 명령, init → token', () => {
     assert.equal(statSync(join(home, '.env')).mode & 0o777, 0o600);
 });
 
-it('진입점: TypeScript 를 못 읽는 Node 이고 빌드한 것도 없으면 방법을 한 줄로 알려 주고 1 로 끝난다', () => {
+it('진입점: TypeScript를 못 읽는 Node이고 빌드한 것도 없으면 방법을 한 줄로 알려 주고 1로 끝난다', () => {
   // TypeScript 지원을 끈 Node 를 흉내 낸다. 진입점만 빈 폴더에 복사해 빌드한 것(packages/cli/dist)이 없게 한다.
   const dir = mkdtempSync(join(tmpdir(), 'iris-box-bin-nots-'));
   onTestFinished(() => rmSync(dir, { recursive: true, force: true }));
@@ -78,12 +78,12 @@ it('진입점: TypeScript 를 못 읽는 Node 이고 빌드한 것도 없으면 
   assert.equal(r.stdout, '');
   assert.match(
     r.stderr,
-    /^오류: 이 Node 는 TypeScript 원본을 바로 실행하지 못합니다/
+    /^오류: 이 Node는 TypeScript 원본을 바로 실행하지 못합니다/
   );
   assert.match(r.stderr, /npm ci && npm run build/);
 });
 
-it('진입점: TypeScript 를 못 읽는 Node 라도 빌드한 것(packages/cli/dist/bin.js)이 있으면 그것을 실행한다', () => {
+it('진입점: TypeScript를 못 읽는 Node 라도 빌드한 것(packages/cli/dist/bin.js)이 있으면 그것을 실행한다', () => {
   const dir = mkdtempSync(join(tmpdir(), 'iris-box-bin-built-'));
   onTestFinished(() => rmSync(dir, { recursive: true, force: true }));
   mkdirSync(join(dir, 'bin'));
@@ -144,7 +144,7 @@ it('bin/source.mjs: 저장소 모든 패키지의 내보낸 경로(하위 경로
   assert.equal(sourceOf('vitest', root), null);
 });
 
-it('커버리지 정직성 검사는 lib/ 가 없어도 돈다', () => {
+it('커버리지 정직성 검사는 lib/가 없어도 돈다', () => {
   const script = fileURLToPath(
     new URL('../../../scripts/check-coverage-honesty.mjs', import.meta.url)
   );
@@ -153,7 +153,7 @@ it('커버리지 정직성 검사는 lib/ 가 없어도 돈다', () => {
   assert.match(r.stdout, /숨기는 설정·주석이 없습니다/);
 });
 
-it('진입점: 받는 쪽이 먼저 닫혀도(EPIPE) 스택을 찍지 않고 0 으로 끝난다', async () => {
+it('진입점: 받는 쪽이 먼저 닫혀도(EPIPE) 스택을 찍지 않고 0으로 끝난다', async () => {
   const home = mkdtempSync(join(tmpdir(), 'iris-box-bin-'));
   onTestFinished(() => rmSync(home, { recursive: true, force: true }));
   const child = spawn(process.execPath, [bin, 'help'], {

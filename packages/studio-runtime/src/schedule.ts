@@ -30,7 +30,7 @@ function parseField(text: string, field: CronField): Set<number> {
   const values = new Set<number>();
   for (const item of text.split(',')) {
     const match = /^(\*|(\d+)(?:-(\d+))?)(?:\/(\d+))?$/.exec(item);
-    if (!match) throw new Error(`"${item}" 을 읽을 수 없습니다`);
+    if (!match) throw new Error(`"${item}"을 읽을 수 없습니다`);
     const [, range, from, to, stepText] = match;
     const step = stepText === undefined ? 1 : Number(stepText);
     let low = field.min;
@@ -41,7 +41,7 @@ function parseField(text: string, field: CronField): Set<number> {
       high = to !== undefined ? Number(to) : stepText ? field.max : low;
     }
     if (low < field.min || high > field.max || low > high || step < 1) {
-      throw new Error(`"${item}" 은 ${field.min}~${field.max} 범위가 아닙니다`);
+      throw new Error(`"${item}"은 ${field.min}~${field.max} 범위가 아닙니다`);
     }
     for (let v = low; v <= high; v += step) values.add(v);
   }

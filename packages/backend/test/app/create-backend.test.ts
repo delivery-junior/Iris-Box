@@ -91,7 +91,7 @@ async function start(options: BackendOptions = {}) {
 }
 
 describe('createBackend — 조립', () => {
-  it('app.ping 이 메모리 포트로 왕복하고, 모든 이름이 채워져 missing() 은 비어 있다', async () => {
+  it('app.ping이 메모리 포트로 왕복하고, 모든 이름이 채워져 missing()은 비어 있다', async () => {
     const { backend, client, call } = await start();
     expect(client.sent[0]).toEqual({
       t: 'hello',
@@ -107,7 +107,7 @@ describe('createBackend — 조립', () => {
     await backend.close();
   });
 
-  it('주어지지 않은 영역은 not-implemented 로 답한다 (unknown-method 가 아니다)', async () => {
+  it('주어지지 않은 영역은 not-implemented로 답한다 (unknown-method가 아니다)', async () => {
     const { backend, call } = await start();
     expect(await call('runtime.status')).toMatchObject({
       ok: false,
@@ -184,7 +184,7 @@ describe('createBackend — 조립', () => {
     await expect(duplicated).rejects.not.toThrow(/처리기 없음/);
   });
 
-  it('처리기의 예상하지 못한 오류는 internal 로 답하고 transport 로그에 남긴다. 읽은 비밀값은 어느 로그에도 글자 그대로 나오지 않는다', async () => {
+  it('처리기의 예상하지 못한 오류는 internal로 답하고 transport 로그에 남긴다. 읽은 비밀값은 어느 로그에도 글자 그대로 나오지 않는다', async () => {
     const system = { fake: 'system' } as unknown as System;
     const processHost: ProcessHost = { spawn: vi.fn() as never };
     let injected: unknown[] = [];
@@ -234,7 +234,7 @@ describe('createBackend — 조립', () => {
     expect(everything).not.toContain(TOKEN);
   });
 
-  it('주입하지 않은 것은 기본값: 비밀값은 config 오류, 자식 프로세스는 host 오류, 프로젝트는 모름, System 은 없음', async () => {
+  it('주입하지 않은 것은 기본값: 비밀값은 config 오류, 자식 프로세스는 host 오류, 프로젝트는 모름, System은 없음', async () => {
     expect(() => unavailableProcessHost.spawn({ cmd: 'x', args: [] })).toThrow(
       expect.objectContaining({ code: 'host' })
     );
@@ -264,14 +264,14 @@ describe('createBackend — 조립', () => {
     await expect(start({ areas: { bot: needsSystem } })).rejects.toThrow();
   });
 
-  it('close 는 한 번만 끝내고, 이벤트 구독(로그 탭)에 end 를 보낸다', async () => {
+  it('close는 한 번만 끝내고, 이벤트 구독(로그 탭)에 end를 보낸다', async () => {
     const { backend, client } = await start();
     client.send({ t: 'sub', id: 9, event: 'app.log', params: {} } as never);
     await client.until(2); // hello + 지금까지의 로그 줄 ('백엔드가 떴습니다')
     expect(client.sent[1]).toMatchObject({
       t: 'evt',
       id: 9,
-      payload: { source: 'app', message: '백엔드가 떴습니다' },
+      payload: { source: 'app', message: '백엔드를 시작했습니다' },
     });
     const closing = backend.close();
     expect(backend.close()).toBe(closing);
@@ -279,7 +279,7 @@ describe('createBackend — 조립', () => {
     expect(client.sent.at(-1)).toEqual({ t: 'end', id: 9 });
   });
 
-  it('기본값: 파일 로그는 <homeDir>/logs 에, 기본 report·편집기·프로젝트·비밀값', async () => {
+  it('기본값: 파일 로그는 <homeDir>/logs에, 기본 report·편집기·프로젝트·비밀값', async () => {
     const home = mkdtempSync(join(tmpdir(), 'iris-box-backend-'));
     try {
       const backend = await createBackend({ ...environment, homeDir: home });
@@ -288,14 +288,14 @@ describe('createBackend — 조립', () => {
       const logs = readdirSync(join(home, 'logs'));
       expect(logs).toHaveLength(1);
       expect(readFileSync(join(home, 'logs', logs[0]!), 'utf8')).toContain(
-        '백엔드가 떴습니다'
+        '백엔드를 시작했습니다'
       );
     } finally {
       rmSync(home, { recursive: true, force: true });
     }
   });
 
-  it('logToFile: false 면 파일에 쓰지 않는다', async () => {
+  it('logToFile: false면 파일에 쓰지 않는다', async () => {
     const { backend, written } = await start({ logToFile: false });
     await backend.close();
     expect(written.size).toBe(0);
@@ -342,7 +342,7 @@ describe('app 영역 — 편집기', () => {
     await backend.close();
   });
 
-  it('app.openInEditor: 고른 편집기, 없으면 처음 찾은 것, system 이나 찾은 것이 없으면 파일 관리자', async () => {
+  it('app.openInEditor: 고른 편집기, 없으면 처음 찾은 것, system이나 찾은 것이 없으면 파일 관리자', async () => {
     const host = linuxWith('zed', 'code');
     const { backend, call } = await start({ editorHost: host, projects });
     const open = (params: object) =>
@@ -376,7 +376,7 @@ describe('app 영역 — 편집기', () => {
     await second.backend.close();
   });
 
-  it('모르는 프로젝트·없는 폴더는 input, 폴더 밖 파일은 denied. 띄우기 실패는 경고 로그', async () => {
+  it('알 수 없는 프로젝트·없는 폴더는 input, 폴더 밖 파일은 denied. 띄우기 실패는 경고 로그', async () => {
     const host = fakeHost({
       platform: 'linux',
       env: { PATH: '/bin' },
@@ -400,7 +400,7 @@ describe('app 영역 — 편집기', () => {
     expect(await codeOf({ projectId: 'p' })).toBe('ok');
     expect(
       records.some(
-        (r) => r.level === 'warn' && r.message === '편집기를 띄우지 못했습니다'
+        (r) => r.level === 'warn' && r.message === '편집기를 열지 못했습니다'
       )
     ).toBe(true);
     await backend.close();
@@ -416,7 +416,7 @@ describe('app 영역 — 편집기', () => {
   });
 });
 
-describe('headless 와 기본 보고', () => {
+describe('headless와 기본 보고', () => {
   afterEach(() => {
     vi.unstubAllEnvs();
     vi.restoreAllMocks();
@@ -461,7 +461,7 @@ describe('headless 와 기본 보고', () => {
     );
   });
 
-  it('reportToStderr 는 표준 오류로 한 줄', () => {
+  it('reportToStderr는 표준 오류로 한 줄', () => {
     const write = vi
       .spyOn(process.stderr, 'write')
       .mockImplementation(() => true);
@@ -469,7 +469,7 @@ describe('headless 와 기본 보고', () => {
     expect(write).toHaveBeenCalledWith('[backend] Error: x\n');
   });
 
-  it('report 를 주면 그리로 간다', async () => {
+  it('report를 주면 그리로 간다', async () => {
     const reported: unknown[] = [];
     const { backend, call } = await start({
       report: (error) => reported.push(error),

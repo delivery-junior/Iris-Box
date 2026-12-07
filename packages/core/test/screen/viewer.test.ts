@@ -96,7 +96,7 @@ async function failure(promise: Promise<unknown>): Promise<IrisBoxError> {
 }
 
 describe('ScreenViewer.available', () => {
-  it('앱이 받아 둔 scrcpy 가 있으면 PATH 를 보지 않는다', async () => {
+  it('앱이 받아 둔 scrcpy가 있으면 PATH를 보지 않는다', async () => {
     const { system, capture } = fakeSystem();
     const viewer = createScreenViewer({
       system,
@@ -107,7 +107,7 @@ describe('ScreenViewer.available', () => {
     expect(capture).not.toHaveBeenCalled();
   });
 
-  it('받아 두지 않았으면 PATH 의 scrcpy 를 찾는다', async () => {
+  it('받아 두지 않았으면 PATH의 scrcpy를 찾는다', async () => {
     for (const [store, onPath, expected] of [
       [fakeStore({}), {}, true],
       [fakeStore({ installed: true }), {}, true], // 경로가 없는 상태는 받아 둔 것으로 보지 않는다
@@ -129,7 +129,7 @@ describe('ScreenViewer.available', () => {
 });
 
 describe('ScreenViewer.open', () => {
-  it('adb 를 127.0.0.1 로 열고 받아 둔 scrcpy 를 그 묶음의 adb 로 띄운다', async () => {
+  it('adb를 127.0.0.1로 열고 받아 둔 scrcpy를 그 묶음의 adb로 띄운다', async () => {
     const { system, capture } = fakeSystem();
     const { child, finish } = fakeChild();
     const { processes, specs } = fakeProcesses(child);
@@ -196,7 +196,7 @@ describe('ScreenViewer.open', () => {
     ]);
   });
 
-  it('adb 서버 포트를 고르지 못하면 adb 를 닫고 scrcpy 를 띄우지 않는다', async () => {
+  it('adb 서버 포트를 고르지 못하면 adb를 닫고 scrcpy를 띄우지 않는다', async () => {
     const { driver, close } = fakeDriver();
     const { processes, spawn } = fakeProcesses(fakeChild().child);
     const cause = new Error('EADDRINUSE');
@@ -215,7 +215,7 @@ describe('ScreenViewer.open', () => {
     expect(spawn).not.toHaveBeenCalled();
   });
 
-  it('Windows 에서는 .exe 를 쓰고, PATH 의 scrcpy 는 adb 도 PATH 의 것을 쓴다', async () => {
+  it('Windows에서는 .exe를 쓰고, PATH의 scrcpy는 adb도 PATH의 것을 쓴다', async () => {
     const win = fakeSystem({ platform: 'win32' });
     const a = fakeProcesses(fakeChild().child);
     await createScreenViewer({
@@ -258,7 +258,7 @@ describe('ScreenViewer.open', () => {
     expect(w.capture.mock.calls.at(-1)?.[0]).toBe('adb.exe');
   });
 
-  it('scrcpy 가 비정상으로 끝나거나 시작하지 못해도 adb 를 닫는다', async () => {
+  it('scrcpy가 비정상으로 끝나거나 시작하지 못해도 adb를 닫는다', async () => {
     for (const exit of [
       { code: 1, signal: null },
       { code: null, signal: 'SIGKILL' },
@@ -276,7 +276,7 @@ describe('ScreenViewer.open', () => {
     }
   });
 
-  it('close() 는 scrcpy 를 멈추고 adb 가 닫힐 때까지 기다린다 (adb 는 한 번만 닫는다)', async () => {
+  it('close()는 scrcpy를 멈추고 adb가 닫힐 때까지 기다린다 (adb는 한 번만 닫는다)', async () => {
     const { child } = fakeChild();
     const { driver, close } = fakeDriver();
     const session = await createScreenViewer({
@@ -291,7 +291,7 @@ describe('ScreenViewer.open', () => {
     expect(close).toHaveBeenCalledTimes(1);
   });
 
-  it('scrcpy 가 없으면 adb 를 열지 않는다', async () => {
+  it('scrcpy가 없으면 adb를 열지 않는다', async () => {
     const { driver, openAdb } = fakeDriver();
     const error = await failure(
       createScreenViewer({
@@ -303,7 +303,7 @@ describe('ScreenViewer.open', () => {
     expect(openAdb).not.toHaveBeenCalled();
   });
 
-  it('드라이버가 127.0.0.1 밖에 adb 를 열었으면 쓰지 않고 바로 닫는다', async () => {
+  it('드라이버가 127.0.0.1 밖에 adb를 열었으면 쓰지 않고 바로 닫는다', async () => {
     for (const host of [
       '0.0.0.0',
       'localhost',
@@ -339,7 +339,7 @@ describe('ScreenViewer.open', () => {
     }
   });
 
-  it('scrcpy 를 띄우지 못하면 adb 를 닫고 알린다', async () => {
+  it('scrcpy를 띄우지 못하면 adb를 닫고 알린다', async () => {
     const { driver, close } = fakeDriver();
     const cause = new Error('spawn EACCES');
     const error = await failure(
@@ -357,7 +357,7 @@ describe('ScreenViewer.open', () => {
     expect(close).toHaveBeenCalledTimes(1);
   });
 
-  it('adb 를 닫다가 실패하면 closed 가 그 오류로 끝난다 (기다리는 쪽이 없어도 프로세스를 죽이지 않는다)', async () => {
+  it('adb를 닫다가 실패하면 closed가 그 오류로 끝난다 (기다리는 쪽이 없어도 프로세스를 죽이지 않는다)', async () => {
     const { child, finish } = fakeChild();
     const broken = new Error('adb close failed');
     const { driver } = fakeDriver({

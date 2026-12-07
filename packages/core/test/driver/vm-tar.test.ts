@@ -43,7 +43,7 @@ it('tarArchive: 경로 구분자·긴 이름·빈 이름은 거부한다', () =>
 });
 
 // tar 명령이 있는 곳(Linux·macOS·Windows 10+)에서는 실제 tar 로 풀어 내용과 권한을 확인한다.
-it('tarArchive: 실제 tar 가 풀 수 있다', (context) => {
+it('tarArchive: 실제 tar가 풀 수 있다', (context) => {
   if (spawnSync('tar', ['--version']).status !== 0)
     return context.skip('tar 명령이 없습니다');
   const dir = mkdtempSync(join(tmpdir(), 'iris-box-tar-'));

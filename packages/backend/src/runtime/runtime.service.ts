@@ -94,19 +94,19 @@ export const RUNTIME_SHUTDOWN_TIMEOUT_MS = 60_000;
 
 export const RUNTIME_MESSAGES = {
   noDriver:
-    '이 컴퓨터에서 안드로이드를 돌릴 방법을 찾지 못했습니다. 점검 결과를 확인해 주세요.',
-  busy: '다른 작업이 진행 중입니다. 끝난 뒤 다시 시도해 주세요.',
+    '이 컴퓨터에서 안드로이드를 실행할 방법을 찾지 못했습니다. 점검 결과를 확인해 주세요.',
+  busy: '다른 작업이 진행 중입니다. 완료된 뒤 다시 시도해 주세요.',
   upFailed: (step: string) =>
-    `안드로이드를 켜지 못했습니다 (단계: ${step}). 로그를 확인해 주세요.`,
-  downFailed: '안드로이드를 끄지 못했습니다. 로그를 확인해 주세요.',
-  notReady: '안드로이드가 켜진 뒤에 할 수 있습니다.',
-  denied: '고른 파일이 아닙니다. 파일을 다시 골라 주세요.',
+    `안드로이드를 시작하지 못했습니다 (단계: ${step}). 로그를 확인해 주세요.`,
+  downFailed: '안드로이드를 중지하지 못했습니다. 로그를 확인해 주세요.',
+  notReady: '안드로이드가 실행 중일 때만 할 수 있습니다.',
+  denied: '선택한 파일이 아닙니다. 파일을 다시 선택해 주세요.',
   installFailed: '카카오톡을 설치하지 못했습니다. 로그를 확인해 주세요.',
-  closing: '앱을 끝내는 중입니다.',
+  closing: '앱을 종료하는 중입니다.',
   driverUnusable: (driver: string) =>
-    `이 컴퓨터에서는 ${driver} 방식을 쓸 수 없습니다. 점검 결과를 확인해 주세요.`,
+    `이 컴퓨터에서는 ${driver} 방식을 사용할 수 없습니다. 점검 결과를 확인해 주세요.`,
   switchBusy: (driver: string) =>
-    `지금 ${driver} 방식으로 켜져 있습니다. 끈 뒤에 방식을 바꿔 주세요.`,
+    `현재 ${driver} 방식으로 실행 중입니다. 중지한 뒤 실행 방식을 변경해 주세요.`,
 } as const;
 
 /** 이 상태에서만 다른 드라이버로 바꿀 수 있다 (켜져 있거나 켜고 끄는 중이면 안 된다) */
@@ -241,7 +241,7 @@ export class RuntimeService {
       const { irisUrl } = await driver.endpoints();
       await this.registrar.registerLocal(irisUrl, token);
     } catch (error) {
-      this.log.warn('이 컴퓨터의 Iris-EX 를 접속 정보로 등록하지 못했습니다', {
+      this.log.warn('이 컴퓨터의 Iris-EX를 연결 정보로 등록하지 못했습니다', {
         error,
       });
     }
@@ -335,7 +335,7 @@ export class RuntimeService {
         step = 'up';
         await driver.up(onProgress);
       } catch (error) {
-        this.log.error('안드로이드를 켜지 못했습니다', { step, error });
+        this.log.error('안드로이드를 시작하지 못했습니다', { step, error });
         return this.withPhase(
           before,
           'error',
@@ -347,7 +347,9 @@ export class RuntimeService {
         return this.remember(await driver.status());
       } catch (error) {
         // 켠 뒤 상태를 읽지 못해도 starting 에 머물지 않게 error 로 알린다
-        this.log.error('안드로이드를 켠 뒤 상태를 읽지 못했습니다', { error });
+        this.log.error('안드로이드를 시작한 뒤 상태를 읽지 못했습니다', {
+          error,
+        });
         return this.withPhase(
           before,
           'error',
@@ -364,11 +366,11 @@ export class RuntimeService {
       const state = await artifacts.state(spec.id);
       if (state.installed && state.version === spec.version) continue;
       const step = `download-${spec.id}`;
-      onProgress({ step, message: `${spec.id} 받는 중`, fraction: 0 });
+      onProgress({ step, message: `${spec.id} 다운로드 중`, fraction: 0 });
       await artifacts.install(spec, (received, total) =>
         onProgress({
           step,
-          message: `${spec.id} 받는 중`,
+          message: `${spec.id} 다운로드 중`,
           fraction: total > 0 ? Math.min(1, received / total) : 0,
         })
       );
@@ -388,7 +390,7 @@ export class RuntimeService {
         await driver.down();
         return this.remember(await driver.status());
       } catch (error) {
-        this.log.error('안드로이드를 끄지 못했습니다', { error });
+        this.log.error('안드로이드를 중지하지 못했습니다', { error });
         return this.withPhase(
           before,
           'error',
@@ -453,7 +455,7 @@ export class RuntimeService {
     const control = this.deps.accelerator;
     if (!control) throw notImplemented('runtime.enableAccelerator');
     if (!this.enabling) {
-      this.log.info('가속 켜기를 요청합니다 (Windows 는 UAC 창)');
+      this.log.info('가속 켜기를 요청합니다 (Windows는 UAC 창)');
       this.enabling = control
         .enable()
         .then(
@@ -492,7 +494,7 @@ export class RuntimeService {
     if (!control) throw notImplemented('runtime.setControlChannel');
     return this.exclusive(async () => {
       const result = await control.set(allowed);
-      this.log.info('vm 제어 채널 허용을 바꿨습니다', {
+      this.log.info('vm 제어 채널 허용을 변경했습니다', {
         allowed: result.allowed,
       });
       return result;

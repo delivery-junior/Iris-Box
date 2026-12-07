@@ -132,7 +132,7 @@ export function guardedLookup(
 
 export const HTTP_MESSAGES = {
   tooLarge: '응답이 너무 큽니다',
-  timeout: '응답 시간이 지났습니다',
+  timeout: '응답 시간이 초과되었습니다',
 } as const;
 
 /** 시간 제한은 요청 전체(연결부터 마지막 바이트까지)에 건다. 리디렉션은 따르지 않는다 */

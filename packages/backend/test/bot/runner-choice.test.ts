@@ -103,7 +103,7 @@ describe('판 확인', () => {
 });
 
 describe('찾을 자리', () => {
-  it('POSIX: PATH 의 폴더 뒤에 Homebrew·공식 설치 자리, 같은 것은 한 번', () => {
+  it('POSIX: PATH의 폴더 뒤에 Homebrew·공식 설치 자리, 같은 것은 한 번', () => {
     expect(
       nodeCandidates(
         { PATH: '/a:/usr/local/bin::.:bin:/b', Path: '/x' },
@@ -170,7 +170,7 @@ describe('찾기', () => {
   });
 
   it.skipIf(process.platform === 'win32')(
-    '아무나 쓸 수 있는 파일·폴더의 node 는 건너뛴다 (POSIX). Windows 는 권한 비트를 보지 않는다',
+    '아무나 사용할 수 있는 파일·폴더의 node는 건너뛴다 (POSIX). Windows는 권한 비트를 보지 않는다',
     () => {
       const base = mkdtempSync(join(tmpdir(), 'iris-box-probe-'));
       try {
@@ -214,7 +214,7 @@ describe('찾기', () => {
   );
 
   posixOnly(
-    '진짜로: 보통 파일이고 -v 가 그 판이다(셸 없이 실행). 없는 것·폴더는 아니다',
+    '진짜로: 일반 파일이고 -v가 그 판이다(셸 없이 실행). 없는 것·폴더는 아니다',
     async () => {
       const real = nodeProbe();
       expect(real.isFile(fakeNode)).toBe(true);
@@ -229,7 +229,7 @@ describe('찾기', () => {
 });
 
 describe('고르기', () => {
-  it('기본은 앱에 든 Node. 찾은 Node.js 를 함께 알려 준다', async () => {
+  it('기본은 내장 Node. 찾은 Node.js를 함께 알려 준다', async () => {
     const { runner } = choice(NEW);
     expect(runner.kind).toBe('bundled');
     expect(runner.platform).toBe('linux');
@@ -243,7 +243,7 @@ describe('고르기', () => {
     });
   });
 
-  it('쓸 수 있는 Node.js 가 없으면 system 을 거절하고 아무것도 쓰지 않는다', async () => {
+  it('사용할 수 있는 Node.js가 없으면 system을 거절하고 아무것도 쓰지 않는다', async () => {
     for (const found of [undefined, OLD]) {
       const { runner, written } = choice(found);
       await expect(runner.select('system')).rejects.toMatchObject({
@@ -255,7 +255,7 @@ describe('고르기', () => {
     }
   });
 
-  it('system 을 고르면 그 경로를 적어 두고 그 Node 로 띄운다. 다시 떠도 그대로, bundled 로 되돌릴 수 있다', async () => {
+  it('system을 고르면 그 경로를 적어 두고 그 Node로 띄운다. 다시 떠도 그대로, bundled로 되돌릴 수 있다', async () => {
     const files = memoryFiles();
     const first = choice(NEW, files);
     const chosen: RunnerInfo = await first.runner.select('system');
@@ -289,12 +289,10 @@ describe('고르기', () => {
     expect(JSON.parse(files.written.get(join(HOME, RUNNER_FILE))!)).toEqual({
       runner: 'bundled',
     });
-    expect(again.logs.map((l) => l.message)).toContain(
-      '봇 실행기: 앱에 든 Node'
-    );
+    expect(again.logs.map((l) => l.message)).toContain('봇 실행기: 내장 Node');
   });
 
-  it('적어 둔 Node.js 를 앱이 뜰 때 다시 본다: 믿을 수 없으면 경고하고 앱에 든 Node 로 (기록은 그대로)', () => {
+  it('적어 둔 Node.js를 앱이 뜰 때 다시 본다: 믿을 수 없으면 경고하고 내장 Node로 (기록은 그대로)', () => {
     const files = memoryFiles();
     const saved = JSON.stringify({ runner: 'system', nodePath: NEW.path });
     files.written.set(join(HOME, RUNNER_FILE), saved);
@@ -325,7 +323,7 @@ describe('고르기', () => {
     expect(unused).toEqual([]);
   });
 
-  it('이 컴퓨터의 Node.js 를 쓰는 동안에는 새로 찾은 것이 아니라 쓰고 있는 실행 파일을 알려 준다', async () => {
+  it('이 컴퓨터의 Node.js를 쓰는 동안에는 새로 찾은 것이 아니라 쓰고 있는 실행 파일을 알려 준다', async () => {
     const files = memoryFiles();
     files.written.set(
       join(HOME, RUNNER_FILE),
@@ -348,7 +346,7 @@ describe('고르기', () => {
     expect(asked).toEqual([OLD.path]);
   });
 
-  it('찾은 Node.js 옆에 npm 이 없으면 system 을 거절한다', async () => {
+  it('찾은 Node.js 옆에 npm이 없으면 system을 거절한다', async () => {
     const seen: string[] = [];
     const { runner, written } = choice(NEW, memoryFiles(), (path) => {
       seen.push(path);
@@ -365,7 +363,7 @@ describe('고르기', () => {
     expect(runner.kind).toBe('bundled');
   });
 
-  it('경로가 빠진 system 기록은 앱에 든 Node 로 읽는다', () => {
+  it('경로가 빠진 system 기록은 내장 Node로 읽는다', () => {
     const files = memoryFiles();
     files.written.set(
       join(HOME, RUNNER_FILE),
@@ -395,7 +393,7 @@ describe('bot 영역의 처리기', () => {
       },
     });
 
-  it('bot.runner · bot.setRunner 를 계약의 이름으로 부른다', async () => {
+  it('bot.runner · bot.setRunner를 계약의 이름으로 부른다', async () => {
     // npm 확인은 진짜 파일을 본다: CI 의 /usr/local/bin 옆에는 npm 이 없을 수 있다
     const found = { ...NEW, path: fakeNode };
     const a = await area({ findNode: async () => found });
@@ -416,7 +414,7 @@ describe('bot 영역의 처리기', () => {
   });
 
   posixOnly(
-    '찾기를 주지 않으면 baseEnv 의 PATH 와 공식 설치 자리에서 찾는다',
+    '찾기를 주지 않으면 baseEnv의 PATH와 공식 설치 자리에서 찾는다',
     async () => {
       const a = await area({});
       try {
@@ -442,7 +440,7 @@ describe('bot 영역의 처리기', () => {
     }
   );
 
-  it('baseEnv 도 없으면 이 프로세스의 PATH 에서 찾는다', async () => {
+  it('baseEnv도 없으면 이 프로세스의 PATH에서 찾는다', async () => {
     const a = await area({}, null);
     try {
       expect((await a.ok<RunnerInfo>('bot.runner', {})).selected).toBe(

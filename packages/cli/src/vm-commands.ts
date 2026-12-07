@@ -21,18 +21,18 @@ function fail(message: string): never {
 const STATE_TEXT: Record<string, string> = {
   booting: '게스트 부팅 중',
   preparing: '준비 중',
-  building: 'Iris-EX 를 얹은 이미지를 만드는 중',
+  building: 'Iris-EX를 포함한 이미지를 만드는 중',
   starting: '안드로이드 부팅 중',
   running: '안드로이드 실행 중',
-  stopping: '끄는 중',
+  stopping: '중지 중',
 };
 
 /** 게스트가 적어 둔 진행 상태를 사람이 읽을 글로 */
 export function describeState(state = ''): string {
   if (state.startsWith('pulling '))
-    return `안드로이드 이미지를 받는 중 (${state.slice('pulling '.length)}) — 처음 한 번, 수 분 걸립니다`;
+    return `안드로이드 이미지를 다운로드하는 중 (${state.slice('pulling '.length)}). 처음 한 번만 하며 몇 분 걸립니다`;
   if (state.startsWith('error: '))
-    return `오류 — ${state.slice('error: '.length)}`;
+    return `오류: ${state.slice('error: '.length)}`;
   return (
     (Object.hasOwn(STATE_TEXT, state) && STATE_TEXT[state]) ||
     state ||
@@ -72,15 +72,15 @@ export const vmCommands: Readonly<Record<string, VmCommand>> = {
     const started = await bringUp(sys, driver, loadEnv());
     sys.out(
       started
-        ? 'VM 을 켰습니다. 처음에는 안드로이드 이미지를 받느라 수 분 걸립니다. `iris-box status` 로 확인하세요.'
-        : '이미 켜져 있습니다.'
+        ? 'VM을 시작했습니다. 처음에는 안드로이드 이미지를 다운로드하느라 몇 분 걸립니다. `iris-box status`로 확인하세요.'
+        : '이미 실행 중입니다.'
     );
     return 0;
   },
 
   async down({ sys, driver, loadEnv }) {
     const stopped = await driver.stop(loadEnv());
-    sys.out(stopped ? 'VM 을 껐습니다.' : '이미 꺼져 있습니다.');
+    sys.out(stopped ? 'VM을 중지했습니다.' : '이미 중지되어 있습니다.');
     return 0;
   },
 
@@ -88,7 +88,7 @@ export const vmCommands: Readonly<Record<string, VmCommand>> = {
     const env = loadEnv();
     await driver.stop(env);
     await bringUp(sys, driver, env);
-    sys.out('VM 을 다시 켰습니다. `iris-box status` 로 확인하세요.');
+    sys.out('VM을 다시 시작했습니다. `iris-box status`로 확인하세요.');
     return 0;
   },
 
@@ -96,11 +96,11 @@ export const vmCommands: Readonly<Record<string, VmCommand>> = {
     const env = loadEnv();
     const status = await driver.status(env);
     if (!status.running) {
-      sys.out('VM: 꺼짐');
+      sys.out('VM: 중지됨');
       sys.out(irisAddressLine(env));
       return 0;
     }
-    sys.out('VM: 켜짐');
+    sys.out('VM: 실행 중');
     sys.out(irisAddressLine(env));
     sys.out(`상태: ${describeState(status.state)}`);
     if (status.state !== 'running') return 0;
@@ -108,9 +108,9 @@ export const vmCommands: Readonly<Record<string, VmCommand>> = {
     const { booted, kakao, loggedIn } = await androidStatus(driver, env);
     sys.out(`안드로이드 부팅: ${booted ? '완료' : '진행 중'}`);
     sys.out(
-      `카카오톡: ${kakao ? `설치됨 (${kakao})` : '설치 안 됨 — iris-box install-kakao <apk>'}`
+      `카카오톡: ${kakao ? `설치됨 (${kakao})` : '미설치 (iris-box install-kakao <apk>로 설치)'}`
     );
-    sys.out(`카카오톡 DB: ${loggedIn ? '있음' : '없음 (로그인 전)'}`);
+    sys.out(`카카오톡 DB: ${loggedIn ? '있음' : '없음 (로그인 필요)'}`);
     sys.out(`Iris-EX: ${(await irisInfo(sys, env)).text}`);
     return 0;
   },
@@ -136,14 +136,14 @@ export const vmCommands: Readonly<Record<string, VmCommand>> = {
   async 'iris-restart'({ sys, driver, loadEnv }) {
     const r = await driver.exec(loadEnv(), sh('setprop ctl.restart iris-ex'));
     if (!r.ok) fail(r.err || '다시 시작하지 못했습니다.');
-    sys.out('Iris-EX 를 다시 시작했습니다.');
+    sys.out('Iris-EX를 다시 시작했습니다.');
     return 0;
   },
 
   async 'install-kakao'({ sys, driver, loadEnv }, ...files) {
     await installKakao(sys, driver, loadEnv(), files);
     sys.out(
-      '카카오톡을 설치했습니다. 화면에서 로그인하세요 — 반드시 "서브로 사용하기"(보조 기기)를 고르세요.'
+      '카카오톡을 설치했습니다. 화면에서 로그인하세요. 반드시 "서브로 사용하기"(보조 기기)를 선택하세요.'
     );
     sys.out(
       '그 선택지가 보이지 않으면 로그인하지 말고 멈추세요. 휴대폰의 카카오톡이 로그아웃될 수 있습니다.'
@@ -158,15 +158,15 @@ export const vmCommands: Readonly<Record<string, VmCommand>> = {
       if (!existsSync(apkArg)) fail(`파일이 없습니다: ${apkArg}`);
       mkdirSync(home, { recursive: true });
       copyFileSync(apkArg, driver.paths.apk);
-      sys.out(`Iris-EX APK 를 바꿨습니다: ${driver.paths.apk}`);
+      sys.out(`Iris-EX APK를 교체했습니다: ${driver.paths.apk}`);
     } else {
       rmSync(driver.paths.apk, { force: true });
       sys.out(
-        '받아 둔 Iris-EX APK 를 지웠습니다. 다음에 켤 때 고정한 판을 받습니다.'
+        '다운로드한 Iris-EX APK를 삭제했습니다. 다음에 시작할 때 고정 버전을 다운로드합니다.'
       );
     }
     sys.out(
-      '이미지는 VM 이 켜질 때 그 안에서 만듭니다. `iris-box restart` 를 하면 반영됩니다.'
+      '이미지는 VM이 시작될 때 그 안에서 만듭니다. `iris-box restart`를 하면 반영됩니다.'
     );
     return 0;
   },
@@ -178,7 +178,7 @@ export const vmCommands: Readonly<Record<string, VmCommand>> = {
   async shell({ sys, driver, loadEnv }) {
     if (sys.isTTY)
       fail(
-        'vm 드라이버 시제품에는 아직 대화형 셸이 없습니다. 명령을 파이프로 넘기세요. 예: echo "getprop ro.product.model" | iris-box shell'
+        'vm 방식 시제품에는 아직 대화형 셸이 없습니다. 명령을 파이프로 전달하세요. 예: echo "getprop ro.product.model" | iris-box shell'
       );
     const env = loadEnv();
     const chunks: Buffer[] = [];
@@ -203,7 +203,7 @@ export const vmCommands: Readonly<Record<string, VmCommand>> = {
 
   async restore({ sys, driver, loadEnv, yes }, file) {
     await driver.restore(loadEnv(), file, yes);
-    sys.out('되돌렸습니다. `iris-box status` 로 확인하세요.');
+    sys.out('복원했습니다. `iris-box status`로 확인하세요.');
     return 0;
   },
 };

@@ -80,7 +80,7 @@ export const lookupScore: Feature = {
     notFound: "'{args}' 님을 찾지 못했어요.",
     multiple:
       '같은 이름이 {result.items|length}명 있어요. 조금 더 정확히 입력해 주세요.',
-    error: '조회 중 문제가 생겼어요. 잠시 뒤 다시 시도해 주세요.',
+    error: '조회 중 문제가 생겼어요. 잠시 후 다시 시도해 주세요.',
     quota: '오늘은 여기까지! 내일 다시 이용해 주세요.',
   },
   help: { show: true, usage: '/점수 [이름]' },
