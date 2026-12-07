@@ -19,6 +19,8 @@ import {
   irisInfo,
   toProbe,
   tarEntry,
+  acquireDriverLock,
+  vmBootProgress,
   vmPhase,
 } from '../../src/driver/index.ts';
 import {
@@ -373,8 +375,29 @@ it('vm: probe 는 고른 가속 방식을 알려 준다 (모르는 값·지원�
 
 it('vm: prepare · up · down 은 드라이버의 같은 흐름을 쓴다', async () => {
   // QEMU 는 끝나지 않는 것처럼 보이고(가짜), QMP 의 quit 에 답한 뒤 강제로 끝낸다
+  // 게스트가 적는 진행 상태: 이미지 받기(두 번 읽음) → 이미지 만들기 → 안드로이드 켜기 → 켜짐
+  const states = [
+    'pulling docker.io/redroid/redroid:14',
+    'pulling docker.io/redroid/redroid:14',
+    'building',
+    'starting',
+  ];
+  // 안드로이드를 기다리는 동안에는 작업 잠금을 풀어 둔다 (그사이 다른 작업 — 예: 끄기 — 이 잠금을 잡을 수 있다)
+  const lockFree: boolean[] = [];
   const sys = vmSys({
-    agent: execAgent(() => ({ out: 'starting' })),
+    agent: execAgent((path) => {
+      // 켤 때 시계를 맞추는 명령(date)은 상태 읽기가 아니다
+      if (path !== '/bin/cat') return { out: '' };
+      if (states.length > 0) {
+        try {
+          acquireDriverLock(sys.home, 'down').release();
+          lockFree.push(true);
+        } catch {
+          lockFree.push(false);
+        }
+      }
+      return { out: states.shift() ?? 'running' };
+    }),
     qmp: ourQmp({ quit: () => ({}) }),
   });
   writeConfig(sys, 'IRIS_TOKEN=t\nIRIS_BOX_BIND=0.0.0.0\n');
@@ -387,8 +410,17 @@ it('vm: prepare · up · down 은 드라이버의 같은 흐름을 쓴다', asyn
   await v.prepare((p) => steps.push(p.step));
   await v.prepare();
   await v.up((p) => steps.push(p.step));
+  // 이미 켜져 있고 안드로이드도 떠 있으면 바로 끝난다
   await v.up();
-  assert.deepEqual(steps, ['prepare-vm', 'boot-vm']);
+  // 같은 글은 다시 알리지 않는다 (받는 중을 두 번 읽어도 한 번)
+  assert.deepEqual(lockFree, [true, true, true, true]);
+  assert.deepEqual(steps, [
+    'prepare-vm',
+    'boot-guest',
+    'pull-android',
+    'build-android',
+    'boot-android',
+  ]);
   assert.equal(sys.calls.filter((c) => c.kind === 'spawn').length, 1);
   assert.match(sys.lines.err.join('\n'), /주의: IRIS_BOX_BIND=0\.0\.0\.0/);
   const spawn = sys.calls.find((c) => c.kind === 'spawn')!;
@@ -399,6 +431,80 @@ it('vm: prepare · up · down 은 드라이버의 같은 흐름을 쓴다', asyn
   assert.deepEqual(sys.vm.killed, [4242]);
   // 고른 포트는 설정에 남아 접속 주소가 따라간다
   assert.deepEqual(await v.endpoints(), { irisUrl: 'http://127.0.0.1:41000' });
+});
+
+it('vmBootProgress: 게스트 상태마다 단계와 쉬운 글, 1분이 넘으면 몇 분째인지. 남은 양은 알 수 없어 fraction 이 없다', () => {
+  assert.deepEqual(vmBootProgress('booting', 0), {
+    step: 'boot-guest',
+    message: '게스트 부팅 중',
+  });
+  assert.deepEqual(vmBootProgress('preparing', 59_999).step, 'boot-guest');
+  const pulling = vmBootProgress('pulling docker.io/redroid/redroid:14', 0);
+  assert.equal(pulling.step, 'pull-android');
+  assert.match(
+    pulling.message,
+    /^안드로이드 이미지를 받는 중 \(처음 한 번, 약 0\.87GB/
+  );
+  assert.equal('fraction' in pulling, false);
+  assert.match(
+    vmBootProgress('pulling x', 3 * 60_000 + 1).message,
+    / · 3분째\)$/
+  );
+  assert.deepEqual(vmBootProgress('building', 60_000), {
+    step: 'build-android',
+    message: '안드로이드 이미지에 Iris-EX 를 얹는 중 · 1분째',
+  });
+  assert.equal(vmBootProgress('starting', 0).message, '안드로이드 켜는 중');
+  assert.equal(vmBootProgress('restarting', 0).step, 'boot-android');
+});
+
+it('vm: up 은 게스트가 오류를 적거나, VM 이 꺼지거나, 너무 오래 걸리면 쉬운 글로 실패한다', async () => {
+  const make = (
+    state: () => string,
+    alive?: (pid: number, n: number) => boolean
+  ) => {
+    const sys = vmSys({
+      agent: execAgent(() => ({ out: state() })),
+      qmp: ourQmp(),
+      ...(alive ? { alive } : {}),
+    });
+    writeConfig(sys);
+    return {
+      sys,
+      v: createVmRuntime(sys, sys.home, {
+        pingTimeoutMs: 5,
+        artifacts: systemQemuOnly(sys),
+        androidWait: { tries: 3, intervalMs: 30_000 },
+        ports: fakePorts(),
+      }),
+    };
+  };
+  await assert.rejects(
+    make(() => 'error: could not pull docker.io/redroid/redroid:14').v.up(),
+    isCli(/^안드로이드를 켜지 못했습니다: could not pull docker\.io/)
+  );
+  const slow = make(() => 'pulling x');
+  const seen: string[] = [];
+  await assert.rejects(
+    slow.v.up((p) => seen.push(p.message)),
+    isCli(/^2분을 기다렸지만 안드로이드가 켜지지 않았습니다\. 로그 보기로/)
+  );
+  // 몇 분째인지가 바뀌면 다시 알린다 (0초 · 30초 · 1분)
+  assert.equal(seen.filter((m) => m.startsWith('안드로이드 이미지')).length, 2);
+  assert.deepEqual(slow.sys.vm.sleeps.slice(-3), [30_000, 30_000, 30_000]);
+  // 켠 뒤 VM 이 꺼짐 (QEMU 가 끝남): 켜기 동안은 살아 있다가 상태를 물을 때 죽은 것으로
+  let gone = false;
+  const died = make(
+    () => {
+      gone = true;
+      return 'pulling x';
+    },
+    () => !gone
+  );
+  await assert.rejects(
+    died.v.up(),
+    isCli(/^안드로이드를 켜는 중에 VM 이 꺼졌습니다/)
+  );
 });
 
 it('vm: status — 꺼짐, 게스트 진행 상태, 오류, 안드로이드 준비됨', async () => {
