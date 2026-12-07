@@ -2,8 +2,9 @@
 
 > 이 문서는 안드로이드 컨테이너를 **호스트에서 직접** 돌리는 방식(direct 드라이버)의 조건을 조사한 것입니다.
 > 아래 내용은 각 프로젝트의 문서·이슈·커널 설정을 읽어 정리한 것이고, 우리가 직접 띄워 확인한 것은
-> "직접 확인"이라고 적은 곳뿐입니다 (Ubuntu 26.04 · x86_64 한 곳, [VERIFICATION.md](VERIFICATION.md)). 조건을 만족하지 않는 환경(기본 Windows·macOS 등)은 CLI 가 작은 Linux VM 을
-> 직접 띄우는 vm 드라이버로 다룰 계획입니다 ([DESIGN.md](DESIGN.md#방향-전환-실행-방식을-드라이버로-나눈다)).
+> "직접 확인"이라고 적은 곳뿐입니다 (Ubuntu 26.04 · x86_64 한 곳, [VERIFICATION.md](VERIFICATION.md)). 조건을 만족하지 않는 환경(기본 Windows·macOS 등)은 CLI·앱이 작은 Linux VM 을
+> 직접 띄우는 vm 드라이버(시제품 — Linux + KVM 에서만 확인)로 다룹니다 ([DESIGN.md](DESIGN.md#방향-전환-실행-방식을-드라이버로-나눈다)).
+> vm 드라이버의 가속(KVM · WHPX · HVF) 상태는 `iris-box accel` 이 알려 줍니다.
 
 redroid 는 가상 머신이 아니라 **호스트의 Linux 커널을 그대로 쓰는 컨테이너**입니다. 그래서 커널에
 안드로이드용 기능이 있어야 합니다 ([redroid 배포 문서](https://github.com/remote-android/redroid-doc/blob/master/deploy/README.md)).
@@ -85,4 +86,4 @@ Docker 가 포트 연결에 쓰는 `xt_nat` 모듈이 아직 올라오지 않았
 
 - 다른 서비스와 섞지 말고 전용 서버나 VM 에서 돌립니다 (특권 컨테이너 + 오래된 안드로이드 + 위의 호스트 커널 설정 변경).
 - 포트는 기본값(`127.0.0.1`)을 유지하고, 봇이 다른 서버에 있으면 Iris-EX 의 TLS 와 지문 고정을 씁니다.
-- adb 포트는 열지 않습니다.
+- adb 포트는 열지 않습니다. 화면 보기(`iris-box screen`) 동안만 adbd 를 켜고 호스트에는 `127.0.0.1` 로만 넘기며, 이 설치의 키로만 붙습니다. direct 에서는 그동안 같은 Docker 네트워크의 컨테이너도 컨테이너 주소로 닿지만 키 없이는 `unauthorized` 입니다 ([SECURITY.md](SECURITY.md#adb)).

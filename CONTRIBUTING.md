@@ -2,8 +2,9 @@
 
 이슈와 풀 리퀘스트를 환영합니다. 한국어·영어 모두 괜찮습니다.
 
-Iris-Box 는 **설계 단계**입니다. 지금 가장 도움이 되는 것은 [docs/DESIGN.md 의 "아직 확인하지 못한 것"](docs/DESIGN.md#아직-확인하지-못한-것)을
-실제 컴퓨터에서 확인한 결과(운영체제, 커널, Docker 버전, 무엇이 되고 안 됐는지)입니다.
+Iris-Box 는 **시제품 단계**입니다(CLI 의 두 드라이버, 데스크톱 앱과 Studio 의 코드가 있고, 카카오톡으로는 아직 확인하지 못했습니다). 지금 가장 도움이 되는 것은 [docs/DESIGN.md 의 "아직 확인하지 못한 것"](docs/DESIGN.md#아직-확인하지-못한-것)을
+실제 컴퓨터에서 확인한 결과(운영체제, 커널, Docker 버전, 무엇이 되고 안 됐는지)입니다. macOS·Windows 에서 앱으로 따라 할 절차는
+[docs/MACOS-TEST.md](docs/MACOS-TEST.md) · [docs/WINDOWS-TEST.md](docs/WINDOWS-TEST.md) 에 있습니다.
 
 ## 버그 제보·기능 제안
 
@@ -121,7 +122,8 @@ PLAYWRIGHT_CORE=<playwright-core 의 index.js 경로> node render.mjs   # → ..
 
 ---
 
-**English summary**: Issues and pull requests are welcome in Korean or English. The project is at the design stage, so
+**English summary**: Issues and pull requests are welcome in Korean or English. The project is a prototype (CLI drivers,
+desktop app and Studio exist; nothing has been verified with KakaoTalk yet), so
 reports of what actually works (or not) on real machines are the most useful contribution. Requirements for a pull
 request: one change per PR, sign-off on every commit (`git commit -s`, DCO 1.1), tests for any behaviour change, and
 100% line/branch/function/statement coverage of every file in `packages/*/src` + `apps/*/src` (enforced by CI, no ignore comments or excludes). Tests must not call a real
