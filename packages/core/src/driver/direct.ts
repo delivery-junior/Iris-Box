@@ -519,24 +519,6 @@ export function createDirectDriver(
         sys.err(
           '주의: 메타데이터가 없는 옛 형식의 백업이라 CPU 구조·안드로이드 이미지가 같은지 확인하지 못했습니다.'
         );
-        // 확인할 해시가 없으니 끝까지 온전한 tar 인지 지우기 전에 한 번 읽어 본다
-        const listed = sys.run('docker', [
-          'run',
-          '--rm',
-          '-v',
-          `${dirname(src)}:/backup:ro`,
-          HELPER_IMAGE,
-          'sh',
-          '-c',
-          'tar -tf "/backup/$1" >/dev/null',
-          'sh',
-          basename(src),
-        ]);
-        if (listed !== 0)
-          fail(
-            '백업 파일을 끝까지 읽지 못했습니다 (잘렸거나 깨진 tar). 데이터는 그대로입니다.',
-            'input'
-          );
       }
       // 켜진 채 지우면 안드로이드가 쓰는 /data 를 지우게 된다. 꺼진 것을 확인한 뒤에만 지운다.
       if (compose(['stop']) !== 0 || isRunning(config))

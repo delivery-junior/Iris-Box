@@ -948,20 +948,7 @@ it('restore: 파일 이름을 셸 문자열에 끼워 넣지 않는다', async (
   ]) {
     sys.calls.length = 0;
     assert.equal(await main(argv, sys), 0);
-    const [list, stop, create, untar, start] = dockerArgs(sys, 'run');
-    // 옛 형식(해시 없음)은 지우기 전에 끝까지 읽어 본다
-    assert.deepEqual(list, [
-      'run',
-      '--rm',
-      '-v',
-      `${sys.base}:/backup:ro`,
-      HELPER_IMAGE,
-      'sh',
-      '-c',
-      'tar -tf "/backup/$1" >/dev/null',
-      'sh',
-      name,
-    ]);
+    const [stop, create, untar, start] = dockerArgs(sys, 'run');
     assert.equal(stop!.at(-1), 'stop');
     // 볼륨을 docker run -v 가 아니라 Compose 가 만들게 한다 (라벨이 없으면 Compose 가 켤 때마다 경고)
     assert.equal(create!.at(-1), 'create');
@@ -1029,20 +1016,14 @@ it('restore: 실패하면 컨테이너를 켜지 않는다', async () => {
 it('restore: 옛 형식이 끝까지 읽히지 않거나 컨테이너가 꺼지지 않으면 아무것도 지우지 않는다', async () => {
   const deleted = (sys: ReturnType<typeof fakeSys>) =>
     dockerArgs(sys, 'run').some((a) => String(a!.at(-3)).startsWith('find '));
-  // 첫 머리만 tar 이고 뒤가 잘린 파일: tar -tf 가 실패
-  const cut = fakeSys({
-    capture: stopped,
-    run: (cmd, args) => (String(args.at(-3)).startsWith('tar -tf') ? 1 : 0),
-  });
+  // 첫 머리만 tar 이고 뒤가 잘린 파일 (끝 표시가 없음)
+  const cut = fakeSys({ capture: stopped });
   writeConfig(cut);
   const file = join(cut.base, 'b.tar');
-  writeFileSync(file, LEGACY_TAR);
+  writeFileSync(file, LEGACY_TAR.subarray(0, 512));
   assert.equal(await main(['restore', file, '--yes'], cut), 1);
-  assert.match(lastErr(cut), /끝까지 읽지 못했습니다.*데이터는 그대로/);
-  assert.equal(
-    dockerArgs(cut, 'run').some((a) => a!.at(-1) === 'stop'),
-    false
-  );
+  assert.match(lastErr(cut), /끝 표시 전에 끝납니다/);
+  assert.deepEqual(dockerArgs(cut, 'run'), []);
   // compose stop 이 실패하거나, 성공했다면서 아직 켜져 있으면
   for (const [run, capture] of [
     [

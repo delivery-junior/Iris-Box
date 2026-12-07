@@ -104,6 +104,38 @@ it(
   }
 );
 
+it(
+  '옛 형식: 진짜 tar 는 끝까지 따라가 받아들이고, 어디서 잘려도 거절한다',
+  { skip: spawnSync('tar', ['--version']).status !== 0 },
+  async () => {
+    const dir = scratch();
+    const vol = join(dir, 'vol');
+    mkdirSync(join(vol, 'misc'), { recursive: true });
+    writeFileSync(join(vol, 'misc', 'hello.txt'), 'hi'.repeat(700));
+    // 100자 넘는 이름(GNU 의 긴 이름 항목)도
+    writeFileSync(join(vol, 'misc', 'n'.repeat(150)), 'long');
+    const whole = spawnSync('tar', ['-cf', '-', '-C', vol, '.']).stdout;
+    const legacy = join(dir, 'legacy.tar');
+    writeFileSync(legacy, whole);
+    assert.equal(await readDirectBackup(legacy), null);
+    // 머리 경계 · 내용 중간 · 끝 표시 바로 앞에서 자른 것 (busybox tar -t 는 머리 경계에서 잘린 것을 받아들였다)
+    const end =
+      whole.length -
+      Buffer.from(whole)
+        .reverse()
+        .findIndex((b) => b !== 0);
+    const lastBlock = Math.ceil(end / 512) * 512;
+    for (const cutAt of [1024, 1536 + 100, lastBlock]) {
+      writeFileSync(legacy, whole.subarray(0, cutAt));
+      await assert.rejects(
+        readDirectBackup(legacy),
+        isCli(/끝 표시 전에 끝납니다|tar 머리가 깨졌습니다/),
+        String(cutAt)
+      );
+    }
+  }
+);
+
 it('읽기: 메타데이터가 없는 옛 tar 는 null, 깨진 것은 이유와 함께 거절', async () => {
   const dir = scratch();
   const legacy = join(dir, 'legacy.tar');
@@ -115,6 +147,18 @@ it('읽기: 메타데이터가 없는 옛 tar 는 null, 깨진 것은 이유와 
   // 0 으로 찬 파일·tar 가 아닌 파일은 옛 형식으로 보지 않는다 (지운 뒤 빈 것을 풀게 된다)
   bads.push(['zeros', Buffer.alloc(4096), /빈 tar 입니다/]);
   bads.push(['garbage', Buffer.alloc(4096, 0x41), /tar 파일이 아닙니다/]);
+  // 옛 형식인데 끝 표시가 없거나, 뒤의 머리가 깨졌거나, 내용이 모자람
+  bads.push(['no end', LEGACY.subarray(0, 512), /끝 표시 전에 끝납니다/]);
+  bads.push([
+    'bad second header',
+    Buffer.concat([LEGACY.subarray(0, 512), Buffer.alloc(512, 0x41)]),
+    /512 바이트 자리의 tar 머리가 깨졌습니다/,
+  ]);
+  bads.push([
+    'short content',
+    Buffer.concat([...tarEntry('./a', 2000)].slice(0, 1)),
+    /끝 표시 전에 끝납니다/,
+  ]);
   const header = (size: number) =>
     (tarEntry('iris-box-backup.json', size) as [Buffer])[0];
   bads.push(['zero', header(0), /메타데이터 크기가 이상합니다/]);

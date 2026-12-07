@@ -9,6 +9,7 @@ import { createHash } from 'node:crypto';
 import {
   closeSync,
   createReadStream,
+  fstatSync,
   openSync,
   readSync,
   writeFileSync,
@@ -113,6 +114,34 @@ export async function sealDirectBackup(
 
 const BAD = '이 파일은 Iris-Box direct 드라이버의 백업이 아닙니다';
 
+/**
+ * 메타데이터가 없는 tar 의 머리를 처음부터 끝까지 따라간다. 모든 항목의 내용이 파일 안에 있고 끝 표시(0 블록)까지 있어야 한다.
+ * busybox 의 tar -t 는 머리 경계에서 잘린 파일을 끝난 것으로 보고 성공하므로(실기에서 확인) 여기서 직접 본다.
+ * 8GiB 를 넘는 항목(크기를 256진수나 pax 로 적음)은 따라가지 못해 거절된다 — 이때도 데이터는 그대로다.
+ */
+function walkLegacyTar(fd: number): null {
+  const size = fstatSync(fd).size;
+  const block = Buffer.alloc(BLOCK);
+  for (let offset = 0; offset + BLOCK <= size;) {
+    readSync(fd, block, 0, BLOCK, offset);
+    let header: TarHeader | null;
+    try {
+      header = readHeader(block);
+    } catch {
+      return fail(
+        `${BAD}: ${offset} 바이트 자리의 tar 머리가 깨졌습니다`,
+        'input'
+      );
+    }
+    if (!header) return null;
+    offset += BLOCK + header.size + padding(header.size).length;
+  }
+  return fail(
+    `${BAD}: tar 가 끝 표시 전에 끝납니다 (잘린 파일일 수 있습니다)`,
+    'input'
+  );
+}
+
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
@@ -158,7 +187,8 @@ export async function readDirectBackup(
       return fail(`${BAD}: tar 파일이 아닙니다`, 'input');
     }
     if (!header) fail(`${BAD}: 빈 tar 입니다`, 'input');
-    if (header.name !== META_NAME) return null;
+    // 옛 형식: 확인할 해시가 없으니 tar 머리를 끝까지 따라가 잘리거나 깨지지 않았는지 본다
+    if (header.name !== META_NAME) return walkLegacyTar(fd);
     const { size } = header;
     if (!(size > 0 && size <= META_MAX))
       fail(`${BAD}: 메타데이터 크기가 이상합니다`, 'input');
