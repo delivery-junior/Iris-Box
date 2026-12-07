@@ -53,8 +53,10 @@ export function createChannel(socket: ControlSocket): Channel {
     buffer += chunk;
     let end;
     while ((end = buffer.indexOf('\n')) >= 0) {
-      // guest-sync-delimited 의 답 앞에는 0xFF 가 붙는다 (UTF-8 로 읽으면 U+FFFD). 떼고 읽는다.
-      const line = buffer.slice(0, end).replace(/^[\uFFFD\xFF]+/, '');
+      // guest-sync-delimited 의 답 앞에는 0xFF 가 붙는다 (UTF-8 로 읽으면 U+FFFD). 그 앞에 온 것은 앞선 연결이
+      // 남긴 조각일 수 있으므로 마지막 0xFF 뒤만 읽는다.
+      const raw = buffer.slice(0, end);
+      const line = raw.slice(raw.lastIndexOf('\uFFFD') + 1);
       buffer = buffer.slice(end + 1);
       let message: Reply | null;
       try {

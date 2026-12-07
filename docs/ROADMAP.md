@@ -54,7 +54,7 @@
     덮어쓰지도 해석하지도 않습니다. 명세는 [STUDIO.md](STUDIO.md).
 11. **aarch64 게스트 이미지의 RTC** — `iris-box-guest-1` aarch64 에는 RTC(PL031) 드라이버가 없어 게스트 시계가 1970년에서 시작하고
     `hwclock` 이 실패합니다. 호스트가 켤 때 `date` 로 맞추므로 rc.3 을 막지는 않지만, 다음 게스트 이미지에서 `rtc-pl031` 을 넣거나 불러오게
-    합니다(`vm/guest/provision.sh`). 원인 기록: [VERIFICATION.md](VERIFICATION.md#apple-silicon-mac-첫-실기--rc2-2026-12-07).
+    합니다(`vm/guest/provision.sh`). 원인 기록: [VERIFICATION.md](VERIFICATION.md#apple-silicon-mac--게스트-에이전트-응답-없음-2026-12-07-rc2).
 
 계속 지키는 것: 줄·분기·함수 커버리지 100%(CI 가 강제, 무시 주석·제외 없이), CLI 의 런타임 의존성 없음 또는 최소
 (앱의 의존성은 [ARCHITECTURE.md 의 표](ARCHITECTURE.md#10-의존성-목록과-이유)에 이유와 함께), 확인하지 않은 것을 문서에 "된다"고 적지 않기.

@@ -108,6 +108,12 @@ it('openAgent: 0xFF 로 에이전트의 파서를 되돌리고 무작위 번호�
   up.push('\uFFFD{"return": 7, "id": 99}\n');
   up.push('{"return": {"version": "x"}, "id": 2}\n');
   assert.deepEqual(await next, { version: 'x' });
+  // 앞선 연결이 남긴 조각(줄바꿈 없음) 뒤에 동기화 답이 붙어 와도 0xFF 뒤부터 읽는다
+  const torn = fakeSocket();
+  const opening = openAgent(torn, 50, () => 5);
+  torn.push('"id": 3}');
+  torn.push('\uFFFD{"return": 5, "id": 1}\n');
+  await opening;
 
   const fixed = fakeSocket(sync);
   await openAgent(fixed, 5, () => 42);

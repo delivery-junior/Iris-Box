@@ -791,7 +791,9 @@ export function createVmDriver(
           continue;
         }
         // 에이전트가 답했으면 게스트는 켜진 것이다. 시계 맞추기는 그 판정에 끼지 않는다.
-        await setGuestClock(agent).finally(() => agent.close());
+        await setGuestClock(agent).finally(() => {
+          agent.close();
+        });
         return true;
       }
       return fail(
