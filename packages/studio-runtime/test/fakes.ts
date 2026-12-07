@@ -24,7 +24,10 @@ export interface FakeTimer {
 
 export interface FakeEnv extends Environment {
   files: Map<string, string>;
-  dns: Record<string, string>;
+  /** 가짜 이름 풀이: 이름 → 주소 하나 또는 여럿 */
+  dns: Record<string, string | string[]>;
+  /** resolveAll 로 푼 이름들 */
+  resolved: string[];
   logs: Array<{ level: LogLevel; message: string }>;
   timers: FakeTimer[];
   requests: HttpRequest[];
@@ -81,6 +84,7 @@ export function fakeEnv(
   const env: FakeEnv = {
     files: new Map(),
     dns: {},
+    resolved: [],
     logs: [],
     timers: [],
     requests: [],
@@ -144,13 +148,22 @@ export function fakeEnv(
     },
     async request(request, checkAddress) {
       env.requests.push(request);
-      // 진짜 환경처럼 이름을 푼 주소로 검사한다 (가짜 DNS: 모르는 이름은 공인 주소 하나)
+      // 진짜 환경처럼 이름을 푼 주소 전부를 검사한다 (가짜 DNS: 모르는 이름은 공인 주소 하나)
       const host = request.url.hostname.replace(/^\[|\]$/g, '');
-      const reason = checkAddress(
-        isIP(host) ? host : (env.dns[host] ?? '93.184.216.34')
-      );
-      if (reason) throw new Error(reason);
+      const found = isIP(host) ? [host] : [env.dns[host] ?? '93.184.216.34'];
+      for (const address of found.flat()) {
+        const reason = checkAddress(address);
+        if (reason) throw new Error(reason);
+      }
       return env.respond(request);
+    },
+    async resolveAll(hostname) {
+      env.resolved.push(hostname);
+      if (isIP(hostname)) return [hostname];
+      const found = env.dns[hostname];
+      if (found === undefined)
+        throw new Error(`getaddrinfo ENOTFOUND ${hostname}`);
+      return [found].flat();
     },
     cards(cardOptions) {
       env.cardsMade.push(cardOptions);
@@ -275,10 +288,15 @@ const bad = (message: string): ValidationResult => ({
 });
 
 /** 모양 몇 가지만 본다: 기능은 name 이 'INVALID' 면, 프로젝트는 bot 이 없으면, 방 설정은 rooms 가 없으면 실패 */
-export function fakeValidator(): Validator & { snapshots: unknown[] } {
+export function fakeValidator(): Validator & {
+  snapshots: unknown[];
+  projects: unknown[];
+} {
   const snapshots: unknown[] = [];
+  const projects: unknown[] = [];
   return {
     snapshots,
+    projects,
     feature(input, context) {
       snapshots.push(context);
       return (input as { name?: string }).name === 'INVALID'
@@ -286,6 +304,7 @@ export function fakeValidator(): Validator & { snapshots: unknown[] } {
         : ok;
     },
     project(input) {
+      projects.push(input);
       return typeof (input as { bot?: unknown }).bot === 'object'
         ? ok
         : bad('프로젝트가 올바르지 않습니다');

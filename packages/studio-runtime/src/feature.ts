@@ -12,9 +12,13 @@ import type {
   ScheduleTrigger,
   TraceStep,
 } from '@iris-box/studio-core';
-import { blockedReason } from './address.ts';
 import { clockOf, dayKey, localTime, msUntilNextDay } from './clock.ts';
 import type { Content } from './content.ts';
+import {
+  addressCheck,
+  httpTargetPolicy,
+  resolveIrisHosts,
+} from './http-allow.ts';
 import type {
   ChatContextLike,
   CodeHook,
@@ -623,7 +627,7 @@ export class Handle implements FeatureHandle {
   }
 
   async http(pointer: string, vars: Vars): Promise<unknown> {
-    const { feature } = this.require(vars);
+    const { content, feature } = this.require(vars);
     const step = this.step<HttpStep>(feature, pointer, 'http');
     const at = this.at(pointer, 'http');
     let url: URL;
@@ -678,6 +682,14 @@ export class Handle implements FeatureHandle {
       }
     }
 
+    // 허용 목록(STUDIO.md 2.6)과 Iris 의 이름·풀린 주소로 판정한다. 요청할 때마다 새로 푼다(Iris 주소가 바뀌어도 따라가도록).
+    // 판정은 연결 직전에 이 URL 의 이름이 풀린 주소마다 불리고, 연결은 검사한 주소로만 한다(Environment.request)
+    const policy = httpTargetPolicy(
+      content.project.network,
+      await resolveIrisHosts(irisHost, (name) =>
+        this.shared.env.resolveAll(name)
+      )
+    );
     const started = this.shared.env.now();
     const response = await this.shared.env.request(
       {
@@ -688,10 +700,7 @@ export class Handle implements FeatureHandle {
         timeoutMs: step.timeoutMs,
         maxBytes: HTTP_MAX_BYTES,
       },
-      (address) =>
-        address === irisHost
-          ? 'Iris 주소로는 요청할 수 없습니다'
-          : blockedReason(address)
+      addressCheck(url, policy)
     );
     if (response.status < 200 || response.status >= 300) {
       throw new Error(`응답 코드가 ${response.status} 입니다`);

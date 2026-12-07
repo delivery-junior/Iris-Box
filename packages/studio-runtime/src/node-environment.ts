@@ -18,6 +18,7 @@ import type {
   HttpResponse,
   Ipc,
 } from './environment.ts';
+import { nodeResolveAll } from './http-allow.ts';
 
 /** IPC 에 필요한 process 의 일부 (테스트에서 가짜를 넣는다) */
 export interface ProcessLike {
@@ -272,6 +273,7 @@ export function nodeEnvironment(proc: ProcessLike): Environment {
     writeAtomic: (path, text) => writeAtomic(path, text),
     watch: watchDir,
     request: (request, checkAddress) => sendRequest(request, checkAddress),
+    resolveAll: nodeResolveAll,
     cards: (options) => kakaoLinkCards(options),
     importModule: (path) => import(pathToFileURL(path).href),
     ipc: processIpc(proc),

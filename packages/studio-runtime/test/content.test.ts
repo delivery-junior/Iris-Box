@@ -46,6 +46,17 @@ async function load(
 }
 
 describe('loadContent — 처음 읽기', () => {
+  it('v1 프로젝트 파일은 검증한 뒤 메모리에서 v2 로 올려 쓴다 (STUDIO.md 2.5)', async () => {
+    const env = projectEnv();
+    put(env, 'studio/project.json', { ...project, schemaVersion: 1 });
+    const { content, result, validator } = await load(env);
+    expect(result.ok).toBe(true);
+    expect(content?.project.schemaVersion).toBe(2);
+    expect(content?.project.bot).toEqual(project.bot);
+    // 검증기는 파일의 값 그대로(v1)를 받는다
+    expect(validator.projects[0]).toMatchObject({ schemaVersion: 1 });
+  });
+
   it('프로젝트·방별 설정·기능을 한 덩어리로 읽는다', async () => {
     const { content, result, validator } = await load(projectEnv());
     expect(result).toEqual({ ok: true, problems: [] });

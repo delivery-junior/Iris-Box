@@ -601,6 +601,112 @@ describe('HTTP 단계', () => {
     ).rejects.toThrow('Iris 주소로는 요청할 수 없습니다');
   });
 
+  describe('허용 주소 (project.network.allowedHosts, STUDIO.md 2.6)', () => {
+    const allowed = (
+      allowedHosts: { host: string; ports?: number[] }[],
+      vars: Record<string, string | undefined> = {}
+    ) => ({
+      project: { ...project, network: { allowedHosts } },
+      vars: { IRIS_URL: '127.0.0.1:3000', ...vars },
+    });
+    const run = async (
+      url: string,
+      options: ReturnType<typeof allowed>,
+      dns: Record<string, string | string[]> = {}
+    ) => {
+      const h = await one(http({ url }), options);
+      Object.assign(h.env.dns, dns);
+      const result = h.F.http('steps/0', await h.F.vars(feed([], 4, 'x')));
+      return { h, result };
+    };
+
+    it('적은 사설 IP 와 포트로는 요청한다. 다른 포트·적지 않은 IP 는 막는다', async () => {
+      const options = allowed([{ host: '192.168.0.20', ports: [8080] }]);
+      const ok = await run('http://192.168.0.20:8080/api', options);
+      await expect(ok.result).resolves.toEqual({});
+      expect(ok.h.env.requests).toHaveLength(1);
+      await expect(
+        (await run('http://192.168.0.20:9090/api', options)).result
+      ).rejects.toThrow('사설망');
+      await expect(
+        (await run('http://192.168.0.21:8080/api', options)).result
+      ).rejects.toThrow('사설망');
+    });
+
+    it('범위로 적으면 그 안의 IP, 이름으로 적으면 그 이름 (포트를 적지 않으면 80·443 만)', async () => {
+      const options = allowed([
+        { host: '192.168.10.0/24', ports: [8080] },
+        { host: 'nas.home.arpa' },
+      ]);
+      await expect(
+        (await run('http://192.168.10.7:8080/', options)).result
+      ).resolves.toEqual({});
+      const nas = { 'nas.home.arpa': '192.168.0.30' };
+      await expect(
+        (await run('https://nas.home.arpa/x', options, nas)).result
+      ).resolves.toEqual({});
+      await expect(
+        (await run('http://nas.home.arpa:5000/x', options, nas)).result
+      ).rejects.toThrow('사설망');
+    });
+
+    it('이 컴퓨터·링크 로컬·연결한 Iris 는 적어도 열리지 않는다', async () => {
+      const options = allowed(
+        [
+          { host: '127.0.0.1', ports: [3000, 5555] },
+          { host: '169.254.169.254' },
+          { host: '192.168.0.50', ports: [3000] },
+        ],
+        { IRIS_URL: 'http://192.168.0.50:3000' }
+      );
+      await expect(
+        (await run('http://127.0.0.1:5555/', options)).result
+      ).rejects.toThrow('이 컴퓨터');
+      await expect(
+        (await run('http://169.254.169.254/latest/meta-data', options)).result
+      ).rejects.toThrow();
+      await expect(
+        (await run('http://192.168.0.50:3000/aot', options)).result
+      ).rejects.toThrow('Iris 주소로는 요청할 수 없습니다');
+    });
+
+    it('Iris 를 이름으로 연결했으면 그 이름이 풀린 주소도 막는다. 못 풀면 허용 목록을 쓰지 않는다', async () => {
+      const list = [{ host: '192.168.0.50', ports: [3000] }];
+      const named = await run(
+        'http://192.168.0.50:3000/',
+        allowed(list, { IRIS_URL: 'http://phone.home.arpa:3000' }),
+        { 'phone.home.arpa': '192.168.0.50' }
+      );
+      await expect(named.result).rejects.toThrow(
+        'Iris 주소로는 요청할 수 없습니다'
+      );
+      expect(named.h.env.resolved).toContain('phone.home.arpa');
+      const unknown = allowed(list, { IRIS_URL: 'http://gone.home.arpa:3000' });
+      await expect(
+        (await run('http://192.168.0.50:3000/', unknown)).result
+      ).rejects.toThrow('사설망');
+      // 공개 주소는 그대로 된다
+      await expect(
+        (await run('https://api.example.com/', unknown)).result
+      ).resolves.toEqual({});
+    });
+
+    it('DNS 재바인딩: 풀린 주소 가운데 하나라도 막힌 것이면 요청하지 않고, IP 허용은 이름으로 부른 요청에 맞지 않는다', async () => {
+      const options = allowed(
+        [{ host: 'nas.home.arpa' }, { host: '192.168.0.30' }],
+        { IRIS_URL: 'http://192.168.0.99:3000' }
+      );
+      const rebind = await run('https://nas.home.arpa/', options, {
+        'nas.home.arpa': ['192.168.0.30', '127.0.0.1'],
+      });
+      await expect(rebind.result).rejects.toThrow('이 컴퓨터');
+      const publicName = await run('https://api.example.com/', options, {
+        'api.example.com': '192.168.0.30',
+      });
+      await expect(publicName.result).rejects.toThrow('사설망');
+    });
+  });
+
   it('IRIS_URL 이 없거나 읽을 수 없어도 사설망 검사는 한다', async () => {
     await expect(
       (

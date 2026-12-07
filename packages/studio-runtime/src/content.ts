@@ -7,6 +7,7 @@ import {
   PROJECT_FILE,
   ROOMS_FILE,
   isFeatureId,
+  upgradeProject,
   type Feature,
   type LeafStep,
   type Project,
@@ -115,8 +116,9 @@ export async function loadContent(
   let project = previous?.project ?? null;
   const projectFile = await readJson(env, at(PROJECT_FILE));
   if (projectFile.value !== undefined) {
+    // 검증기는 v1 파일을 v1 스키마로 먼저 본다. 통과하면 메모리에서는 지금 버전(v2)으로 올려 쓴다 (STUDIO.md 2.5)
     const checked = validator.project(projectFile.value);
-    const candidate = projectFile.value as Project;
+    const candidate = upgradeProject(projectFile.value) as Project;
     if (!checked.ok) problems.push(messages(PROJECT_FILE, checked));
     else if (!isTimeZone(candidate.bot.timezone)) {
       problems.push(
