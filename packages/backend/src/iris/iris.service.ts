@@ -436,8 +436,6 @@ export class IrisService {
     const client = await this.client(this.profile(request.profileId));
     const botId = (await this.botId(request.profileId, client)) ?? null;
     const echo = { room: request.roomId, text: request.text, botId };
-    // 보내기 전의 마지막 메시지. 최근 메시지에서 다시 찾을 때 이보다 새 것만 본다 (같은 글을 전에 보낸 것과 헷갈리지 않게)
-    const cursor = await this.latestId(client, request.roomId);
 
     const abort = new AbortController();
     let seen!: () => void;
@@ -458,6 +456,9 @@ export class IrisService {
         }),
       ]);
       clearTimeout(timer);
+      // 보내기 바로 전의 마지막 메시지. 최근 메시지에서 다시 찾을 때 이보다 새 것만 본다
+      // (같은 글을 전에 보낸 것이나 /ws 를 기다리는 사이 온 것과 헷갈리지 않게)
+      const cursor = await this.latestId(client, request.roomId);
       await client.replyText(request.roomId, request.text);
       let delivered = await Promise.race([
         echoed.then(() => true),
