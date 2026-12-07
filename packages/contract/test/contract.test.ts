@@ -228,6 +228,22 @@ describe('계약', () => {
     expect(Value.Check(enable.output, { rebootRequired: true })).toBe(true);
   });
 
+  it('제어 채널: 필요한지·허용했는지 둘 다 있어야 하고, 바꾸기는 allowed 하나만 받는다', () => {
+    const status = METHODS['runtime.controlChannel'].output;
+    expect(Value.Check(status, { required: true, allowed: false })).toBe(true);
+    expect(Value.Check(status, { required: true })).toBe(false);
+    expect(Value.Check(status, { required: 'yes', allowed: true })).toBe(false);
+    const set = METHODS['runtime.setControlChannel'];
+    expect(Value.Check(set.input, { allowed: true })).toBe(true);
+    expect(Value.Check(set.input, { allowed: false })).toBe(true);
+    expect(Value.Check(set.input, {})).toBe(false);
+    expect(Value.Check(set.input, { allowed: 1 })).toBe(false);
+    expect(Value.Check(set.input, { allowed: true, port: 1 })).toBe(false);
+    expect(Value.Check(set.output, { required: false, allowed: false })).toBe(
+      true
+    );
+  });
+
   it('허용 주소 확인: 올바른 요청에 모르는 항목을 더하면 거절', () => {
     const valid = {
       projectId: 'p',
