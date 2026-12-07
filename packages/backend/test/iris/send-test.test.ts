@@ -389,11 +389,15 @@ describe('테스트 전송 — Iris-EX 0.2.0 이상의 보낸 결과', () => {
     },
   });
 
-  async function setupEx(routes: Record<string, RouteHandler>, waitMs = 200) {
+  async function setupEx(
+    routes: Record<string, RouteHandler>,
+    waitMs = 2000,
+    pollMs = 5
+  ) {
     const s = await setup({ 'GET /ex/info': INFO_02, ...routes }, 20);
     const service = new IrisService({
       ...s.options,
-      deps: { ...s.options.deps, replyPollMs: 5, replyWaitMs: waitMs },
+      deps: { ...s.options.deps, replyPollMs: pollMs, replyWaitMs: waitMs },
     });
     return { ...s, service };
   }
@@ -445,12 +449,37 @@ describe('테스트 전송 — Iris-EX 0.2.0 이상의 보낸 결과', () => {
         }),
         'GET /ex/reply/r1': () => ({ json: { id: 'r1', state: 'pending' } }),
       },
-      30
+      // 다음에 물을 때(5초 뒤)는 기다리는 시간(1초)이 끝나 있다
+      1000,
+      5000
     );
     expect(await s.service.sendTest(request())).toEqual({
       delivered: false,
       result: 'pending',
     });
+  });
+
+  it('결과를 묻는 요청이 기다리는 시간을 넘기면 끊고 pending (요청 시간도 기다리는 시간에 든다)', async () => {
+    const s = await setupEx(
+      {
+        'POST /reply': () => ({
+          json: { success: true, ex_request_id: 'r1' },
+        }),
+        'GET /ex/reply/r1': () =>
+          new Promise((resolve) =>
+            setTimeout(
+              () => resolve({ json: { id: 'r1', state: 'delivered' } }),
+              500
+            )
+          ),
+      },
+      50
+    );
+    expect(await s.service.sendTest(request())).toEqual({
+      delivered: false,
+      result: 'pending',
+    });
+    expect(s.records).toEqual([]);
   });
 
   it('기다리는 시간·간격을 주지 않으면 기본값으로 묻는다 (바로 결과가 나면 한 번)', async () => {

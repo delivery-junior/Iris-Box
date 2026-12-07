@@ -729,7 +729,7 @@ export class IrisService {
   /**
    * 결과가 pending 이 아니게 될 때까지 묻는다. 끝내 pending 이면 pending, 모르는 ID·읽지 못함은 undefined.
    * 기다리는 시간(replyWaitMs)은 요청에 걸린 시간까지 넣어 실제로 흐른 시간으로 센다
-   * (this.clock 은 기록용이라 멈춰 있을 수 있어 performance.now 로).
+   * (this.clock 은 기록용이라 멈춰 있을 수 있어 performance.now 로). 그 시간에 걸려 끊긴 요청은 pending.
    */
   private async waitReply(
     replyStatus: NonNullable<IrisExClient['replyStatus']>,
@@ -740,14 +740,14 @@ export class IrisService {
       performance.now() + (this.deps.replyWaitMs ?? DEFAULT_REPLY_WAIT_MS);
     for (;;) {
       let status;
+      const signal = AbortSignal.timeout(
+        Math.max(1, Math.ceil(deadline - performance.now()))
+      );
       try {
-        status = await replyStatus(
-          exRequestId,
-          AbortSignal.timeout(
-            Math.max(1, Math.ceil(deadline - performance.now()))
-          )
-        );
+        status = await replyStatus(exRequestId, signal);
       } catch (error) {
+        // 기다리는 시간이 끝나 끊은 것은 결과가 아직 나지 않은 것이다
+        if (signal.aborted) return 'pending';
         this.log.warn('Iris-EX의 보낸 결과를 읽지 못했습니다', { error });
         return undefined;
       }
