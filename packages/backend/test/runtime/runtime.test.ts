@@ -553,7 +553,7 @@ describe('ApkGrantTable', () => {
 });
 
 describe('runtime.artifacts', () => {
-  it('필요한 것과 크기·라이선스·출처, 같은 판이 있는지', async () => {
+  it('필요한 것과 크기·라이선스·출처·고지, 같은 판이 있는지', async () => {
     const artifacts = fakeArtifacts([spec('qemu'), spec('scrcpy')], {
       scrcpy: { id: 'scrcpy', installed: true, version: '1.0.0' },
     });
@@ -566,6 +566,7 @@ describe('runtime.artifacts', () => {
           bytes: 1000,
           license: 'Apache-2.0',
           sourceUrl: 'https://example.invalid/qemu/source',
+          notice: 'qemu 고지',
           installed: false,
         },
         {
@@ -574,6 +575,7 @@ describe('runtime.artifacts', () => {
           bytes: 1000,
           license: 'Apache-2.0',
           sourceUrl: 'https://example.invalid/scrcpy/source',
+          notice: 'scrcpy 고지',
           installed: true,
         },
       ],

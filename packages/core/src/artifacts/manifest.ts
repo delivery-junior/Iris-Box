@@ -31,8 +31,6 @@ export interface ArtifactEntry extends ArtifactSpec {
   maxUnpackedBytes: number;
   /** 항목 수 한도 */
   maxEntries: number;
-  /** 사용자에게 보일 라이선스 고지 한 줄 */
-  notice: string;
 }
 
 export const SCRCPY_VERSION = '5.0.1';

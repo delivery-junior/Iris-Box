@@ -402,6 +402,7 @@ export class RuntimeService {
           bytes: spec.bytes,
           license: spec.license,
           sourceUrl: spec.sourceUrl,
+          notice: spec.notice,
           installed: state.installed && state.version === spec.version,
         };
       })

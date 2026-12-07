@@ -38,6 +38,7 @@ const SPEC: ArtifactSpec = {
   bytes: 10,
   license: 'MIT',
   sourceUrl: 'https://example.invalid/src',
+  notice: '시험용 고지',
 };
 
 type Cap = (cmd: string, args: readonly string[]) => CaptureResult | null;

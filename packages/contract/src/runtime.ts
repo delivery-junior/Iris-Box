@@ -48,6 +48,8 @@ export const ArtifactInfo = Type.Object({
   bytes: Type.Number(),
   license: Type.String(),
   sourceUrl: Type.String(),
+  /** 라이선스·소스 고지 (짧게, 소스 주소 포함). 받기 전에 보여 준다 */
+  notice: Type.String(),
   installed: Type.Boolean(),
 });
 

@@ -163,6 +163,7 @@ export function spec(id: ArtifactSpec['id'], version = '1.0.0'): ArtifactSpec {
     bytes: 1000,
     license: 'Apache-2.0',
     sourceUrl: `https://example.invalid/${id}/source`,
+    notice: `${id} 고지`,
   };
 }
 

@@ -90,6 +90,7 @@ describe('화면 보기', () => {
                   bytes: 0,
                   license: 'Apache-2.0',
                   sourceUrl: '미정',
+                  notice: 'scrcpy 고지',
                   installed: false,
                 },
               ],

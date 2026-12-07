@@ -33,6 +33,7 @@ const SPEC: ArtifactSpec = {
   bytes: 3,
   license: 'MIT',
   sourceUrl: 'https://example.invalid/src',
+  notice: '시험용 고지',
 };
 
 /** 띄운 것을 기록하고, 줄 몇 개를 낸 뒤 정해진 결과로 끝나는 가짜 ProcessHost */
