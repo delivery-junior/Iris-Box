@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { Value } from 'typebox/value';
 import {
   BOT_STATES,
+  DEFAULT_NODE_RUNNER,
   NODE_RUNNERS,
   EDITOR_IDS,
   EVENTS,
@@ -124,6 +125,10 @@ describe('계약', () => {
     expect(Value.Check(set.input, {})).toBe(false);
     const runner = METHODS['bot.runner'];
     expect(Value.Check(runner.input, {})).toBe(true);
+    // 기본은 앱에 든 Node — 응답에는 늘 들어 있어야 하고(빠지면 거절), 스키마에도 기본값으로 적혀 있다
+    expect(DEFAULT_NODE_RUNNER).toBe('bundled');
+    expect(Value.Check(runner.output, {})).toBe(false);
+    expect(Value.Default(runner.output, {})).toEqual({ selected: 'bundled' });
     expect(Value.Check(runner.output, { selected: 'bundled' })).toBe(true);
     expect(
       Value.Check(runner.output, {

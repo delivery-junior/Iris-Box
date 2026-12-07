@@ -31,9 +31,15 @@ export const BotStatus = Type.Object({
 /** 봇을 무엇으로 실행하나: 앱에 든 Node(기본 — Node.js 를 설치하지 않아도 된다) 또는 이 컴퓨터에 설치한 Node.js */
 export const NODE_RUNNERS = ['bundled', 'system'] as const;
 
+/** 아직 아무것도 고르지 않았을 때의 실행기. 백엔드가 저장된 선택이 없으면 이 값을 쓴다 (소유자 결정 2026-12-07) */
+export const DEFAULT_NODE_RUNNER: (typeof NODE_RUNNERS)[number] = 'bundled';
+
 export const BotRunner = Type.Object({
-  /** 고른 것. 고르지 않았으면 bundled */
-  selected: Type.Enum(NODE_RUNNERS),
+  /**
+   * 지금 쓰는 실행기. 응답이라 늘 들어 있다 — 고른 적이 없으면 백엔드가 DEFAULT_NODE_RUNNER 를 채운다
+   * (기본값을 정하는 곳은 백엔드 bot 영역의 상태 파일 기본값이다).
+   */
+  selected: Type.Enum(NODE_RUNNERS, { default: DEFAULT_NODE_RUNNER }),
   /** 이 컴퓨터에서 찾은 Node.js. 못 찾았으면 없다. usable 은 판이 봇 프로젝트의 요구(22.12 이상)를 채우는지 */
   system: Type.Optional(
     Type.Object({
