@@ -94,6 +94,8 @@ export function parseWindowRequest(value: unknown): WindowRequest | undefined {
 /** 고르기 창의 설정 (Electron dialog.showOpenDialog 의 옵션) */
 export interface OpenDialogOptions {
   title: string;
+  /** 처음 여는 폴더 */
+  defaultPath?: string;
   properties: (
     'openFile' | 'openDirectory' | 'multiSelections' | 'createDirectory'
   )[];

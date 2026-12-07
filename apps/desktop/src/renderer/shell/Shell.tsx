@@ -11,12 +11,11 @@ import {
   type Theme,
 } from '@iris-box/ui/components';
 import { Fragment, useEffect, useState } from 'react';
-import type { BackendStatus } from '../rpc/connect.ts';
+import type { BackendStatus, PickKind, PickResult } from '../rpc/connect.ts';
 import {
   HomeScreen,
   ScreenViewerScreen,
   SettingsScreen,
-  type PickApk,
 } from '../runtime/index.ts';
 import { StudioScreen, type StudioRoute } from '../studio/StudioScreen.tsx';
 import {
@@ -45,8 +44,8 @@ export interface ShellProps {
   status: BackendStatus | undefined;
   /** 테마를 main 에도 알린다 — 처음 그릴 때와 바꿀 때. 같은 함수를 계속 넘겨야 한 번씩만 불린다. 앱 밖이면 없음 */
   onTheme?: (theme: Theme) => void;
-  /** 파일 고르기 창 (preload 의 irisBox.pick). 앱 밖이면 없음 */
-  pick?: PickApk;
+  /** 파일·폴더 고르기 창 (preload 의 irisBox.pick). 앱 밖이면 없음 */
+  pick?: (kind: PickKind) => Promise<PickResult>;
   /** 처음 화면 (테스트용). 기본은 홈 */
   initialRoute?: Route;
 }
@@ -177,6 +176,7 @@ export function Shell({
               route={route}
               client={client ?? null}
               onNavigate={setRoute}
+              pick={pick}
               onOpenAllowedHosts={() => {
                 setFocusAllowedHosts(true);
                 setRoute('settings');

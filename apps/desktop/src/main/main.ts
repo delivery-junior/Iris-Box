@@ -15,6 +15,8 @@ startMain(electron as unknown as ElectronLike, {
   trayDir: join(process.resourcesPath, 'tray'),
   // 새 버전 확인(GitHub Releases 조회)은 포장한 앱에서만
   checkForUpdates: electron.app.isPackaged,
+  // 새 봇 프로젝트를 둘 곳의 기본값 (폴더 고르기 창이 처음 여는 곳)
+  projectsDir: join(electron.app.getPath('documents'), 'Iris-Box'),
   environment: {
     version: electron.app.getVersion(),
     homeDir: electron.app.getPath('userData'),

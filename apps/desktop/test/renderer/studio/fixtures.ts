@@ -310,6 +310,7 @@ export function defaultHandlers(): Handlers {
       restartPending: false,
     }),
     'bot.start': () => ({ state: 'running', pid: 1235, restartPending: false }),
+    'bot.stop': () => ({ state: 'stopping', pid: 1234, restartPending: false }),
     'bot.restart': () => ({
       state: 'running',
       pid: 1236,

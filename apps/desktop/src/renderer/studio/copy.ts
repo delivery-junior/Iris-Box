@@ -17,8 +17,62 @@ export const COMMON = {
 export const PROJECT = {
   emptyTitle: '아직 봇 프로젝트가 없습니다',
   emptyDescription:
-    '설정에서 봇 프로젝트를 만들거나 연 뒤에 기능을 만들 수 있습니다.',
+    '새 봇을 만들거나, 전에 만든 봇 폴더를 열어 주세요. 봇은 이 컴퓨터의 폴더에 평범한 node-iris 프로젝트로 저장됩니다.',
+  noPicker: '폴더 고르기 창은 앱에서만 열립니다.',
   pick: '프로젝트',
+  region: '봇 프로젝트',
+  create: '새 봇 만들기',
+  open: '기존 폴더 열기',
+  openShort: '폴더 열기',
+  opening: '여는 중…',
+  opened: '프로젝트를 열었습니다',
+  openFailed: '폴더를 열지 못했습니다',
+  created: (name: string) => `"${name}" 봇을 만들었습니다`,
+  createdNext:
+    '다음: "기능 만들기"로 첫 기능을 만들고 "코드 만들기"를 누른 뒤 봇을 켜 보세요.',
+} as const;
+
+// ── 새 봇 만들기 창 ──────────────────────────────────────────────────
+export const CREATE_PROJECT = {
+  title: '새 봇 만들기',
+  name: '봇 이름',
+  namePlaceholder: '예: 우리 방 봇',
+  nameHint:
+    '이 앱에서 부르는 이름입니다 (40자까지). 카카오톡에 보이는 이름은 바뀌지 않습니다.',
+  nameRequired: '봇 이름을 적어 주세요.',
+  folder: '폴더 이름',
+  folderHint: '고른 곳 아래에 이 이름의 새 폴더를 만듭니다.',
+  folderInvalid:
+    '폴더 이름으로 쓸 수 없습니다. / \\ : * ? " < > | 를 빼고, 점이나 빈칸으로 시작하거나 끝나지 않게 적어 주세요.',
+  connection: '연결할 Iris',
+  connectionHint:
+    '봇이 메시지를 주고받을 곳입니다. 보통 "이 컴퓨터"(이 앱이 켠 안드로이드)를 고릅니다.',
+  local: '이 컴퓨터',
+  where:
+    '"만들 곳 고르기"를 누르면 폴더 고르기 창이 문서 › Iris-Box 에서 열립니다. 그대로 "열기"(Windows 는 "폴더 선택")를 누르면 됩니다.',
+  network:
+    '봇을 처음 켤 때 필요한 것(node-iris 등)을 인터넷에서 내려받습니다. 몇 분 걸릴 수 있습니다.',
+  submit: '만들 곳 고르고 만들기',
+  creating: '만드는 중…',
+  pickCanceled:
+    '만들 곳을 고르지 않아 아무것도 만들지 않았습니다. 다시 누르면 고르기 창이 열립니다.',
+  failed: '봇을 만들지 못했습니다',
+} as const;
+
+// ── 봇 켜기·끄기 (프로젝트 띠) ───────────────────────────────────────
+export const BOT_BAR = {
+  label: '봇',
+  start: '봇 켜기',
+  stop: '봇 끄기',
+  logs: '로그 보기',
+  installing:
+    '처음 한 번 필요한 것을 내려받아 설치하는 중입니다. 인터넷이 필요하고 몇 분 걸릴 수 있습니다.',
+  starting: '코드를 빌드하고 봇을 띄우는 중입니다.',
+  lastLine: '마지막 줄',
+  crashedHint:
+    '설치 중에 멈췄다면 인터넷 연결을 확인한 뒤 다시 켜 보세요. 자세한 내용은 로그에 있습니다.',
+  startFailed: '봇을 켜지 못했습니다',
+  stopFailed: '봇을 끄지 못했습니다',
 } as const;
 
 // ── 화면 4: 기능 목록 ──────────────────────────────────────────────

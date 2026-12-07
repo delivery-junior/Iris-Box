@@ -1,6 +1,8 @@
+import { mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { sep } from 'node:path';
 import { join } from 'node:path';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import {
   CHANNEL_PORT,
   REFUSED,
@@ -714,6 +716,44 @@ describe('startMain', () => {
       path: '/x/0.apk',
     });
     expect(grantMessages).toHaveLength(20);
+  });
+
+  it('pick: 봇 프로젝트 폴더는 projectsDir(없으면 만든다)에서 연다. 만들 수 없으면 그 위 폴더, 다른 종류는 그대로', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'iris-box-projects-'));
+    onTestFinished(() => rmSync(root, { recursive: true, force: true }));
+    const projectsDir = join(root, 'Documents', 'Iris-Box');
+    const fake = await started({ projectsDir });
+    fake.dialog.showOpenDialog.mockResolvedValue({
+      canceled: true,
+      filePaths: [],
+    });
+    await fake.invoke('iris-box:pick', fake.trusted, 'project-dir');
+    expect(fake.dialog.showOpenDialog).toHaveBeenLastCalledWith(fake.win, {
+      title: '봇 프로젝트 폴더 고르기',
+      defaultPath: projectsDir,
+      properties: ['openDirectory', 'createDirectory'],
+    });
+    expect(statSync(projectsDir).isDirectory()).toBe(true);
+    await fake.invoke('iris-box:pick', fake.trusted, 'backup-file');
+    expect(fake.dialog.showOpenDialog).toHaveBeenLastCalledWith(fake.win, {
+      title: '백업 파일 고르기',
+      properties: ['openFile'],
+      filters: [{ name: '백업 (tar)', extensions: ['tar'] }],
+    });
+
+    // 그 자리에 파일이 있어 만들 수 없으면 위 폴더에서
+    const blocked = join(root, 'file');
+    writeFileSync(blocked, 'x');
+    const other = await started({ projectsDir: join(blocked, 'Iris-Box') });
+    other.dialog.showOpenDialog.mockResolvedValue({
+      canceled: true,
+      filePaths: [],
+    });
+    await other.invoke('iris-box:pick', other.trusted, 'project-dir');
+    expect(other.dialog.showOpenDialog).toHaveBeenLastCalledWith(
+      other.win,
+      expect.objectContaining({ defaultPath: blocked })
+    );
   });
 
   it('pick: 취소하면 canceled', async () => {

@@ -176,8 +176,12 @@ try {
           mkdirSync(baselineDir, { recursive: true });
           writeFileSync(baseline, png);
           console.log(`${update ? 'wrote' : 'new '} ${file}`);
-          if (!update)
+          if (!update) {
+            // CI 결과물(visual-actual)에서 새 기준 그림을 가져갈 수 있게 실제 그림 폴더에도 남긴다
+            mkdirSync(actualDir, { recursive: true });
+            writeFileSync(join(actualDir, file), png);
             failures.push(`${file}: 기준 그림이 없어 새로 만들었습니다`);
+          }
           continue;
         }
         const result = await app.evaluate(

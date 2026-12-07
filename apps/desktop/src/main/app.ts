@@ -3,7 +3,8 @@
 // 둘을 잇는 MessagePort, 화면 ↔ main 채널 넷(ipc.ts), 비밀값(secrets.ts), 트레이, 끝낼 때 순서.
 // 갱신은 "새 버전 있음" 알림만(update/, WP-14) — 트레이 메뉴와 운영체제 알림으로 보여 주고 릴리스 페이지를 연다.
 // 남은 것: "봇·안드로이드가 돌고 있으면 트레이에 남기"의 판단(백엔드가 그 상태를 알려 줄 때 — WP-08·09).
-import { join } from 'node:path';
+import { mkdir } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import type { BackendEnvironment } from '@iris-box/backend';
 import {
@@ -223,6 +224,21 @@ export interface MainConfig {
   checkForUpdates?: boolean;
   /** 새 버전 확인을 만든다. 기본은 GitHub Releases 를 net.fetch 로 묻는 update/createUpdateNotifier */
   updates?: (onAvailable: (release: AvailableRelease) => void) => UpdatesLike;
+  /**
+   * 봇 프로젝트 폴더 고르기 창이 처음 여는 곳 (main.ts 는 문서/Iris-Box). 없으면 만든다 — 만들 수 없으면(권한 등) 그 위 폴더를 연다.
+   * 주지 않으면 운영체제의 기본 위치
+   */
+  projectsDir?: string;
+}
+
+/** 폴더가 있게 한다. 만들 수 없으면 그 위 폴더 (고르기 창은 거기서 연다) */
+export async function ensureDir(dir: string): Promise<string> {
+  try {
+    await mkdir(dir, { recursive: true });
+    return dir;
+  } catch {
+    return dirname(dir);
+  }
 }
 
 /** 운영체제별 트레이 그림 파일. macOS 는 메뉴 막대가 색을 입히는 템플릿 그림(이름이 …Template 으로 끝나야 함) */
@@ -462,7 +478,12 @@ export function startMain(electron: ElectronLike, config: MainConfig): boolean {
         if (!isPickKind(kind)) throw new Error(REFUSED);
         const picked = await electron.dialog.showOpenDialog(
           owner,
-          PICK_DIALOGS[kind]
+          kind === 'project-dir' && config.projectsDir !== undefined
+            ? {
+                ...PICK_DIALOGS[kind],
+                defaultPath: await ensureDir(config.projectsDir),
+              }
+            : PICK_DIALOGS[kind]
         );
         if (picked.canceled || picked.filePaths.length === 0) {
           return { canceled: true };
