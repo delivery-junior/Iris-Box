@@ -116,6 +116,23 @@ describe('계약', () => {
     ).toBe(true);
   });
 
+  it('허용 주소 확인: 올바른 요청에 모르는 항목을 더하면 거절', () => {
+    const valid = {
+      projectId: 'p',
+      allowedHosts: [{ host: '192.168.0.20', ports: [5000], note: 'NAS' }],
+      confirm: true,
+    };
+    const schema = METHODS['studio.acknowledgeAllowedHosts'].input;
+    expect(Value.Check(schema, valid)).toBe(true);
+    expect(Value.Check(schema, { ...valid, extra: 1 })).toBe(false);
+    expect(
+      Value.Check(schema, {
+        ...valid,
+        allowedHosts: [{ host: '*.home.arpa' }],
+      })
+    ).toBe(false);
+  });
+
   it('봉투의 모양만 통과시킨다 (화면에서 온 값을 그대로 믿지 않는다)', () => {
     for (const frame of [
       { t: 'req', id: 1, method: 'app.ping', params: {} },
