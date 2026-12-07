@@ -48,7 +48,7 @@ export {
   type BotTiming,
   type ConnectionResolver,
 } from './bot-manager.ts';
-export { BotController } from './bot.controller.ts';
+export { BOT_RUNNER_NOT_YET, BotController } from './bot.controller.ts';
 export {
   ACKS_FILE,
   AllowedHostsAcks,
