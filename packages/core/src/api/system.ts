@@ -60,7 +60,11 @@ export interface ControlSocket {
   on(event: 'data', listener: (chunk: string) => void): unknown;
   on(event: 'error', listener: (error: Error) => void): unknown;
   on(event: 'close', listener: () => void): unknown;
-  write(text: string): unknown;
+  /**
+   * 글은 UTF-8 로 보낸다. 바이트(Uint8Array)는 그대로 보낸다 — 게스트 에이전트의 파서를 되돌리는 0xFF 처럼
+   * UTF-8 로 쓸 수 없는 바이트를 보낼 때 쓴다.
+   */
+  write(data: string | Uint8Array): unknown;
   destroy(): unknown;
 }
 

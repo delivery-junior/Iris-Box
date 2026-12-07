@@ -993,6 +993,20 @@ button.dj-setsec-heading {
 .dj-meter[data-level='bad'] > span {
   background: var(--app-bad);
 }
+/* 얼마나 남았는지 모를 때: 짧은 띠가 왼쪽에서 오른쪽으로 오간다 (숫자 0% 를 그리지 않는다) */
+.dj-meter[data-indeterminate] > span {
+  width: 30%;
+  transition: none;
+  animation: dj-meter-slide 1.6s ease-in-out infinite;
+}
+@keyframes dj-meter-slide {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(340%);
+  }
+}
 .dj-job {
   padding: 0.625rem 0.75rem;
 }
@@ -1607,6 +1621,12 @@ button.dj-setsec-heading {
   .dj-live-pulse::after,
   .dj-spin {
     animation: none !important;
+  }
+  /* 움직이지 않는 모를 막대: 전체를 옅게 채워 "진행 중"만 보인다 */
+  .dj-meter[data-indeterminate] > span {
+    animation: none;
+    width: 100%;
+    opacity: 0.35;
   }
   .dj-live-pulse::after {
     opacity: 0;

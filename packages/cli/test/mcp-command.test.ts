@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PassThrough } from 'node:stream';
 import { fileURLToPath } from 'node:url';
-import { main } from '../src/main.ts';
+import { main } from './helpers.ts';
 import { MCP_HELP, parseMcpArgs, resolveConnection } from '../src/mcp.ts';
 import { fakeSys, writeConfig } from './helpers.ts';
 import {

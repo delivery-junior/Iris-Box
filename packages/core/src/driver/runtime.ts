@@ -11,6 +11,7 @@ import {
   type EnableAcceleratorResult,
   type LogOptions,
   type LogSource,
+  type Progress,
   type ProgressListener,
   type RuntimeDriver,
   type RuntimePhase,
@@ -258,13 +259,80 @@ export function vmPhase(state: string): RuntimePhase {
   return 'starting';
 }
 
+/**
+ * VM 이 켜진 뒤 안드로이드가 뜰 때까지 기다리는 간격과 횟수. 처음에는 안드로이드 이미지(약 0.87GB)를 VM 안에서 받으므로
+ * 인터넷이 느리면 오래 걸린다 — 넉넉히 40분
+ */
+export const ANDROID_WAIT = { tries: 1200, intervalMs: 2000 };
+
+/** 안드로이드 이미지의 크기 (표에 보이는 것과 같은 어림값. VM 안의 podman 이 받는 양을 호스트는 알 수 없다) */
+const ANDROID_IMAGE_SIZE = '약 0.87GB';
+
+/**
+ * 게스트의 진행 상태 → 켜기 진행 한 줄. 몇 분째인지 붙여 멈추지 않았음을 보인다. 얼마나 남았는지는 알 수 없어 fraction 이 없다
+ * (화면은 숫자 없이 움직이는 막대로 그린다)
+ */
+export function vmBootProgress(state: string, elapsedMs: number): Progress {
+  const minutes = Math.floor(elapsedMs / 60_000);
+  const since = minutes > 0 ? ` · ${minutes}분째` : '';
+  if (state.startsWith('pulling '))
+    return {
+      step: 'pull-android',
+      message: `안드로이드 이미지를 받는 중 (처음 한 번, ${ANDROID_IMAGE_SIZE} — 인터넷 속도에 따라 수 분~수십 분${since})`,
+    };
+  if (state === 'building')
+    return {
+      step: 'build-android',
+      message: `안드로이드 이미지에 Iris-EX 를 얹는 중${since}`,
+    };
+  if (state === 'starting' || state === 'restarting')
+    return { step: 'boot-android', message: `안드로이드 켜는 중${since}` };
+  return { step: 'boot-guest', message: `게스트 부팅 중${since}` };
+}
+
+export interface VmRuntimeOptions extends VmDriverOptions, RuntimeExtras {
+  /** 안드로이드가 뜰 때까지 기다리는 간격과 횟수 (기본 ANDROID_WAIT) */
+  androidWait?: { tries: number; intervalMs: number };
+}
+
 export function createVmRuntime(
   sys: HostSystem,
   home: string,
-  options: VmDriverOptions & RuntimeExtras = {}
+  options: VmRuntimeOptions = {}
 ): RuntimeDriver {
   const v = createVmDriver(sys, home, options);
   const load = configReader(home, options.token);
+  const wait = options.androidWait ?? ANDROID_WAIT;
+
+  /**
+   * 켠 VM 안에서 안드로이드가 뜰 때까지(게스트 상태 running) 상태를 읽어 진행을 알린다. 같은 글은 다시 알리지 않는다.
+   * 게스트가 오류를 적거나 VM 이 꺼지거나 너무 오래 걸리면 IrisBoxError
+   */
+  async function untilAndroid(
+    config: Awaited<ReturnType<typeof load>>,
+    onProgress?: ProgressListener
+  ): Promise<void> {
+    let last = '';
+    for (let i = 0; i < wait.tries; i++) {
+      const s = await v.status(config);
+      if (!s.running)
+        fail(
+          '안드로이드를 켜는 중에 VM 이 꺼졌습니다. 로그 보기로 VM 콘솔 로그를 확인하세요.'
+        );
+      const state = s.state as string;
+      if (state === 'running') return;
+      if (state.startsWith('error: '))
+        fail(`안드로이드를 켜지 못했습니다: ${state.slice('error: '.length)}`);
+      const progress = vmBootProgress(state, i * wait.intervalMs);
+      if (progress.message !== last) onProgress?.(progress);
+      last = progress.message;
+      await sys.sleep(wait.intervalMs);
+    }
+    fail(
+      `${Math.round((wait.tries * wait.intervalMs) / 60_000)}분을 기다렸지만 안드로이드가 켜지지 않았습니다. 로그 보기로 VM 콘솔 로그를 확인하세요.`
+    );
+  }
+
   return {
     id: 'vm',
     async probe() {
@@ -286,11 +354,18 @@ export function createVmRuntime(
         });
         await v.prepare(await load(), onProgress);
       }),
-    up: (onProgress?: ProgressListener) =>
-      withDriverLock(home, 'up', async () => {
-        onProgress?.({ step: 'boot-vm', message: 'VM 을 켜는 중' });
-        await v.up(await load());
-      }),
+    async up(onProgress?: ProgressListener) {
+      // 단계: 게스트 부팅(게스트 에이전트가 답할 때까지) → 안드로이드 이미지 받기(처음 한 번) → 안드로이드 켜기
+      const config = await withDriverLock(home, 'up', async () => {
+        onProgress?.({ step: 'boot-guest', message: '게스트 부팅 중' });
+        const loaded = await load();
+        await v.up(loaded);
+        return loaded;
+      });
+      // 안드로이드를 기다리는 동안(처음에는 수십 분일 수 있다)은 작업 잠금을 풀어 둔다 — 그사이 `iris-box down` 등으로 끌 수 있고,
+      // 끄면 기다리기는 "VM 이 꺼졌습니다" 로 바로 끝난다. 기다리기는 상태를 읽기만 한다
+      await untilAndroid(config, onProgress);
+    },
     down: () =>
       withDriverLock(home, 'down', async () => {
         // 끄기에는 토큰이 필요 없다 (위와 같은 이유)
@@ -446,6 +521,8 @@ export function createRuntimeDrivers(
   const { token, processes } = options;
   const capture = processes ? processCapture(processes) : undefined;
   const direct = createDirectRuntime(sys, home, {
+    // 데스크톱의 안내 글은 앱의 화면을 가리킨다
+    surface: 'app',
     ...(processes ? { runLong: processRunner(processes), capture } : {}),
     ...options.direct,
     token,

@@ -59,7 +59,7 @@ export function initConfig(
   env.IRIS_BOX_IMAGE ||= 'iris-box:local';
   env.IRIS_BOX_NAME ||= 'iris-box';
   env.IRIS_BOX_BIND ||= '127.0.0.1';
-  env.IRIS_BOX_PORT ||= '3000';
+  // Iris-EX 포트는 적지 않는다 — 처음 켤 때 빈 포트를 골라 적는다 (host-ports.ts)
   env.IRIS_BOX_MEMORY ||= '4g';
   // token: false — 토큰은 설정 파일 밖(데스크톱의 SecretStore)에 둔다
   const created = options.token !== false && !env.IRIS_TOKEN;

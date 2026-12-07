@@ -29,7 +29,17 @@ import {
   ensureAdbKey,
   sessionId,
 } from './adb-key.ts';
-import { forwardLoopback } from './loopback.ts';
+import { forwardLoopback, LOOPBACK } from './loopback.ts';
+import {
+  ensureHostPorts,
+  portChangeText,
+  portDetail,
+  portStates,
+  realPortProbe,
+  type HostPort,
+  type PortProbe,
+} from './host-ports.ts';
+import { irisEndpoint } from '../host/paths.ts';
 
 const VOLUME = 'iris-box_android-data';
 // backup/restore 의 도우미 컨테이너. 태그가 아니라 digest(여러 CPU 구조를 담은 목록의 digest)로 고정한다.
@@ -83,6 +93,10 @@ export interface DirectDriverOptions {
   capture?: AsyncCapture;
   /** openAdb 의 127.0.0.1 중계 (테스트에서 바꾼다) */
   forward?: typeof forwardLoopback;
+  /** 켜기 전 포트 확인 — 열 수 있는가, 빈 포트 받기 (테스트에서 바꾼다. 기본: 잠깐 열어 본다) */
+  ports?: PortProbe;
+  /** 안내 글이 가리킬 곳. cli(기본): `iris-box init` · app: 데스크톱 앱 */
+  surface?: 'cli' | 'app';
 }
 
 /** 안드로이드 쪽에서 본 상태 (켜져 있을 때만 채운다) */
@@ -117,6 +131,17 @@ export function createDirectDriver(
   const runLong: LongRunner =
     options.runLong ?? (async (cmd, args) => sys.run(cmd, args));
   const capture = options.capture ?? syncCapture(sys);
+  const ports = options.ports ?? realPortProbe;
+  const surface = options.surface ?? 'cli';
+  /** 컨테이너가 이 컴퓨터에 여는 포트 (compose.yaml 의 ports) */
+  const hostPorts = (config: Readonly<EnvValues>): HostPort[] => [
+    {
+      key: 'IRIS_BOX_PORT',
+      label: 'Iris-EX',
+      bind: config.IRIS_BOX_BIND || LOOPBACK,
+      fallback: Number(irisEndpoint({}).port),
+    },
+  ];
   const composeArgs = (args: readonly string[]) => [
     'compose',
     '-f',
@@ -231,6 +256,19 @@ export function createDirectDriver(
       const warning = bindWarning(config);
       if (warning)
         checks.push({ level: 'warn', title: '열린 주소', detail: warning });
+      // 포트: 쓰고 있는 것이 우리 컨테이너면 괜찮다 (켜져 있는지는 쓰고 있을 때만 묻는다)
+      const states = await portStates(config, hostPorts(config), ports);
+      const ours =
+        states.every((p) => p.free) ||
+        running(await capture('docker', inspectArgs(config)));
+      for (const state of states) {
+        const line = portDetail(state, ours, envFile, surface);
+        checks.push({
+          level: line.level,
+          title: `포트 (${state.spec.label})`,
+          detail: line.detail,
+        });
+      }
       return checks;
     },
 
@@ -270,6 +308,17 @@ export function createDirectDriver(
       }
       const warning = bindWarning(config);
       if (warning) sys.err(`주의: ${warning}`);
+      // 꺼져 있으면 열 포트를 먼저 확인한다 (켜져 있으면 그 포트는 우리 컨테이너가 쓰고 있다). compose 는 설정 파일에서 읽는다
+      if (!isRunning(config)) {
+        const { changes } = await ensureHostPorts(
+          home,
+          config,
+          hostPorts(config),
+          ports,
+          surface
+        );
+        for (const change of changes) sys.out(portChangeText(change));
+      }
       if ((await composeLong(['up', '-d'], onLine)) !== 0) return 1;
       // Iris-EX 가 읽을 환경 파일을 넣는다 (토큰). 컨테이너 안의 /data 는 볼륨이라 남는다.
       // 컨테이너가 막 켜진 직후에는 안드로이드가 /system/bin/sh 를 실행할 준비(apex 마운트)를 마치지 않아

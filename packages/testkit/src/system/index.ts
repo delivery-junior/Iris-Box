@@ -143,4 +143,5 @@ export const dockerArgs = (
     .filter((c) => c.cmd === 'docker' && (!kind || c.kind === kind))
     .map((c) => c.args);
 
+export * from './ports.ts';
 export * from './vm.ts';

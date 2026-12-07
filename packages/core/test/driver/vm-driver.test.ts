@@ -4,6 +4,7 @@ import { it } from 'vitest';
 // 실제 QEMU 는 띄우지 않는다. 실제 환경에서 확인한 내용은 docs/VERIFICATION.md 에 있다.
 import assert from 'node:assert/strict';
 import {
+  appendFileSync,
   existsSync,
   mkdirSync,
   readFileSync,
@@ -21,9 +22,10 @@ import {
   withDriverLock,
   type EnvValues,
 } from '../../src/driver/index.ts';
-import type { VmSysOptions } from '@iris-box/testkit';
+import { fakePorts, type VmSysOptions } from '@iris-box/testkit';
 import type { CaptureResult } from '../../src/index.ts';
 import {
+  agentUp,
   bad,
   execAgent,
   isCli,
@@ -49,7 +51,11 @@ const SPEC: ArtifactSpec = {
   sourceUrl: 'https://example.invalid/src',
   notice: '시험용 고지',
 };
-const make = (opts?: VmSysOptions, irisApk: ArtifactSpec = SPEC) => {
+const make = (
+  opts?: VmSysOptions,
+  irisApk: ArtifactSpec = SPEC,
+  ports = fakePorts()
+) => {
   const sys = vmSys(opts);
   return {
     sys,
@@ -57,6 +63,7 @@ const make = (opts?: VmSysOptions, irisApk: ArtifactSpec = SPEC) => {
       irisApk,
       pingTimeoutMs: 5,
       artifacts: systemQemuOnly(sys),
+      ports,
     }),
   };
 };
@@ -65,7 +72,8 @@ const levels = (checks: Check[]) =>
   Object.fromEntries(checks.map((c) => [c.title, c.level]));
 const after = (args: readonly string[], flag: string) =>
   args[args.indexOf(flag) + 1];
-const pingOnly = { 'guest-ping': () => ({}), 'guest-set-time': () => ({}) };
+/** 켜져 있는 게스트: 동기화·ping 에 답하고, 시계 맞추기(guest-exec date)는 성공한다 */
+const pingOnly = execAgent(() => ({}));
 
 it('detect: Linux x86_64 + KVM + QEMU + 게스트 이미지가 있으면 통과 (번역기 주의만)', async () => {
   const { sys, driver } = make();
@@ -74,8 +82,13 @@ it('detect: Linux x86_64 + KVM + QEMU + 게스트 이미지가 있으면 통과 
     QEMU: 'ok',
     '가상화 가속': 'ok',
     '게스트 이미지': 'ok',
+    '포트 (Iris-EX)': 'ok',
     CPU: 'warn',
   });
+  assert.equal(
+    checks[3]!.detail,
+    '처음 켤 때 127.0.0.1 의 빈 포트를 골라 설정에 적습니다.'
+  );
   assert.match(checks[0]!.detail, /qemu-system-x86_64 version 8\.2\.2$/);
   assert.equal(checks[1]!.detail, 'KVM');
   assert.equal(checks[2]!.detail, sys.guestDir);
@@ -159,10 +172,11 @@ it('detect: macOS 는 sysctl 로 HVF 를 확인하고, PATH 에 없으면 Homebr
     QEMU: 'ok',
     '가상화 가속': 'ok',
     '게스트 이미지': 'ok',
+    '포트 (Iris-EX)': 'ok',
     '검증 상태': 'warn',
   });
   assert.match(checks[1]!.detail, /HVF/);
-  assert.match(checks[3]!.detail, /darwin arm64 는 미검증/);
+  assert.match(checks[4]!.detail, /darwin arm64 는 미검증/);
   assert.deepEqual(sys.calls.filter((c) => c.cmd === 'sysctl')[0]!.args, [
     '-n',
     'kern.hv_support',
@@ -268,6 +282,7 @@ it('제어 채널 안내: 데스크톱 앱(surface: app)은 설정 파일 대신
     capture: (cmd) => (cmd === 'powershell.exe' ? ok('1 True False') : null),
   });
   const driver = createVmDriver(sys, sys.home, {
+    ports: fakePorts(),
     pingTimeoutMs: 5,
     artifacts: systemQemuOnly(sys),
     surface: 'app',
@@ -320,7 +335,8 @@ it('controlChannel · setControlChannel: Windows 에서만 필요하고, 설정 
   });
   const created = readFileSync(env, 'utf8');
   assert.match(created, /^IRIS_BOX_VM_TCP_CONTROL=1$/m);
-  assert.match(created, /^IRIS_BOX_PORT=3000$/m);
+  // Iris-EX 포트는 적지 않는다 — 처음 켤 때 빈 포트를 고른다
+  assert.doesNotMatch(created, /IRIS_BOX_PORT/);
   assert.doesNotMatch(created, /IRIS_TOKEN/);
   assert.equal(statSync(env).mode & 0o777, 0o600);
 
@@ -612,6 +628,7 @@ it('prepare: 받은 APK 의 SHA-256 이 고정 값과 다르면 두지 않고, �
     },
   });
   const pinnedDriver = createVmDriver(pinned, pinned.home, {
+    ports: fakePorts(),
     pingTimeoutMs: 5,
     artifacts: systemQemuOnly(pinned),
   });
@@ -630,6 +647,7 @@ it('prepare: 받은 APK 의 SHA-256 이 고정 값과 다르면 두지 않고, �
     fetch: async () => assert.fail('받으면 안 됨'),
   });
   const driver = createVmDriver(pending, pending.home, {
+    ports: fakePorts(),
     pingTimeoutMs: 5,
     artifacts: systemQemuOnly(pending),
     irisApk: { ...SPEC, version: '미정', url: '미정', sha256: '미정' },
@@ -678,17 +696,58 @@ it('start: QEMU 를 떼어 띄우고, 게스트 에이전트가 답할 때까지
     Array(3).fill(driver.paths.agent)
   );
   assert.deepEqual(sys.vm.sleeps, [500, 500]);
-  const sent = sys.vm.sockets.at(-1)!.socket.sent;
-  assert.equal(sent.at(-1)!.execute, 'guest-set-time');
-  assert.ok(
-    Math.abs(
-      (sent.at(-1)!.arguments as { time: number }).time / 1e6 - Date.now()
-    ) < 60_000
+  const last = sys.vm.sockets.at(-1)!.socket;
+  // 채널을 열 때 에이전트의 파서를 0xFF 로 되돌리고 동기화한다
+  assert.deepEqual(last.bytes, [[0xff]]);
+  assert.deepEqual(
+    last.sent.map((m) => m.execute),
+    ['guest-sync-delimited', 'guest-exec', 'guest-exec-status']
   );
-  assert.equal(sys.vm.sockets.at(-1)!.socket.destroyed, true);
+  // 시계는 guest-set-time(qemu-ga 가 hwclock 을 기다린다)이 아니라 guest-exec 의 date 로 맞춘다
+  const exec = last.sent[1]!.arguments as { path: string; arg: string[] };
+  assert.equal(exec.path, '/bin/date');
+  assert.deepEqual(exec.arg.slice(0, 2), ['-u', '-s']);
+  assert.ok(
+    Math.abs(Number(exec.arg[2]!.slice(1)) * 1000 - Date.now()) < 60_000
+  );
+  assert.match(exec.arg[2]!, /^@\d+$/);
+  assert.equal(last.destroyed, true);
 });
 
-it('start: 기본값은 3G·4코어·127.0.0.1:3000, 주소는 IRIS_BOX_BIND 를 따른다', async () => {
+it('start: 시계 맞추기가 실패해도 게스트가 답했으면 켜진 것이다 (aarch64 게스트는 RTC 가 없어 guest-set-time 이 늘 실패했다)', async () => {
+  // guest-set-time 이 실패할 때 그 오류를 삼키고 다시 묻느라 3분을 기다리다 끝나던 것 (rc.2, Apple Silicon Mac)
+  const refused = make({
+    agent: execAgent(() => ({}), {
+      'guest-set-time': () => {
+        // 소유자의 Mac 과 같은 게스트(iris-box-guest-1 aarch64)에서 실제로 받은 오류 그대로
+        throw new Error(
+          "child process has failed to set hardware clock to system time: hwclock: can't open '/dev/misc/rtc': No such file or directory\n"
+        );
+      },
+      'guest-exec': () => {
+        throw new Error('guest-exec is disabled');
+      },
+    }),
+  });
+  assert.equal(await refused.driver.start(CONFIG), true);
+  assert.equal(
+    refused.sys.calls.filter((c) => c.kind === 'connect').length,
+    1,
+    '다시 묻지 않는다'
+  );
+  assert.deepEqual(refused.sys.vm.sleeps, []);
+  assert.equal(
+    refused.sys.vm.sockets.some((s) =>
+      s.socket.sent.some((m) => m.execute === 'guest-set-time')
+    ),
+    false
+  );
+  // date 가 0 이 아닌 코드로 끝나도 마찬가지
+  const failed = make({ agent: execAgent(() => ({ code: 1, err: 'no' })) });
+  assert.equal(await failed.driver.start(CONFIG), true);
+});
+
+it('start: 기본값은 3G·4코어, Iris-EX 포트는 처음 켤 때 고른 빈 포트, 주소는 IRIS_BOX_BIND 를 따른다', async () => {
   const { sys, driver } = make({ agent: pingOnly });
   await driver.start(CONFIG);
   const args = sys.calls.find((c) => c.kind === 'spawn')!.args;
@@ -696,14 +755,25 @@ it('start: 기본값은 3G·4코어·127.0.0.1:3000, 주소는 IRIS_BOX_BIND 를
   assert.equal(after(args!, '-smp'), '4');
   assert.equal(
     after(args!, '-netdev'),
-    'user,id=net0,hostfwd=tcp:127.0.0.1:3000-:3000'
+    'user,id=net0,hostfwd=tcp:127.0.0.1:41000-:3000'
   );
+  assert.match(
+    readFileSync(join(sys.home, '.env'), 'utf8'),
+    /\nIRIS_BOX_PORT=41000\nIRIS_BOX_AUTO_PORTS=IRIS_BOX_PORT\n$/
+  );
+  assert.deepEqual(sys.lines.out, [
+    'Iris-EX 포트로 127.0.0.1:41000 를 골랐습니다.',
+  ]);
 
   const other = make({ agent: pingOnly });
-  await other.driver.start({ ...CONFIG, IRIS_BOX_BIND: '0.0.0.0' });
+  await other.driver.start({
+    ...CONFIG,
+    IRIS_BOX_BIND: '0.0.0.0',
+    IRIS_BOX_PORT: '3100',
+  });
   assert.match(
     after(other.sys.calls.find((c) => c.kind === 'spawn')!.args!, '-netdev')!,
-    /hostfwd=tcp:0\.0\.0\.0:3000-/
+    /hostfwd=tcp:0\.0\.0\.0:3100-/
   );
 });
 
@@ -764,12 +834,19 @@ it('start: QEMU 가 바로 죽으면 로그 위치를, 게스트가 끝내 답�
     died.driver.start(CONFIG),
     isCli(/QEMU 가 바로 끝났습니다.*qemu\.log/)
   );
+  // 끝내 답이 없으면 마지막으로 본 오류를 함께 알려 준다: 소켓에 못 붙음 / 붙었지만 에이전트가 답하지 않음
   const silent = make({ agent: null });
   await assert.rejects(
     silent.driver.start(CONFIG),
-    isCli(/게스트가 응답하지 않았습니다.*console\.log/)
+    isCli(
+      /게스트가 응답하지 않았습니다 \(마지막 오류: ECONNREFUSED\).*console\.log/
+    )
   );
   assert.equal(silent.sys.vm.sleeps.length, 120);
+  await assert.rejects(
+    make({ agent: {} }).driver.start(CONFIG),
+    isCli(/\(마지막 오류: VM 이 응답하지 않습니다 \(guest-sync-delimited\)\)/)
+  );
   await assert.rejects(
     make({ platform: 'freebsd' }).driver.start(CONFIG),
     isCli(/지원하지 않습니다/)
@@ -777,12 +854,21 @@ it('start: QEMU 가 바로 죽으면 로그 위치를, 게스트가 끝내 답�
 });
 
 it('start: Windows 는 127.0.0.1 TCP 포트로 붙는다 (기본값과 설정값)', async () => {
-  const { sys, driver } = make({ platform: 'win32', agent: pingOnly });
+  // 값이 없으면 Iris-EX·QMP·게스트 에이전트 모두 서로 다른 빈 포트를 고른다 (가짜 System 은 짝수 포트를 QMP 로 본다)
+  const { sys, driver } = make(
+    { platform: 'win32', agent: pingOnly },
+    SPEC,
+    fakePorts([], [41000, 41000, 41010, 41011])
+  );
   await driver.start({ ...CONFIG, ...WIN });
   assert.deepEqual(sys.calls.find((c) => c.kind === 'connect')!.target, {
     host: '127.0.0.1',
-    port: 47611,
+    port: 41011,
   });
+  assert.match(
+    readFileSync(join(sys.home, '.env'), 'utf8'),
+    /IRIS_BOX_VM_QMP_PORT=41010\nIRIS_BOX_VM_AGENT_PORT=41011\nIRIS_BOX_AUTO_PORTS=IRIS_BOX_PORT,IRIS_BOX_VM_QMP_PORT,IRIS_BOX_VM_AGENT_PORT\n$/
+  );
   assert.equal(
     sys.calls.find((c) => c.kind === 'spawn')!.cmd,
     'qemu-system-x86_64.exe'
@@ -854,7 +940,7 @@ it('stop: 게스트에 종료를 요청하고 QEMU 가 끝날 때까지 기다�
   const agent = sys.vm.sockets.find((s) => s.name === 'agent')!.socket;
   assert.deepEqual(
     agent.sent.map((m) => m.execute),
-    ['guest-ping', 'guest-shutdown', 'guest-ping']
+    ['guest-sync-delimited', 'guest-shutdown', 'guest-ping']
   );
   assert.equal(existsSync(driver.paths.pid), false);
   assert.deepEqual(sys.vm.killed, []);
@@ -868,11 +954,10 @@ it('stop: 게스트에 종료를 요청하고 QEMU 가 끝날 때까지 기다�
 });
 
 it('stop: 종료 요청 뒤 ping 에 답이 없어도 괜찮다 (게스트가 이미 내려가는 중)', async () => {
-  let pings = 0;
   const agent = {
+    ...agentUp,
     'guest-ping': () => {
-      if (++pings > 1) throw new Error('going down');
-      return {};
+      throw new Error('going down');
     },
   };
   const { driver } = running({ agent, alive: (pid, n) => n < 2 });
@@ -978,7 +1063,10 @@ it('exec: 게스트의 iris-android 명령으로 안드로이드에서 실행한
 
 it('기본 ping 제한 시간으로도 만들어진다', () => {
   const sys = vmSys();
-  assert.equal(createVmDriver(sys, sys.home).name, 'vm');
+  assert.equal(
+    createVmDriver(sys, sys.home, { ports: fakePorts() }).name,
+    'vm'
+  );
 });
 
 it('exec: VM 에 붙지 못하거나 게스트가 답하지 않으면 스택 대신 한 줄 오류(IrisBoxError)', async () => {
@@ -988,7 +1076,9 @@ it('exec: VM 에 붙지 못하거나 게스트가 답하지 않으면 스택 대
   );
   await assert.rejects(
     running({ agent: {} }).driver.exec(CONFIG, ['true']),
-    isCli(/VM 안의 작업이 실패했습니다: VM 이 응답하지 않습니다 \(guest-ping\)/)
+    isCli(
+      /VM 안의 작업이 실패했습니다: VM 이 응답하지 않습니다 \(guest-sync-delimited\)/
+    )
   );
   const broken = execAgent(() => ({}), {
     'guest-exec': () => {
@@ -1034,4 +1124,97 @@ it('guestExec·upload·forward', async () => {
     host: '127.0.0.1',
     port: '3100',
   });
+});
+
+it('start: QEMU 가 포트를 열지 못해 바로 끝나면 이번 실행의 qemu.log 를 읽어 그 포트를 쉬운 말로 알려 준다', async () => {
+  /** QEMU 가 뜨자마자 log 에 그 줄을 남기고 끝난 것처럼 */
+  const dying = (line: string, opts: VmSysOptions = {}) => {
+    const made = make({
+      ...opts,
+      alive: () => {
+        appendFileSync(made.driver.paths.log, `${line}\n`);
+        return false;
+      },
+    });
+    return made;
+  };
+  const HOSTFWD =
+    "qemu-system-aarch64: -netdev user,id=net0,hostfwd=tcp:127.0.0.1:41000-:3000: Could not set up host forwarding rule 'tcp:127.0.0.1:41000-:3000'";
+
+  // 앱이 고른 포트: 다시 켜면 새로 고른다
+  const auto = dying(HOSTFWD);
+  await assert.rejects(
+    auto.driver.start(CONFIG),
+    isCli(
+      /^포트 41000\(Iris-EX\)를 이 컴퓨터의 다른 프로그램이 쓰고 있어 QEMU 가 바로 끝났습니다\. 다시 켜면 빈 포트를 새로 고릅니다\. \(로그: .*qemu\.log\)$/
+    )
+  );
+
+  // 사용자가 정한 포트: 바꾸는 방법을 알려 준다
+  const explicit = dying(HOSTFWD);
+  await assert.rejects(
+    explicit.driver.start({ ...CONFIG, IRIS_BOX_PORT: '3100' }),
+    isCli(/포트 3100\(Iris-EX\).*iris-box init --port auto/)
+  );
+
+  // 지난 실행이 남긴 줄은 이번 실패의 까닭이 아니다 (log 는 이어 붙인다)
+  const old = dying('qemu: 다른 까닭');
+  mkdirSync(old.sys.vmDir, { recursive: true });
+  writeFileSync(old.driver.paths.log, `${HOSTFWD}\n`);
+  await assert.rejects(
+    old.driver.start(CONFIG),
+    isCli(/^QEMU 가 바로 끝났습니다\. 로그를 확인하세요: .*qemu\.log$/)
+  );
+
+  // Windows 의 제어 채널 포트
+  const control = dying(
+    'qemu-system-x86_64.exe: -chardev socket,id=qmp0,host=127.0.0.1,port=41010,server=on,wait=off: Failed to bind socket: Address already in use',
+    { platform: 'win32' }
+  );
+  await assert.rejects(
+    control.driver.start({ ...CONFIG, ...WIN }),
+    isCli(
+      /^VM 제어 포트\(41001·41002\)를 이 컴퓨터의 다른 프로그램이 쓰고 있어 QEMU 가 바로 끝났습니다\..*IRIS_BOX_VM_QMP_PORT·IRIS_BOX_VM_AGENT_PORT 줄을 지우고/
+    )
+  );
+  // 제어 채널이 유닉스 소켓이면 그 줄은 포트 문제가 아니다
+  const unix = dying('qemu: Failed to bind socket: Address already in use');
+  await assert.rejects(
+    unix.driver.start(CONFIG),
+    isCli(/^QEMU 가 바로 끝났습니다\./)
+  );
+});
+
+it('start: 사용자가 정한 Iris-EX 포트를 다른 프로그램이 쓰고 있으면 QEMU 를 띄우지 않고 알려 준다', async () => {
+  const { sys, driver } = make({ agent: pingOnly }, SPEC, fakePorts([3100]));
+  await assert.rejects(
+    driver.start({ ...CONFIG, IRIS_BOX_PORT: '3100' }),
+    (e: IrisBoxError) =>
+      e.code === 'config' && /포트 3100\(Iris-EX\)/.test(e.message)
+  );
+  assert.equal(
+    sys.calls.some((c) => c.kind === 'spawn'),
+    false
+  );
+});
+
+it('detect: 포트를 쓰고 있는 것이 우리 VM 이면 괜찮고, 아니면 직접 정한 포트는 [주의] 로 알린다', async () => {
+  const config = { IRIS_BOX_PORT: '3100' };
+  const off = make({}, SPEC, fakePorts([3100]));
+  const warned = (await off.driver.detect(config)).find(
+    (c) => c.title === '포트 (Iris-EX)'
+  )!;
+  assert.equal(warned.level, 'warn');
+  assert.match(
+    warned.detail,
+    /포트 3100\(Iris-EX\)를 이 컴퓨터의 다른 프로그램이/
+  );
+
+  const on = make({}, SPEC, fakePorts([3100]));
+  mkdirSync(on.sys.vmDir, { recursive: true });
+  writeFileSync(on.driver.paths.pid, '777\n');
+  const ours = (await on.driver.detect(config)).find(
+    (c) => c.title === '포트 (Iris-EX)'
+  )!;
+  assert.deepEqual([ours.level, ours.detail], ['ok', '127.0.0.1:3100']);
 });
