@@ -65,7 +65,9 @@ if [ "$GOT" != "$QEMU_SHA256" ]; then
 fi
 rm -rf "$WORK/src" "$WORK/build" "$WORK/destdir" "$WORK/pkg" "$WORK/py"
 mkdir -p "$WORK/src"
-tar -xJf "$TARBALL" -C "$WORK/src"
+# roms/(펌웨어 소스 — 미리 빌드한 pc-bios/ 를 쓴다)와 tests/lcitool/libvirt-ci 는 빌드에 쓰지 않는다. 그 안의 심볼릭 링크를
+# MSYS2 의 tar 가 만들지 못해 Windows 에서 실패하므로 풀지 않는다. 배포하는 소스 묶음은 이 파일 그대로다.
+tar -xJf "$TARBALL" -C "$WORK/src" --exclude="qemu-$QEMU_VERSION/roms" --exclude="qemu-$QEMU_VERSION/tests/lcitool/libvirt-ci"
 SRC="$WORK/src/qemu-$QEMU_VERSION"
 
 # ── 설정과 빌드 ───────────────────────────────────────────────────────────────
@@ -86,7 +88,11 @@ CONFIGURE=(
 [ "$TARGET" = aarch64 ] && CONFIGURE+=(--enable-fdt=system)
 case "$OS" in
   linux) CONFIGURE+=(--enable-kvm) ;;
-  darwin) CONFIGURE+=(--enable-hvf) ;;
+  darwin)
+    # libfdt 는 pkg-config 없이 찾으므로(meson 의 find_library) Homebrew 폴더를 알려 준다
+    BREW=$(brew --prefix)
+    CONFIGURE+=(--enable-hvf --extra-cflags="-I$BREW/include" --extra-ldflags="-L$BREW/lib")
+    ;;
   win32) CONFIGURE+=(--enable-whpx) ;;
 esac
 
@@ -105,12 +111,17 @@ make -C "$WORK/build" install DESTDIR="$WORK/destdir"
 
 # ── 묶음에 넣을 것만 고르기 ───────────────────────────────────────────────────
 # 설치 위치는 운영체제마다 조금 다르게 풀린다 (MSYS2 는 /opt 를 C:/msys64/opt 로 바꾼다). 파일 이름으로 찾는다.
-# 묶음 모양은 모든 운영체제가 같다: bin/ (실행 파일, Windows 는 DLL 도), lib/ (Linux·macOS 의 공유 라이브러리), share/qemu/ (펌웨어).
-# QEMU 는 relocatable 빌드(기본값)라 bin/ 에서 ../share/qemu 를 찾는다 — 묶음을 어디에 풀어도 된다.
+# 묶음 모양: bin/ (실행 파일, Windows 는 DLL 도), lib/ (Linux·macOS 의 공유 라이브러리), 펌웨어 폴더.
+# QEMU 는 relocatable 빌드(기본값)라 실행 파일 폴더에서 설치 때와 같은 상대 경로로 펌웨어를 찾는다 — 묶음을 어디에 풀어도 된다.
+# 그 상대 경로는 운영체제마다 다르다: Linux·macOS 는 ../share/qemu, Windows 는 실행 파일 옆 share (QEMU 의 Windows 설치 모양).
+# 그래서 펌웨어 폴더는 설치 결과의 상대 경로를 그대로 따른다 (Windows 묶음은 bin/share/).
 BIN_IN=$(dirname "$(find "$WORK/destdir" -name "qemu-img$EXE" -type f | head -n1)")
 DATA_IN=$(dirname "$(find "$WORK/destdir" -name efi-virtio.rom -type f | head -n1)")
+DATA_REL=$(python3 -I -c 'import os, sys; print(os.path.relpath(sys.argv[2], sys.argv[1]).replace(os.sep, "/"))' "$BIN_IN" "$DATA_IN")
 PKG_BIN="$WORK/pkg/$NAME/bin"
-PKG_DATA="$WORK/pkg/$NAME/share/qemu"
+PKG_DATA=$(python3 -I -c 'import os, sys; print(os.path.normpath(os.path.join(sys.argv[1], sys.argv[2])).replace(os.sep, "/"))' "$PKG_BIN" "$DATA_REL")
+case "$PKG_DATA" in "$WORK/pkg/$NAME/"*) ;; *) echo "펌웨어 폴더가 묶음 밖을 가리킨다: $DATA_REL" >&2; exit 1 ;; esac
+echo "펌웨어 폴더: bin/$DATA_REL"
 mkdir -p "$PKG_BIN" "$PKG_DATA" "$WORK/pkg/$NAME/lib"
 cp "$BIN_IN/qemu-system-$TARGET$EXE" "$BIN_IN/qemu-img$EXE" "$PKG_BIN/"
 
