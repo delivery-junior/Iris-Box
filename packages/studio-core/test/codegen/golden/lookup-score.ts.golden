@@ -1,0 +1,51 @@
+// @studio-managed v1 — Iris-Box Studio 가 만든 파일입니다. 직접 고치면 Studio 는 이 기능을 "GUI 로 읽을 수 없습니다" 로 표시하고 다시 덮어쓰지 않습니다.
+// @studio-feature lookup-score
+// @studio-source sha256:b686a2abd4481a9ead337dfa4926b76e528c655023c7700cab3d2e9b428d1176
+// @studio-hash sha256:529b98ad40a7979e6f815e6f7953fe242ec3e89c23b37e73e2aecfb026ae8dad
+import {
+  BotCommand,
+  ChatContext,
+  HasParam,
+  HasRole,
+  MessageController,
+  Prefix,
+} from "@delivery-junior/node-iris";
+import { studio } from "@iris-box/studio-runtime";
+
+const F = studio.feature("lookup-score");
+
+// 점수 조회 — /점수 [이름] — 이름으로 점수를 찾아 카드로 보냅니다
+@Prefix("/")
+@MessageController
+export class Studio_lookup_score {
+  @BotCommand(["점수", "score"], {
+    description: "/점수 [이름] — 이름으로 점수를 찾아 카드로 보냅니다",
+    category: "조회",
+  })
+  @HasRole((context: ChatContext) => F.isEnabledIn(context), "켜진 방")
+  @HasParam
+  async run(context: ChatContext) {
+    if (!(await F.allows(context))) return;
+    const vars = await F.vars(context);
+
+    // steps/0 http → result
+    try {
+      vars.result = await F.http("steps/0", vars);
+    } catch (error) {
+      await F.fail(context, "steps/0", vars, error);
+      return;
+    }
+
+    // steps/1 branch
+    if (F.test("steps/1/cases/0/when", vars)) {
+      await F.reply(context, "steps/1/cases/0/do/0", vars);
+      return;
+    } else if (F.test("steps/1/cases/1/when", vars)) {
+      await F.reply(context, "steps/1/cases/1/do/0", vars);
+      return;
+    }
+
+    // steps/2 kakaolink (못 보내면 폴백 문구를 보낸다)
+    await F.card(context, "steps/2", vars);
+  }
+}

@@ -176,7 +176,15 @@ describe('listenForPort', () => {
     const listeners = new Set<Listener>();
     const connect = vi.fn();
     const target: BridgedWindow = {
-      ...(withBridge ? { irisBox: { connect } } : {}),
+      ...(withBridge
+        ? {
+            irisBox: {
+              connect,
+              onBackendState: () => () => {},
+              windowControl: async () => {},
+            },
+          }
+        : {}),
       addEventListener: (_type, listener) => void listeners.add(listener),
       removeEventListener: (_type, listener) => void listeners.delete(listener),
     };

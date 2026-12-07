@@ -32,7 +32,7 @@
 | # | 묶음 | 소유 폴더 | 먼저 끝나야 하는 것 | 지금 시작 |
 |---|---|---|---|---|
 | [WP-01](#wp-01) | core 옮기기 1: 실행 환경 · Iris-EX 클라이언트 · MCP · testkit | `packages/core/src/{host,iris,mcp}`, `packages/testkit` | — (MCP 와 direct 실기 확인은 병합됨) | 예 — `iris` · `mcp` · `testkit` 부터. `host` 는 vm 드라이버 시제품이 `lib/system.mjs` · `doctor.mjs` 를 고칠 수 있으므로 마지막에 |
-| [WP-02](#wp-02) | core 옮기기 2: 드라이버 · CLI · 옛 것 지우기 | `packages/core/src/driver`, `packages/cli`, `bin/`, (삭제) `lib/` `test/` | WP-01, vm 드라이버 시제품 병합 | **아니오** |
+| [WP-02](#wp-02) | core 옮기기 2: 드라이버 · CLI · 옛 것 지우기 | `packages/core/src/driver`, `packages/cli`, `bin/`, (삭제) `lib/` `test/` | WP-01, vm 드라이버 시제품 병합 | **끝남** |
 | [WP-03](#wp-03) | 내려받기 · 화면(scrcpy) | `packages/core/src/{artifacts,screen}` | — | 예 |
 | [WP-04](#wp-04) | 문구 엔진 · 검증 | `packages/studio-core/src/{template,validate}` | — | 예 |
 | [WP-05](#wp-05) | 코드 생성 · 손수정 감지 · 프로젝트 틀 | `packages/studio-core/src/{codegen,managed}`, `packages/studio-core/templates` | — | 예 |
@@ -85,7 +85,7 @@ vm 병합 뒤:  └─ WP-02                                                    
 
 ## WP-02
 
-**core 옮기기 2 — 드라이버, CLI, 옛 것 지우기**
+**core 옮기기 2 — 드라이버, CLI, 옛 것 지우기** — **끝남** (실기 확인은 [VERIFICATION.md](VERIFICATION.md) 의 기록만 믿는다)
 
 - **목표**: direct · vm 드라이버를 `RuntimeDriver` 로 맞추고, CLI 를 `packages/cli` 로 옮긴 뒤 `lib/` 를 없앤다. 3단계.
 - **소유 폴더**: `packages/core/src/driver/`, `packages/core/test/driver/`, `packages/cli/`, `bin/`, 그리고 **지울 것** `lib/`, `test/`
@@ -150,7 +150,8 @@ vm 병합 뒤:  └─ WP-02                                                    
 - **소유 폴더**: `packages/studio-core/src/codegen/`, `packages/studio-core/src/managed/`, `packages/studio-core/templates/`,
   `packages/studio-core/test/{codegen,managed}/`
 - **구현할 인터페이스**: [`CodeGenerator`](../packages/studio-core/src/api/codegen.ts), [`ManagedFiles`](../packages/studio-core/src/api/managed.ts).
-  파일을 읽고 쓰지 않는다(글자를 받아 글자를 돌려주는 순수 함수). 실제 쓰기는 WP-09.
+  파일을 읽고 쓰지 않는다(글자를 받아 글자를 돌려주는 순수 함수). 실제 쓰기는 WP-09. 다만 "쓰기 직전 다시 판정 + 임시 파일 +
+  심볼릭 링크 거절" 절차(`writeManagedFile` · `writeFileIfAbsent`)는 파일 시스템을 주입받는 함수로 여기 둔다 — WP-09 는 `node:fs` 를 꽂는다.
 - **더할 의존성**: `@delivery-junior/node-iris`(개발 — 생성 결과의 형 검사용), 테스트에서만.
 - **완료 확인**
   - STUDIO.md 의 예제 세 개(네 기능)의 생성 결과가 문서의 코드와 **글자까지 같다**(머리의 해시 값 제외). 문서와 다르면 둘 중 하나를 고친다.

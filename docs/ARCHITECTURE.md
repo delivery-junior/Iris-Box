@@ -14,7 +14,7 @@
 > client at all. Large or licence-sensitive pieces (QEMU, guest image, redroid image, scrcpy) are downloaded on first run with
 > pinned SHA-256, never bundled; the KakaoTalk APK is never bundled or downloaded. Tests: vitest with V8 coverage at 100%
 > lines/branches/functions over every file in `packages/*/src` and `apps/*/src` (unloaded files count as 0%, no ignore
-> comments, no excludes); the legacy CLI keeps its own `node:test` 100% gate until it is moved. **Nothing in this document
+> comments, no excludes). The old `lib/` CLI has been moved into `packages/cli` + `packages/core` and deleted (WP-02). **Nothing in this document
 > has been verified on a real machine yet**; it is a plan. Work packages are in [WORK-BREAKDOWN.md](WORK-BREAKDOWN.md), the
 > Studio specification in [STUDIO.md](STUDIO.md).
 
@@ -56,9 +56,9 @@
 | 화면 ↔ 백엔드 | **MessagePort + 형이 있는 계약**(TypeBox). HTTP 포트를 열지 않는다 | [5장](#5-화면--백엔드-전송) |
 | NestJS 쓰는 범위 | `@nestjs/common` · `core` · `microservices` 만. HTTP 플랫폼(express)은 싣지 않는다 | 열 포트가 없으므로 HTTP 서버가 필요 없다. 모듈·주입·수명 주기·패턴 처리기는 그대로 쓴다 |
 | CLI | **core 를 직접 부른다** (NestJS·Electron 을 싣지 않음) | headless 서버에 설치되는 양을 지금처럼 작게 유지한다. 시작이 빠르다 |
-| MCP | CLI 와 같은 프로세스에서 **core 를 직접** 부르는 stdio 서버 | 진행 중인 `lib/mcp/` 설계 그대로. 백엔드를 거치지 않으므로 권한 검사가 한 곳(core 의 경로 정책·전송 정책)에만 있다 |
+| MCP | CLI 와 같은 프로세스에서 **core 를 직접** 부르는 stdio 서버 | 옛 `lib/mcp/` 설계 그대로(지금 `packages/core/src/mcp`). 백엔드를 거치지 않으므로 권한 검사가 한 곳(core 의 경로 정책·전송 정책)에만 있다 |
 | 스키마 도구 | **TypeBox** 하나 | JSON Schema 를 그대로 만들고 형도 같이 나온다. `eval` 없이 검사할 수 있어 화면(CSP)에서도 돈다. 의존성이 없다. 기능 모델과 호출 계약에 같은 도구를 쓴다 |
-| 테스트 | 새 패키지는 **vitest**(V8 커버리지), 옛 CLI 는 옮길 때까지 `node:test` | [8장](#8-테스트와-커버리지-100) |
+| 테스트 | **vitest**(V8 커버리지). 옛 CLI 의 `node:test` 는 옮기면서 없앴다 | [8장](#8-테스트와-커버리지-100) |
 | 포장 | **electron-builder** | NSIS·dmg·AppImage·deb 를 한 도구로, 갱신 파일(`latest*.yml`, sha512)과 서명 검사가 함께 있다 |
 | 큰 파일 | 처음 실행할 때 **내려받는다** (QEMU, 게스트 이미지, scrcpy), redroid 이미지는 **pull**, 카카오톡 APK 는 넣지도 받지도 않는다 | 크기와 라이선스. [7장](#7-포장과-배포) |
 
@@ -68,7 +68,7 @@
 
 ```
 iris-box/
-├─ bin/ lib/ test/          옛 CLI (.mjs, node:test). 3장의 순서로 packages 로 옮긴 뒤 없앤다
+├─ bin/iris-box.mjs        CLI 진입점 (packages/cli 를 빌드 없이 부른다). 옛 lib/ test/ 는 3장의 순서로 옮기고 지웠다
 ├─ image/ compose.yaml      안드로이드 이미지 정의 (그대로)
 ├─ packages/
 │  ├─ core/                 @iris-box/core          드라이버 · Iris-EX 클라이언트 · 설정 · MCP 핵심 · 내려받기 · 화면(scrcpy)
@@ -149,6 +149,9 @@ packages/<이름>/
 ---
 
 ## 3. 옮기는 순서 (lib → packages)
+
+> **끝남** — 2·3단계를 마쳤다([WP-01](WORK-BREAKDOWN.md#wp-01), [WP-02](WORK-BREAKDOWN.md#wp-02)). `lib/` `test/` 와 옛 커버리지 문은 없다.
+> 아래는 그 계획을 기록으로 남긴 것이다.
 
 `lib/` 는 지금도 자라고 있다: `iris-box mcp`(`lib/mcp/`)와 direct 드라이버 실기 확인이 막 병합되었고, vm 드라이버 시제품이
 진행 중이다. 이 작업들은 지금 방식(JSDoc 을 단 `.mjs`, `node:test`)으로 계속 병합된다. **옮기는 날을 하루 정해 한꺼번에 바꾸지 않는다.**
@@ -519,9 +522,11 @@ Studio 로 간다. 이 경우 3~6번은 없다.
 
 ## 8. 테스트와 커버리지 100%
 
-### 도구: vitest (새 패키지) + node:test (옛 CLI, 옮길 때까지)
+### 도구: vitest
 
-| | vitest | node:test (지금) |
+옛 CLI(`lib/`)는 옮기기 전까지 `node:test` 로 따로 쟀고, 옮기면서(WP-02) 그 문을 없앴다. 아래 비교는 그때 vitest 를 고른 이유다.
+
+| | vitest | node:test (옛 CLI) |
 |---|---|---|
 | 불러오지 않은 파일 | `coverage.include` 에 걸리는 **모든 파일이 대상** — 테스트가 한 번도 import 하지 않은 파일은 0% 로 잡힌다 | 실행 중에 불러온 파일만 센다. 테스트가 없는 파일은 아예 보이지 않는다 |
 | TypeScript · TSX · React | 설정 없이 | 변환기와 DOM 환경을 따로 붙여야 한다 |
@@ -538,7 +543,6 @@ Studio 로 간다. 이 경우 3~6번은 없다.
 |---|---|---|
 | `packages/*/src/**/*.{ts,tsx}` | **전부** | vitest · 줄/분기/함수/문장 100% |
 | `apps/*/src/**/*.{ts,tsx}` | **전부** (main, preload, backend-host, renderer 의 진입 파일 포함) | 같음 |
-| `bin/`, `lib/` | 전부 (옮길 때까지) | node:test · 줄/분기/함수 100% |
 
 빼는 것:
 
@@ -591,7 +595,8 @@ Studio 로 간다. 이 경우 3~6번은 없다.
   샌드박스. **보안 설정도 여기서 한 번 더 확인**한다: 화면에서 `require`·`process` 가 없고, 바깥 주소로의 탐색이 막힌다.
 - 지금 있는 것은 앞의 둘과 보안 확인이다: 창 → preload → MessagePort → utilityProcess 의 NestJS 까지 `app.ping` 왕복, 화면에
   `require` · `process` 없음, 인라인 스크립트와 바깥 요청이 CSP 로 막힘, 바깥 주소로 이동·새 창 막힘, 창 설정 값,
-  백엔드 프로세스를 죽이면 화면이 연결 끊김을 알아차림(다시 띄우는 것은 아직 없다).
+  백엔드 프로세스를 죽이면 화면이 연결 끊김을 알아차리고 main 이 다시 띄워 다시 이어짐, 화면이 받는 상태에 비밀값이 없음,
+  고르기 창의 종류 검사, 두 번째 실행은 바로 끝남, 끝낼 때 창 위치를 남김.
 - e2e 는 "붙였을 때 돈다"를 보는 것이고, 커버리지 숫자에는 들어가지 않는다.
 
 ### 디자인 규칙 지키기
@@ -607,6 +612,9 @@ Studio 로 간다. 이 경우 3~6번은 없다.
 3. **화면 비교로**: Playwright 로 주요 화면(홈, 기능 목록, 기능 편집, 샌드박스, "직접 수정됨" 카드, 빈·오류·불러오는 중 상태)을
    밝은·어두운 테마로 찍어 저장소의 기준 그림과 비교한다. 글꼴 렌더링이 운영체제마다 달라 **Linux CI 에서만** 찍고 비교한다.
    화면은 가짜 `RpcClient` 로 고정된 데이터를 받는다. 기준 그림을 바꾸는 PR 은 그림이 diff 에 보이므로 검토에서 걸린다.
+   **지금 있는 것**: 부품 모음(`packages/ui/test/gallery`)을 Electron 의 Chromium 으로 찍는 6장(모음 전체·서랍·모달 × 밝은·어두운)과
+   `desktop (ubuntu-latest)` 작업의 비교([`apps/desktop/e2e/visual.mjs`](../apps/desktop/e2e/visual.mjs)). 실제 화면(WP-12·13)의 그림은 그 화면이
+   생길 때 더한다. 기준 그림을 고치는 법: [`apps/desktop/e2e/visual/README.md`](../apps/desktop/e2e/visual/README.md).
 
 주기적으로 [status.jr.delivery](https://status.jr.delivery) (같은 규칙으로 만든 공개 화면)와 나란히 놓고 눈으로 비교한다 —
 자동화하지 않는다.
@@ -619,7 +627,7 @@ Studio 로 간다. 이 경우 3~6번은 없다.
 
 | 워크플로 · 작업 | 언제 | 하는 일 | 필수 |
 |---|---|---|---|
-| `CI` · `test (22)` `test (24)` `test (26)` | PR, main | `npm ci` → 옛 CLI 테스트 → 형 검사(`tsc -b` + 테스트 형 검사) → lint → 서식 검사 → 커버리지 정직성 검사 → 패키지 테스트. 24 에서만 두 커버리지(옛 CLI lcov, 패키지 lcov)를 재고 기준 미달이면 실패. 이미지 셸 문법, CLI help | **필수** (이름을 바꾸지 않는다) |
+| `CI` · `test (22)` `test (24)` `test (26)` | PR, main | `npm ci` → 형 검사(`tsc -b` + 테스트 형 검사) → lint → 서식 검사 → 커버리지 정직성 검사 → 패키지 테스트. 24 에서만 커버리지(lcov)를 재고 기준 미달이면 실패. 이미지·게스트 셸 문법, CLI help(빌드 없이) | **필수** (이름을 바꾸지 않는다) |
 | `CI` · `codecov` | 위가 끝난 뒤 | 두 lcov 를 올린다 | — |
 | `CI` · `desktop (ubuntu-latest / windows-latest / macos-latest)` | PR, main | Electron 바이너리 받기 → 화면·main·백엔드 빌드 → e2e(ubuntu 는 `xvfb-run`). 화면 비교는 [WP-11](WORK-BREAKDOWN.md#wp-11) 에서 더한다 | 있음. **아직 필수가 아니다** — 안정되면 `desktop (ubuntu-latest)` 를 필수로 올린다(ruleset 변경은 그때) |
 | `CodeQL` · `Analyze (javascript-typescript)` `Analyze (actions)` | PR, main, 매주 | 그대로. TypeScript 도 같은 언어 묶음이라 설정을 바꾸지 않는다 | **필수** |
@@ -671,12 +679,11 @@ Node 는 22 · 24 · 26 (지금과 같음). 데스크톱 빌드는 Electron 이 
 | `prettier` | 전체 | 개발 | 서식. 설정은 node-iris 와 같다 | 없음 |
 | `@types/node` `@types/react` `@types/react-dom` | 전체 | 개발 | 형 | 없음 |
 | `playwright-core` | desktop | 개발 | e2e 에서 Electron 을 띄워 조작. 브라우저를 받지 않는 `-core` 만 쓴다 | 없음 |
+| `@delivery-junior/node-iris` (1.8.3 고정) | studio-core | 개발 | 테스트에서만: 생성 코드를 실제 node-iris 의 형에 대고 형 검사한다(WP-05). 소스는 import 하지 않는다(의존 방향 규칙) | 없음 (딸린 의존성 포함) |
 | 글꼴 파일 Pretendard 1.3.9 (가변 woff2) · JetBrains Mono (가변 woff2, latin · latin-ext) | ui | 런타임(파일) | 화면 글꼴을 앱에 넣고 CDN 을 쓰지 않는다. npm 패키지가 아니라 `pretendard@1.3.9` · `@fontsource-variable/jetbrains-mono@5.3.1` 에서 고치지 않고 꺼낸 파일과 SIL OFL 1.1 고지문(`packages/ui/src/fonts/`). sha256 은 `fonts.css` 에 적었다 | 해당 없음 |
 
-선언되어 있지만 아직 쓰는 코드가 없는 것: `js-tokens`(손수정 감지, WP-05). 작업 묶음들이 잠금 파일을 동시에 고치지 않도록 미리 넣었다.
-
 나중에 그 작업에서 더할 것(뼈대에는 없다): `electron-builder` · `electron-updater` · `@electron/fuses`(WP-14),
-`npm`(WP-09, 봇 의존성 설치용), `@delivery-junior/node-iris`(WP-06, studio-runtime 의 peer·개발 의존성).
+`npm`(WP-09, 봇 의존성 설치용), `@delivery-junior/node-iris` 를 studio-runtime 의 peer·개발 의존성으로(WP-06).
 
 쓰지 않기로 한 것: `express` 계열(포트를 열지 않음), `class-validator` · `class-transformer`(계약의 스키마가 대신함),
 상태 관리·UI 프레임워크·차트 라이브러리("가볍게"), `ts-morph` 같은 AST 도구(손코드를 해석하지 않음), `electron-vite` 같은
@@ -693,10 +700,12 @@ Node 는 22 · 24 · 26 (지금과 같음). 데스크톱 빌드는 Electron 이 
 | 워크스페이스 뼈대: 패키지 8개 + 앱 1개의 자리, 인터페이스 파일(`src/api/`), 호출 계약(`packages/contract`), 의존 방향 lint, 두 번째 커버리지 문 | 있음. **인터페이스와 상수뿐이고 구현은 비어 있다** (영역마다 `export {}` 한 줄) |
 | `@iris-box/ui` 의 토큰(CSS)·글꼴과 WP-10 의 부품 전부, 디자인 규칙 검사(`scripts/check-design-rules.mjs`, 같은 검사를 테스트가 CI 에서 돌린다), 부품 모음(`packages/ui/test/gallery`) | 있음 (jsdom 테스트, 대비 계산 테스트). 부품 모음을 Linux 의 Chromium 에서 status.jr.delivery 와 나란히 찍어 눈으로 비교했다. 실제 화면(WP-12·13)에 붙여 본 적은 없다 |
 | [`apps/desktop/electron-builder.yml`](../apps/desktop/electron-builder.yml) | 초안. 한 번도 돌려 보지 않았다 |
-| Iris-EX 클라이언트·MCP 서버 핵심의 TypeScript 구현 | 있음 (`packages/core/src/{iris,mcp}`, [WP-01](WORK-BREAKDOWN.md#wp-01)). 단위 테스트 100%, MCP 는 옛 `lib/mcp` 로 기록한 세션과 글자 단위로 같음을 테스트가 확인. **`iris-box mcp` 명령은 아직 `lib/mcp` 를 쓴다**(CLI 옮기기는 WP-02). 실제 Iris-EX 에 대고 확인한 것은 없음 |
-| 드라이버의 TypeScript 구현 | **없음** — direct 드라이버는 `lib/` 에 `.mjs` 로 있고, vm 드라이버는 진행 중 |
+| Iris-EX 클라이언트·MCP 서버 핵심의 TypeScript 구현 | 있음 (`packages/core/src/{iris,mcp}`, [WP-01](WORK-BREAKDOWN.md#wp-01)). 단위 테스트 100%, MCP 는 옛 `lib/mcp` 로 기록한 세션과 글자 단위로 같음을 테스트가 확인. `iris-box mcp` 명령도 이것을 쓴다(WP-02). 실제 Iris-EX 에 대고 확인한 것은 없음 |
+| 드라이버·CLI 의 TypeScript 구현 | 있음 (`packages/core/src/{host,driver}`, `packages/cli`, [WP-02](WORK-BREAKDOWN.md#wp-02)). `bin/iris-box.mjs` 가 이것을 빌드 없이 부르고, 옛 `lib/` `test/` 는 지웠다. direct·vm 드라이버를 `RuntimeDriver` 로도 감쌌다(데스크톱용, `openAdb` 와 vm 의 `backup`/`restore` 는 아직 없음). 단위 테스트 100%, 새 CLI 가 옛 `lib/cli.mjs` 로 기록한 82개 시나리오와 같은 종료 코드·출력·docker/QEMU 인자를 내는지 테스트가 비교한다(일부러 바꾼 것: Iris-EX APK 고정 해시, 바깥으로 열린 주소 경고) |
 | 최소 실행 틀: Electron 창 하나 + preload + utilityProcess 의 NestJS 백엔드 + 둘을 잇는 MessagePort 전송, 자리 표시 홈("설계 단계"), `app.ping` 왕복 | 있음. 단위 테스트 100% + CI 의 e2e(세 운영체제의 GitHub 실행기에서 포장 전 앱을 띄움). **포장한 앱으로는 확인하지 않았다** |
-| 검증·문구 엔진·코드 생성·손수정 감지·런타임·`app.ping` 밖의 백엔드 처리기·화면 틀과 화면들 | **없음** |
-| main 의 나머지: 백엔드 다시 띄우기, 트레이, 비밀값(safeStorage), 파일 고르기 창, 갱신 | **없음** |
+| 화면 틀: 사이드바(STUDIO.md 7장의 순서), 위 막대(백엔드 상태 점, 테마), 백엔드 상태 띠(다시 시작 중·멈춤, 비밀값 보호가 약함), 상태 하나로 길 찾기 | 있음 (jsdom 테스트, e2e 에서 화면 옮기기). 홈 밖의 화면은 자리 표시 — WP-12·13 |
+| 검증·문구 엔진·코드 생성·손수정 감지·런타임·`app.ping` 밖의 백엔드 처리기·실제 화면들 | **없음** |
+| main 의 나머지: 백엔드 다시 띄우기(60초 안 3번, 1·2·4초 뒤)와 상태 채널, 앱 하나만, 창 위치 기억, 트레이(창 열기·끝내기), 비밀값(safeStorage, `secrets.json`)과 main ↔ 백엔드 제어 통로, 파일 고르기 창과 표(grant), 보낸 쪽 확인, 끝낼 때 백엔드를 기다림 | 있음. 단위 테스트 100% + e2e(포장 전 앱). `safeStorage` 는 가짜로만 확인했다 — 실제 키체인(macOS Keychain, Windows DPAPI, Linux libsecret)에 쓰고 읽어 본 적은 없다(CI 의 Linux 실행기는 암호화를 쓸 수 없는 환경). **비밀값 통로를 백엔드의 저장소 자리에 잇는 한 줄**은 `@iris-box/backend` 가 `channelSecretStore` 를 main 에 내놓은 뒤에 한다. 봇·안드로이드가 돌 때 트레이에 남기는 판단은 백엔드가 그 상태를 알려 줄 때(WP-08·09) |
+| 갱신 | **없음** (WP-14) |
 | 설치 파일, 서명, 자동 갱신 | **없음** |
 | 실제 컴퓨터에서의 확인 | 이 문서가 새로 정한 것(앱, Studio, 패키지 구조) 가운데 실기에서 확인한 것은 **없음**. CLI 의 direct 드라이버 확인 결과는 [VERIFICATION.md](VERIFICATION.md) 에 있다 |

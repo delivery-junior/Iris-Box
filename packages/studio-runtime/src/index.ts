@@ -56,6 +56,17 @@ export interface FeatureHandle {
   ): Promise<'card' | 'fallback'>;
   /** http 단계: 응답(JSON)을 돌려준다. 실패하면 던진다 */
   http(step: string, vars: Vars): Promise<unknown>;
+  /**
+   * code 단계: 사람이 쓴 함수(src/hooks/*.ts 가 내보낸 CodeHook — 이 파일 맨 아래의 형)를 불러 결과를 돌려준다. 실패하면 던진다.
+   * 함수는 생성 코드가 import 해서 넘긴다 (ref 는 구조라서 코드에 들어간다 — docs/STUDIO.md 4.1).
+   * 받은 메시지가 있어야 하므로(CodeHook 의 context) 스케줄 트리거에서는 쓸 수 없다.
+   */
+  code(
+    context: ChatContextLike,
+    step: string,
+    vars: Vars,
+    hook: CodeHook
+  ): Promise<unknown>;
   /** branch 의 조건 하나를 계산한다 */
   test(condition: string, vars: Vars): boolean;
   /** 단계가 실패했을 때: onError 문구를 보내고 실행 기록에 남긴다 */

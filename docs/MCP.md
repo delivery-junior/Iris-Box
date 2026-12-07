@@ -155,7 +155,7 @@ Iris-EX 가 JSON 숫자로 보내는 64비트 값(`/search` 의 `id`, 멤버의 
 
 ## 프로토콜과 구현 — 왜 SDK 를 쓰지 않았나
 
-**결정: 공식 SDK 대신 필요한 부분만 직접 구현** ([`lib/mcp/jsonrpc.mjs`](../lib/mcp/jsonrpc.mjs), 약 200줄).
+**결정: 공식 SDK 대신 필요한 부분만 직접 구현** ([`packages/core/src/mcp/jsonrpc.ts`](../packages/core/src/mcp/jsonrpc.ts), 약 200줄).
 
 2026-12-07 에 확인한 사실:
 
@@ -192,16 +192,16 @@ MCP 핵심은 전송 계층·CLI 와 떨어진 순수 모듈이고 바깥 의존
 
 | 파일 | 하는 일 |
 |---|---|
-| [`lib/mcp/iris.mjs`](../lib/mcp/iris.mjs) | Iris-EX HTTP·WebSocket 클라이언트, 경로 허용 목록, 64비트 정수를 잃지 않는 JSON 읽기 |
-| [`lib/mcp/tools.mjs`](../lib/mcp/tools.mjs) | 도구 정의·입력 검사·결과 다듬기(크기 제한, 가림, 범위) |
-| [`lib/mcp/send.mjs`](../lib/mcp/send.mjs) | 전송 정책: 허용 목록, 속도 제한, 멱등성, 감사 로그, 전송 확인 |
-| [`lib/mcp/jsonrpc.mjs`](../lib/mcp/jsonrpc.mjs) | JSON-RPC·MCP 수명 주기 (전송 계층과 무관: 줄을 받고 메시지를 내보냄) |
-| [`lib/mcp/server.mjs`](../lib/mcp/server.mjs) | 위를 조립 |
-| [`lib/mcp/stdio.mjs`](../lib/mcp/stdio.mjs) | stdio 전송 |
-| [`lib/mcp/command.mjs`](../lib/mcp/command.mjs) | `iris-box mcp` 인자·접속 정보 |
+| [`packages/core/src/iris/`](../packages/core/src/iris) | Iris-EX HTTP·WebSocket 클라이언트, 경로 허용 목록, 64비트 정수를 잃지 않는 JSON 읽기 |
+| [`packages/core/src/mcp/tools.ts`](../packages/core/src/mcp/tools.ts) | 도구 정의·입력 검사·결과 다듬기(크기 제한, 가림, 범위) |
+| [`packages/core/src/mcp/send.ts`](../packages/core/src/mcp/send.ts) | 전송 정책: 허용 목록, 속도 제한, 멱등성, 감사 로그, 전송 확인 |
+| [`packages/core/src/mcp/jsonrpc.ts`](../packages/core/src/mcp/jsonrpc.ts) | JSON-RPC·MCP 수명 주기 (전송 계층과 무관: 줄을 받고 메시지를 내보냄) |
+| [`packages/core/src/mcp/server.ts`](../packages/core/src/mcp/server.ts) | 위를 조립 |
+| [`packages/core/src/mcp/stdio.ts`](../packages/core/src/mcp/stdio.ts) | stdio 전송 |
+| [`packages/cli/src/mcp.ts`](../packages/cli/src/mcp.ts) | `iris-box mcp` 인자·접속 정보 |
 
 WebSocket 은 Node 22 부터 기본으로 있는 전역 `WebSocket`(undici)을 씁니다. 토큰을 헤더로 보내기 위해 undici 의 확장 옵션
-`new WebSocket(url, { headers })` 를 씁니다(브라우저 표준에는 없는 옵션). 테스트의 가짜 Iris-EX([`test/fake-iris.mjs`](../test/fake-iris.mjs))는
+`new WebSocket(url, { headers })` 를 씁니다(브라우저 표준에는 없는 옵션). 테스트의 가짜 Iris-EX([`@iris-box/testkit`](../packages/testkit/src/iris/fake-iris.ts))는
 `127.0.0.1` 에만 여는 HTTP 서버와 핸드셰이크·텍스트 프레임만 하는 작은 WebSocket 서버입니다.
 
 ## 한계

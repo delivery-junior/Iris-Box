@@ -1,0 +1,43 @@
+// @studio-managed v1 — Iris-Box Studio 가 만든 파일입니다. 직접 고치면 Studio 는 이 기능을 "GUI 로 읽을 수 없습니다" 로 표시하고 다시 덮어쓰지 않습니다.
+// @studio-feature escapes
+// @studio-source sha256:b6da23fb9046798972451312d45221fcd4cff40da72bdf9c16c723ada4641f00
+// @studio-hash sha256:c4bf94f08464d6ee042531e7f784020e744a0d652be01cbbdd837f2c3d6118c5
+import {
+  BotCommand,
+  ChatContext,
+  HasRole,
+  MessageController,
+  Prefix,
+} from "@delivery-junior/node-iris";
+import { studio } from "@iris-box/studio-runtime";
+
+const F = studio.feature("escapes");
+
+// 이름에 "따옴표" 와 \ 와 줄바꿈 */ 그리고 양방향 — 설명: 'a' "b" `c` ${d} \n 😀 é — 길게 쓴 설명이 80칸을 넘으면 Prettier 는 콜론 뒤에서 줄을 바꿉니다
+@Prefix("\"'\\")
+@MessageController
+export class Studio_escapes {
+  @BotCommand(
+    [
+      '"',
+      "'",
+      "\\",
+      "\ud83d\ude00",
+      "${x}",
+      "`",
+      "*/",
+      "명령이름이아주길어서한줄에들어가지않는다",
+    ],
+    {
+      description:
+        "설명: 'a' \"b\" `c` ${d} \\n \u2028 \u0000 \ud800 \ud83d\ude00 \u00e9 — 길게 쓴 설명이 80칸을 넘으면 Prettier 는 콜론 뒤에서 줄을 바꿉니다",
+      category: '분류 "x"',
+    },
+  )
+  @HasRole((context: ChatContext) => F.isEnabledIn(context), "켜진 방")
+  async run(context: ChatContext) {
+    if (!(await F.allows(context))) return;
+    const vars = await F.vars(context);
+    await F.reply(context, "steps/0", vars);
+  }
+}
