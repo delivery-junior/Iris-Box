@@ -81,8 +81,6 @@ export function StudioScreen({
             rooms: overrides[projectId] ?? project.loaded.data.rooms,
             setRooms: (rooms: Rooms) =>
               setOverrides((all) => ({ ...all, [projectId]: rooms })),
-            allowedHostsAcknowledged:
-              project.loaded.data.allowedHostsAcknowledged,
             openAllowedHosts: onOpenAllowedHosts,
             notify: push,
             logs,

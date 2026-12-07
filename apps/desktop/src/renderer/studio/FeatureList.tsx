@@ -135,8 +135,9 @@ export function FeatureList({ preview }: { preview: PreviewInput }) {
           restartPending ||
           bot?.restartPending === true;
         if (needed && running) {
-          if (!hostsChecked()) {
-            // 다시 시작은 허용 주소를 확인한 뒤에 — 기다리는 다시 시작은 그대로 남긴다
+          if (!(await hostsChecked({ open: false }))) {
+            // 다시 시작은 허용 주소를 확인한 뒤에 — 기다리는 다시 시작은 그대로 남긴다.
+            // 이 화면을 떠나면 그 표시를 잃으므로 설정으로 옮기지 않고 알리기만 한다
             setRestartPending(true);
             return;
           }

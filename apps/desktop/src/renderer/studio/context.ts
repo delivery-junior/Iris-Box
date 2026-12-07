@@ -15,11 +15,6 @@ export interface StudioContextValue {
   rooms: Rooms;
   /** 방별 설정을 저장한 뒤 새 값으로 바꾼다 */
   setRooms: (rooms: Rooms) => void;
-  /**
-   * 백엔드가 아는 허용 주소 확인 여부 (studio.project 의 allowedHostsAcknowledged).
-   * 아직 백엔드가 알려 주지 않으면 undefined — 그때는 이 앱의 기록(localStorage)으로 판단한다
-   */
-  allowedHostsAcknowledged?: boolean;
   /** 설정 → 허용 주소로 간다 (그 화면은 WP-12 의 설정이 맡는다) */
   openAllowedHosts: () => void;
   notify: (toast: ToastInput) => void;

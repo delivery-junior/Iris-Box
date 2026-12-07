@@ -95,6 +95,62 @@ describe('허용 주소를 확인하기 전에는 봇을 켜지 않는다', () =
     await waitFor(() => expect(acked.paramsOf('bot.start')).toHaveLength(1));
   });
 
+  it('봇을 켤 때마다 프로젝트를 다시 읽는다 — Studio 를 연 뒤 생긴 허용 주소도 막는다', async () => {
+    let reads = 0;
+    const rpc = fakeStudio({
+      'studio.project': () => {
+        reads += 1;
+        return reads === 1 ? { project, rooms, issues: [] } : withHosts()();
+      },
+      'bot.status': stopped,
+      'bot.start': started,
+    });
+    const { openHosts } = renderStudio('sandbox', rpc);
+    fireEvent.click(await screen.findByRole('button', { name: '봇 시작' }));
+    await toast(HOSTS_GATE.title);
+    expect(openHosts).toHaveBeenCalledTimes(1);
+    expect(rpc.paramsOf('bot.start')).toEqual([]);
+    expect(
+      (screen.getByRole('button', { name: '봇 시작' }) as HTMLButtonElement)
+        .disabled
+    ).toBe(false);
+  });
+
+  it('로그의 다시 시작도 같은 문을 지난다', async () => {
+    const rpc = fakeStudio({
+      'studio.project': withHosts(),
+      'bot.status': () => ({
+        state: 'crashed' as const,
+        exitCode: 1,
+        lastError: '빌드 실패',
+        restartPending: false,
+      }),
+      'bot.restart': started,
+    });
+    const { openHosts } = renderStudio('logs', rpc);
+    fireEvent.click(await screen.findByRole('button', { name: '다시 시작' }));
+    await toast(HOSTS_GATE.title);
+    expect(openHosts).toHaveBeenCalledTimes(1);
+    expect(rpc.paramsOf('bot.restart')).toEqual([]);
+  });
+
+  it('프로젝트를 다시 읽지 못하면 켜지 않고 그 오류를 보인다', async () => {
+    let reads = 0;
+    const rpc = fakeStudio({
+      'studio.project': () => {
+        reads += 1;
+        if (reads > 1) throw new Error('프로젝트 파일을 읽지 못했습니다.');
+        return { project, rooms, issues: [] };
+      },
+      'bot.status': stopped,
+      'bot.start': started,
+    });
+    renderStudio('logs', rpc);
+    fireEvent.click(await screen.findByRole('button', { name: '봇 시작' }));
+    await toast('봇을 시작하지 못했습니다');
+    expect(rpc.paramsOf('bot.start')).toEqual([]);
+  });
+
   it('적용 띠: 확인 전이면 코드만 만들고 다시 시작은 남겨 둔다', async () => {
     const rpc = fakeStudio({ 'studio.project': withHosts() });
     const { openHosts } = renderStudio('features', rpc);
@@ -105,7 +161,8 @@ describe('허용 주소를 확인하기 전에는 봇을 켜지 않는다', () =
       })
     );
     await toast(HOSTS_GATE.title);
-    expect(openHosts).toHaveBeenCalledTimes(1);
+    // 화면을 떠나면 기다리는 다시 시작 표시를 잃으므로 설정으로 옮기지 않는다
+    expect(openHosts).not.toHaveBeenCalled();
     expect(rpc.paramsOf('studio.generate')).toHaveLength(1);
     expect(rpc.paramsOf('bot.restart')).toEqual([]);
     await waitFor(() =>

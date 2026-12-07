@@ -101,22 +101,23 @@ export function BotLogs() {
   }, [lines, follow]);
 
   const act = (method: 'bot.start' | 'bot.restart') => {
-    if (!hostsChecked()) return;
     setBusy(true);
-    client.call(method, { projectId }).then(
-      (status) => {
-        setBusy(false);
-        setBot(status);
-      },
-      (error: unknown) => {
-        setBusy(false);
-        notify({
-          tone: 'bad',
-          title: LOGS.startFailed,
-          message: errorText(error, ''),
-        });
-      }
-    );
+    hostsChecked()
+      .then((ok) => (ok ? client.call(method, { projectId }) : null))
+      .then(
+        (status) => {
+          setBusy(false);
+          if (status) setBot(status);
+        },
+        (error: unknown) => {
+          setBusy(false);
+          notify({
+            tone: 'bad',
+            title: LOGS.startFailed,
+            message: errorText(error, ''),
+          });
+        }
+      );
   };
 
   const q = query.trim().toLowerCase();

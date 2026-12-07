@@ -138,18 +138,22 @@ export function Sandbox({ onRan }: { onRan: (input: PreviewInput) => void }) {
 
   if (bot.state !== 'running') {
     const startBot = () => {
-      if (!hostsChecked()) return;
       setStarting(true);
-      client.call('bot.start', { projectId }).then(
-        (status) => {
-          setStarting(false);
-          setBot(status);
-        },
-        (error: unknown) => {
-          setStarting(false);
-          setRun({ state: 'error', message: errorText(error, SANDBOX.failed) });
-        }
-      );
+      hostsChecked()
+        .then((ok) => (ok ? client.call('bot.start', { projectId }) : null))
+        .then(
+          (status) => {
+            setStarting(false);
+            if (status) setBot(status);
+          },
+          (error: unknown) => {
+            setStarting(false);
+            setRun({
+              state: 'error',
+              message: errorText(error, SANDBOX.failed),
+            });
+          }
+        );
     };
     return (
       <section className="dj-stack" aria-label={SANDBOX.title}>
