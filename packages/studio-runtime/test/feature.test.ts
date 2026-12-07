@@ -107,6 +107,18 @@ describe('키워드 트리거', () => {
     );
   });
 
+  it('정규식: 시간 제한을 넘는 식은 맞지 않는 것으로 보고 경고한다 (받은 글은 로그에 없다)', async () => {
+    const sent: Sent[] = [];
+    // 모양 검사(겹친 반복)를 지나가는 느린 식
+    const h = await one(keyword('regex', ['^(a|a)*b$']));
+    expect(h.F.matches(message(sent, 'aab'))).toBe(true);
+    const slow = `${'a'.repeat(40)}!`;
+    expect(h.F.matches(message(sent, slow))).toBe(false);
+    const warned = h.env.logs.filter((l) => l.message.includes('50ms'));
+    expect(warned).toHaveLength(1);
+    expect(warned[0]?.message).not.toContain(slow);
+  });
+
   it('스케줄 기능은 메시지에 맞지 않는다', async () => {
     const h = await one(
       base({
