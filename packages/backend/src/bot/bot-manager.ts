@@ -49,6 +49,7 @@ import {
   clipText,
   type BotMessage,
 } from './bot-messages.ts';
+import { AllowedHostsAcks } from './allowed-hosts.ts';
 import type { NodeRunner } from './node-runner.ts';
 
 export type BotStatus = MethodOutput<'bot.status'>;
@@ -87,6 +88,8 @@ export const BOT_MESSAGES = {
   noProject: '프로젝트를 찾을 수 없습니다.',
   badProject:
     '프로젝트 설정(studio/project.json)에 오류가 있어 시작하지 않습니다. Studio 의 설정 화면에서 고쳐 주세요.',
+  allowedHostsUnconfirmed:
+    '이 프로젝트에는 사설망 허용 주소가 있습니다. 설정 → 허용 주소에서 목록을 확인한 뒤 시작할 수 있습니다.',
   noConnection: (profile: string) =>
     `접속 정보 "${profile}" 를 찾을 수 없습니다. 설정에서 Iris 연결을 먼저 저장해 주세요.`,
   installFailed: (line: string) => `의존성을 설치하지 못했습니다. ${line}`,
@@ -158,6 +161,8 @@ export interface BotManagerDeps {
   /** 자식에게 물려줄 환경 변수. 기본 process.env (IRIS_* 는 빼고 다시 채운다) */
   baseEnv?: Readonly<Record<string, string | undefined>>;
   timing?: Partial<BotTiming>;
+  /** 허용 주소 확인 기록. 기본은 files 의 <homeDir>/studio-allowed-hosts.json */
+  acks?: AllowedHostsAcks;
 }
 
 /** 프로젝트의 비밀값이 SecretStore 에 있는 이름 */
@@ -263,11 +268,14 @@ export class BotManager implements BotLink {
   private readonly log: SourceLogger;
   private readonly states = new Map<string, ProjectState>();
   private logFileFailed = false;
+  /** 허용 주소 확인 기록 (studio 영역도 쓴다) */
+  readonly acks: AllowedHostsAcks;
 
   constructor(deps: BotManagerDeps) {
     this.deps = deps;
     this.timing = { ...DEFAULT_TIMING, ...deps.timing };
     this.fs = deps.fs ?? nodeProjectFs();
+    this.acks = deps.acks ?? new AllowedHostsAcks(deps.files, deps.homeDir);
     this.host = new CapturingHost(deps.processHost);
     this.log = deps.logger.for('bot');
     this.supervisor = new ChildSupervisor(
@@ -514,6 +522,12 @@ export class BotManager implements BotLink {
     if (ACTIVE.includes(state.status.state)) return state.status;
     const token = state.startToken;
     const prepared = await this.prepare(projectId);
+    // 남의 프로젝트가 내 망을 가리킬 수 있다: 허용 주소는 이 컴퓨터에서 확인한 목록 그대로일 때만 (docs/STUDIO.md 2.6)
+    if (
+      !this.acks.acknowledged(projectId, prepared.project.network?.allowedHosts)
+    ) {
+      throw new IrisBoxError('denied', BOT_MESSAGES.allowedHostsUnconfirmed);
+    }
     const profile = prepared.project.connection.profile;
     const connection = await this.deps.connections.connection(profile);
     if (connection === undefined) {

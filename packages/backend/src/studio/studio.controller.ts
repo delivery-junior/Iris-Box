@@ -41,6 +41,13 @@ export class StudioController {
     return this.studio.saveProject(params);
   }
 
+  @MessagePattern('studio.acknowledgeAllowedHosts')
+  acknowledgeAllowedHosts(
+    params: MethodInput<'studio.acknowledgeAllowedHosts'>
+  ): Promise<MethodOutput<'studio.acknowledgeAllowedHosts'>> {
+    return this.studio.acknowledgeAllowedHosts(params);
+  }
+
   @MessagePattern('studio.saveRooms')
   saveRooms(
     params: MethodInput<'studio.saveRooms'>

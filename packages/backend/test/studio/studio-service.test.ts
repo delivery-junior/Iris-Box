@@ -582,3 +582,78 @@ describe('방별 설정이 없을 때·손으로 고친 기능', () => {
     ).rejects.toMatchObject({ message: STUDIO_MESSAGES.structureLocked });
   });
 });
+
+describe('허용 주소 확인 (docs/STUDIO.md 2.6)', () => {
+  const hosts = [
+    { host: '192.168.0.20' },
+    { host: 'nas.home.arpa', ports: [5000] },
+  ];
+
+  it('남의 프로젝트를 열면 확인 전, 화면이 보여 준 목록 그대로 확인하면 확인됨, 목록이 바뀌면 다시 확인 전', async () => {
+    const h = setup();
+    h.write(
+      'studio/project.json',
+      JSON.stringify({ ...fixtureProject, network: { allowedHosts: hosts } })
+    );
+    const projectId = await h.create();
+    expect((await h.service.project(projectId)).allowedHostsAcknowledged).toBe(
+      false
+    );
+    expect(
+      await h.service.acknowledgeAllowedHosts({
+        projectId,
+        allowedHosts: [hosts[0] as (typeof hosts)[number]],
+        confirm: true,
+      })
+    ).toEqual({ acknowledged: false });
+    expect(
+      await h.service.acknowledgeAllowedHosts({
+        projectId,
+        allowedHosts: [...hosts].reverse(),
+        confirm: true,
+      })
+    ).toEqual({ acknowledged: true });
+    expect((await h.service.project(projectId)).allowedHostsAcknowledged).toBe(
+      true
+    );
+    // 파일을 밖에서 바꾸면 다시 묻는다
+    h.write(
+      'studio/project.json',
+      JSON.stringify({
+        ...fixtureProject,
+        network: { allowedHosts: [...hosts, { host: '10.0.0.5' }] },
+      })
+    );
+    expect((await h.service.project(projectId)).allowedHostsAcknowledged).toBe(
+      false
+    );
+  });
+
+  it('허용 주소가 없으면 확인된 것이고, 확인할 것도 없다', async () => {
+    const h = setup();
+    const projectId = await h.create();
+    expect((await h.service.project(projectId)).allowedHostsAcknowledged).toBe(
+      true
+    );
+    expect(
+      await h.service.acknowledgeAllowedHosts({
+        projectId,
+        allowedHosts: [],
+        confirm: true,
+      })
+    ).toEqual({ acknowledged: false });
+  });
+
+  it('이 앱에서 저장한 목록은 확인한 것으로 본다', async () => {
+    const h = setup();
+    const projectId = await h.create();
+    const project = JSON.parse(h.read('studio/project.json')) as Project;
+    await h.service.saveProject({
+      projectId,
+      project: { ...project, network: { allowedHosts: hosts } },
+    });
+    expect((await h.service.project(projectId)).allowedHostsAcknowledged).toBe(
+      true
+    );
+  });
+});

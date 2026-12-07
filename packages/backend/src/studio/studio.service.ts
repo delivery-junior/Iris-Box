@@ -54,6 +54,8 @@ import {
 } from '@iris-box/studio-core/managed';
 import { Value } from 'typebox/value';
 import { featureFileIssue, validator } from '@iris-box/studio-core/validate';
+import type { AllowedHostsAcks } from '../bot/allowed-hosts.ts';
+import { allowedHostsHash } from '../bot/allowed-hosts.ts';
 import type { BotLink } from '../bot/bot-manager.ts';
 import type { SourceLogger } from '../logging/logger.ts';
 import { unifiedDiff } from './diff.ts';
@@ -85,6 +87,8 @@ export interface TestSender {
 /** studio 영역이 bot 영역에 바라는 것 + 접속 정보의 호스트 (검증의 irisHosts) */
 export interface StudioBots extends BotLink {
   irisHosts(profile: string): Promise<string[] | undefined>;
+  /** 허용 주소 확인 기록 (bot.start 가 보는 것과 같은 것) */
+  readonly acks: Pick<AllowedHostsAcks, 'acknowledged' | 'acknowledge'>;
 }
 
 export interface StudioDeps {
@@ -404,6 +408,10 @@ export class StudioService {
       project,
       rooms: context.rooms.value ?? EMPTY_ROOMS,
       issues: [...context.project.issues, ...context.rooms.issues],
+      allowedHostsAcknowledged: this.deps.bots.acks.acknowledged(
+        projectId,
+        project.network?.allowedHosts
+      ),
     };
   }
 
@@ -413,6 +421,10 @@ export class StudioService {
     const files = await this.open(params.projectId);
     const { issues } = validator.project(params.project);
     await files.writeText(PROJECT_FILE, json(params.project));
+    // 이 앱의 설정 화면에서 저장한 목록은 확인한 것으로 본다 (넓히는 저장은 화면이 확인 창을 거친다 — #62)
+    const hosts = params.project.network?.allowedHosts ?? [];
+    if (hosts.length > 0)
+      this.deps.bots.acks.acknowledge(params.projectId, hosts);
     if (!hasError(issues))
       await this.deps.bots.reload(params.projectId, 'project');
     return { issues };
@@ -430,6 +442,27 @@ export class StudioService {
       ? false
       : await this.deps.bots.reload(params.projectId, 'rooms');
     return { issues, reloaded };
+  }
+
+  /** 허용 주소를 확인했다고 남긴다. 화면이 보여 준 목록이 지금 파일의 목록과 같을 때만 */
+  async acknowledgeAllowedHosts(
+    params: MethodInput<'studio.acknowledgeAllowedHosts'>
+  ): Promise<MethodOutput<'studio.acknowledgeAllowedHosts'>> {
+    const context = await this.context(params.projectId);
+    const project = this.requireProject(context);
+    const current = project.network?.allowedHosts ?? [];
+    if (
+      current.length === 0 ||
+      allowedHostsHash(current) !== allowedHostsHash(params.allowedHosts)
+    ) {
+      return { acknowledged: false };
+    }
+    this.deps.bots.acks.acknowledge(params.projectId, current);
+    this.deps.log.info('허용 주소를 확인했습니다', {
+      projectId: params.projectId,
+      hosts: current.length,
+    });
+    return { acknowledged: true };
   }
 
   // ── 기능 ────────────────────────────────────────────────────────────

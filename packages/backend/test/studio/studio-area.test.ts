@@ -126,6 +126,7 @@ describe('studio 영역 (createBackend)', () => {
       ['studio.revert', { projectId, featureId: 'hello' }],
       ['studio.revert', { projectId, featureId: 'hello', confirm: false }],
       ['studio.eject', { projectId, featureId: 'hello' }],
+      ['studio.acknowledgeAllowedHosts', { projectId, allowedHosts: [] }],
       [
         'studio.testSend',
         { projectId, roomId: '18400000000000009', text: '시험' },
@@ -164,6 +165,11 @@ describe('studio 영역 (createBackend)', () => {
     await call('studio.project', { projectId });
     await call('studio.saveProject', { projectId, project });
     await call('studio.saveRooms', { projectId, rooms });
+    await call('studio.acknowledgeAllowedHosts', {
+      projectId,
+      allowedHosts: [],
+      confirm: true,
+    });
     await call('studio.features', { projectId });
     await call('studio.feature', { projectId, featureId: 'hello' });
     await call('studio.saveFeature', {

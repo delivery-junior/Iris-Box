@@ -12,6 +12,7 @@ import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
 import type { CodeCommand, Feature, SandboxInput } from '@iris-box/studio-core';
 import { featureFile } from '@iris-box/studio-core';
+import { AllowedHostsAcks } from '../../src/bot/allowed-hosts.ts';
 import type { LogRecord } from '../../src/logging/index.ts';
 import { Logger } from '../../src/logging/logger.ts';
 import { Redactor } from '../../src/logging/redact.ts';
@@ -28,6 +29,7 @@ export const GRANT = 'grant-1';
 export const HOME = '/home/test';
 
 export interface FakeBots extends StudioBots {
+  acks: AllowedHostsAcks;
   calls: string[];
   reloadResult: boolean;
   commands: CodeCommand[];
@@ -38,6 +40,7 @@ export interface FakeBots extends StudioBots {
 export function fakeBots(): FakeBots {
   const calls: string[] = [];
   const bots: FakeBots = {
+    acks: new AllowedHostsAcks(memoryFiles().files, '/home/test'),
     calls,
     reloadResult: true,
     commands: [],
