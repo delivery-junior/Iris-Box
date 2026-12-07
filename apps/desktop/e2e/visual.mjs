@@ -22,6 +22,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { _electron as electron } from 'playwright-core';
+import { STUDIO_SHOTS } from '../test/renderer/studio/gallery/shots.mjs';
 
 const CHANNEL_TOLERANCE = 32;
 const MAX_DIFF_RATIO = 0.002;
@@ -37,9 +38,6 @@ const update = process.argv.includes('--update');
  * - ui: 부품 모음 전체, 서랍을 연 것, 모달을 연 것 (.dj-shell 이 보이면 준비됨)
  * - studio: Studio 화면들 (apps/desktop/test/renderer/studio/gallery — 필요한 클릭을 마치면 body 에 data-gallery-ready)
  */
-const { STUDIO_SHOTS } = await import(
-  new URL('../test/renderer/studio/gallery/shots.mjs', import.meta.url).href
-);
 const GALLERIES = [
   {
     dir: 'ui',
