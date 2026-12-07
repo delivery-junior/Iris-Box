@@ -200,7 +200,7 @@ export function CheckStep({
             </Card>
           ))}
           {/* vm 방식의 가속: 쓸 수 없으면 까닭과 할 일, Windows 는 "가속 켜기" 단추 */}
-          <AcceleratorPanel client={client} />
+          <AcceleratorPanel client={client} onChanged={probe.reload} />
           <p className="dj-note">{c.choiceNote}</p>
           <Button onClick={probe.reload}>{c.recheck}</Button>
         </>
