@@ -247,10 +247,14 @@ try {
       [],
       `비밀값: ${names}`
     );
-    // safeStorage 로 암호화한 값만 있다
+    // safeStorage 로 암호화한 값만 있다. 넣은 토큰이 글자 그대로 없고, iris.local.token 처럼 평문을 모르는 값도
+    // 읽을 수 있는 글자로만 되어 있지 않다(암호문에는 인쇄할 수 없는 바이트가 섞인다 — 평문 토큰은 모두 인쇄 가능)
     for (const key of names) {
+      const bytes = Buffer.from(entries[key], 'base64');
+      assert.ok(!bytes.toString('latin1').includes(TOKEN), key);
       assert.ok(
-        !Buffer.from(entries[key], 'base64').toString('latin1').includes(TOKEN)
+        bytes.some((byte) => byte < 0x20 || byte > 0x7e),
+        `${key} 가 평문처럼 보입니다`
       );
     }
   }
