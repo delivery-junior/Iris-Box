@@ -9,6 +9,8 @@ const conditions = ['@iris-box/source'];
 
 export default defineConfig({
   resolve: { conditions },
+  // 데스크톱 화면의 앱 판 (apps/desktop/src/renderer/shell/version.ts). 테스트에서는 고정 값
+  define: { __IRIS_BOX_VERSION__: JSON.stringify('0.0.0-test') },
   // NestJS 의 데코레이터(옛 방식). 형 정보는 내보내지 않는다 — 주입은 항상 @Inject(토큰) 으로 한다
   oxc: { decorator: { legacy: true, emitDecoratorMetadata: false } },
   ssr: { resolve: { conditions } },

@@ -41,6 +41,7 @@ x86_64 Linux(direct·vm)와 ARM64 Linux(direct)에서 확인했고, Mac·Windows
 
 ### 바뀐 것
 
+- **사이드바 머리에 앱 아이콘과 앱 버전** — 왼쪽 위에 앱 아이콘을 넣고 이름을 `Iris-Box` 로 대소문자 그대로 적습니다. 그 아래에 이 앱의 버전(예: `v0.0.1-rc.5`)을 작고 흐리게 적습니다(홈의 백엔드 버전과 다른 값).
 - **Iris-EX 0.3.0** — 받아서 얹는 Iris-EX APK 를 [ex-v0.3.0](https://github.com/delivery-junior/Iris-EX/releases/tag/ex-v0.3.0) 으로 올렸습니다
   (고정한 SHA-256 으로 확인). 이 판에는 대화가 없던 방까지 모두 보는 방 목록(`GET /rooms?all=true`, 방 종류·인원 포함)과
   오픈채팅 멤버 역할(`GET /room/{id}/members?roles=true` — 방장·부방장 등), 닉네임 변경 이벤트(`member_profile_changed`, **기본 꺼짐** —

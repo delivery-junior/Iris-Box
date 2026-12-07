@@ -2,7 +2,8 @@
 import type { Tone } from '@iris-box/ui';
 import type { BackendStatus } from '../rpc/connect.ts';
 
-export const BRAND = 'IRIS-BOX';
+/** 제품 이름 — 대소문자 그대로 (사이드바 머리) */
+export const BRAND = 'Iris-Box';
 
 /** 화면 하나. 길 찾기는 이 값 하나로 한다 (router 라이브러리 없음) */
 export type Route =

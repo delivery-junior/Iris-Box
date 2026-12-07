@@ -9,6 +9,7 @@ import {
   type ThemeChoice,
 } from '../rpc/connect.ts';
 import { Shell, type Connection } from './Shell.tsx';
+import { APP_VERSION } from './version.ts';
 
 export function Root({ target }: { target: BridgedWindow }) {
   const [connection, setConnection] = useState<Connection>({
@@ -74,6 +75,7 @@ export function Root({ target }: { target: BridgedWindow }) {
       status={status}
       onTheme={onTheme}
       pick={bridge?.pick}
+      version={APP_VERSION}
     />
   );
 }
