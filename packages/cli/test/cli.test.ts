@@ -1034,6 +1034,7 @@ it('상태를 바꾸는 명령은 한 번에 하나 — 다른 작업이 잠금�
     'build',
     'down',
     'install-kakao',
+    'iris-restart',
     'restart',
     'restore',
     'up',
