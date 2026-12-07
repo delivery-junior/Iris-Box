@@ -2,12 +2,12 @@
 // docs/ARCHITECTURE.md "처음 실행 흐름"). 단계는 건너뛸 수 없고, 끝난 단계는 다시 하지 않는다.
 // 이미 다른 곳에서 Iris(-EX) 를 돌리는 사람은 2단계에서 "이미 있는 Iris 에 연결"을 골라 3~6단계 없이 끝낸다.
 import type { MethodOutput, RpcClient } from '@iris-box/contract';
-import { Button, Card, Kicker, Tag } from '@iris-box/ui';
+import { Button, Card, Kicker } from '@iris-box/ui';
 import { SkelCard, SkelGroup } from '@iris-box/ui/components';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { COMMON, SETUP } from './copy.ts';
 import { readDriverChoice, upParams } from './driver-choice.ts';
-import { LoadError, WaitingNote } from './parts.tsx';
+import { LoadError, StepMark, WaitingNote } from './parts.tsx';
 import { useCall } from './rpc.ts';
 import {
   firstOpenStep,
@@ -198,13 +198,9 @@ function Wizard({
               className="dj-row"
               aria-current={id === step ? 'step' : undefined}
             >
+              <StepMark done={done.has(id)} now={id === step} />
               <span className="dj-num">{stepNumber(id, i)}</span>
               <span>{SETUP.steps[id]}</span>
-              {done.has(id) ? (
-                <Tag tone="good">{SETUP.stepDone}</Tag>
-              ) : id === step ? (
-                <Tag>{SETUP.stepNow}</Tag>
-              ) : null}
             </div>
           ))}
         </div>

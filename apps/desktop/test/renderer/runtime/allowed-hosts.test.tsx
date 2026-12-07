@@ -170,8 +170,8 @@ describe('허용 주소', () => {
     // 저장 응답의 P001 은 허용 주소 자리의 것만, 경고는 warn
     const issues = screen.getByRole('list', { name: '허용 주소' });
     expect(within(issues).getAllByRole('listitem')).toHaveLength(1);
-    expect(within(issues).getByText('주의').className).toBe(
-      'dj-tag dj-tag-warn'
+    expect(within(issues).getByRole('img', { name: '주의' }).className).toBe(
+      'dj-icon dj-icon-warn'
     );
     // 저장만으로는 넓힌 목록이 확인되지 않는다 — 확인 창을 거친 목록으로 확인을 남긴다
     await waitFor(() =>
@@ -208,7 +208,9 @@ describe('허용 주소', () => {
       },
     });
     await table();
-    expect(screen.getByText('오류').className).toBe('dj-tag dj-tag-bad');
+    expect(screen.getByRole('img', { name: '오류' }).className).toBe(
+      'dj-icon dj-icon-bad'
+    );
     expect(screen.queryByTestId('allowed-ack')).toBeNull();
     fireEvent.click(button('nas.home.arpa 삭제'));
     fireEvent.click(button('저장'));

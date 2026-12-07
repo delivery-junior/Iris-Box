@@ -1,7 +1,7 @@
 // 화면 8 — 봇 로그. 두 보기: 로그(표준 출력 · 오류를 줄 단위로, 최근 5,000줄) / 실행 기록(기능별 트리거 → 조건 → 단계).
 // 로그에는 대화 내용이 들어 있다 — 글자로만 그리고, 이 컴퓨터 밖으로 보내지 않는다.
 import type { EventPayload, RpcClient } from '@iris-box/contract';
-import { Button, Tag } from '@iris-box/ui';
+import { Button } from '@iris-box/ui';
 import {
   SegmentedTabs,
   SettingEmpty,
@@ -14,6 +14,7 @@ import {
   ToggleSwitch,
 } from '@iris-box/ui/components';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { ToneTag } from '../icons.tsx';
 import { LOGS, OUTCOME } from './copy.ts';
 import { useStudio } from './context.ts';
 import { useBotStatus } from './FeatureList.tsx';
@@ -243,7 +244,7 @@ export function BotLogs() {
                   <li key={line.seq}>
                     <span className="dj-muted">{clock(line.timeMs)}</span>{' '}
                     {line.stream === 'stderr' ? (
-                      <Tag tone="bad">{LOGS.stderr}</Tag>
+                      <ToneTag tone="bad" text={LOGS.stderr} />
                     ) : (
                       <span className="dj-muted">{LOGS.stdout}</span>
                     )}{' '}
@@ -285,9 +286,10 @@ export function BotLogs() {
                   key: 'outcome',
                   header: LOGS.colOutcome,
                   render: (row) => (
-                    <Tag tone={OUTCOME[row.outcome].tone}>
-                      {OUTCOME[row.outcome].text}
-                    </Tag>
+                    <ToneTag
+                      tone={OUTCOME[row.outcome].tone}
+                      text={OUTCOME[row.outcome].text}
+                    />
                   ),
                 },
                 {

@@ -5,7 +5,7 @@
 // 확인했는지는 studio.project 의 allowedHostsAcknowledged 로 안다. 저장만으로는 넓힌 목록이 확인되지 않으므로,
 // 이미 확인한 프로젝트에서 저장하면(넓히는 저장은 확인 창을 거친 뒤) 저장한 목록으로 다시 확인을 남긴다.
 import type { MethodOutput, RpcClient } from '@iris-box/contract';
-import { Button, Card, Tag } from '@iris-box/ui';
+import { Button, Card } from '@iris-box/ui';
 import {
   Modal,
   SelectField,
@@ -16,8 +16,9 @@ import {
   TextField,
 } from '@iris-box/ui/components';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { ToneTag } from '../icons.tsx';
 import { ALLOWED, COMMON, SETUP } from './copy.ts';
-import { ErrorLine, LoadError, StateTag } from './parts.tsx';
+import { ErrorLine, LoadError, StateIcon } from './parts.tsx';
 import { useAction, useCall } from './rpc.ts';
 
 type Project = MethodOutput<'studio.project'>['project'];
@@ -131,7 +132,7 @@ function IssueList({ issues }: { issues: readonly Issue[] }) {
     <ul className="dj-block-list" aria-label={ALLOWED.caption}>
       {mine.map((issue) => (
         <li key={`${issue.path}-${issue.code}`} className="dj-row">
-          <StateTag
+          <StateIcon
             value={
               issue.severity === 'error'
                 ? { tone: 'bad', text: ALLOWED.issueError }
@@ -270,7 +271,7 @@ function HostsEditor({
       {!acked ? (
         <Card muted className="dj-pad" role="alert" data-testid="allowed-ack">
           <p className="dj-row">
-            <Tag tone="warn">{SETUP.login.must}</Tag>
+            <ToneTag tone="warn" text={SETUP.login.must} />
             <strong>{ALLOWED.ackTitle}</strong>
           </p>
           <p className="dj-note">{ALLOWED.ackLead}</p>

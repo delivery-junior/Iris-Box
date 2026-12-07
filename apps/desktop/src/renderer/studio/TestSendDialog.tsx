@@ -1,8 +1,8 @@
 // 시험 전송 — 실제로 보낸다. 프로젝트의 시험 방(bot.testRoomIds)으로만, 매번 이 확인 창을 거친 뒤에만.
 // 계약의 confirm: true 는 "보내기"를 누른 이 자리에서만 붙인다. 취소가 기본 포커스다.
-import { Tag } from '@iris-box/ui';
 import { SelectField, TextAreaField } from '@iris-box/ui/components';
 import { useState } from 'react';
+import { ToneTag } from '../icons.tsx';
 import { ConfirmDialog } from './ConfirmDialog.tsx';
 import { TEST_SEND } from './copy.ts';
 import { useStudio } from './context.ts';
@@ -66,7 +66,7 @@ export function TestSendDialog({
     >
       <div className="dj-stack">
         <p className="dj-inline" role="note">
-          <Tag tone="warn">{TEST_SEND.warn}</Tag>
+          <ToneTag tone="warn" text={TEST_SEND.warn} />
         </p>
         <SelectField
           label={TEST_SEND.room}

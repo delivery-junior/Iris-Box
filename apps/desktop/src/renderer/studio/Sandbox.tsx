@@ -1,6 +1,7 @@
 // 화면 6 — 샌드박스. "이 방에서 이 사람이 이 글을 보냈다면 봇이 무엇을 하는가"를 카카오톡으로 아무것도 보내지 않고 본다.
 // 결과: 맞은 기능, 단계별 기록(막힌 이유), 보내려던 것. 실제 전송은 확인 창(TestSendDialog) 뒤에만 studio.testSend 를 부른다.
 // 대화 내용 · 닉네임은 신뢰할 수 없는 글이다 — 모두 React 의 글자로만 그린다.
+import { ToneTag } from '../icons.tsx';
 import { omit } from './editor/draft.ts';
 import type { MethodInput, MethodOutput } from '@iris-box/contract';
 import type { SandboxResult } from '@iris-box/studio-core';
@@ -543,7 +544,7 @@ function ResultView({
         )}
         {codeRan ? (
           <p className="dj-inline">
-            <Tag tone="warn">{SANDBOX.codeRan}</Tag>
+            <ToneTag tone="warn" text={SANDBOX.codeRan} />
           </p>
         ) : null}
       </div>
@@ -564,9 +565,10 @@ function ResultView({
             key: 'outcome',
             header: SANDBOX.colOutcome,
             render: (step) => (
-              <Tag tone={OUTCOME[step.outcome].tone}>
-                {OUTCOME[step.outcome].text}
-              </Tag>
+              <ToneTag
+                tone={OUTCOME[step.outcome].tone}
+                text={OUTCOME[step.outcome].text}
+              />
             ),
           },
           {
