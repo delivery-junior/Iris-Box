@@ -3,6 +3,7 @@
 export * from './api/codegen.ts';
 export * from './api/layout.ts';
 export * from './api/managed.ts';
+export * from './api/migrate.ts';
 export * from './api/model.ts';
 export * from './api/sandbox.ts';
 export * from './api/template.ts';
