@@ -63,6 +63,8 @@ export function Root({ target }: { target: BridgedWindow }) {
       stop();
       stopStatus();
       client?.close();
+      // 옛 effect 의 늦은 인사가 닫힌 클라이언트로 '연결됨'을 넣지 않게
+      client = undefined;
     };
   }, [target, bridge]);
 
