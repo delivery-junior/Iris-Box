@@ -8,5 +8,7 @@ export {
   type Foundation,
   type ProjectDirectory,
 } from './foundation.ts';
+// 설정 폴더의 파일. 데스크톱의 backend-host 가 createBackend 의 files 와 Studio 프로젝트 표(ProjectRegistry)에 같은 것을 넘긴다
+export { nodeFiles, type BackendFiles } from './config/files.ts';
 // 데스크톱의 backend-host 가 main 의 safeStorage 로 가는 통로를 만들 때 쓴다
 export { channelSecretStore, type SecretRequest } from './secrets/index.ts';
