@@ -52,7 +52,7 @@ export type UpRun =
   | { state: 'idle' }
   | { state: 'running'; progress?: Progress }
   | { state: 'ok'; status: Status }
-  | { state: 'error'; message: string; driver: Status['driver'] };
+  | { state: 'error'; message: string; driver: Status['driver'] | undefined };
 
 // ── 1. 알아 둘 것 ─────────────────────────────────────────────────────────
 export function NoticeStep({
