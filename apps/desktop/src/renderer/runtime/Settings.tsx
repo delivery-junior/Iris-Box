@@ -1,4 +1,4 @@
-// 화면 9 — 설정: 화면(테마) · 실행 방식 · 연결(Iris 프로필) · 비밀값 보호 · 편집기 · 정보(오픈 소스 라이선스).
+// 화면 9 — 설정: 화면(테마) · 실행 방식 · 연결(Iris 프로필) · 비밀값 보호 · 봇 실행(Node) · 편집기 · 정보(오픈 소스 라이선스).
 // 프로젝트·봇 실행은 Studio(WP-13), 갱신은 WP-14 의 것이라 여기에 없다. docs/STUDIO.md 7장 "화면 9".
 import { Button } from '@iris-box/ui';
 import {
@@ -36,7 +36,7 @@ import {
 import { LicensesView } from './Licenses.tsx';
 import { DRIVER_CHOICES } from './setup-steps.tsx';
 import { LoadError, StateTag, SupportMatrix, WaitingNote } from './parts.tsx';
-import { useCall } from './rpc.ts';
+import { useAction, useCall } from './rpc.ts';
 
 export type SecretProtection = 'os' | 'weak' | 'unavailable';
 
@@ -117,6 +117,7 @@ function SettingsView({
           <SettingRow title={SETTINGS.secretsUnknown} />
         )}
       </SettingSection>
+      <RunnerSection client={client} />
       <EditorSection client={client} store={store} />
       <SettingSection
         title={SETTINGS.about}
@@ -277,6 +278,63 @@ function ConnectionsSection({ client }: RuntimeScreenProps) {
             }}
           />
         </Modal>
+      ) : null}
+    </SettingSection>
+  );
+}
+
+/** 봇을 무엇으로 실행하나: 기본은 앱에 든 Node, 이 컴퓨터의 Node.js 는 22.12 이상을 찾았을 때만 */
+function RunnerSection({ client }: RuntimeScreenProps) {
+  const runner = useCall(client, 'bot.runner', {});
+  const action = useAction();
+  const choose = (next: 'bundled' | 'system') => {
+    void action
+      .run(() => client!.call('bot.setRunner', { runner: next }))
+      .then((data) => {
+        if (data) runner.set(data);
+      });
+  };
+  const data = runner.load.state === 'ok' ? runner.load.data : null;
+  return (
+    <SettingSection
+      title={SETTINGS.runner}
+      description={SETTINGS.runnerDescription}
+    >
+      {runner.load.state === 'error' ? (
+        <LoadError load={runner.load} onRetry={runner.reload} />
+      ) : null}
+      {data ? (
+        <>
+          <SettingRow
+            title={SETTINGS.runnerChoice}
+            description={action.error ?? SETTINGS.runnerApply}
+            layout="stack"
+          >
+            <SettingSegment
+              label={SETTINGS.runnerChoiceLabel}
+              value={data.selected}
+              onChange={choose}
+              options={[
+                { value: 'bundled', label: SETTINGS.runnerBundled },
+                { value: 'system', label: SETTINGS.runnerSystem },
+              ]}
+            />
+          </SettingRow>
+          <SettingRow
+            title={SETTINGS.runnerFound}
+            description={
+              data.system && !data.system.usable
+                ? SETTINGS.runnerTooOld
+                : undefined
+            }
+          >
+            <span className="dj-mono" data-testid="runner-found">
+              {data.system
+                ? `${data.system.version} · ${data.system.path}`
+                : SETTINGS.runnerNotFound}
+            </span>
+          </SettingRow>
+        </>
       ) : null}
     </SettingSection>
   );

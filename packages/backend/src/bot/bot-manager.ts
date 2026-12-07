@@ -50,7 +50,7 @@ import {
   type BotMessage,
 } from './bot-messages.ts';
 import { AllowedHostsAcks } from './allowed-hosts.ts';
-import type { NodeRunner } from './node-runner.ts';
+import { withNodeFirst, type NodeRunner } from './node-runner.ts';
 
 export type BotStatus = MethodOutput<'bot.status'>;
 export type BotLogLine = EventPayload<'bot.log'>;
@@ -222,6 +222,8 @@ interface Prepared {
   files: ProjectFiles;
   project: Project;
   installed: boolean;
+  /** 이번 시작(또는 샌드박스)에 쓸 실행기 — 시작할 때 한 번 정해 설치·빌드·실행이 같은 Node 를 쓴다 */
+  runner: NodeRunner;
 }
 
 /** ProcessHost 를 감싸 마지막으로 띄운 자식의 손잡이(IPC 포함)를 붙잡는다. ChildSupervisor 는 IPC 를 내놓지 않는다 */
@@ -449,6 +451,8 @@ export class BotManager implements BotLink {
       files,
       project: loaded.value,
       installed: await files.hasDirectory('node_modules'),
+      // 설정에서 실행기를 바꿔도 이미 시작한 순서(설치 → 빌드 → 실행)는 처음 것으로 끝낸다
+      runner: this.deps.runner.current(),
     };
   }
 
@@ -484,6 +488,7 @@ export class BotManager implements BotLink {
   private spawn(
     projectId: string,
     stage: Stage,
+    runner: NodeRunner,
     command: { cmd: string; args: string[]; env: Record<string, string> },
     spec: {
       cwd: string;
@@ -494,13 +499,20 @@ export class BotManager implements BotLink {
     observe?: (stream: 'stdout' | 'stderr', line: string) => void
   ): { child: SupervisedChild; handle: ChildHandle } {
     const prefix = stage === 'sandbox' ? '[샌드박스] ' : '';
+    // 스크립트(tsc 등)가 PATH 에서 찾는 `node` 가 이 실행기의 Node 가 되게 (Node.js 를 설치하지 않은 컴퓨터에서도).
+    // 띄울 때마다 묻는다 — 설정에서 실행기를 바꿀 수 있고, 대리 스크립트는 같은 내용이면 다시 쓰지 않는다
+    const nodeDir = runner.nodeDir(this.deps.homeDir);
     const child = this.supervisor.start(
       `bot:${projectId}:${stage}`,
       {
         cmd: command.cmd,
         args: command.args,
         cwd: spec.cwd,
-        env: { ...spec.env, ...command.env },
+        env: withNodeFirst(
+          { ...spec.env, ...command.env },
+          nodeDir,
+          runner.platform
+        ),
         ipc: spec.ipc,
       },
       {
@@ -584,12 +596,12 @@ export class BotManager implements BotLink {
     const state = this.state(projectId);
     const command =
       stage === 'install'
-        ? this.deps.runner.npm(
+        ? prepared.runner.npm(
             (await prepared.files.entry('package-lock.json')).kind === 'file'
               ? ['ci', '--no-audit', '--no-fund']
               : ['install', '--no-audit', '--no-fund']
           )
-        : this.deps.runner.npm(['run', 'build']);
+        : prepared.runner.npm(['run', 'build']);
     // 준비하는 사이에 정지가 들어왔으면 띄우지 않는다 (sequence 가 stopped 로 마무리한다)
     if (owner === 'bot' && state.stopRequested) {
       return { exit: { code: null, signal: null }, lastLine: '' };
@@ -599,6 +611,7 @@ export class BotManager implements BotLink {
       const { child } = this.spawn(
         projectId,
         stage,
+        prepared.runner,
         command,
         {
           cwd: prepared.dir,
@@ -671,7 +684,8 @@ export class BotManager implements BotLink {
     const { child, handle } = this.spawn(
       projectId,
       'run',
-      this.deps.runner.node([BOT_ENTRY]),
+      prepared.runner,
+      prepared.runner.node([BOT_ENTRY]),
       { cwd: prepared.dir, env: runEnv, ipc: true },
       {
         message: { type: 'shutdown' } satisfies ToBot,
@@ -950,7 +964,8 @@ export class BotManager implements BotLink {
     const { child, handle } = this.spawn(
       projectId,
       'sandbox',
-      this.deps.runner.node(['-e', SANDBOX_SCRIPT]),
+      prepared.runner,
+      prepared.runner.node(['-e', SANDBOX_SCRIPT]),
       { cwd: prepared.dir, env, ipc: true },
       {
         message: { type: 'shutdown' } satisfies ToBot,

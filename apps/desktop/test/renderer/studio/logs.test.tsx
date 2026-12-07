@@ -107,11 +107,14 @@ describe('봇 로그', () => {
       for (let i = 0; i < MAX_LINES + 3; i++)
         rpc.emit('bot.log', { timeMs: 0, stream: 'stdout', line: `줄 ${i}` });
     });
-    const items = within(screen.getByRole('log')).getAllByRole('listitem');
+    // getAllByRole 은 5,000개 각각의 접근성 역할을 계산해 느리다 (로컬 약 0.26초 → 0.04초) — li 를 바로 센다
+    const items = screen.getByRole('log').querySelectorAll('li');
     expect(items).toHaveLength(MAX_LINES);
     expect(items[0]?.textContent).toContain('줄 3');
     expect(screen.getByText('최근 5,000줄까지 보여 줍니다.')).toBeTruthy();
-  });
+    // 5,000개 li 를 실제로 그리는 것이 이 시험의 목적이라 무겁다. 로컬 0.4초,
+    // 커버리지 계측과 병렬 실행이 겹친 CI 에서 5초를 넘긴 적이 있어 이 시험만 한도를 따로 둔다.
+  }, 20_000);
 
   it('실행 기록: 기능별로 묶은 표, 막힘 warn · 오류 bad, 지우기', async () => {
     const { rpc } = renderStudio('logs');

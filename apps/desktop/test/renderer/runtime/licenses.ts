@@ -46,6 +46,24 @@ function sourceOf(repo: string, path: string, name: string): string {
   return `https://www.npmjs.com/package/${name}`;
 }
 
+/**
+ * 라이선스: package-lock.json 의 license. 없으면 package.json 의 옛 모양 `licenses: [{ type }]`
+ * (예: npm 에 든 qrcode-terminal 의 "Apache 2.0" → Apache-2.0). 그것도 없으면 UNKNOWN.
+ */
+function licenseOf(repo: string, path: string, locked?: string): string {
+  if (locked) return locked;
+  const file = join(repo, path, 'package.json');
+  const old = existsSync(file) ? readJson(file).licenses : undefined;
+  const types = Array.isArray(old)
+    ? old
+        .map((l: Json) => l?.type)
+        .filter((t: unknown) => typeof t === 'string')
+    : [];
+  return types.length > 0
+    ? types.map((t: string) => t.trim().replace(/\s+/g, '-')).join(' OR ')
+    : 'UNKNOWN';
+}
+
 /** 앱에 들어가는 npm 패키지 목록 (이름순) */
 export interface Bundled {
   name: string;
@@ -86,7 +104,7 @@ export function collectBundled(repo = REPO): Bundled[] {
       found.set(`${name}@${version}`, {
         name,
         version,
-        license: target.license ?? 'UNKNOWN',
+        license: licenseOf(repo, path, target.license),
         source: sourceOf(repo, path, name),
       });
       visit(path);

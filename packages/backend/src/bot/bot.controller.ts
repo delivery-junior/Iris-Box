@@ -3,17 +3,33 @@ import type { EventPayload, MethodInput } from '@iris-box/contract';
 import { Controller, Inject } from '@nestjs/common';
 import { MessagePattern } from '@nestjs/microservices';
 import type { Observable } from 'rxjs';
-import { BOT_MANAGER } from './tokens.ts';
+import { BOT_MANAGER, RUNNER_CHOICE } from './tokens.ts';
 import type { BotManager, BotStatus } from './bot-manager.ts';
+import type { RunnerChoice, RunnerInfo } from './runner-choice.ts';
 
 type Ref = MethodInput<'bot.status'>;
 
 @Controller()
 export class BotController {
   private readonly bots: BotManager;
+  private readonly runner: RunnerChoice;
 
-  constructor(@Inject(BOT_MANAGER) bots: BotManager) {
+  constructor(
+    @Inject(BOT_MANAGER) bots: BotManager,
+    @Inject(RUNNER_CHOICE) runner: RunnerChoice
+  ) {
     this.bots = bots;
+    this.runner = runner;
+  }
+
+  @MessagePattern('bot.runner')
+  runnerInfo(): Promise<RunnerInfo> {
+    return this.runner.info();
+  }
+
+  @MessagePattern('bot.setRunner')
+  setRunner(params: MethodInput<'bot.setRunner'>): Promise<RunnerInfo> {
+    return this.runner.select(params.runner);
   }
 
   @MessagePattern('bot.status')
