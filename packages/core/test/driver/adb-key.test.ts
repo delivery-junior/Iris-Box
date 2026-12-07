@@ -57,7 +57,8 @@ it('androidPublicKey: 단어 수 · n0inv · n · R² mod n · e 를 작은 쪽�
 });
 
 it('androidPublicKey: 2048비트가 아닌 키는 받지 않는다', () => {
-  const { publicKey } = generateKeyPairSync('rsa', { modulusLength: 1024 });
+  // 더 긴 키도 adb 형식(단어 64개)에 맞지 않아 거절된다 — 짧은 키는 CodeQL 이 막으므로 긴 쪽으로 확인
+  const { publicKey } = generateKeyPairSync('rsa', { modulusLength: 3072 });
   assert.throws(() => androidPublicKey(publicKey), isCli(/RSA 2048비트/));
 });
 
@@ -105,7 +106,7 @@ it('adbd 켜기·끄기 명령: 키 파일을 바꿔 넣고, 이 lease 의 표�
   assert.match(id, /^s[0-9a-f]{12}$/);
   assert.notEqual(sessionId(), id);
   const on = adbSessionOn(id);
-  assert.match(on, new RegExp(`cat > ${ADB_KEYS_FILE}\\.new`));
+  assert.ok(on.includes(`cat > ${ADB_KEYS_FILE}.new`));
   assert.match(on, /chmod 640 .* && mv .*adb_keys\.new .*adb_keys/);
   assert.match(
     on,
