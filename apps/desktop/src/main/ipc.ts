@@ -104,16 +104,16 @@ export interface OpenDialogOptions {
 
 export const PICK_DIALOGS: Record<PickKind, OpenDialogOptions> = {
   apk: {
-    title: '카카오톡 APK 고르기',
+    title: '카카오톡 APK 선택',
     properties: ['openFile', 'multiSelections'],
     filters: [{ name: '안드로이드 앱 (APK)', extensions: ['apk'] }],
   },
   'project-dir': {
-    title: '봇 프로젝트 폴더 고르기',
+    title: '봇 프로젝트 폴더 선택',
     properties: ['openDirectory', 'createDirectory'],
   },
   'backup-file': {
-    title: '백업 파일 고르기',
+    title: '백업 파일 선택',
     properties: ['openFile'],
     filters: [{ name: '백업 (tar)', extensions: ['tar'] }],
   },

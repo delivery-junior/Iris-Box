@@ -304,7 +304,7 @@ describe('UpdateNotifier', () => {
 });
 
 describe('createUpdateNotifier', () => {
-  it('주어진 fetch 와 판으로 릴리스 목록을 묻는다', async () => {
+  it('주어진 fetch와 판으로 릴리스 목록을 묻는다', async () => {
     const { files } = memoryFiles();
     const asked: string[] = [];
     const onAvailable = vi.fn();

@@ -56,7 +56,7 @@ try {
 
   // 1. 화면이 뜨고(홈), 백엔드와 왕복한 결과가 보인다
   await page
-    .getByText('설계 단계의 앱입니다. 운영에 쓰지 마세요.')
+    .getByText('개발 중인 시제품입니다. 실제 운영에는 사용하지 마세요.')
     .waitFor({ timeout: 15_000 });
   const version = page.getByTestId('backend-version');
   await version.waitFor({ timeout: 15_000 });
@@ -89,9 +89,12 @@ try {
   if (process.platform === 'win32') {
     await control.waitFor({ timeout: 60_000 });
     // 진짜 체크 칸은 꾸민 상자 밑에 숨어 있다 — 사람이 하듯 글자(label)를 누른다
-    const consent = page.getByText('이 PC 는 나 혼자 씁니다 — 제어 채널 켜기', {
-      exact: true,
-    });
+    const consent = page.getByText(
+      '이 PC는 나 혼자 사용합니다 — 제어 채널 켜기',
+      {
+        exact: true,
+      }
+    );
     assert.equal(await page.getByTestId('control-state').textContent(), '꺼짐');
     await consent.click();
     await page
@@ -135,7 +138,7 @@ try {
     bridge: ['connect', 'onBackendState', 'pick', 'windowControl'],
     origin: 'app://iris-box',
   });
-  console.log('ok  화면에 require / process 가 없다');
+  console.log('ok  화면에 require / process가 없다');
 
   // 2-1. 화면이 받는 백엔드 상태에는 상태와 "비밀값을 어떻게 지키는지"만 있다 (비밀값·이름은 화면으로 오지 않는다)
   const statePayload = await page.evaluate(
@@ -242,13 +245,13 @@ try {
   });
   assert.equal(killed, true, '백엔드 프로세스를 찾아야 합니다');
   await page
-    .getByText('백엔드와 연결하는 중입니다.')
+    .getByText('백엔드에 연결하는 중입니다.')
     .waitFor({ timeout: 15_000 });
   console.log('ok  백엔드가 사라지면 화면이 연결 끊김을 보여 준다');
   await version.waitFor({ timeout: 20_000 });
   const seen = await states.evaluate((list) => [...list]);
   assert.deepEqual(seen.slice(-2), ['restarting', 'ready'], `상태: ${seen}`);
-  console.log('ok  main 이 백엔드를 다시 띄우고 화면이 다시 이어진다');
+  console.log('ok  main이 백엔드를 다시 띄우고 화면이 다시 이어진다');
 
   // 8. 화면에서 넣은 접속 토큰은 백엔드 → main(safeStorage) 으로만 간다. 화면으로 돌아오지 않고 로그·파일에 글자 그대로 없다.
   //    비밀값을 암호화할 수 없는 컴퓨터(unavailable)에서는 저장하지 않고 정해진 한 문장(config 오류)으로 답한다.
@@ -301,7 +304,7 @@ try {
       assert.ok(!bytes.toString('latin1').includes(TOKEN), key);
       assert.ok(
         bytes.some((byte) => byte < 0x20 || byte > 0x7e),
-        `${key} 가 평문처럼 보입니다`
+        `${key}가 평문처럼 보입니다`
       );
     }
   }
@@ -318,7 +321,7 @@ try {
   );
   assert.ok(!rendered.includes(TOKEN), '화면의 DOM·저장소');
   console.log(
-    `ok  화면에서 넣은 토큰은 main 의 safeStorage 로만 간다 (${protection})`
+    `ok  화면에서 넣은 토큰은 main의 safeStorage로만 간다 (${protection})`
   );
 
   // (이동을 시도하면 그 뒤에는 화면의 요소를 기다릴 수 없어서 맨 마지막에 둔다)

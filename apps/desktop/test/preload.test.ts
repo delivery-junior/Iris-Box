@@ -44,7 +44,7 @@ function harness() {
 const ready: BackendStatePayload = { state: 'ready', secretProtection: 'os' };
 
 describe('preload', () => {
-  it('화면에 내놓는 것은 irisBox 의 네 함수뿐이고, 채널은 main 의 표와 같다', () => {
+  it('화면에 내놓는 것은 irisBox의 네 함수뿐이고, 채널은 main의 표와 같다', () => {
     const { exposed, listeners } = harness();
     expect(Object.keys(exposed)).toEqual(['irisBox']);
     expect(Object.keys(exposed.irisBox ?? {}).sort()).toEqual([
@@ -125,7 +125,7 @@ describe('진입 파일 (preload/preload.ts)', () => {
     vi.unstubAllGlobals();
   });
 
-  it('Electron 의 ipcRenderer · contextBridge 와 window 를 넘긴다', async () => {
+  it('Electron의 ipcRenderer · contextBridge와 window를 넘긴다', async () => {
     const on = vi.fn();
     const exposeInMainWorld = vi.fn();
     vi.doMock('electron', () => ({

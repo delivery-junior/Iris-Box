@@ -99,7 +99,7 @@ describe('toBackendPort', () => {
 });
 
 describe('startBackendHost', () => {
-  it('init 을 받으면 백엔드를 띄우고 ready 를 알린다. 그 뒤에 온 포트는 바로 붙인다', async () => {
+  it('init을 받으면 백엔드를 띄우고 ready를 알린다. 그 뒤에 온 포트는 바로 붙인다', async () => {
     const host = fakeParent();
     const { backend, attached } = fakeBackend();
     const create = vi.fn(async () => backend);
@@ -135,7 +135,7 @@ describe('startBackendHost', () => {
     expect(attached).toHaveLength(2);
   });
 
-  it('shutdown 을 받으면 백엔드를 닫고 0 으로 끝난다', async () => {
+  it('shutdown을 받으면 백엔드를 닫고 0으로 끝난다', async () => {
     const host = fakeParent();
     const { backend } = fakeBackend();
     const exit = vi.fn();
@@ -148,7 +148,7 @@ describe('startBackendHost', () => {
     expect(exit).toHaveBeenCalledWith(0);
   });
 
-  it('백엔드가 뜨기 전에 shutdown 이 와도 끝난다', async () => {
+  it('백엔드가 뜨기 전에 shutdown이 와도 끝난다', async () => {
     const host = fakeParent();
     const exit = vi.fn();
     startBackendHost(host.parent, () => new Promise(() => {}), exit);
@@ -157,7 +157,7 @@ describe('startBackendHost', () => {
     expect(exit).toHaveBeenCalledWith(0);
   });
 
-  it('init 이 두 번 와도 백엔드는 하나만 띄운다', async () => {
+  it('init이 두 번 와도 백엔드는 하나만 띄운다', async () => {
     const host = fakeParent();
     const create = vi.fn(async () => fakeBackend().backend);
     startBackendHost(host.parent, create, vi.fn());
@@ -167,7 +167,7 @@ describe('startBackendHost', () => {
     expect(create).toHaveBeenCalledTimes(1);
   });
 
-  it('비밀값은 main 에 묻고 같은 번호의 답으로 끝난다 (실패는 그 문장 그대로)', async () => {
+  it('비밀값은 main에 묻고 같은 번호의 답으로 끝난다 (실패는 그 문장 그대로)', async () => {
     const host = fakeParent();
     let services!: HostServices;
     startBackendHost(
@@ -198,7 +198,7 @@ describe('startBackendHost', () => {
     });
   });
 
-  it('고른 경로는 main 이 알려 준 표와 종류가 맞을 때만 돌려준다', async () => {
+  it('고른 경로는 main이 알려 준 표와 종류가 맞을 때만 돌려준다', async () => {
     const host = fakeParent();
     let services!: HostServices;
     startBackendHost(
@@ -221,7 +221,7 @@ describe('startBackendHost', () => {
     expect(services.resolveGrant('g-1', 'apk')).toBeUndefined();
   });
 
-  it('고른 경로는 main 과 같은 한도까지만 기억하고 오래된 것부터 잊는다', async () => {
+  it('고른 경로는 main과 같은 한도까지만 기억하고 오래된 것부터 잊는다', async () => {
     const host = fakeParent();
     let services!: HostServices;
     startBackendHost(
@@ -258,7 +258,7 @@ describe('startBackendHost', () => {
     expect(host.posted).toEqual([]);
   });
 
-  it('백엔드를 띄우지 못하면 1 로 끝난다', async () => {
+  it('백엔드를 띄우지 못하면 1로 끝난다', async () => {
     const host = fakeParent();
     const exit = vi.fn();
     startBackendHost(
@@ -280,7 +280,7 @@ describe('진입 파일 (backend-host/main.ts)', () => {
     delete (process as { parentPort?: unknown }).parentPort;
   });
 
-  it('process.parentPort 에 붙어 진짜 구현을 꽂은 createBackend 로 시작하고, 끝낼 때 process.exit 를 부른다', async () => {
+  it('process.parentPort에 붙어 진짜 구현을 꽂은 createBackend로 시작하고, 끝낼 때 process.exit를 부른다', async () => {
     const host = fakeParent();
     (process as unknown as { parentPort: ParentPortLike }).parentPort =
       host.parent;

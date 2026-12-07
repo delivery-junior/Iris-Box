@@ -51,7 +51,7 @@ function check(kind: string, schema: TSchema, value: unknown) {
   if (!Value.Check(schema, value)) {
     const first = [...Value.Errors(schema, value)][0];
     throw new Error(
-      `${kind} 가 계약과 다릅니다: ${JSON.stringify(value)} — ${JSON.stringify(first)}`
+      `${kind}가 계약과 다릅니다: ${JSON.stringify(value)} — ${JSON.stringify(first)}`
     );
   }
 }
@@ -65,19 +65,19 @@ export function fakeClient(handlers: Handlers = {}): FakeClient {
     count: (method) => calls.filter((c) => c.method === method).length,
     call<M extends MethodName>(method: M, params: MethodInput<M>) {
       calls.push({ method, params });
-      check(`${method} 의 입력`, METHODS[method].input, params);
+      check(`${method}의 입력`, METHODS[method].input, params);
       const handler = client.handlers[method] as
         | ((p: MethodInput<M>) => MethodOutput<M> | Promise<MethodOutput<M>>)
         | undefined;
       if (!handler) {
         return Promise.reject(
-          new FakeRpcError('not-implemented', `${method} 는 아직 없습니다`)
+          new FakeRpcError('not-implemented', `${method}는 아직 없습니다`)
         );
       }
       return Promise.resolve()
         .then(() => handler(params))
         .then((result) => {
-          check(`${method} 의 출력`, METHODS[method].output, result);
+          check(`${method}의 출력`, METHODS[method].output, result);
           return result;
         });
     },
@@ -86,7 +86,7 @@ export function fakeClient(handlers: Handlers = {}): FakeClient {
       params: EventParams<E>,
       onPayload: (payload: EventPayload<E>) => void
     ) {
-      check(`${event} 의 구독 값`, EVENTS[event].params, params);
+      check(`${event}의 구독 값`, EVENTS[event].params, params);
       const sub: Subscription = {
         event,
         params,
@@ -96,7 +96,7 @@ export function fakeClient(handlers: Handlers = {}): FakeClient {
       return () => void subs.delete(sub);
     },
     emit(event, payload) {
-      check(`${event} 의 이벤트`, EVENTS[event].payload, payload);
+      check(`${event}의 이벤트`, EVENTS[event].payload, payload);
       for (const sub of [...subs]) {
         if (sub.event === event) sub.listener(payload as never);
       }

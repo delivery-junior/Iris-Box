@@ -65,7 +65,7 @@ describe('테마', () => {
     expect(root.getAttribute('data-theme')).toBe('dark');
   });
 
-  it('useTheme: 기본은 localStorage 와 <html>, 이상한 값이면 시스템', () => {
+  it('useTheme: 기본은 localStorage와 <html>, 이상한 값이면 시스템', () => {
     window.localStorage.setItem(THEME_STORAGE_KEY, 'neon');
     document.documentElement.setAttribute('data-theme', 'dark');
     const { result } = renderHook(() => useTheme());

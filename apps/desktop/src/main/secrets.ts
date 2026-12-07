@@ -100,7 +100,7 @@ export class SafeStorageSecrets {
   private async run(raw: unknown): Promise<unknown> {
     const request = parseSecretRequest(raw);
     if (!request)
-      throw new SecretAnswerError('비밀값 요청의 모양이 올바르지 않습니다.');
+      throw new SecretAnswerError('비밀값 요청 형식이 올바르지 않습니다.');
     if (!this.storage.isEncryptionAvailable()) {
       throw new SecretAnswerError(
         '이 컴퓨터에서는 비밀값을 암호화해 저장할 수 없습니다.'
@@ -121,7 +121,7 @@ export class SafeStorageSecrets {
           };
         } catch {
           throw new SecretAnswerError(
-            '저장된 비밀값을 풀 수 없습니다. 설정에서 값을 다시 넣어 주세요.'
+            '저장된 비밀값을 복호화할 수 없습니다. 설정에서 값을 다시 입력해 주세요.'
           );
         }
       }
@@ -162,7 +162,7 @@ export class SafeStorageSecrets {
     ) {
       // 덮어쓰지 않는다 — 사람이 고칠 수 있게 그대로 둔다
       throw new SecretAnswerError(
-        '비밀값 파일(secrets.json)을 읽을 수 없습니다. 파일을 옮기고 다시 시도해 주세요.'
+        '비밀값 파일(secrets.json)을 읽을 수 없습니다. 파일을 다른 곳으로 옮긴 뒤 다시 시도해 주세요.'
       );
     }
     return Object.assign(

@@ -44,21 +44,21 @@ export const BACKEND_STATE: Record<
   starting: { tone: 'neutral', text: '백엔드 시작 중' },
   ready: { tone: 'good', text: '백엔드 실행 중' },
   restarting: { tone: 'bad', text: '백엔드 다시 시작 중' },
-  failed: { tone: 'bad', text: '백엔드 멈춤' },
+  failed: { tone: 'bad', text: '백엔드 중지됨' },
 };
 
 /** 상태 띠 — 무슨 일인지 → 무엇을 하면 되는지 */
 export const BAND = {
-  restarting:
-    '백엔드가 멈췄습니다 — 다시 시작하는 중입니다. 잠시 기다려 주세요.',
+  restarting: '백엔드가 중지되어 다시 시작하는 중입니다. 잠시 기다려 주세요.',
   failed:
-    '백엔드가 1분 안에 여러 번 멈춰 더 다시 시작하지 않습니다. 앱을 끝내고 다시 열어 주세요.',
-  weak: '이 컴퓨터에는 비밀값을 지킬 운영체제 키체인이 없어, 비밀값 파일은 파일 권한(0600)으로만 보호됩니다.',
+    '백엔드가 1분 안에 여러 번 중지되어 더 이상 다시 시작하지 않습니다. 앱을 종료한 뒤 다시 실행해 주세요.',
+  weak: '이 컴퓨터에는 운영체제 키체인이 없어 비밀값 파일을 파일 권한(0600)으로만 보호합니다.',
   unavailable:
-    '이 컴퓨터에서는 비밀값을 암호화해 저장할 수 없습니다. 토큰을 저장하는 기능을 쓸 수 없습니다.',
+    '이 컴퓨터에서는 비밀값을 암호화해 저장할 수 없습니다. 토큰 저장 기능을 사용할 수 없습니다.',
 } as const;
 
 export const PLACEHOLDER = {
-  title: '아직 만들지 않은 화면입니다',
-  description: '설계 단계의 앱입니다. 이 화면은 다음 작업에서 만듭니다.',
+  title: '준비 중인 화면입니다',
+  description:
+    '개발 중인 시제품입니다. 이 화면은 이후 버전에서 제공할 예정입니다.',
 } as const;

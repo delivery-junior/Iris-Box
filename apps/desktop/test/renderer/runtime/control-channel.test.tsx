@@ -139,7 +139,7 @@ describe('제어 채널 칸', () => {
     expect(onChanged).not.toHaveBeenCalled();
   });
 
-  it('처음 설정의 점검 단계: 칸이 있고, 켜면 점검(runtime.probe)을 다시 한다. Windows 의 고치는 방법도 이 칸을 가리킨다', async () => {
+  it('처음 설정의 점검 단계: 칸이 있고, 켜면 점검(runtime.probe)을 다시 한다. Windows의 고치는 방법도 이 칸을 가리킨다', async () => {
     const client = windows();
     client.handlers['runtime.probe'] = () => PROBE;
     render(
@@ -152,7 +152,7 @@ describe('제어 채널 칸', () => {
     expect(FIXES.windows.vm.join('\n')).toContain(CONTROL.consent);
   });
 
-  it('설정 → 실행 방식: Windows 에서만 "제어 채널" 줄이 생기고, 바꾸면 점검을 다시 한다', async () => {
+  it('설정 → 실행 방식: Windows에서만 "제어 채널" 줄이 생기고, 바꾸면 점검을 다시 한다', async () => {
     const client = fakeClient(
       happyHandlers({
         'runtime.controlChannel': () => ({ required: true, allowed: false }),

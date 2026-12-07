@@ -29,7 +29,7 @@ import {
 const root = `${sep}opt${sep}app${sep}renderer`;
 
 describe('창 보안 설정', () => {
-  it('화면에 Node 권한을 주지 않는다 (docs/ARCHITECTURE.md 의 표와 같은 값)', () => {
+  it('화면에 Node 권한을 주지 않는다 (docs/ARCHITECTURE.md의 표와 같은 값)', () => {
     expect(WINDOW_SECURITY).toEqual({
       contextIsolation: true,
       sandbox: true,
@@ -41,7 +41,7 @@ describe('창 보안 설정', () => {
     });
   });
 
-  it('CSP 는 앱 안의 것만 허용하고 네트워크를 막는다', () => {
+  it('CSP는 앱 안의 것만 허용하고 네트워크를 막는다', () => {
     expect(CONTENT_SECURITY_POLICY).toBe(
       "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
     );
@@ -67,7 +67,7 @@ describe('앱 안 파일 주소', () => {
     );
   });
 
-  it('주소 해석 단계에서 접힌 ".." 는 화면 폴더 안에 머문다', () => {
+  it('주소 해석 단계에서 접힌 ".."는 화면 폴더 안에 머문다', () => {
     // URL 은 %2e%2e 를 ".." 로 보고 주소의 맨 위에서 멈춘다 → 폴더 밖으로 나가지 못한다
     expect(
       resolveAppFile(root, 'app://iris-box/%2e%2e/%2e%2e/etc/passwd')
@@ -87,7 +87,7 @@ describe('앱 안 파일 주소', () => {
     }
   });
 
-  it('app:// 요청에 파일 내용과 CSP 를 함께 준다', async () => {
+  it('app:// 요청에 파일 내용과 CSP를 함께 준다', async () => {
     const fetched: string[] = [];
     const handler = createAppProtocolHandler(root, async (url) => {
       fetched.push(url);
@@ -108,7 +108,7 @@ describe('앱 안 파일 주소', () => {
     expect(response.headers.get('x-content-type-options')).toBe('nosniff');
   });
 
-  it('종류를 모르는 파일도 CSP 를 붙여 주고, 폴더 밖은 404 로 답한다', async () => {
+  it('종류를 모르는 파일도 CSP를 붙여 주고, 폴더 밖은 404로 답한다', async () => {
     const fetchFile = vi.fn(async () => {
       const response = new Response('x');
       response.headers.delete('content-type');
@@ -414,7 +414,7 @@ async function started(extra: Partial<MainConfig> = {}) {
 }
 
 describe('startMain', () => {
-  it('준비되기 전에 app:// 를 등록하고, 준비된 뒤에 백엔드와 창을 만든다', async () => {
+  it('준비되기 전에 app://를 등록하고, 준비된 뒤에 백엔드와 창을 만든다', async () => {
     const fake = fakeElectron();
     startMain(fake.electron, configWith());
     expect(fake.raw.protocol.registerSchemesAsPrivileged).toHaveBeenCalledWith([
@@ -540,7 +540,7 @@ describe('startMain', () => {
     expect(second.preventDefault).not.toHaveBeenCalled();
   });
 
-  it('app:// 처리기는 화면 폴더의 파일을 Electron 의 net.fetch 로 읽는다', async () => {
+  it('app:// 처리기는 화면 폴더의 파일을 Electron의 net.fetch로 읽는다', async () => {
     const fake = await started();
     expect(fake.handle).toHaveBeenCalledWith('app', expect.any(Function));
     const handler = fake.handle.mock.calls[0]?.[1] as (request: {
@@ -613,7 +613,7 @@ describe('startMain', () => {
     expect(fake.channels).toHaveLength(0);
   });
 
-  it('백엔드가 죽으면 restarting 을 알리고, 다시 뜨면 고른 경로를 다시 알리고 포트를 새로 잇는다', async () => {
+  it('백엔드가 죽으면 restarting을 알리고, 다시 뜨면 고른 경로를 다시 알리고 포트를 새로 잇는다', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     try {
       const fake = fakeElectron();
@@ -646,7 +646,7 @@ describe('startMain', () => {
     }
   });
 
-  it('비밀값 요청에는 safeStorage 로 답하고, 화면에는 아무것도 보내지 않는다', async () => {
+  it('비밀값 요청에는 safeStorage로 답하고, 화면에는 아무것도 보내지 않는다', async () => {
     const { files, store } = memoryFiles();
     const fake = await started({ files });
     fake.loaded();
@@ -699,7 +699,7 @@ describe('startMain', () => {
       grants: string[];
     };
     expect(fake.dialog.showOpenDialog).toHaveBeenCalledWith(fake.win, {
-      title: '카카오톡 APK 고르기',
+      title: '카카오톡 APK 선택',
       properties: ['openFile', 'multiSelections'],
       filters: [{ name: '안드로이드 앱 (APK)', extensions: ['apk'] }],
     });
@@ -729,14 +729,14 @@ describe('startMain', () => {
     });
     await fake.invoke('iris-box:pick', fake.trusted, 'project-dir');
     expect(fake.dialog.showOpenDialog).toHaveBeenLastCalledWith(fake.win, {
-      title: '봇 프로젝트 폴더 고르기',
+      title: '봇 프로젝트 폴더 선택',
       defaultPath: projectsDir,
       properties: ['openDirectory', 'createDirectory'],
     });
     expect(statSync(projectsDir).isDirectory()).toBe(true);
     await fake.invoke('iris-box:pick', fake.trusted, 'backup-file');
     expect(fake.dialog.showOpenDialog).toHaveBeenLastCalledWith(fake.win, {
-      title: '백업 파일 고르기',
+      title: '백업 파일 선택',
       properties: ['openFile'],
       filters: [{ name: '백업 (tar)', extensions: ['tar'] }],
     });
@@ -820,7 +820,7 @@ describe('startMain', () => {
     expect([open?.label, check?.label, quit?.label]).toEqual([
       '창 열기',
       '새 버전 확인',
-      '끝내기',
+      '종료',
     ]);
     expect(separator).toEqual({ type: 'separator' });
     expect(separator2).toEqual({ type: 'separator' });
@@ -857,7 +857,7 @@ describe('startMain', () => {
     );
     expect(fake.log).toContain('notice:Iris-Box 새 버전 1.3.0');
     const download = fake.menu()[2]!;
-    expect(download.label).toBe('새 버전 1.3.0 내려받기…');
+    expect(download.label).toBe('새 버전 1.3.0 다운로드…');
     download.click!();
     fake.notices[0]!.click!();
     expect(fake.shell.openExternal).toHaveBeenCalledTimes(2);
@@ -872,7 +872,7 @@ describe('startMain', () => {
     fake.unsupportNotifications();
     updates.found({ version: '1.4.0', url });
     expect(fake.notices).toHaveLength(2);
-    expect(fake.menu()[2]!.label).toBe('새 버전 1.4.0 내려받기…');
+    expect(fake.menu()[2]!.label).toBe('새 버전 1.4.0 다운로드…');
   });
 
   it('트레이를 만들기 전에 새 버전을 찾아도 알림만 한다', async () => {
@@ -917,7 +917,7 @@ describe('startMain', () => {
       '창 열기',
       undefined,
       undefined,
-      '끝내기',
+      '종료',
     ]);
   });
 
@@ -928,7 +928,7 @@ describe('startMain', () => {
     expect(updates.state.stopped).toBe(1);
   });
 
-  it('기본 새 버전 확인은 GitHub 릴리스 목록을 net.fetch 로 묻는다', async () => {
+  it('기본 새 버전 확인은 GitHub 릴리스 목록을 net.fetch로 묻는다', async () => {
     const fake = await started({ updates: undefined });
     await vi.waitFor(() => expect(fake.fetch).toHaveBeenCalled());
     expect(fake.fetch).toHaveBeenCalledWith(
@@ -994,7 +994,7 @@ describe('startMain', () => {
     }
   });
 
-  it('끝낼 때: 백엔드가 정리하고 끝날 때까지 main 은 끝나지 않는다. 그 뒤 트레이를 치우고 끝난다', async () => {
+  it('끝낼 때: 백엔드가 정리하고 끝날 때까지 main은 끝나지 않는다. 그 뒤 트레이를 치우고 끝난다', async () => {
     const fake = await started();
     fake.appListeners['window-all-closed']!();
     expect(fake.log.at(-1)).toBe('quit');
@@ -1078,7 +1078,7 @@ describe('진입 파일 (main/main.ts)', () => {
     delete (process as { resourcesPath?: string }).resourcesPath;
   });
 
-  it('진짜 Electron 과 빌드 결과의 경로로 startMain 을 부른다', async () => {
+  it('진짜 Electron과 빌드 결과의 경로로 startMain을 부른다', async () => {
     const fake = fakeElectron();
     (process as { resourcesPath?: string }).resourcesPath =
       '/opt/app/resources';

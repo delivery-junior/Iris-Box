@@ -98,7 +98,7 @@ function Tabs({ initial }: { initial: 'a' | 'b' | 'c' | 'z' }) {
 }
 
 describe('SegmentedTabs', () => {
-  it('tablist / tab + aria-selected, 고른 탭만 Tab 으로 들어간다', () => {
+  it('tablist / tab + aria-selected, 고른 탭만 Tab으로 들어간다', () => {
     render(<Tabs initial="a" />);
     const list = screen.getByRole('tablist', { name: '구획' });
     expect(list.className).toBe('dj-tab-bar x');
@@ -115,13 +115,13 @@ describe('SegmentedTabs', () => {
   it('고칠 곳이 있는 탭은 점과 글자로 알린다', () => {
     render(<Tabs initial="a" />);
     const tab = screen.getByRole('tab', { name: /조건/ });
-    expect(tab.textContent).toBe('조건고칠 곳 있음');
+    expect(tab.textContent).toBe('조건수정할 항목 있음');
     expect(
       tab.querySelector('.dj-live.dj-live-bad')?.getAttribute('aria-hidden')
     ).toBe('true');
   });
 
-  it('누르거나 화살표 · Home · End 로 옮기고 포커스도 따라간다', () => {
+  it('누르거나 화살표 · Home · End로 옮기고 포커스도 따라간다', () => {
     render(<Tabs initial="a" />);
     const tabs = () => screen.getAllByRole('tab');
     fireEvent.click(tabs()[1] as HTMLElement);
@@ -150,7 +150,7 @@ describe('SegmentedTabs', () => {
 });
 
 describe('util', () => {
-  it('arrowTarget 은 위아래 화살표도 받는다', () => {
+  it('arrowTarget은 위아래 화살표도 받는다', () => {
     expect(arrowTarget('ArrowDown', 0, 3)).toBe(1);
     expect(arrowTarget('ArrowUp', 0, 3)).toBe(2);
     expect(arrowTarget('Enter', 0, 3)).toBeNull();

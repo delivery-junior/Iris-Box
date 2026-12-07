@@ -42,7 +42,7 @@ describe('ToggleSwitch', () => {
 });
 
 describe('Checkbox', () => {
-  it('진짜 checkbox 에 네모 모양만 입힌다', () => {
+  it('진짜 checkbox에 네모 모양만 입힌다', () => {
     const onChange = vi.fn();
     render(
       <Checkbox checked={false} onChange={onChange} className="x" name="role">
@@ -58,7 +58,7 @@ describe('Checkbox', () => {
 });
 
 describe('입력 칸', () => {
-  it('FIELD_INPUT · FIELD_SELECT 는 같은 dj-input 이다 (높이 36px)', () => {
+  it('FIELD_INPUT · FIELD_SELECT는 같은 dj-input이다 (높이 36px)', () => {
     expect(FIELD_INPUT).toBe('dj-input');
     expect(FIELD_SELECT).toBe('dj-input');
   });
@@ -87,12 +87,12 @@ describe('입력 칸', () => {
   });
 
   it('TextField: 아무것도 없으면 설명 연결도 없다, 이름표를 숨길 수 있다', () => {
-    render(<TextField label="찾기" hideLabel type="search" />);
-    const input = screen.getByRole('searchbox', { name: '찾기' });
+    render(<TextField label="검색" hideLabel type="search" />);
+    const input = screen.getByRole('searchbox', { name: '검색' });
     expect(input.hasAttribute('aria-describedby')).toBe(false);
     expect(input.hasAttribute('aria-invalid')).toBe(false);
     expect(input.className).toBe('dj-input');
-    expect(screen.getByText('찾기').className).toBe('dj-sr-only');
+    expect(screen.getByText('검색').className).toBe('dj-sr-only');
   });
 
   it('TextAreaField', () => {

@@ -38,7 +38,7 @@ export type SaveState = 'saved' | 'dirty' | 'saving' | 'failed';
 
 const SAVE_TEXT: Record<SaveState, string> = {
   saved: '저장됨',
-  dirty: '저장 전',
+  dirty: '저장 안 됨',
   saving: '저장 중',
   failed: '저장 실패',
 };

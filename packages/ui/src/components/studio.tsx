@@ -59,7 +59,7 @@ export function VariableChip({
       type="button"
       className="dj-chip"
       disabled={disabled}
-      aria-label={`${token} 넣기`}
+      aria-label={`${token} 삽입`}
       onClick={() => onInsert(token)}
     >
       {token}
@@ -83,14 +83,14 @@ const SIGN: Record<DiffLine['kind'], string> = {
 };
 const SPOKEN: Record<DiffLine['kind'], string> = {
   same: '',
-  add: '더한 줄: ',
-  del: '지운 줄: ',
+  add: '추가된 줄: ',
+  del: '삭제된 줄: ',
 };
 
 export function DiffView({
   lines,
   label,
-  emptyText = '바뀐 곳이 없습니다.',
+  emptyText = '변경된 내용이 없습니다.',
 }: {
   lines: readonly DiffLine[];
   /** 비교 이름 (예: 파일 경로) */
@@ -131,7 +131,7 @@ export function DiffView({
 
 export function HandEditedCard({
   file,
-  title = '이 코드는 GUI 로 읽을 수 없습니다',
+  title = '이 코드는 GUI로 읽을 수 없습니다',
   tag = '직접 수정됨',
   children,
   actions,
@@ -153,9 +153,9 @@ export function HandEditedCard({
         {title}
       </h3>
       <p className="dj-handedit-body">
-        <code>{file}</code> 를 직접 고치셨습니다.{' '}
+        <code>{file}</code>를 직접 수정했습니다.{' '}
         {children ??
-          'Studio 는 이 파일을 덮어쓰지 않습니다. 문구와 방별 설정은 여기서 계속 바꿀 수 있지만, 그대로 적용되는지는 고친 코드에 달려 있습니다.'}
+          'Studio는 이 파일을 덮어쓰지 않습니다. 문구와 방별 설정은 여기에서 계속 변경할 수 있지만, 그대로 적용되는지는 수정한 코드에 따라 달라집니다.'}
       </p>
       {actions ? <div className="dj-handedit-actions">{actions}</div> : null}
     </section>

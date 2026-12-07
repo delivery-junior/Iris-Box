@@ -11,7 +11,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { MAX_LINES } from '../../../src/renderer/studio/BotLogs.tsx';
 import type { FakeRpc } from './fake-rpc.ts';
 import { fakeStudio } from './fixtures.ts';
-import { deferred, renderStudio, toast } from './render.tsx';
+import { bodyButton, deferred, renderStudio, toast } from './render.tsx';
 
 afterEach(() => {
   cleanup();
@@ -33,7 +33,7 @@ describe('봇 로그', () => {
     const { rpc } = renderStudio('logs');
     expect(await screen.findByText('아직 로그가 없습니다.')).toBeTruthy();
     expect(
-      screen.getByText(/이 로그에는 대화 내용이 들어 있습니다/)
+      screen.getByText(/이 로그에는 대화 내용이 포함되어 있습니다/)
     ).toBeTruthy();
     await subscribed(rpc);
     act(() => {
@@ -61,15 +61,15 @@ describe('봇 로그', () => {
     fireEvent.click(screen.getByRole('radio', { name: '오류 출력만' }));
     expect(within(log).getAllByRole('listitem')).toHaveLength(1);
     fireEvent.click(screen.getByRole('radio', { name: '전체' }));
-    fireEvent.change(screen.getByRole('searchbox', { name: '로그에서 찾기' }), {
+    fireEvent.change(screen.getByRole('searchbox', { name: '로그 검색' }), {
       target: { value: 'connected' },
     });
     expect(within(log).getAllByRole('listitem')).toHaveLength(1);
-    fireEvent.change(screen.getByRole('searchbox', { name: '로그에서 찾기' }), {
+    fireEvent.change(screen.getByRole('searchbox', { name: '로그 검색' }), {
       target: { value: '없는 글' },
     });
-    expect(screen.getByText('찾는 글자가 든 줄이 없습니다.')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: '지우기' }));
+    expect(screen.getByText('검색어가 포함된 줄이 없습니다.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '비우기' }));
     expect(screen.getByText('아직 로그가 없습니다.')).toBeTruthy();
   });
 
@@ -92,7 +92,7 @@ describe('봇 로그', () => {
     await subscribed(rpc);
     act(() => rpc.emit('bot.log', { timeMs: 0, stream: 'stdout', line: 'a' }));
     expect(log.scrollTop).toBe(500);
-    fireEvent.click(screen.getByRole('switch', { name: '따라가기' }));
+    fireEvent.click(screen.getByRole('switch', { name: '자동 스크롤' }));
     log.scrollTop = 10;
     await subscribed(rpc);
     act(() => rpc.emit('bot.log', { timeMs: 0, stream: 'stdout', line: 'b' }));
@@ -111,7 +111,7 @@ describe('봇 로그', () => {
     const items = screen.getByRole('log').querySelectorAll('li');
     expect(items).toHaveLength(MAX_LINES);
     expect(items[0]?.textContent).toContain('줄 3');
-    expect(screen.getByText('최근 5,000줄까지 보여 줍니다.')).toBeTruthy();
+    expect(screen.getByText('최근 5,000줄까지 표시합니다.')).toBeTruthy();
     // 5,000개 li 를 실제로 그리는 것이 이 시험의 목적이라 무겁다. 로컬 0.4초,
     // 커버리지 계측과 병렬 실행이 겹친 CI 에서 5초를 넘긴 적이 있어 이 시험만 한도를 따로 둔다.
   }, 20_000);
@@ -163,7 +163,7 @@ describe('봇 로그', () => {
     expect(
       within(rows[0] as HTMLElement).getAllByRole('cell')[0]?.textContent
     ).toMatch(/^\d\d:\d\d:\d\d$/);
-    fireEvent.click(screen.getByRole('button', { name: '지우기' }));
+    fireEvent.click(screen.getByRole('button', { name: '비우기' }));
     expect(screen.getByText(/아직 실행 기록이 없습니다/)).toBeTruthy();
   });
 
@@ -180,21 +180,21 @@ describe('봇 로그', () => {
 });
 
 describe('봇 상태', () => {
-  it('꺼져 있고 로그가 없으면 "봇이 꺼져 있습니다" + 봇 시작 (실패하면 토스트)', async () => {
+  it('꺼져 있고 로그가 없으면 "봇이 중지되어 있습니다" + 봇 시작 (실패하면 토스트)', async () => {
     let fail = true;
     const rpc = fakeStudio({
       'bot.status': () => ({ state: 'stopped', restartPending: false }),
       'bot.start': () => {
-        if (fail) throw new Error('npm 을 찾지 못했습니다.');
+        if (fail) throw new Error('npm을 찾지 못했습니다.');
         return { state: 'starting', restartPending: false };
       },
     });
     renderStudio('logs', rpc);
-    expect(await screen.findByText('봇이 꺼져 있습니다')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: '봇 시작' }));
+    expect(await screen.findByText('봇이 중지되어 있습니다')).toBeTruthy();
+    fireEvent.click(bodyButton('봇 시작'));
     await toast('봇을 시작하지 못했습니다');
     fail = false;
-    fireEvent.click(screen.getByRole('button', { name: '봇 시작' }));
+    fireEvent.click(bodyButton('봇 시작'));
     expect(await screen.findByText('아직 로그가 없습니다.')).toBeTruthy();
     expect(rpc.paramsOf('bot.start')).toHaveLength(2);
   });
@@ -204,7 +204,7 @@ describe('봇 상태', () => {
       'bot.status': () => ({ state: 'stopped', restartPending: false }),
     });
     renderStudio('logs', rpc);
-    await screen.findByText('봇이 꺼져 있습니다');
+    await screen.findByText('봇이 중지되어 있습니다');
     await subscribed(rpc);
     act(() =>
       rpc.emit('bot.log', { timeMs: 0, stream: 'stdout', line: '끝냈습니다' })
@@ -212,7 +212,7 @@ describe('봇 상태', () => {
     expect(screen.getByRole('log').textContent).toContain('끝냈습니다');
   });
 
-  it('멈췄으면 bad "멈춤 (종료 코드 1)" + 마지막 오류 + 다시 시작', async () => {
+  it('멈췄으면 bad "비정상 종료 (종료 코드 1)" + 마지막 오류 + 다시 시작', async () => {
     const wait = deferred<{ state: 'running'; restartPending: boolean }>();
     const rpc = fakeStudio({
       'bot.status': () => ({
@@ -225,7 +225,7 @@ describe('봇 상태', () => {
     });
     renderStudio('logs', rpc);
     const alert = await screen.findByRole('alert');
-    expect(within(alert).getByText('멈춤 (종료 코드 1)').className).toBe(
+    expect(within(alert).getByText('비정상 종료 (종료 코드 1)').className).toBe(
       'dj-tag dj-tag-bad'
     );
     expect(alert.textContent).toContain('Error: boom');
@@ -243,7 +243,7 @@ describe('봇 상태', () => {
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
-  it('종료 코드 · 마지막 오류가 없으면 "멈춤" 만', async () => {
+  it('종료 코드 · 마지막 오류가 없으면 "비정상 종료"만', async () => {
     const rpc = fakeStudio({
       'bot.status': () => ({
         state: 'crashed',
@@ -253,7 +253,7 @@ describe('봇 상태', () => {
     });
     renderStudio('logs', rpc);
     expect(
-      within(await screen.findByRole('alert')).getByText('멈춤')
+      within(await screen.findByRole('alert')).getByText('비정상 종료')
     ).toBeTruthy();
   });
 

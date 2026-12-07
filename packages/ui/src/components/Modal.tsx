@@ -194,7 +194,7 @@ export function useUnsavedCloseGuard(
     <Modal
       open={asking}
       onClose={() => setAsking(false)}
-      title={text.title ?? '저장하지 않은 변경이 있습니다'}
+      title={text.title ?? '저장하지 않은 변경 사항이 있습니다'}
       size="sm"
       initialFocusRef={keepRef}
       footer={
@@ -205,7 +205,7 @@ export function useUnsavedCloseGuard(
             className="dj-btn dj-btn-line"
             onClick={() => setAsking(false)}
           >
-            {text.cancelLabel ?? '계속 고치기'}
+            {text.cancelLabel ?? '계속 편집'}
           </button>
           <button
             type="button"
@@ -221,7 +221,7 @@ export function useUnsavedCloseGuard(
       }
     >
       <p className="dj-note">
-        {text.message ?? '지금 닫으면 바꾼 내용이 사라집니다.'}
+        {text.message ?? '지금 닫으면 변경한 내용이 사라집니다.'}
       </p>
     </Modal>
   );
@@ -264,7 +264,7 @@ export function ModalSaveFooter({
         data-error={error || undefined}
         aria-live="polite"
       >
-        {status ?? (dirty ? '저장하지 않은 변경 있음' : '바뀐 내용 없음')}
+        {status ?? (dirty ? '저장하지 않은 변경 사항 있음' : '변경 사항 없음')}
       </span>
       <span className="dj-savebar-actions">
         {onCancel ? (

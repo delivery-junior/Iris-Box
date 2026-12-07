@@ -59,7 +59,7 @@ const section = (name: string) => screen.getByRole('region', { name });
 describe('설정', () => {
   it('테마: 시스템 · 밝게 · 어둡게, 고르면 알린다', async () => {
     const { onTheme } = settings();
-    const group = screen.getByRole('radiogroup', { name: '테마 고르기' });
+    const group = screen.getByRole('radiogroup', { name: '테마 선택' });
     const radios = within(group).getAllByRole('radio');
     expect(radios.map((r) => r.textContent)).toEqual([
       '시스템',
@@ -78,15 +78,15 @@ describe('설정', () => {
       'vm'
     );
     const driver = section('실행 방식');
-    expect(within(driver).getByText('쓸 수 있음').className).toBe(
+    expect(within(driver).getByText('사용 가능').className).toBe(
       'dj-tag dj-tag-good'
     );
-    expect(within(driver).getByText('쓸 수 없음').className).toBe(
+    expect(within(driver).getByText('사용 불가').className).toBe(
       'dj-tag dj-tag-bad'
     );
     expect(
       within(driver).getByRole('table', {
-        name: '운영체제와 실행 방식별 확인 현황',
+        name: '운영체제·실행 방식별 확인 현황',
       })
     ).toBeTruthy();
     fireEvent.click(within(driver).getByRole('button', { name: '다시 점검' }));
@@ -98,7 +98,7 @@ describe('설정', () => {
       'runtime.probe': () => ({ selected: null, probes: [] }),
     });
     expect((await screen.findByTestId('driver-selected')).textContent).toBe(
-      '쓸 수 있는 방식이 없습니다'
+      '사용 가능한 방식이 없습니다'
     );
     first.view.unmount();
     settings({
@@ -111,11 +111,11 @@ describe('설정', () => {
     );
   });
 
-  it('비밀값 보호 수준: main 이 알려 준 그대로 (주황 없음)', () => {
+  it('비밀값 보호 수준: main이 알려 준 그대로 (주황 없음)', () => {
     const cases = [
       ['os', '운영체제 키체인', 'dj-tag dj-tag-good'],
-      ['weak', '파일 권한만', 'dj-tag dj-tag-warn'],
-      ['unavailable', '저장할 수 없음', 'dj-tag dj-tag-bad'],
+      ['weak', '파일 권한', 'dj-tag dj-tag-warn'],
+      ['unavailable', '저장 불가', 'dj-tag dj-tag-bad'],
     ] as const;
     for (const [level, text, className] of cases) {
       const { view } = settings({}, { secretProtection: level });
@@ -125,17 +125,19 @@ describe('설정', () => {
       view.unmount();
     }
     settings({}, { secretProtection: undefined });
-    expect(screen.getByText('앱 밖에서 열려 알 수 없습니다.')).toBeTruthy();
+    expect(
+      screen.getByText('앱 외부에서 열려 있어 확인할 수 없습니다.')
+    ).toBeTruthy();
   });
 
   it('편집기: 찾은 것 중 고르면 저장해 둔다, 없으면 안내, 읽지 못하면 오류', async () => {
     const { store } = settings();
     const group = await screen.findByRole('radiogroup', {
-      name: '편집기 고르기',
+      name: '편집기 선택',
     });
     const radios = within(group).getAllByRole('radio');
     expect(radios.map((r) => r.textContent)).toEqual([
-      '자동 (찾은 순서대로)',
+      '자동 (감지된 순서대로)',
       'Visual Studio Codevscode',
       'Zedzed',
     ]);
@@ -145,7 +147,7 @@ describe('설정', () => {
     cleanup();
 
     settings({ 'app.editors': () => ({ editors: [] }) });
-    expect(await screen.findByText(/찾은 편집기가 없습니다/)).toBeTruthy();
+    expect(await screen.findByText(/감지된 편집기가 없습니다/)).toBeTruthy();
     cleanup();
     settings({
       'app.editors': () => {
@@ -157,7 +159,7 @@ describe('설정', () => {
     );
   });
 
-  it('봇 실행: 기본은 앱에 든 Node, 찾은 Node.js 를 보여 주고 고르면 백엔드에 알린다', async () => {
+  it('봇 실행: 기본은 내장 Node, 감지된 Node.js를 보여 주고 고르면 백엔드에 알린다', async () => {
     const { client } = settings({
       'bot.setRunner': ({ runner }) => ({
         selected: runner,
@@ -169,11 +171,11 @@ describe('설정', () => {
       }),
     });
     const group = await screen.findByRole('radiogroup', {
-      name: '실행할 Node 고르기',
+      name: '사용할 Node 선택',
     });
     expect(
       within(group).getByRole('radio', { checked: true }).textContent
-    ).toBe('앱에 든 Node');
+    ).toBe('내장 Node');
     expect(screen.getByTestId('runner-found').textContent).toBe(
       'v24.1.0 · /usr/local/bin/node'
     );
@@ -208,9 +210,9 @@ describe('설정', () => {
       },
     });
     const group = await screen.findByRole('radiogroup', {
-      name: '실행할 Node 고르기',
+      name: '사용할 Node 선택',
     });
-    expect(screen.getByText(/22.12 보다 낮아 쓸 수 없습니다/)).toBeTruthy();
+    expect(screen.getByText(/22.12보다 낮아 사용할 수 없습니다/)).toBeTruthy();
     fireEvent.click(
       within(group).getByRole('radio', { name: '이 컴퓨터의 Node.js' })
     );
@@ -219,12 +221,12 @@ describe('설정', () => {
     ).toBeTruthy();
     expect(
       within(group).getByRole('radio', { checked: true }).textContent
-    ).toBe('앱에 든 Node');
+    ).toBe('내장 Node');
     cleanup();
 
     settings({ 'bot.runner': () => ({ selected: 'bundled' }) });
     expect((await screen.findByTestId('runner-found')).textContent).toBe(
-      '찾지 못함'
+      '찾을 수 없음'
     );
     cleanup();
 
@@ -248,7 +250,7 @@ describe('설정', () => {
       />
     );
     const group = await screen.findByRole('radiogroup', {
-      name: '편집기 고르기',
+      name: '편집기 선택',
     });
     expect(
       within(group).getByRole('radio', { checked: true }).textContent
@@ -271,7 +273,7 @@ describe('설정', () => {
       />
     );
     expect(within(section('정보')).getByText('—')).toBeTruthy();
-    expect(screen.getByText(/앱 안에서만 백엔드와 연결됩니다/)).toBeTruthy();
+    expect(screen.getByText(/앱에서 열어야 백엔드에 연결됩니다/)).toBeTruthy();
   });
 });
 
@@ -280,12 +282,12 @@ describe('설정 — 연결 (Iris 프로필)', () => {
     const first = settings();
     const conn = section('연결');
     expect(await within(conn).findByText('127.0.0.1:3000')).toBeTruthy();
-    expect(within(conn).getByText('인증서 다름').className).toBe(
+    expect(within(conn).getByText('인증서 불일치').className).toBe(
       'dj-tag dj-tag-bad'
     );
     first.view.unmount();
     settings({ 'iris.connections': () => ({ connections: [] }) });
-    expect(await screen.findByText(/저장한 연결이 없습니다/)).toBeTruthy();
+    expect(await screen.findByText(/저장된 연결이 없습니다/)).toBeTruthy();
     cleanup();
     settings({
       'iris.connections': () => {
@@ -308,8 +310,8 @@ describe('설정 — 연결 (Iris 프로필)', () => {
         },
       }),
     });
-    fireEvent.click(screen.getByRole('button', { name: '연결 더하기' }));
-    const dialog = await screen.findByRole('dialog', { name: '연결 더하기' });
+    fireEvent.click(screen.getByRole('button', { name: '연결 추가' }));
+    const dialog = await screen.findByRole('dialog', { name: '연결 추가' });
     const token = within(dialog).getByLabelText('토큰') as HTMLInputElement;
     expect(token.type).toBe('password');
     expect(token.autocomplete).toBe('off');
@@ -334,28 +336,28 @@ describe('설정 — 연결 (Iris 프로필)', () => {
     }
   });
 
-  it('토큰 바꾸기: 주소는 짐작해 채우지 않는다(https 를 http 로 낮추지 않게), 토큰은 비워 두면 그대로', async () => {
+  it('토큰 바꾸기: 주소는 짐작해 채우지 않는다(https를 http로 낮추지 않게), 토큰은 비워 두면 그대로', async () => {
     const { client } = settings({
       'iris.saveConnection': () => ({ saved: true }),
     });
     const conn = section('연결');
     const [, far] = await within(conn).findAllByRole('button', {
-      name: '토큰 바꾸기',
+      name: '토큰 변경',
     });
     fireEvent.click(far as HTMLElement);
     const dialog = await screen.findByRole('dialog', {
-      name: '연결 고치기 — 사무실',
+      name: '연결 수정 — 사무실',
     });
     expect(
       (within(dialog).getByLabelText('이름') as HTMLInputElement).value
     ).toBe('사무실');
     const url = within(dialog).getByLabelText('주소') as HTMLInputElement;
     expect(url.value).toBe('');
-    expect(dialog.textContent).toContain('지금: iris.example.test:3443');
+    expect(dialog.textContent).toContain('현재: iris.example.test:3443');
     expect(
       (within(dialog).getByLabelText('토큰') as HTMLInputElement).value
     ).toBe('');
-    expect(dialog.textContent).toContain('저장됨 — 바꿀 때만 입력합니다');
+    expect(dialog.textContent).toContain('저장됨. 변경할 때만 입력하세요');
     fireEvent.change(url, {
       target: { value: 'https://iris.example.test:3443' },
     });
@@ -373,7 +375,7 @@ describe('설정 — 연결 (Iris 프로필)', () => {
 
   it('취소하면 닫는다', async () => {
     settings();
-    fireEvent.click(screen.getByRole('button', { name: '연결 더하기' }));
+    fireEvent.click(screen.getByRole('button', { name: '연결 추가' }));
     const dialog = await screen.findByRole('dialog');
     fireEvent.click(within(dialog).getByRole('button', { name: '취소' }));
     expect(screen.queryByRole('dialog')).toBeNull();
@@ -409,16 +411,16 @@ describe('연결 입력 칸', () => {
   it('비었거나 이상한 값은 칸 바로 아래에 알리고 부르지 않는다', () => {
     const { client, fill } = form({});
     save();
-    expect(screen.getByText('이름을 넣어 주세요.')).toBeTruthy();
-    expect(screen.getByText('주소를 넣어 주세요.')).toBeTruthy();
-    expect(screen.getByText('토큰을 넣어 주세요.')).toBeTruthy();
+    expect(screen.getByText('이름을 입력해 주세요.')).toBeTruthy();
+    expect(screen.getByText('주소를 입력해 주세요.')).toBeTruthy();
+    expect(screen.getByText('토큰을 입력해 주세요.')).toBeTruthy();
     expect(screen.getByLabelText('이름').getAttribute('aria-invalid')).toBe(
       'true'
     );
     fill('a', 'ftp://x', 't');
     save();
     expect(
-      screen.getByText('주소는 http:// 나 https:// 로 시작해야 합니다.')
+      screen.getByText('주소는 http:// 또는 https://로 시작해야 합니다.')
     ).toBeTruthy();
     expect(client.count('iris.saveConnection')).toBe(0);
   });
@@ -440,11 +442,9 @@ describe('연결 입력 칸', () => {
     );
     // 포커스는 모달이 열린 뒤의 effect 가 옮긴다 — 느린 실행기에서도 기다려서 본다 (Node 26 CI 에서 한 번 먼저 읽어 실패)
     await waitFor(() =>
-      expect(document.activeElement?.textContent).toBe('저장하지 않기')
+      expect(document.activeElement?.textContent).toBe('저장 안 함')
     );
-    fireEvent.click(
-      within(dialog).getByRole('button', { name: '저장하지 않기' })
-    );
+    fireEvent.click(within(dialog).getByRole('button', { name: '저장 안 함' }));
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(onSaved).not.toHaveBeenCalled();
     save();
@@ -531,16 +531,18 @@ describe('설정 — 오픈 소스 라이선스', () => {
     expect(
       await screen.findByRole('heading', { name: '오픈 소스 라이선스' })
     ).toBeTruthy();
-    const bundled = screen.getByRole('table', { name: '앱에 든 npm 패키지' });
+    const bundled = screen.getByRole('table', {
+      name: '앱에 포함된 npm 패키지',
+    });
     expect(within(bundled).getAllByRole('row')).toHaveLength(
       BUNDLED_PACKAGES.length + 1
     );
     expect(within(bundled).getAllByText('react').length).toBeGreaterThan(0);
     expect(screen.getByText(/LICENSES\.chromium\.html/)).toBeTruthy();
-    const fonts = screen.getByRole('table', { name: '앱에 든 글꼴' });
+    const fonts = screen.getByRole('table', { name: '앱에 포함된 글꼴' });
     expect(within(fonts).getAllByText('OFL-1.1')).toHaveLength(2);
     const downloaded = await screen.findByRole('table', {
-      name: '내려받는 것',
+      name: '다운로드하는 파일',
     });
     expect(within(downloaded).getByText('scrcpy')).toBeTruthy();
     expect(within(downloaded).getByText('GPL-2.0-only')).toBeTruthy();
@@ -548,7 +550,7 @@ describe('설정 — 오픈 소스 라이선스', () => {
       within(downloaded).getByText('안드로이드 이미지 (redroid)')
     ).toBeTruthy();
     const parts = screen.getByRole('table', {
-      name: 'scrcpy 묶음에 함께 든 구성 요소',
+      name: 'scrcpy 묶음에 포함된 구성 요소',
     });
     for (const name of [
       'adb (Android SDK Platform-Tools)',
@@ -558,7 +560,7 @@ describe('설정 — 오픈 소스 라이선스', () => {
     ]) {
       expect(within(parts).getByText(name)).toBeTruthy();
     }
-    fireEvent.click(screen.getByRole('button', { name: '설정으로' }));
+    fireEvent.click(screen.getByRole('button', { name: '설정으로 돌아가기' }));
     expect(await screen.findByRole('heading', { name: '설정' })).toBeTruthy();
   });
 
@@ -585,7 +587,9 @@ describe('설정 — 오픈 소스 라이선스', () => {
     fireEvent.click(screen.getByRole('button', { name: '보기' }));
     await screen.findByRole('heading', { name: '오픈 소스 라이선스' });
     expect(document.querySelector('[aria-busy="true"]')).toBeTruthy();
-    expect(screen.queryByRole('table', { name: '내려받는 것' })).toBeNull();
+    expect(
+      screen.queryByRole('table', { name: '다운로드하는 파일' })
+    ).toBeNull();
     first.unmount();
     fail = true;
     render(

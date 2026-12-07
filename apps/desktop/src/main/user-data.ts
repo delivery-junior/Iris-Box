@@ -103,12 +103,13 @@ function busyReason(old: string, fs: UserDataFs): string | undefined {
       host !== fs.hostname() ||
       fs.isAlive(Number(pid))
     ) {
-      return '다른 Iris-Box 가 그 폴더로 떠 있어서';
+      return '다른 Iris-Box가 해당 폴더를 사용 중이어서';
     }
   }
   // vm 드라이버의 QEMU 는 앱과 떨어져 돈다(detached). 그 폴더의 소켓·디스크를 쓰고 있으면 옮기지 않는다
   const qemu = Number(fs.readFile(join(old, 'vm', 'qemu.pid'))?.trim());
-  if (qemu > 0 && fs.isAlive(qemu)) return '그 폴더의 VM(QEMU)이 켜져 있어서';
+  if (qemu > 0 && fs.isAlive(qemu))
+    return '해당 폴더의 VM(QEMU)이 실행 중이어서';
   return undefined;
 }
 
@@ -136,14 +137,14 @@ export function chooseUserData(
   if (fs.exists(next)) {
     return {
       dir: next,
-      note: `옛 설정 폴더와 새 설정 폴더가 둘 다 있어 새 폴더를 씁니다. 옛 폴더는 건드리지 않았습니다: ${old}`,
+      note: `이전 설정 폴더와 새 설정 폴더가 모두 있어 새 폴더를 사용합니다. 이전 폴더는 변경하지 않았습니다: ${old}`,
     };
   }
   const busy = busyReason(old, fs);
   if (busy !== undefined) {
     return {
       dir: old,
-      note: `${busy} 옛 설정 폴더를 옮기지 않았습니다. 이번에는 옛 폴더를 쓰고 다음 실행에 다시 옮겨 봅니다: ${old}`,
+      note: `${busy} 이전 설정 폴더를 옮기지 않았습니다. 이번 실행에는 이전 폴더를 사용하고, 다음 실행 때 다시 시도합니다: ${old}`,
     };
   }
   try {
@@ -154,7 +155,7 @@ export function chooseUserData(
     const code = (error as NodeJS.ErrnoException).code ?? 'unknown';
     return {
       dir: old,
-      note: `옛 설정 폴더를 옮기지 못했습니다(${code}). 아무것도 지우지 않았고, 이번에는 옛 폴더를 쓰고 다음 실행에 다시 옮겨 봅니다: ${old}`,
+      note: `이전 설정 폴더를 옮기지 못했습니다(${code}). 삭제한 것은 없으며, 이번 실행에는 이전 폴더를 사용하고 다음 실행 때 다시 시도합니다: ${old}`,
     };
   }
   removeIfEmpty(dirname(old), fs);

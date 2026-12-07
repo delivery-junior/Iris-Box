@@ -94,7 +94,7 @@ const STATE_TAG: Record<
   managed: { tone: 'good', text: '정상' },
   stale: { tone: 'neutral', text: '다시 만들기 필요' },
   modified: { tone: 'warn', text: '직접 수정됨' },
-  invalid: { tone: 'bad', text: '고칠 곳 1' },
+  invalid: { tone: 'bad', text: '수정 필요 1' },
   code: { tone: 'neutral', text: '코드' },
 };
 
@@ -130,7 +130,7 @@ const INITIAL_TOASTS: ToastItem[] = [
     id: 'b',
     tone: 'warn',
     title: '코드 3개를 만들었습니다',
-    message: '1개는 직접 수정되어 건너뛰었습니다.',
+    message: '1개는 직접 수정된 파일이라 건너뛰었습니다.',
     duration: 0,
   },
 ];
@@ -206,7 +206,7 @@ export function Gallery({
           <TabHeader
             title="기능"
             badges={<Tag>기능 5개</Tag>}
-            description="클릭으로 만든 기능과 코드로 쓴 기능을 함께 보여 줍니다."
+            description="화면에서 만든 기능과 코드로 작성한 기능을 함께 표시합니다."
             actions={
               <>
                 <TabHeaderRefreshButton onClick={() => undefined} />
@@ -222,7 +222,7 @@ export function Gallery({
               <p className="dj-inline dj-note">
                 <Tag tone="warn">적용 필요</Tag>
                 <span>
-                  코드를 다시 만들고 봇을 다시 시작해야 반영되는 변경이 2개
+                  코드를 다시 만들고 봇을 다시 시작해야 적용되는 변경 사항이 2개
                   있습니다.
                 </span>
               </p>
@@ -284,7 +284,7 @@ export function Gallery({
           <div className="dj-split">
             <SettingSection
               title="연결"
-              description="이 컴퓨터 안의 Iris-EX 에 연결합니다."
+              description="이 컴퓨터 안의 Iris-EX에 연결합니다."
               meta={
                 <SaveStateTag
                   state="saved"
@@ -366,22 +366,22 @@ export function Gallery({
                   onChange={setMatch}
                   options={[
                     { value: 'exact', label: '모든 방', count: 12 },
-                    { value: 'some', label: '고른 방만', count: 3 },
+                    { value: 'some', label: '선택한 방만', count: 3 },
                     { value: 'none', label: '끔' },
                   ]}
                 />
               </SettingRow>
-              <SettingRow title="방 찾기" layout="block">
+              <SettingRow title="방 검색" layout="block">
                 <SettingSearchInput
                   value={query}
                   onChange={setQuery}
                   placeholder="방 이름"
-                  label="방 찾기"
+                  label="방 검색"
                 />
               </SettingRow>
-              <SettingRow title="시험 방" layout="block">
+              <SettingRow title="테스트 방" layout="block">
                 <SettingChoiceList
-                  label="시험 방"
+                  label="테스트 방"
                   value={room}
                   onChange={setRoom}
                   options={[
@@ -504,7 +504,7 @@ export function Gallery({
                       <Button
                         size="sm"
                         className="dj-btn-icon"
-                        aria-label="블록 지우기"
+                        aria-label="블록 삭제"
                       >
                         ×
                       </Button>
@@ -569,7 +569,7 @@ export function Gallery({
             onCancel={guard.requestClose}
             status={
               dirty
-                ? '구조가 바뀌었습니다 — 저장 뒤 "적용"이 필요합니다'
+                ? '구조가 변경되었습니다. 저장한 뒤 "적용"을 눌러야 합니다.'
                 : undefined
             }
           />
@@ -623,7 +623,7 @@ export function Gallery({
         }
       >
         <p className="dj-note">
-          직접 고친 내용은 사라지고 Studio 가 만든 코드로 돌아갑니다.
+          직접 고친 내용은 사라지고 Studio가 만든 코드로 돌아갑니다.
         </p>
       </Modal>
 

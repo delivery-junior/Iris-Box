@@ -91,7 +91,7 @@ Dependabot alert #3–#23, #29(tar, 대부분 high)가 여기에 해당하고, *
 - **Windows 의 vm 제어 채널**: Node 는 Windows 에서 유닉스 소켓에 붙지 못해, vm 방식은 QEMU 의 QMP·게스트 에이전트를 인증 없는
   `127.0.0.1` TCP 포트(기본 47610·47611)로 엽니다. 같은 PC 의 다른 Windows 계정이나 그 계정의 프로그램도 그 포트로 VM 에 명령을 보낼 수
   있습니다(QMP 는 VM 을 끄고 디스크를 다루는 등 거의 모든 일을 합니다). 그래서 기본은 꺼짐이고, 사용자가 위험 설명을 읽고 직접 켜야 합니다 —
-  앱: 처음 설정의 점검 단계나 설정 → 실행 방식의 "제어 채널" 칸에서 "이 PC 는 나 혼자 씁니다 — 제어 채널 켜기" 체크, CLI: `iris-box init --tcp-control`
+  앱: 초기 설정의 점검 단계나 설정 → 실행 방식의 "제어 채널" 칸에서 "이 PC는 나 혼자 사용합니다 — 제어 채널 켜기" 체크, CLI: `iris-box init --tcp-control`
   (끄기 `--no-tcp-control`). 둘 다 설정 파일의 `IRIS_BOX_VM_TCP_CONTROL=1` 로 남습니다(앱은 앱의 설정 폴더 `%APPDATA%\Iris-Box` — rc.2 까지는 `%APPDATA%\@iris-box\desktop`, 코드에서 정한 위치로 Windows 실기 미확인 — CLI 는 `~/.iris-box`).
   vm 이 켜져 있는 동안에는 끄기를 거절합니다(끈 채널로는 그 VM 을 다루지 못합니다). 허용 없이 쓰는 방법(QEMU 의 TLS-PSK 채널, 이름 있는 파이프)은
   아직 실제 Windows 에서 확인하지 못해 넣지 않았습니다.

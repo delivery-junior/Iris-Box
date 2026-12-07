@@ -49,7 +49,7 @@ describe('검토 반영', () => {
     ).toContain('hello');
   });
 
-  it('목록을 읽기 전에는 "기능 만들기" 가 꺼져 있다', async () => {
+  it('목록을 읽기 전에는 "기능 만들기"가 꺼져 있다', async () => {
     const wait = deferred<{ features: typeof featureRows }>();
     renderStudio(
       'features',
@@ -63,7 +63,7 @@ describe('검토 반영', () => {
     expect(create.disabled).toBe(false);
   });
 
-  it('"코드 만들기" 가 기다리던 다시 시작을 지우지 않고, "적용" 은 그것까지 반영해 봇을 다시 시작한다', async () => {
+  it('"코드 만들기"가 기다리던 다시 시작을 지우지 않고, "적용"은 그것까지 반영해 봇을 다시 시작한다', async () => {
     const managedOnly = featureRows.filter((row) => row.managed === 'managed');
     let restartRequired = true;
     const rpc = fakeStudio({
@@ -94,7 +94,7 @@ describe('검토 반영', () => {
     expect(rpc.paramsOf('bot.restart')).toHaveLength(1);
   });
 
-  it('봇이 알려 준 "다시 시작 필요" 도 적용 때 반영한다', async () => {
+  it('봇이 알려 준 "다시 시작 필요"도 적용 때 반영한다', async () => {
     const managedOnly = featureRows.filter((row) => row.managed === 'managed');
     const rpc = fakeStudio({
       'studio.features': () => ({ features: managedOnly }),
@@ -121,7 +121,7 @@ describe('검토 반영', () => {
     await act(async () =>
       first.resolve({ state: 'stopped', restartPending: false })
     );
-    expect(screen.queryByText('봇이 꺼져 있습니다')).toBeNull();
+    expect(screen.queryByText('봇이 중지되어 있습니다')).toBeNull();
   });
 
   it('직접 고친 기능에 저장하지 않은 변경이 있으면 되돌리기 · 넘기기를 막는다', async () => {
@@ -155,7 +155,7 @@ describe('검토 반영', () => {
     ).toBeTruthy();
   });
 
-  it('다른 방으로 보내기: 목록에 없는 방 ID 를 직접 넣는다 (숫자만)', async () => {
+  it('다른 방으로 보내기: 목록에 없는 방 ID를 직접 넣는다 (숫자만)', async () => {
     const { rpc } = await openEditor('인사');
     const p = tab('동작');
     fireEvent.change(p.getByLabelText('추가할 동작'), {
@@ -163,8 +163,8 @@ describe('검토 반영', () => {
     });
     fireEvent.click(p.getByRole('button', { name: '+ 동작 추가' }));
     const panel = within(screen.getByRole('tabpanel'));
-    segment(panel, '보낼 곳', '고른 방');
-    fireEvent.change(panel.getByLabelText('방 ID 직접 넣기'), {
+    segment(panel, '보낼 방', '선택한 방');
+    fireEvent.change(panel.getByLabelText('방 ID 직접 입력'), {
       target: { value: '12x34' },
     });
     expect((panel.getByLabelText('방') as HTMLSelectElement).value).toBe(

@@ -1,7 +1,7 @@
 // 끝에서 끝 — 앱의 길 그대로 "간단한 봇을 만들어 돌려 보기"를 네트워크 없이 확인한다.
 //   진짜 묶음(build/studio-packages.mjs 가 studio-core · studio-runtime 을 npm pack)을 resources/studio-packages 에 두고
 //   → backendOptions 로 조립한 백엔드에 studio.createProject(folder) → 기능 "!핑 → 퐁" 저장 → 코드 만들기
-//   → 봇 시작(bot.start: 빌드 → 실행, 앱에 든 Node 와 같은 bundledNode 실행기) → running → 샌드박스에 "!핑" → 보내려 한 글 "퐁".
+//   → 봇 시작(bot.start: 빌드 → 실행, 내장 Node 와 같은 bundledNode 실행기) → running → 샌드박스에 "!핑" → 보내려 한 글 "퐁".
 //
 // 네트워크를 쓰지 않으려고 설치(npm install) 단계 대신 node_modules 를 직접 채운다: vendor/ 의 묶음은 tar 로 풀고,
 // 나머지(node-iris, dotenv, typebox …)는 저장소의 node_modules 를 가리키는 링크다. 프로젝트의 TypeScript 는 5.9 인데
@@ -179,7 +179,7 @@ function fillNodeModules(project: string): void {
 describe.skipIf(process.platform === 'win32')(
   '끝에서 끝: 앱으로 봇 만들기 → 기능 → 시작 → 샌드박스',
   () => {
-    it('묶음으로 만든 프로젝트가 빌드되고 떠서, "!핑" 에 "퐁" 을 보내려 한다 (실제로는 보내지 않는다)', async () => {
+    it('묶음으로 만든 프로젝트가 빌드되고 떠서, "!핑"에 "퐁"을 보내려 한다 (실제로는 보내지 않는다)', async () => {
       // 묶음은 각 패키지의 dist 로 만든다 — 이 시험만 돌려도 되게 먼저 빌드한다 (최신이면 곧 끝난다)
       run(
         process.execPath,
@@ -234,7 +234,7 @@ describe.skipIf(process.platform === 'win32')(
       const saved = await call<{ connection: { profileId: string } }>(
         'iris.saveConnection',
         {
-          name: '시험',
+          name: '테스트',
           url: 'http://127.0.0.1:1',
           token: 'tok-e2e-0123456789abcdef',
         }
@@ -288,7 +288,7 @@ describe.skipIf(process.platform === 'win32')(
         projectId,
         input: {
           roomId: ROOM,
-          roomName: '시험 방',
+          roomName: '테스트 방',
           senderId: '1',
           senderName: '나',
           senderRole: 'NORMAL',

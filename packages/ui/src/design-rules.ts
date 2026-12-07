@@ -20,22 +20,21 @@ export type RuleId = (typeof RULE_IDS)[number];
 
 /** 규칙마다 한 줄 설명 (검사 결과에 함께 나온다) */
 export const RULE_TEXT: Record<RuleId, string> = {
-  'raw-color':
-    '색 값을 직접 쓰지 않습니다. tokens.css 의 var(--app-…) 를 씁니다',
+  'raw-color': '색 값을 직접 쓰지 않습니다. tokens.css의 var(--app-…)를 씁니다',
   'inline-style':
-    'style={{…}} 에 색·글꼴·모서리·그림자를 넣지 않습니다. dj-* 클래스를 씁니다',
+    'style={{…}}에 색·글꼴·모서리·그림자를 넣지 않습니다. dj-* 클래스를 씁니다',
   radius:
     '모서리는 각지게(0). 둥근 것은 상태 점(.dj-live)의 999px 하나뿐입니다',
   'box-shadow':
     '그림자 대신 1px 헤어라인을 씁니다 (허용: 입력 칸 포커스 테두리, 지금 위치 막대)',
-  'unknown-token': '토큰에 없는 var(--…) 입니다',
+  'unknown-token': '토큰에 없는 var(--…)입니다',
   'accent-status':
-    '주황(--app-accent)은 상태색이 아닙니다. 상태는 good / warn / bad 뿐입니다',
+    '주황(--app-accent)은 상태색이 아닙니다. 상태는 good / warn / bad뿐입니다',
   'raw-font':
-    '글꼴은 var(--font-sans) / var(--font-mono) 로만 씁니다 (@font-face 밖)',
+    '글꼴은 var(--font-sans) / var(--font-mono)로만 씁니다 (@font-face 밖)',
   'remote-url': '글꼴·스타일을 바깥 주소(CDN)에서 받지 않습니다. 앱에 넣습니다',
   'css-location':
-    'CSS 는 packages/ui/src 에만 둡니다 (화면 폴더에 .css · <style> 금지)',
+    'CSS는 packages/ui/src에만 둡니다 (화면 폴더에 .css · <style> 금지)',
 };
 
 export interface SourceFile {
@@ -300,7 +299,7 @@ export function checkScript(
       add(
         'inline-style',
         lineAt(code, at + (key.index as number)),
-        `style 의 ${key[1] as string}`
+        `style의 ${key[1] as string}`
       );
     }
   }
@@ -372,7 +371,7 @@ export function formatViolation(v: Violation): string {
 /** #rgb / #rrggbb → [r, g, b] (0~255). 그 밖의 값은 오류 */
 export function parseHex(hex: string): [number, number, number] {
   const m = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(hex.trim());
-  if (!m) throw new Error(`#rgb 나 #rrggbb 가 아닙니다: ${hex}`);
+  if (!m) throw new Error(`#rgb나 #rrggbb가 아닙니다: ${hex}`);
   const h =
     (m[1] as string).length === 3
       ? (m[1] as string).replace(/./g, (c) => c + c)

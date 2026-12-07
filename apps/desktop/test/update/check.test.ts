@@ -99,7 +99,7 @@ describe('checkForUpdate', () => {
     ).toEqual({ status: 'current', current: '0.2.0' });
   });
 
-  it('200 이 아니면 http 오류', async () => {
+  it('200이 아니면 http 오류', async () => {
     const url = await fakeGitHub((res) => {
       res.statusCode = 403;
       res.end('rate limited');
@@ -109,7 +109,7 @@ describe('checkForUpdate', () => {
     ).toEqual({ status: 'error', current: '0.2.0', reason: 'http' });
   });
 
-  it('JSON 이 아니거나 목록이 아니면 format 오류', async () => {
+  it('JSON이 아니거나 목록이 아니면 format 오류', async () => {
     for (const body of ['<html>', '{"message":"x"}']) {
       const url = await fakeGitHub((res) => res.end(body));
       expect(
@@ -206,7 +206,7 @@ describe('checkForUpdate', () => {
     expect(called).toBe(false);
   });
 
-  it('기본 주소는 GitHub 의 delivery-junior/Iris-Box 릴리스 목록', async () => {
+  it('기본 주소는 GitHub의 delivery-junior/Iris-Box 릴리스 목록', async () => {
     let asked = '';
     await checkForUpdate({
       currentVersion: '0.2.0',
@@ -303,7 +303,7 @@ describe('pickNewerRelease', () => {
     expect(pickNewerRelease(body, current('1.0.0'))?.version).toBe('1.1.0');
   });
 
-  it('JSON 이 아니면 undefined', () => {
+  it('JSON이 아니면 undefined', () => {
     expect(pickNewerRelease('nope', current('1.0.0'))).toBeUndefined();
   });
 });
