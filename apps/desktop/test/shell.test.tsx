@@ -378,7 +378,8 @@ describe('Shell (화면 틀)', () => {
       screen.getByRole('button', { name: '홈' }).getAttribute('aria-current')
     ).toBeNull();
     expect(screen.getByRole('main', { name: '방' })).toBeTruthy();
-    expect(screen.getByText('준비 중인 화면입니다')).toBeTruthy();
+    // 방 화면도 Studio 화면이 맡는다 (백엔드에 연결되기 전에는 그렇게 알린다)
+    expect(screen.getByText('백엔드에 연결되면 표시됩니다.')).toBeTruthy();
     expect(screen.queryByRole('heading', { name: '홈' })).toBeNull();
   });
 

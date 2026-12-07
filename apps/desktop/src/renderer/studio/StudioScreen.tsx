@@ -31,6 +31,7 @@ import {
   useOpenProject,
   type PickProjectDir,
 } from './Projects.tsx';
+import { RoomsScreen } from './RoomsScreen.tsx';
 import { Sandbox } from './Sandbox.tsx';
 import { ErrorBlock } from './states.tsx';
 
@@ -189,7 +190,9 @@ export function StudioScreen({
           onCreate={() => setCreating(true)}
           onOpen={opener.open}
         />
-        {route === 'sandbox' ? (
+        {route === 'rooms' ? (
+          <RoomsScreen key={context.projectId} />
+        ) : route === 'sandbox' ? (
           <Sandbox key={context.projectId} onRan={setPreview} />
         ) : route === 'logs' ? (
           <BotLogs key={context.projectId} />

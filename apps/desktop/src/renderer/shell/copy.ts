@@ -57,9 +57,3 @@ export const BAND = {
   unavailable:
     '이 컴퓨터에서는 비밀값을 암호화해 저장할 수 없습니다. 토큰 저장 기능을 사용할 수 없습니다.',
 } as const;
-
-export const PLACEHOLDER = {
-  title: '준비 중인 화면입니다',
-  description:
-    '개발 중인 시제품입니다. 이 화면은 이후 버전에서 제공할 예정입니다.',
-} as const;

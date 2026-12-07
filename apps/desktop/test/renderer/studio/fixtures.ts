@@ -360,6 +360,105 @@ export function defaultHandlers(): Handlers {
   };
 }
 
+/** Iris-EX 0.3.0 에 연결된 상태 (전체 방 목록 · 역할 · 닉네임 변경 알림 · 데몬 로그를 쓰는 화면용) */
+export function irisExHandlers(): Handlers {
+  return {
+    'iris.connections': () => ({
+      connections: [
+        {
+          profileId: 'local',
+          name: '이 컴퓨터',
+          kind: 'local',
+          origin: '127.0.0.1:3000',
+          state: 'connected',
+          serverName: 'Iris-EX',
+          serverVersion: '0.3.0',
+          botId: '400000001',
+          systemEvents: true,
+          features: [
+            'replyStatus',
+            'sendHealth',
+            'allRooms',
+            'memberRoles',
+            'memberEvents',
+            'daemonLogs',
+          ],
+          textReply: 'ok',
+          memberEvents: false,
+        },
+      ],
+    }),
+    'iris.allRooms': ({ cursor }) =>
+      cursor === undefined
+        ? {
+            rooms: [
+              {
+                id: ROOM_MAIN,
+                name: '본방',
+                updatedAt: '1796551234',
+                type: 'OM',
+                memberCount: 128,
+              },
+              {
+                id: ROOM_ADMIN,
+                name: '운영진',
+                updatedAt: '1796550000',
+                type: 'MultiChat',
+                memberCount: 5,
+              },
+            ],
+            nextCursor: ROOM_ADMIN,
+            hasMore: true,
+          }
+        : {
+            rooms: [
+              {
+                id: ROOM_TEST,
+                name: '시험방',
+                type: 'MemoChat',
+                memberCount: 1,
+              },
+            ],
+            hasMore: false,
+          },
+    'iris.members': ({ roles }) => ({
+      members: [
+        {
+          userId: '400000002',
+          nickname: '홍길동',
+          ...(roles ? { role: 'HOST' as const } : {}),
+        },
+        {
+          userId: '400000003',
+          nickname: '김철수',
+          ...(roles ? { role: 'MANAGER' as const } : {}),
+        },
+        { userId: '400000004', nickname: '이영희' },
+      ],
+    }),
+    'iris.setMemberEvents': ({ enable }) => ({ enabled: enable, saved: true }),
+    'iris.daemonLogs': () => ({
+      entries: [
+        {
+          seq: 1,
+          atMs: new Date(2026, 11, 8, 9, 0, 1).getTime(),
+          level: 'INFO',
+          message: 'Iris-EX 0.3.0 started',
+        },
+        {
+          seq: 2,
+          atMs: new Date(2026, 11, 8, 9, 0, 4).getTime(),
+          level: 'ERROR',
+          message: 'reply timeout: not confirmed in 10s',
+        },
+      ],
+      next: 2,
+      more: false,
+      gap: false,
+    }),
+  };
+}
+
 export function fakeStudio(overrides: Handlers = {}): FakeRpc {
   return createFakeRpc({ ...defaultHandlers(), ...overrides });
 }

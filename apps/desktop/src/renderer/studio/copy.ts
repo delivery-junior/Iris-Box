@@ -434,11 +434,11 @@ export const ROOMS = {
   pickPlaceholder: '방 이름 또는 ID',
   manual: '목록에 없는 방 ID',
   manualHint:
-    'Iris는 최근 대화가 있었던 방만 알려 줍니다. 목록에 없는 방은 ID를 직접 입력하세요.',
+    'Iris-EX 0.3.0 이전 버전은 최근 대화가 있었던 방만 알려 줍니다. 목록에 없는 방은 ID를 직접 입력하세요.',
   manualAdd: '방 추가',
   manualInvalid: '방 ID는 숫자만 입력할 수 있습니다.',
   noRooms:
-    '확인된 방이 없습니다. Iris에 연결되어 있으면 최근 대화가 있었던 방이 여기에 표시됩니다.',
+    '확인된 방이 없습니다. Iris에 연결되어 있으면 봇이 참여한 방이 여기에 표시됩니다.',
   irisFailed:
     'Iris에서 방 목록을 불러오지 못했습니다. ID를 직접 입력할 수 있습니다.',
   unknownRoom: (id: string) => `방 ${id}`,
@@ -566,6 +566,115 @@ export const TEST_SEND = {
   unconfirmedBody:
     '5초 안에 메시지가 방에 도착했는지 확인하지 못했습니다. 늦게 도착할 수 있습니다.',
   failed: '보내지 못했습니다',
+  /** Iris-EX 0.2.0 이상이 알려 준 결과 (delivered 는 위의 전송 확인됨) */
+  timeout: '전송 확인 시간 초과',
+  timeoutBody:
+    'Iris-EX가 정해진 시간 안에 메시지가 방에 도착한 것을 확인하지 못했습니다. 늦게 도착할 수 있습니다.',
+  rejected: '전송 실패',
+  rejectedBody:
+    'Iris-EX가 메시지를 보내지 못했습니다. 로그 화면의 Iris-EX 로그에서 원인을 확인해 주세요.',
+  pending: '전송 확인 중',
+  pendingBody:
+    '메시지가 아직 전송 대기열에 있습니다. 잠시 뒤 방에서 직접 확인해 주세요.',
+} as const;
+
+// ── 방 화면 ───────────────────────────────────────────────────────
+export const ROOM_SCREEN = {
+  title: '방',
+  description:
+    '봇이 참여한 방과 멤버입니다. 방 이름과 닉네임은 그 방 사람이 정한 값입니다.',
+  refresh: '새로고침',
+  connectionFailed: '연결 끊김',
+  connectionFailedBody:
+    '프로젝트의 연결 정보로 Iris에 연결하지 못했습니다. 홈에서 연결 상태를 확인해 주세요.',
+  textReplyOk: '답장 정상',
+  textReplyDegraded: '답장 주의',
+  textReplyDegradedBody:
+    'Iris-EX가 최근 보낸 메시지의 도착을 확인하지 못하고 있습니다. 답장이 방에 도착하지 않을 수 있습니다.',
+  listAll: '최근 대화가 없는 방까지 모두 표시합니다.',
+  listRecent:
+    '최근 대화가 있었던 방만 표시합니다. 모든 방을 보려면 Iris-EX 0.3.0 이상이 필요합니다.',
+  caption: '방 목록',
+  colName: '방 이름',
+  colType: '종류',
+  colMembers: '인원',
+  colUpdated: '최근 대화',
+  colId: '방 ID',
+  colAction: '멤버',
+  noName: '(이름 없음)',
+  showMembers: (room: string) => `${room} 멤버 보기`,
+  members: '멤버 보기',
+  more: '더 보기',
+  loadingMore: '불러오는 중',
+  empty: '확인된 방이 없습니다.',
+  count: (n: number, more: boolean) =>
+    `방 ${n.toLocaleString('ko-KR')}개${more ? ' 이상' : ''}`,
+  memberCountHint:
+    '인원은 카카오톡이 기록한 참고값입니다. 방 종류에 따라 봇이 포함되거나 실제 인원과 다를 수 있습니다.',
+  membersTitle: (room: string) => `${room} 멤버`,
+  membersCaption: '멤버 목록',
+  colNickname: '닉네임',
+  colRole: '역할',
+  colUserId: '사용자 ID',
+  membersEmpty: '확인된 멤버가 없습니다.',
+  rolesHint: '역할은 오픈채팅방에서만 표시됩니다.',
+  rolesNeedVersion:
+    '방장 · 부방장 같은 역할을 보려면 Iris-EX 0.3.0 이상이 필요합니다.',
+  membersFailed: '멤버를 불러오지 못했습니다',
+  closeMembers: '닫기',
+  moreFailed: '방 목록을 더 불러오지 못했습니다',
+} as const;
+
+/** chat_rooms.type 값 → 화면의 말. 모르는 값은 그대로 보여 준다 */
+export const ROOM_TYPE_LABEL: Readonly<Record<string, string>> = {
+  DirectChat: '1:1',
+  MultiChat: '그룹',
+  MemoChat: '나와의 채팅',
+  OM: '오픈채팅',
+  OD: '오픈채팅 1:1',
+};
+
+/** 오픈채팅 역할 (Iris-EX 0.3.0) */
+export const MEMBER_ROLE_LABEL = {
+  HOST: '방장',
+  MANAGER: '부방장',
+  NORMAL: '일반',
+  BOT: '봇',
+  UNKNOWN: '기타',
+} as const;
+
+export const MEMBER_EVENTS = {
+  title: '닉네임 변경 알림',
+  description:
+    '오픈채팅 멤버가 닉네임을 바꾸면 Iris-EX가 봇에 알립니다. 봇 코드에서는 studio.onNicknameChange로 받습니다.',
+  toggle: '닉네임 변경 알림',
+  needVersion: '닉네임 변경 알림은 Iris-EX 0.3.0 이상에서 사용할 수 있습니다.',
+  confirmTitle: '닉네임 변경 알림 켜기',
+  confirm: '켜기',
+  confirmBody:
+    '이 설정은 이 Iris-EX에 연결된 모든 봇과 프로그램에 적용됩니다. 켜 두면 Iris-EX가 몇 초마다 오픈채팅 멤버 목록을 읽습니다.',
+  confirmClients:
+    '알림에는 일반 메시지의 본문이 없어 일부 프로그램이 처리하지 못할 수 있습니다. 함께 쓰는 프로그램을 먼저 확인해 주세요.',
+  enabled: '닉네임 변경 알림을 켰습니다',
+  disabled: '닉네임 변경 알림을 껐습니다',
+  notSaved:
+    'Iris-EX가 설정을 저장하지 못했습니다. Iris-EX를 다시 시작하면 이전 설정으로 돌아갑니다.',
+  failed: '닉네임 변경 알림 설정을 변경하지 못했습니다',
+} as const;
+
+export const IRIS_LOGS = {
+  description:
+    'Iris-EX가 기록한 최근 로그입니다. 비밀값과 메시지 본문은 Iris-EX가 가린 상태로 표시됩니다.',
+  needVersion: 'Iris-EX 로그를 보려면 Iris-EX 0.2.0 이상이 필요합니다.',
+  notConnected: 'Iris에 연결되어 있지 않아 Iris-EX 로그를 불러올 수 없습니다.',
+  refresh: '새로고침',
+  list: 'Iris-EX 로그',
+  empty: '아직 로그가 없습니다.',
+  gap: '일부 로그는 Iris-EX 버퍼에서 밀려나 표시되지 않습니다.',
+  failed: 'Iris-EX 로그를 불러오지 못했습니다',
+  kept: (n: number) => `최근 ${n.toLocaleString('ko-KR')}줄까지 표시합니다.`,
+  error: '오류',
+  info: '출력',
 } as const;
 
 // ── 화면 8: 봇 로그 ───────────────────────────────────────────────
@@ -574,6 +683,7 @@ export const LOGS = {
   views: '로그 보기 방식',
   viewLog: '로그',
   viewTrace: '실행 기록',
+  viewIris: 'Iris-EX 로그',
   clear: '비우기',
   privacy:
     '이 로그에는 대화 내용이 포함되어 있습니다. 이 컴퓨터 밖으로 전송하지 않습니다.',

@@ -6,9 +6,9 @@ Electron 의 Chromium 으로 찍은 그림입니다. 비교 스크립트는 [`..
 - 실행 화면(WP-12, [`test/renderer/runtime/visual`](../../test/renderer/runtime/visual)): 진짜 화면 틀에 고정된 가짜 백엔드 응답을 넣은 것 —
   홈(처음 설정을 마친 `home`·처음 실행이라 설정 진행 카드가 보이는 `home-empty`), 처음 설정 3단계(`setup-download`), 화면 보기(`screen`), 설정(`settings`)
 - Studio 화면 모음(WP-13, `apps/desktop/test/renderer/studio/gallery`, 가짜 RpcClient 로 그림, `studio-*`): 기능 목록, 기능 편집의 동작 구획,
-  샌드박스, "직접 수정됨" 카드, 로그, 봇 프로젝트가 없을 때(`studio-projects-empty`), 새 봇 만들기 창(`studio-project-create`)
+  샌드박스, "직접 수정됨" 카드, 로그, Iris-EX 0.3.0 에 연결된 방 화면(`studio-rooms`)과 Iris-EX 로그(`studio-iris-logs`), 봇 프로젝트가 없을 때(`studio-projects-empty`), 새 봇 만들기 창(`studio-project-create`)
 
-모두 30장입니다.
+모두 34장입니다.
 
 - **CI**: `desktop (ubuntu-latest)` 작업이 찍어 이 그림들과 비교합니다. 글꼴 렌더링이 운영체제마다 달라 Windows·macOS 에서는 비교하지 않습니다.
 - **고정한 것**: 창 1280×900, 배율 1, GPU 끔(소프트웨어로 그림), 가상 화면 24비트, 글꼴은 `packages/ui/src/fonts` 의 것만(CSP 가 다른 글꼴을 막습니다), 움직임 끔, 입력 커서 숨김.

@@ -1,4 +1,4 @@
-// Studio 화면 모음 — 화면 비교용. 주소 끝(#features · #editor · #sandbox · #hand-edited · #logs)의 화면을
+// Studio 화면 모음 — 화면 비교용. 주소 끝(#features · #editor · #sandbox · #hand-edited · #logs · #rooms · #iris-logs)의 화면을
 // 가짜 RpcClient 로 그리고, 그 상태가 될 때까지 눌러 본 뒤 body 에 data-gallery-ready 를 단다.
 import '@iris-box/ui/base.css';
 import { Kicker } from '@iris-box/ui';
@@ -8,14 +8,26 @@ import {
   type StudioRoute,
 } from '../../../../src/renderer/studio/StudioScreen.tsx';
 import { SidebarBrand } from '../../../../src/renderer/shell/Brand.tsx';
-import { fakeStudio } from '../fixtures.ts';
+import { fakeStudio, irisExHandlers } from '../fixtures.ts';
 
 const shot = window.location.hash.slice(1) || 'features';
 const route: StudioRoute =
-  shot === 'sandbox' ? 'sandbox' : shot === 'logs' ? 'logs' : 'features';
+  shot === 'sandbox'
+    ? 'sandbox'
+    : shot === 'logs' || shot === 'iris-logs'
+      ? 'logs'
+      : shot === 'rooms'
+        ? 'rooms'
+        : 'features';
 const empty = shot === 'projects-empty' || shot === 'project-create';
+// 방 화면 · Iris-EX 로그는 Iris-EX 0.3.0 에 연결된 것으로
+const ex = shot === 'rooms' || shot === 'iris-logs';
 const rpc = fakeStudio(
-  empty ? { 'studio.projects': () => ({ projects: [] }) } : {}
+  empty
+    ? { 'studio.projects': () => ({ projects: [] }) }
+    : ex
+      ? irisExHandlers()
+      : {}
 );
 /** 고르기 창 대신 (화면 모음에서는 누르지 않는다 — 단추를 켜 두려고만) */
 const pick = async () => ({ canceled: true }) as const;
@@ -106,6 +118,21 @@ async function prepare() {
       () =>
         document.querySelectorAll<HTMLInputElement>('[role="dialog"] input')[1]
           ?.value === '핑 봇'
+    );
+  } else if (shot === 'rooms') {
+    // 두 번째 방의 멤버(역할 포함)까지 연다
+    (await button('운영진 멤버 보기')).click();
+    await until(() => document.querySelectorAll('table').length === 2);
+  } else if (shot === 'iris-logs') {
+    (
+      await until(() =>
+        [...document.querySelectorAll<HTMLElement>('[role="tab"]')].find(
+          (tab) => tab.textContent === 'Iris-EX 로그'
+        )
+      )
+    ).click();
+    await until(
+      () => document.querySelectorAll('[role="log"] li').length === 2
     );
   } else if (shot === 'sandbox') {
     (await button('테스트')).click();

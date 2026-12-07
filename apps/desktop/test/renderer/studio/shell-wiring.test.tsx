@@ -39,7 +39,7 @@ describe('화면 틀 → Studio', () => {
     ).toBeTruthy();
   });
 
-  it('연결되기 전에는 그렇게 알리고, 방 · 설정은 아직 자리 표시', () => {
+  it('연결되기 전에는 그렇게 알리고, 방 화면도 Studio 화면이 맡는다', () => {
     render(
       <Shell
         connection={{ state: 'waiting' }}
@@ -49,7 +49,7 @@ describe('화면 틀 → Studio', () => {
     );
     expect(screen.getByText('백엔드에 연결되면 표시됩니다.')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: '방' }));
-    expect(screen.getByText('준비 중인 화면입니다')).toBeTruthy();
+    expect(screen.getByText('백엔드에 연결되면 표시됩니다.')).toBeTruthy();
   });
 });
 
