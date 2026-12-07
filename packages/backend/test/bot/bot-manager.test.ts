@@ -233,11 +233,16 @@ describe('시작', () => {
         },
       },
     });
-    const slow = h.manager.start(PROJECT_ID);
-    const fast = await h.manager.start(PROJECT_ID);
-    expect(fast.state).toBe('starting');
+    // 어느 호출이 먼저 접속 정보를 묻든, 하나는 문에서 기다리고 다른 하나가 먼저 시작한다
+    const both = Promise.all([
+      h.manager.start(PROJECT_ID),
+      h.manager.start(PROJECT_ID),
+    ]);
+    await until(() => h.statuses.length > 0, '먼저 시작');
     release();
-    expect(['starting', 'running']).toContain((await slow).state);
+    for (const status of await both) {
+      expect(['starting', 'running']).toContain(status.state);
+    }
     await idle(h, 'running');
     expect(h.host.children.map(h.kindOf)).toEqual(['build', 'run']);
   });
