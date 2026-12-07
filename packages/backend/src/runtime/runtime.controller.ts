@@ -10,7 +10,6 @@ import { MessagePattern } from '@nestjs/microservices';
 import type { Observable } from 'rxjs';
 import { FOUNDATION } from '../foundation.ts';
 import type { EventBus } from '../events/event-bus.ts';
-import { notImplemented } from '../transport/errors.ts';
 import { RuntimeService } from './runtime.service.ts';
 
 @Controller()
@@ -63,16 +62,15 @@ export class RuntimeController {
     return this.runtime.openScreen();
   }
 
-  /** 가속 상태 — 처리기는 다음 PR 에서 채운다. 그때까지는 "아직 만들지 않은 기능" (계약의 이름마다 처리기가 하나여야 백엔드가 뜬다) */
   @MessagePattern('runtime.accelerator')
   accelerator(): Promise<MethodOutput<'runtime.accelerator'>> {
-    return Promise.reject(notImplemented('runtime.accelerator'));
+    return this.runtime.accelerator();
   }
 
-  /** 가속 켜기 — 위와 같이 다음 PR 에서 채운다. 그때까지는 UAC 창을 띄우지 않고 "아직 만들지 않은 기능" */
+  /** 계약이 confirm: true 를 요구한다 (화면에서 누른 뒤에만) */
   @MessagePattern('runtime.enableAccelerator')
   enableAccelerator(): Promise<MethodOutput<'runtime.enableAccelerator'>> {
-    return Promise.reject(notImplemented('runtime.enableAccelerator'));
+    return this.runtime.enableAccelerator();
   }
 
   @MessagePattern('runtime.progress')

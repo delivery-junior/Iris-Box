@@ -18,6 +18,7 @@ export const HELP = `Iris-Box — 카카오톡 봇 환경(안드로이드 + Iris
 시제품: 아래 명령은 binder 가 있는 Linux 호스트용입니다. 확인된 범위는 docs/VERIFICATION.md 에 있습니다.
 
   iris-box doctor                이 컴퓨터에서 돌릴 수 있는지 확인
+  iris-box accel [enable]        가상화 가속(KVM·WHPX·HVF) 상태 / Windows 에서 켜기 (관리자 권한 창이 뜹니다)
   iris-box init                  설정과 접속 토큰 만들기 (~/.iris-box)
   iris-box build [Iris-EX.apk]   이미지 만들기 (APK 를 주지 않으면 고정한 판을 받아 SHA-256 확인)
   iris-box up | down | restart   안드로이드 컨테이너 켜기 / 끄기 / 다시 켜기

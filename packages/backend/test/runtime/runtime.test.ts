@@ -60,8 +60,8 @@ describe('runtime 영역 — 조립', () => {
   });
 });
 
-describe('runtime.accelerator · runtime.enableAccelerator (자리 표시)', () => {
-  it('처리기가 채워지기 전에는 not-implemented — UAC 창을 띄우지 않는다', async () => {
+describe('runtime.accelerator · runtime.enableAccelerator', () => {
+  it('가속을 다루는 것(accelerator)이 꽂히지 않았으면 not-implemented — UAC 창을 띄우지 않는다', async () => {
     const { backend, call } = await start(fakeDriver());
     expect(errorOf(await call('runtime.accelerator')).code).toBe(
       'not-implemented'
@@ -74,6 +74,105 @@ describe('runtime.accelerator · runtime.enableAccelerator (자리 표시)', () 
       'invalid'
     );
     await backend.close();
+  });
+
+  const OFF = {
+    accelerator: 'whpx' as const,
+    label: 'Windows 하이퍼바이저 플랫폼(WHPX)',
+    available: false,
+    reason: 'off' as const,
+    detail: '꺼져 있습니다',
+    canEnable: true,
+    slow: false,
+    manual: {
+      command: 'Enable-WindowsOptionalFeature',
+      shell: 'powershell-admin' as const,
+    },
+  };
+
+  it('상태는 부를 때마다 새로 묻고, 켜기는 겹쳐 눌러도 한 번만 (UAC 창 하나)', async () => {
+    let statusCalls = 0;
+    let enables = 0;
+    let release!: () => void;
+    const { backend, call, records } = await start(fakeDriver(), {
+      accelerator: {
+        status: async () => {
+          statusCalls += 1;
+          return OFF;
+        },
+        enable: () => {
+          enables += 1;
+          return new Promise((resolve) => {
+            release = () => resolve({ rebootRequired: true });
+          });
+        },
+      },
+    });
+    expect(resultOf(await call('runtime.accelerator'))).toEqual(OFF);
+    await call('runtime.accelerator');
+    expect(statusCalls).toBe(2);
+
+    const first = call('runtime.enableAccelerator', { confirm: true });
+    const second = call('runtime.enableAccelerator', { confirm: true });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    release();
+    expect(resultOf(await first)).toEqual({ rebootRequired: true });
+    expect(resultOf(await second)).toEqual({ rebootRequired: true });
+    expect(enables).toBe(1);
+    // 끝난 뒤에는 다시 누를 수 있다
+    const third = call('runtime.enableAccelerator', { confirm: true });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    release();
+    await third;
+    expect(enables).toBe(2);
+    expect(
+      records.filter((r) => r.message === '가속 켜기가 끝났습니다')
+    ).toHaveLength(2);
+    await backend.close();
+  });
+
+  it('켜지 못하면 그 오류(코드·한국어 한 줄)를 그대로 화면에 보내고 로그에 남긴다', async () => {
+    const { backend, call, records } = await start(fakeDriver(), {
+      accelerator: {
+        status: async () => OFF,
+        enable: async () => {
+          throw new IrisBoxError(
+            'host',
+            '관리자 권한 창(UAC)에서 "예"를 누르지 않아 켜지 않았습니다.'
+          );
+        },
+      },
+    });
+    expect(
+      errorOf(await call('runtime.enableAccelerator', { confirm: true }))
+    ).toEqual({
+      code: 'host',
+      message: '관리자 권한 창(UAC)에서 "예"를 누르지 않아 켜지 않았습니다.',
+    });
+    expect(
+      records.find((r) => r.message === '가속을 켜지 못했습니다')?.fields
+    ).toEqual({
+      error: '관리자 권한 창(UAC)에서 "예"를 누르지 않아 켜지 않았습니다.',
+    });
+    await backend.close();
+
+    // 예상하지 못한 오류는 화면에 internal 로, 로그에는 원래 글로
+    const odd = await start(fakeDriver(), {
+      accelerator: {
+        status: async () => OFF,
+        enable: async () => {
+          throw new Error('boom');
+        },
+      },
+    });
+    expect(
+      errorOf(await odd.call('runtime.enableAccelerator', { confirm: true }))
+        .code
+    ).toBe('internal');
+    expect(
+      odd.records.find((r) => r.message === '가속을 켜지 못했습니다')?.fields
+    ).toEqual({ error: 'Error: boom' });
+    await odd.backend.close();
   });
 });
 

@@ -18,6 +18,7 @@ import {
 } from '@iris-box/core/screen';
 import {
   chooseDriver,
+  createAcceleratorControl,
   createDirectDriver,
   createDirectRuntime,
   createVmDriver,
@@ -99,6 +100,15 @@ export interface CommandDeps {
   interrupts?: InterruptHook;
 }
 
+/** 손으로 할 때 어디서 실행하는지 (명령은 그 아래 줄에 그대로) */
+export const ACCEL_WHERE = {
+  'powershell-admin':
+    '직접 하려면: 시작 → "PowerShell" 검색 → "관리자 권한으로 실행" → 아래 줄을 붙여 넣고 Enter → 끝나면 컴퓨터 다시 시작',
+  terminal: '직접 하려면 터미널에서 아래 줄을 실행하세요:',
+} as const;
+
+const ACCEL_MARK = { true: '[확인]', false: '[불가]' } as const;
+
 const NO_SCRCPY =
   'scrcpy 를 찾지 못했습니다. 설치하세요 (예: sudo apt install scrcpy · brew install scrcpy · https://github.com/Genymobile/scrcpy).';
 
@@ -126,6 +136,43 @@ export function createCommands(deps: CommandDeps = {}): CliCommands {
           'vm 드라이버는 직접 골라야 켜집니다: `iris-box init --driver vm` 뒤 `iris-box up`'
         );
       return pick.driver ? 0 : 1;
+    },
+
+    /**
+     * vm 드라이버의 가상화 가속. 인자 없이: 상태와 까닭, 할 일 (쓸 수 있으면 0, 아니면 1).
+     * enable: Windows 하이퍼바이저 플랫폼을 켠다 — UAC 창(관리자 권한)이 뜨고, 켠 뒤에는 다시 시작해야 한다.
+     */
+    async accel({ sys, home }, sub) {
+      const accel = createAcceleratorControl(sys, home);
+      if (sub === 'enable') {
+        if (sys.platform === 'win32')
+          sys.out('관리자 권한 창(UAC)이 뜨면 "예"를 누르세요.');
+        const { rebootRequired } = await accel.enable();
+        sys.out(
+          rebootRequired
+            ? '켰습니다. 컴퓨터를 다시 시작해야 가속을 쓸 수 있습니다. 다시 시작한 뒤 `iris-box accel` 로 확인하세요.'
+            : '이미 쓸 수 있습니다. 따로 할 일이 없습니다.'
+        );
+        return 0;
+      }
+      if (sub !== undefined)
+        fail(`모르는 accel 명령입니다: ${sub} (쓸 수 있는 것: enable)`);
+      const s = await accel.status();
+      const mark =
+        s.reason === 'override' ? '[주의]' : ACCEL_MARK[`${s.available}`];
+      sys.out(
+        `${mark} 가상화 가속: ${s.label}${s.slow ? ' (가속 없음 — 매우 느림)' : ''}`
+      );
+      if (s.detail !== s.label) sys.out(s.detail);
+      if (s.canEnable)
+        sys.out(
+          '켜기: `iris-box accel enable` (관리자 권한 창이 뜹니다. 켠 뒤 컴퓨터를 다시 시작)'
+        );
+      if (s.manual) {
+        sys.out(ACCEL_WHERE[s.manual.shell]);
+        sys.out(`  ${s.manual.command}`);
+      }
+      return s.available ? 0 : 1;
     },
 
     async init({ sys, home, driverFlag }) {
