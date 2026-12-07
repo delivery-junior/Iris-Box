@@ -14,7 +14,7 @@
 | Linux (x86_64) | direct — 호스트 커널의 binder 로 안드로이드 컨테이너를 바로 실행 | **일부** (1~5 통과, 6~8 남음) | 2026-12-07 · Ubuntu 26.04, 커널 7.0.0-44-generic, Docker 29.1.3, redroid 14 `sha256:a3e654caad74faed03cd5ead057a989e06f507778cda678e5d3b9772e0092f1c` | 32 vCPU Hyper-V 게스트(KVM 없음). 같은 날 #10 의 정상 종료·볼륨 라벨·로그 회전·busybox digest 도 확인. 자세한 결과는 [아래](#linux-x86_64--direct-2026-12-07) |
 | Linux (x86_64) | vm — CLI 가 띄운 작은 Linux VM(QEMU + KVM) 안에서 실행 | **일부** (1~5 통과, 6~8 남음) | 2026-12-07 · Ubuntu 24.04.5, 커널 7.0.0-1021-gcp (GCP, 중첩 KVM), QEMU 8.2.2, 게스트 Alpine 3.23.8 / linux-lts 6.18.66 / podman 5.7.0, redroid 14 `sha256:a3e654ca…0092f1c` | 5 의 `backup`→`restore` 는 같은 날 새 CLI 로 확인([아래](#새-cli-로-처음-돌려-본-명령-2026-12-07-core-남은-것)). 자세한 결과는 [아래](#linux-x86_64--vm-2026-12-07) |
 | Linux (ARM64) | direct | 미검증 | — | 카카오톡이 번역기 없이 도는 환경 |
-| macOS (Apple Silicon) | vm — QEMU + Hypervisor.framework | 미검증 | 2026-12-07 · 기종·macOS 버전 모름, rc.2 | 첫 실기: "안드로이드 켜기" 에서 멈춤 — 포트 3000 을 다른 프로그램이 쓰고 있었음([아래](#macos-apple-silicon--vm-첫-실기-2026-12-07-rc2)). 확인 절차: [MACOS-TEST.md](MACOS-TEST.md). 같은 aarch64 게스트 이미지를 x86_64 호스트에서 **가속 없이(TCG)** 띄워 안드로이드 부팅·태블릿 속성까지 본 적은 있음(약 16분) ([아래](#linux-x86_64--vm-2026-12-07)) — HVF 로는 아무도 돌려 보지 않음 |
+| macOS (Apple Silicon) | vm — QEMU + Hypervisor.framework | 미검증 | 2026-12-07 · 기종·macOS 버전 모름, rc.2 | 첫 실기에서 두 가지로 멈춤: 포트 3000 을 다른 프로그램이 쓰고 있었음([아래](#macos-apple-silicon--vm-첫-실기-2026-12-07-rc2)), 그 뒤 HVF 로 게스트 부팅까지 됐지만 "게스트가 응답하지 않았습니다"(aarch64 게스트에 RTC 가 없어 시계 맞추기가 실패, [아래](#apple-silicon-mac--게스트-에이전트-응답-없음-2026-12-07-rc2)). 둘 다 고친 판으로는 아직 다시 돌려 보지 않음. 확인 절차: [MACOS-TEST.md](MACOS-TEST.md). 같은 aarch64 게스트 이미지를 x86_64 호스트에서 **가속 없이(TCG)** 띄워 안드로이드 부팅·태블릿 속성까지 본 적은 있음(약 16분) ([아래](#linux-x86_64--vm-2026-12-07)) — 고친 판을 HVF 로는 아무도 돌려 보지 않음 |
 | macOS (Intel) | vm — QEMU + Hypervisor.framework | 미검증 | — | 확인 절차: [MACOS-TEST.md 의 "Intel Mac 에서 할 때"](MACOS-TEST.md#intel-mac-에서-할-때) |
 | macOS | Docker Desktop · OrbStack 에서 direct | **불가** | — | VM 커널에 binder 가 없음 ([HOSTS.md](HOSTS.md#macos)) |
 | Windows 10/11 | vm — QEMU + Windows 하이퍼바이저 플랫폼(WHPX) | 미검증 | — | 소유자가 확인 예정. 확인 절차: [WINDOWS-TEST.md](WINDOWS-TEST.md) |
@@ -293,6 +293,33 @@ macOS·Windows 에서 같은 받기는 아직 아무도 돌려 보지 않았습�
   (같은 로그의 `'-mon' is deprecated` 는 경고일 뿐 멈춘 까닭이 아님.)
 - 고친 것: rc.2 까지는 Iris-EX 포트가 3000 으로 고정이었음. 이제 켜기 전에 포트를 확인하고, 앱이 고른 포트(예전 판이 적은 3000 포함)가 막혀 있으면 빈 포트로 바꿔
   설정에 적고, 직접 정한 포트면 쉬운 말로 알려 줌. QEMU 가 같은 까닭으로 끝나도 그 포트를 이름으로 알려 줌. 고친 판으로는 아직 다시 돌려 보지 않았음.
+
+### Apple Silicon Mac · 게스트 에이전트 응답 없음 (2026-12-07, rc.2)
+
+같은 Mac 에서 포트 3000 이 비어 있던 다른 실행(데스크톱 앱 rc.2)입니다.
+QEMU `11.1.4-irisbox.1` darwin-arm64, `-accel hvf -cpu host`, 게스트 `iris-box-guest-1` aarch64.
+
+- **된 것**: QEMU 가 HVF 로 떴고, 콘솔 로그에서 OpenRC 부팅이 끝까지 진행됨("Starting QEMU Guest Agent ... ok" 까지).
+  QMP 는 답했고, `query-chardev` 에서 에이전트 포트가 게스트 쪽에서 열려 있었음(`frontend-open: true`).
+- **안 된 것**: 앱이 약 3분 기다린 뒤 "게스트가 응답하지 않았습니다"로 멈춤. 다시 시도하면 "안드로이드가 켜지지 않았습니다".
+  손으로 `nc -U` 로 보낸 `guest-ping` 에도 답이 없었음.
+
+**원인 (재현함, Mac 은 아님)**: 같은 릴리스의 aarch64 게스트를 드라이버와 같은 인자로 **가속 없이(TCG)** 띄워 에이전트에 직접 물었습니다 —
+GitHub Actions 의 `ubuntu-24.04-arm`·`macos-15`(둘 다 KVM·HVF 를 쓸 수 없어 TCG), 그리고 x86_64 KVM 호스트의 TCG.
+- `guest-ping` 은 부팅 뒤 바로 답함 (에이전트·virtio-serial 은 정상).
+- `guest-set-time` 은 곧바로 오류: `hwclock: can't open '/dev/misc/rtc': No such file or directory`. aarch64 게스트에는 RTC 장치가 없음
+  (`/dev/rtc*` 없음, `modprobe rtc-pl031` → 모듈 없음). 그래서 게스트 시계가 1970년으로 시작함(콘솔의 "clock skew detected").
+  x86_64 게스트는 CMOS RTC 가 있어 이 오류가 나지 않음.
+- 오류 뒤에도 `guest-ping` 은 계속 답함 — 에이전트가 멈춘 것이 **아님**.
+- rc.2 의 `start()` 는 ping 과 `guest-set-time` 을 한 `try` 에 넣고 오류를 삼킨 뒤 다시 물었으므로, 매번 같은 오류로 끝까지 기다리다 실패했음.
+- 손으로 한 `nc` 시험에 답이 없던 것은 macOS 의 `nc` 가 입력이 끝나면 쓰기 쪽을 닫고, QEMU 가 그때 연결을 끊어 게스트의 답을 버리기 때문 —
+  `macos-15` 러너에서 `printf … | nc -U -w 3` 은 답이 없고 Linux 의 `nc` 는 답을 받음. 에이전트가 멈췄다는 증거가 아니었음.
+
+**고친 것 (rc.3 용, 호스트 쪽, Mac 에서 아직 확인하지 않음)**: 에이전트가 동기화에 답하면 게스트가 켜진 것으로 보고, 시계는
+`guest-set-time` 대신 `guest-exec` 로 `date -u -s @초` 를 실행해 맞춤(실패해도 부팅은 성공 — TCG 재현에서 busybox `date -s @초` 가 시계를 맞추는 것을 확인).
+에이전트 채널을 열 때 0xFF + `guest-sync-delimited` 로 파서를 되돌리고 늦은 답을 버림. 끝내 답이 없으면 마지막 오류를 함께 보여 줌.
+게스트 이미지에 RTC 드라이버를 넣는 것은 새 게스트 이미지가 필요해 [ROADMAP](ROADMAP.md) 의 후속으로 남깁니다.
+"다시 시도하면 안드로이드가 켜지지 않았습니다"가 같은 원인인지(첫 실패로 흐름이 끊긴 뒤의 일인지)는 아직 모릅니다 — rc.3 로 Mac 에서 다시 확인해야 합니다.
 
 ## 내 환경에서 확인해 주기
 
