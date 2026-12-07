@@ -27,6 +27,7 @@ export const HELP = `Iris-Box — 카카오톡 봇 환경(안드로이드 + Iris
   iris-box token                 접속 토큰 보기
   iris-box logs [--android] [-f] Iris-EX 로그 (--android 는 logcat, -f 는 새 줄을 이어서 — Ctrl+C 로 끝)
   iris-box shell                 안드로이드 root 셸
+  iris-box screen                안드로이드 화면 보기 (scrcpy 창 — 보는 동안만 adb 를 127.0.0.1 에, Ctrl+C 로 끝)
   iris-box iris-restart          Iris-EX 만 다시 시작
   iris-box backup <파일.tar>     로그인 상태 포함 전체 백업 (컨테이너·VM 을 잠시 끕니다)
   iris-box restore <파일.tar>    백업 되돌리기 (지금 데이터는 지워집니다)
