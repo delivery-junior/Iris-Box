@@ -161,7 +161,11 @@ export function botRunner(options: {
     basename(fromNpm) === 'npm-cli.js'
       ? fromNpm
       : packaged;
-  return bundledNode({ execPath: options.execPath, npmCli });
+  return bundledNode({
+    execPath: options.execPath,
+    npmCli,
+    platform: options.platform,
+  });
 }
 
 export interface HostProcess {
