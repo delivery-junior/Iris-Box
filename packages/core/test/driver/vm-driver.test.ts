@@ -25,6 +25,7 @@ import {
 import { fakePorts, type VmSysOptions } from '@iris-box/testkit';
 import type { CaptureResult } from '../../src/index.ts';
 import {
+  agentUp,
   bad,
   execAgent,
   isCli,
@@ -71,7 +72,8 @@ const levels = (checks: Check[]) =>
   Object.fromEntries(checks.map((c) => [c.title, c.level]));
 const after = (args: readonly string[], flag: string) =>
   args[args.indexOf(flag) + 1];
-const pingOnly = { 'guest-ping': () => ({}), 'guest-set-time': () => ({}) };
+/** 켜져 있는 게스트: 동기화·ping 에 답하고, 시계 맞추기(guest-exec date)는 성공한다 */
+const pingOnly = execAgent(() => ({}));
 
 it('detect: Linux x86_64 + KVM + QEMU + 게스트 이미지가 있으면 통과 (번역기 주의만)', async () => {
   const { sys, driver } = make();
@@ -694,14 +696,55 @@ it('start: QEMU 를 떼어 띄우고, 게스트 에이전트가 답할 때까지
     Array(3).fill(driver.paths.agent)
   );
   assert.deepEqual(sys.vm.sleeps, [500, 500]);
-  const sent = sys.vm.sockets.at(-1)!.socket.sent;
-  assert.equal(sent.at(-1)!.execute, 'guest-set-time');
-  assert.ok(
-    Math.abs(
-      (sent.at(-1)!.arguments as { time: number }).time / 1e6 - Date.now()
-    ) < 60_000
+  const last = sys.vm.sockets.at(-1)!.socket;
+  // 채널을 열 때 에이전트의 파서를 0xFF 로 되돌리고 동기화한다
+  assert.deepEqual(last.bytes, [[0xff]]);
+  assert.deepEqual(
+    last.sent.map((m) => m.execute),
+    ['guest-sync-delimited', 'guest-exec', 'guest-exec-status']
   );
-  assert.equal(sys.vm.sockets.at(-1)!.socket.destroyed, true);
+  // 시계는 guest-set-time(qemu-ga 가 hwclock 을 기다린다)이 아니라 guest-exec 의 date 로 맞춘다
+  const exec = last.sent[1]!.arguments as { path: string; arg: string[] };
+  assert.equal(exec.path, '/bin/date');
+  assert.deepEqual(exec.arg.slice(0, 2), ['-u', '-s']);
+  assert.ok(
+    Math.abs(Number(exec.arg[2]!.slice(1)) * 1000 - Date.now()) < 60_000
+  );
+  assert.match(exec.arg[2]!, /^@\d+$/);
+  assert.equal(last.destroyed, true);
+});
+
+it('start: 시계 맞추기가 실패해도 게스트가 답했으면 켜진 것이다 (aarch64 게스트는 RTC 가 없어 guest-set-time 이 늘 실패했다)', async () => {
+  // guest-set-time 이 실패할 때 그 오류를 삼키고 다시 묻느라 3분을 기다리다 끝나던 것 (rc.2, Apple Silicon Mac)
+  const refused = make({
+    agent: execAgent(() => ({}), {
+      'guest-set-time': () => {
+        // 소유자의 Mac 과 같은 게스트(iris-box-guest-1 aarch64)에서 실제로 받은 오류 그대로
+        throw new Error(
+          "child process has failed to set hardware clock to system time: hwclock: can't open '/dev/misc/rtc': No such file or directory\n"
+        );
+      },
+      'guest-exec': () => {
+        throw new Error('guest-exec is disabled');
+      },
+    }),
+  });
+  assert.equal(await refused.driver.start(CONFIG), true);
+  assert.equal(
+    refused.sys.calls.filter((c) => c.kind === 'connect').length,
+    1,
+    '다시 묻지 않는다'
+  );
+  assert.deepEqual(refused.sys.vm.sleeps, []);
+  assert.equal(
+    refused.sys.vm.sockets.some((s) =>
+      s.socket.sent.some((m) => m.execute === 'guest-set-time')
+    ),
+    false
+  );
+  // date 가 0 이 아닌 코드로 끝나도 마찬가지
+  const failed = make({ agent: execAgent(() => ({ code: 1, err: 'no' })) });
+  assert.equal(await failed.driver.start(CONFIG), true);
 });
 
 it('start: 기본값은 3G·4코어, Iris-EX 포트는 처음 켤 때 고른 빈 포트, 주소는 IRIS_BOX_BIND 를 따른다', async () => {
@@ -791,12 +834,19 @@ it('start: QEMU 가 바로 죽으면 로그 위치를, 게스트가 끝내 답�
     died.driver.start(CONFIG),
     isCli(/QEMU 가 바로 끝났습니다.*qemu\.log/)
   );
+  // 끝내 답이 없으면 마지막으로 본 오류를 함께 알려 준다: 소켓에 못 붙음 / 붙었지만 에이전트가 답하지 않음
   const silent = make({ agent: null });
   await assert.rejects(
     silent.driver.start(CONFIG),
-    isCli(/게스트가 응답하지 않았습니다.*console\.log/)
+    isCli(
+      /게스트가 응답하지 않았습니다 \(마지막 오류: ECONNREFUSED\).*console\.log/
+    )
   );
   assert.equal(silent.sys.vm.sleeps.length, 120);
+  await assert.rejects(
+    make({ agent: {} }).driver.start(CONFIG),
+    isCli(/\(마지막 오류: VM 이 응답하지 않습니다 \(guest-sync-delimited\)\)/)
+  );
   await assert.rejects(
     make({ platform: 'freebsd' }).driver.start(CONFIG),
     isCli(/지원하지 않습니다/)
@@ -890,7 +940,7 @@ it('stop: 게스트에 종료를 요청하고 QEMU 가 끝날 때까지 기다�
   const agent = sys.vm.sockets.find((s) => s.name === 'agent')!.socket;
   assert.deepEqual(
     agent.sent.map((m) => m.execute),
-    ['guest-ping', 'guest-shutdown', 'guest-ping']
+    ['guest-sync-delimited', 'guest-shutdown', 'guest-ping']
   );
   assert.equal(existsSync(driver.paths.pid), false);
   assert.deepEqual(sys.vm.killed, []);
@@ -904,11 +954,10 @@ it('stop: 게스트에 종료를 요청하고 QEMU 가 끝날 때까지 기다�
 });
 
 it('stop: 종료 요청 뒤 ping 에 답이 없어도 괜찮다 (게스트가 이미 내려가는 중)', async () => {
-  let pings = 0;
   const agent = {
+    ...agentUp,
     'guest-ping': () => {
-      if (++pings > 1) throw new Error('going down');
-      return {};
+      throw new Error('going down');
     },
   };
   const { driver } = running({ agent, alive: (pid, n) => n < 2 });
@@ -1027,7 +1076,9 @@ it('exec: VM 에 붙지 못하거나 게스트가 답하지 않으면 스택 대
   );
   await assert.rejects(
     running({ agent: {} }).driver.exec(CONFIG, ['true']),
-    isCli(/VM 안의 작업이 실패했습니다: VM 이 응답하지 않습니다 \(guest-ping\)/)
+    isCli(
+      /VM 안의 작업이 실패했습니다: VM 이 응답하지 않습니다 \(guest-sync-delimited\)/
+    )
   );
   const broken = execAgent(() => ({}), {
     'guest-exec': () => {
