@@ -112,24 +112,35 @@ export function createDriverSelector(
     vm: RuntimeDriver;
   },
   { cacheMs = PROBE_CACHE_MS, now = Date.now }: DriverSelectorOptions = {}
-): DriverSelector {
+): DriverSelector & { forget(): void } {
   let pending: Promise<[DriverProbe, DriverProbe]> | undefined;
   let last: { at: number; probes: [DriverProbe, DriverProbe] } | undefined;
+  /** forget 할 때마다 늘린다 — 그 전에 시작한 점검의 결과는 기억하지 않는다 */
+  let generation = 0;
 
   function probeAll(): Promise<[DriverProbe, DriverProbe]> {
     if (last && now() - last.at < cacheMs) return Promise.resolve(last.probes);
-    pending ??= Promise.all([drivers.direct.probe(), drivers.vm.probe()])
-      .then((probes) => {
-        last = { at: now(), probes };
-        return probes;
-      })
-      .finally(() => {
-        pending = undefined;
-      });
+    if (!pending) {
+      const started = generation;
+      pending = Promise.all([drivers.direct.probe(), drivers.vm.probe()])
+        .then((probes) => {
+          if (started === generation) last = { at: now(), probes };
+          return probes;
+        })
+        .finally(() => {
+          if (started === generation) pending = undefined;
+        });
+    }
     return pending;
   }
 
   return {
+    /** 기억한 점검 결과를 버린다 — 설정을 바꾼 뒤(예: 제어 채널 허용) 다음 점검이 새로 묻게 */
+    forget() {
+      generation += 1;
+      last = undefined;
+      pending = undefined;
+    },
     async select(prefer) {
       const [direct, vm] = await probeAll();
       // 부른 쪽이 고쳐도 기억한 결과가 바뀌지 않게 새 배열로

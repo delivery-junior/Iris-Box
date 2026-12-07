@@ -584,6 +584,44 @@ it('createRuntimeDrivers: direct 가 되면 direct, 아니면 vm, 둘 다 안 �
   );
 });
 
+it('createRuntimeDrivers: 제어 채널 허용을 다루고, 안내 글은 앱의 화면을 가리킨다 (surface: app)', async () => {
+  const sys = vmSys({
+    platform: 'win32',
+    capture: (cmd) => (cmd === 'powershell.exe' ? ok('1 True False') : null),
+  });
+  const drivers = createRuntimeDrivers(sys, sys.home, {
+    vm: { pingTimeoutMs: 5, artifacts: systemQemuOnly(sys) },
+  });
+  assert.deepEqual(await drivers.controlChannel.status(), {
+    required: true,
+    allowed: false,
+  });
+  const probe = (await drivers.selector.select('vm')).probes.find(
+    (p) => p.driver === 'vm'
+  )!;
+  const line = probe.checks.find((c) => c.title === '제어 채널')!;
+  assert.equal(line.level, 'fail');
+  assert.match(line.detail!, /앱의 "제어 채널" 칸/);
+  assert.equal(probe.usable, false);
+
+  assert.deepEqual(await drivers.controlChannel.set(true), {
+    required: true,
+    allowed: true,
+  });
+  // 설정은 부를 때마다 새로 읽는다 — 다시 점검하면 허용으로 바뀌어 있다
+  assert.deepEqual(await drivers.controlChannel.status(), {
+    required: true,
+    allowed: true,
+  });
+  const again = (await drivers.selector.select('vm')).probes.find(
+    (p) => p.driver === 'vm'
+  )!;
+  assert.match(
+    again.checks.find((c) => c.title === '제어 채널')!.detail!,
+    /앱의 설정에서 허용함/
+  );
+});
+
 it('createRuntimeDrivers: 고른 방식(prefer)이 있으면 그것만 — 쓸 수 없으면 다른 것으로 바꾸지 않고 없음', async () => {
   const both = vmSys();
   const a = createRuntimeDrivers(both, both.home);

@@ -69,6 +69,25 @@ export function initConfig(
 }
 
 /**
+ * 설정 파일의 값 하나를 바꾼다(value 가 undefined 면 그 줄을 지운다). 다른 값은 그대로, 권한 0600. 바뀐 설정을 돌려준다.
+ * 설정 파일이 아직 없으면 먼저 init 의 기본값으로 만든다 — 토큰은 넣지 않는다 (데스크톱은 SecretStore, CLI 는 `iris-box init`).
+ */
+export function setConfigValue(
+  home: string,
+  key: string,
+  value: string | undefined
+): EnvValues {
+  if (!existsSync(envFileOf(home))) initConfig(home, null, { token: false });
+  const env = peekConfig(home);
+  if (value === undefined) delete env[key];
+  else env[key] = value;
+  const file = envFileOf(home);
+  writeFileSync(file, serializeEnv(env), { mode: 0o600 });
+  chmodSync(file, 0o600);
+  return env;
+}
+
+/**
  * 설정 파일에서 접속 토큰 줄을 지운다(다른 값은 그대로, 0600). 토큰이 없으면 파일을 건드리지 않는다.
  * 데스크톱이 CLI 방식의 토큰을 SecretStore 로 옮길 때 쓴다 — 저장소에 넣은 것을 확인한 뒤에 부른다.
  */

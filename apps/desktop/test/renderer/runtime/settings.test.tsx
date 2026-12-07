@@ -438,7 +438,10 @@ describe('연결 입력 칸', () => {
     expect(within(dialog).getByTestId('fingerprint').textContent).toBe(
       'AB:CD:EF:01'
     );
-    expect(document.activeElement?.textContent).toBe('저장하지 않기');
+    // 포커스는 모달이 열린 뒤의 effect 가 옮긴다 — 느린 실행기에서도 기다려서 본다 (Node 26 CI 에서 한 번 먼저 읽어 실패)
+    await waitFor(() =>
+      expect(document.activeElement?.textContent).toBe('저장하지 않기')
+    );
     fireEvent.click(
       within(dialog).getByRole('button', { name: '저장하지 않기' })
     );

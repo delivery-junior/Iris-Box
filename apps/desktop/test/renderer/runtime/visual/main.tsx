@@ -64,6 +64,8 @@ const COMMON: Partial<Record<MethodName, unknown>> = {
     canEnable: false,
     slow: false,
   },
+  // Linux(KVM) 화면이라 제어 채널 칸은 보이지 않는다 (Windows 만)
+  'runtime.controlChannel': { required: false, allowed: false },
   'runtime.artifacts': {
     artifacts: [
       {

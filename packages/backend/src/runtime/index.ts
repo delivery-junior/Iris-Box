@@ -21,6 +21,7 @@ export {
   RUNTIME_SHUTDOWN_TIMEOUT_MS,
   RuntimeService,
   type AcceleratorControl,
+  type ControlChannelControl,
   type LocalInstance,
   type LocalRegistrar,
   type RuntimeDeps,
