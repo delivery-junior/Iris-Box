@@ -33,6 +33,49 @@ const TOKEN = 'e2e-token-7f3a9c1d5b2e8f4a6c0d';
 const streams = { stdout: '', stderr: '' };
 const output = [];
 
+// [진단 — 병합하지 않는다] 백엔드의 runtime.probe·status 가 부르는 바깥 명령이 이 실행기에서 얼마나 걸리는지
+{
+  const timed = (label, cmd, cmdArgs) => {
+    const t0 = performance.now();
+    const r = spawnSync(cmd, cmdArgs, { encoding: 'utf8' });
+    const ms = Math.round(performance.now() - t0);
+    console.log(
+      `diag ${label}: ${ms}ms status=${r.status} error=${r.error?.code ?? '-'}`
+    );
+  };
+  timed('docker info', 'docker', [
+    'info',
+    '--format',
+    '{{.OperatingSystem}}|{{.KernelVersion}}|{{.Architecture}}',
+  ]);
+  timed('docker compose version', 'docker', ['compose', 'version']);
+  timed('docker inspect', 'docker', [
+    'inspect',
+    '-f',
+    '{{.State.Running}}',
+    'iris-box',
+  ]);
+  if (process.platform === 'win32') {
+    timed('qemu --version (PATH)', 'qemu-system-x86_64.exe', ['--version']);
+    timed('qemu-img --version (PATH)', 'qemu-img.exe', ['--version']);
+    timed('powershell WHPX CIM', 'powershell.exe', [
+      '-NoProfile',
+      '-NonInteractive',
+      '-Command',
+      '$f = Get-CimInstance -ClassName Win32_OptionalFeature -Filter "Name=\'HypervisorPlatform\'"; ' +
+        '$c = Get-CimInstance -ClassName Win32_ComputerSystem; ' +
+        '$p = Get-CimInstance -ClassName Win32_Processor | Select-Object -First 1; ' +
+        '"$($f.InstallState) $($c.HypervisorPresent) $($p.VirtualizationFirmwareEnabled)"',
+    ]);
+    timed('powershell empty', 'powershell.exe', [
+      '-NoProfile',
+      '-NonInteractive',
+      '-Command',
+      '1',
+    ]);
+  }
+}
+const launchedAt = performance.now();
 let passed = false;
 const app = await electron.launch({ args, timeout: 30_000 });
 for (const name of ['stdout', 'stderr']) {
@@ -52,13 +95,16 @@ try {
     .getByText('설계 단계의 앱입니다. 운영에 쓰지 마세요.')
     .waitFor({ timeout: 15_000 });
   const version = page.getByTestId('backend-version');
-  await version.waitFor({ timeout: 15_000 });
+  await version.waitFor({ timeout: 90_000 });
   assert.match(
     (await version.textContent()) ?? '',
     /^\d+\.\d+\.\d+/,
     '백엔드 버전이 보여야 합니다'
   );
   console.log(`ok  app.ping 왕복 (backend ${await version.textContent()})`);
+  console.log(
+    `diag 띄운 뒤 app.ping 까지: ${Math.round(performance.now() - launchedAt)}ms`
+  );
 
   // 1-1. 화면 틀: 사이드바로 화면을 옮기고(주소는 그대로) 홈으로 돌아온다
   await page.getByRole('button', { name: '설정', exact: true }).click();
