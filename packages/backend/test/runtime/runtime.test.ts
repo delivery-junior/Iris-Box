@@ -1,0 +1,663 @@
+import { describe, expect, it } from 'vitest';
+import { IrisBoxError, type RuntimeStatus } from '@iris-box/core';
+import {
+  ApkGrantTable,
+  MAX_LOG_LINE_CHARS,
+  RUNTIME_MESSAGES,
+  RuntimeModule,
+  RuntimeService,
+  noApkGrants,
+  type RuntimeDeps,
+} from '@iris-box/backend/runtime';
+import { EventBus } from '../../src/events/event-bus.ts';
+import { Lifecycle } from '../../src/lifecycle/lifecycle.ts';
+import { Redactor } from '../../src/logging/redact.ts';
+import type { SourceLogger } from '../../src/logging/logger.ts';
+import {
+  READY,
+  fakeArtifacts,
+  fakeDriver,
+  fakeScreen,
+  fakeSelector,
+  spec,
+  status,
+  type FakeDriver,
+} from './fakes.ts';
+import { errorOf, resultOf, startArea } from './harness.ts';
+
+function deps(
+  driver: FakeDriver | null,
+  over: Partial<RuntimeDeps> = {}
+): RuntimeDeps {
+  return {
+    selector: fakeSelector(driver),
+    artifacts: fakeArtifacts(),
+    screen: fakeScreen(),
+    ...over,
+  };
+}
+
+function start(driver: FakeDriver | null, over: Partial<RuntimeDeps> = {}) {
+  const value = deps(driver, over);
+  return startArea({
+    areas: { runtime: RuntimeModule.register(value) },
+  }).then((harness) => ({ ...harness, deps: value }));
+}
+
+const quiet: SourceLogger = {
+  debug: () => {},
+  info: () => {},
+  warn: () => {},
+  error: () => {},
+};
+
+describe('runtime 영역 — 조립', () => {
+  it('꽂으면 runtime 은 자리 표시가 아니고 계약의 이름이 모두 채워진다', async () => {
+    const { backend } = await start(fakeDriver());
+    expect(backend.placeholders).not.toContain('runtime');
+    expect(backend.missing()).toEqual([]);
+    await backend.close();
+  });
+});
+
+describe('runtime.probe · runtime.status', () => {
+  it('고른 드라이버와 점검 결과를 그대로 돌려준다', async () => {
+    const { backend, call } = await start(fakeDriver());
+    const result = resultOf(await call('runtime.probe')) as {
+      selected: string | null;
+      probes: unknown[];
+    };
+    expect(result.selected).toBe('direct');
+    expect(result.probes).toHaveLength(2);
+    await backend.close();
+  });
+
+  it('쓸 수 있는 드라이버가 없으면 selected 는 null, status 는 host 오류', async () => {
+    const { backend, call } = await start(null);
+    expect(resultOf(await call('runtime.probe'))).toMatchObject({
+      selected: null,
+    });
+    expect(errorOf(await call('runtime.status'))).toEqual({
+      code: 'host',
+      message: RUNTIME_MESSAGES.noDriver,
+    });
+    await backend.close();
+  });
+
+  it('드라이버는 한 번만 고른다 (probe 뒤 status 는 다시 고르지 않는다)', async () => {
+    const { backend, call, deps: value } = await start(fakeDriver());
+    await call('runtime.probe');
+    await call('runtime.status');
+    await call('runtime.status');
+    expect((value.selector as ReturnType<typeof fakeSelector>).selects).toBe(1);
+    await backend.close();
+  });
+
+  it('status 가 바뀌면 statusChanged 를 내고, 늦게 구독해도 마지막 상태를 받는다', async () => {
+    const driver = fakeDriver();
+    const h = await start(driver);
+    expect(resultOf(await h.call('runtime.status'))).toEqual(status());
+    await h.call('runtime.status'); // 같은 상태는 다시 내지 않는다
+    const id = await h.subscribe('runtime.statusChanged');
+    await h.until(() => h.events(id).length === 1);
+    driver.current = READY;
+    await h.call('runtime.status');
+    await h.until(() => h.events(id).length === 2);
+    expect(h.events(id)).toEqual([status(), READY]);
+    await h.backend.close();
+  });
+});
+
+describe('runtime.up', () => {
+  it('받기 → 준비 → 켜기 순서로 진행을 내고, 상태는 stopped → starting → ready', async () => {
+    const driver = fakeDriver();
+    const artifacts = fakeArtifacts(
+      [spec('qemu'), spec('scrcpy', '3.0.0'), spec('guest-image')],
+      {
+        scrcpy: { id: 'scrcpy', installed: true, version: '3.0.0' },
+        'guest-image': {
+          id: 'guest-image',
+          installed: true,
+          version: '0.9.0',
+        },
+      }
+    );
+    const h = await start(driver, { artifacts });
+    const progress = await h.subscribe('runtime.progress');
+    const changes = await h.subscribe('runtime.statusChanged');
+    const result = resultOf(await h.call('runtime.up'));
+    expect(result).toEqual(READY);
+    // scrcpy 는 이미 같은 판이 있어 받지 않고, guest-image 는 판이 달라 다시 받는다
+    expect(artifacts.installs).toEqual(['qemu', 'guest-image']);
+    expect(driver.calls.filter((c) => c !== 'status')).toEqual([
+      'prepare',
+      'up',
+    ]);
+    expect(h.events(progress)).toEqual([
+      { step: 'download-qemu', message: 'qemu 받는 중', fraction: 0 },
+      { step: 'download-qemu', message: 'qemu 받는 중', fraction: 0.5 },
+      { step: 'download-qemu', message: 'qemu 받는 중', fraction: 1 },
+      { step: 'download-qemu', message: 'qemu 받는 중', fraction: 0 },
+      {
+        step: 'download-guest-image',
+        message: 'guest-image 받는 중',
+        fraction: 0,
+      },
+      {
+        step: 'download-guest-image',
+        message: 'guest-image 받는 중',
+        fraction: 0.5,
+      },
+      {
+        step: 'download-guest-image',
+        message: 'guest-image 받는 중',
+        fraction: 1,
+      },
+      {
+        step: 'download-guest-image',
+        message: 'guest-image 받는 중',
+        fraction: 0,
+      },
+      ...driver.steps.prepare,
+      ...driver.steps.up,
+    ]);
+    expect((h.events(changes) as RuntimeStatus[]).map((s) => s.phase)).toEqual([
+      'stopped',
+      'starting',
+      'ready',
+    ]);
+    await h.backend.close();
+  });
+
+  it('이미 켜져 있으면 바로 끝난다', async () => {
+    const driver = fakeDriver(READY);
+    const h = await start(driver);
+    expect(resultOf(await h.call('runtime.up'))).toEqual(READY);
+    expect(driver.calls).toEqual(['status']);
+    await h.backend.close();
+  });
+
+  it('IrisBoxError 로 실패하면 그 단계에서 멈추고 error + 그 문구의 첫 줄', async () => {
+    const driver = fakeDriver();
+    driver.fail.prepare = new IrisBoxError(
+      'runtime',
+      'docker 가 응답하지 않습니다.\n자세한 출력'
+    );
+    const h = await start(driver);
+    const changes = await h.subscribe('runtime.statusChanged');
+    const result = resultOf(await h.call('runtime.up')) as RuntimeStatus;
+    expect(result).toEqual({
+      ...status(),
+      phase: 'error',
+      message: 'docker 가 응답하지 않습니다.',
+    });
+    expect(driver.calls).not.toContain('up');
+    await h.until(() => h.events(changes).length === 3);
+    expect((h.events(changes) as RuntimeStatus[]).map((s) => s.phase)).toEqual([
+      'stopped',
+      'starting',
+      'error',
+    ]);
+    const logged = h.records.find((r) => r.source === 'runtime');
+    expect(logged).toMatchObject({ level: 'error' });
+    expect(logged?.fields).toMatchObject({ step: 'build-image' });
+    await h.backend.close();
+  });
+
+  it('그 밖의 오류는 정해진 문구에 마지막 단계 이름만 (원래 글은 화면에 가지 않는다)', async () => {
+    const driver = fakeDriver();
+    driver.fail.up = new Error('/home/someone/.iris-box/secret path');
+    const h = await start(driver);
+    const result = resultOf(await h.call('runtime.up')) as RuntimeStatus;
+    expect(result.phase).toBe('error');
+    expect(result.message).toBe(RUNTIME_MESSAGES.upFailed('boot-android'));
+    expect(JSON.stringify(h.client.sent)).not.toContain('/home/someone');
+    await h.backend.close();
+  });
+
+  it('내려받기가 실패하면 준비·켜기를 부르지 않는다', async () => {
+    const driver = fakeDriver();
+    const artifacts = fakeArtifacts([spec('qemu')]);
+    artifacts.fail = new Error('network');
+    const h = await start(driver, { artifacts });
+    const result = resultOf(await h.call('runtime.up')) as RuntimeStatus;
+    expect(result.message).toBe(RUNTIME_MESSAGES.upFailed('download-qemu'));
+    expect(driver.calls).toEqual(['status']);
+    await h.backend.close();
+  });
+
+  it('진행 이벤트가 오기 전에 실패하면 단계는 그 일의 이름', async () => {
+    const driver = fakeDriver();
+    driver.steps.prepare = [];
+    driver.fail.prepare = new Error('x');
+    const h = await start(driver);
+    const result = resultOf(await h.call('runtime.up')) as RuntimeStatus;
+    expect(result.message).toBe(RUNTIME_MESSAGES.upFailed('prepare'));
+    driver.fail.prepare = undefined;
+    driver.steps.up = [];
+    driver.fail.up = new Error('y');
+    const again = resultOf(await h.call('runtime.up')) as RuntimeStatus;
+    expect(again.message).toBe(RUNTIME_MESSAGES.upFailed('up'));
+    await h.backend.close();
+  });
+
+  it('진행 중에 또 부르면 runtime 오류 (한 번에 하나)', async () => {
+    const driver = fakeDriver();
+    let release!: () => void;
+    driver.hold = new Promise<void>((resolve) => (release = resolve));
+    const h = await start(driver);
+    const first = h.call('runtime.up');
+    await h.until(() => driver.calls.includes('up'));
+    expect(errorOf(await h.call('runtime.down'))).toEqual({
+      code: 'runtime',
+      message: RUNTIME_MESSAGES.busy,
+    });
+    // 켜는 중의 상태는 이 서비스가 정한 starting 그대로 (드라이버의 중간 상태로 덮지 않는다)
+    const reads = driver.calls.filter((c) => c === 'status').length;
+    expect(resultOf(await h.call('runtime.status'))).toMatchObject({
+      phase: 'starting',
+    });
+    expect(driver.calls.filter((c) => c === 'status').length).toBe(reads);
+    release();
+    expect(resultOf(await first)).toEqual(READY);
+    await h.backend.close();
+  });
+
+  it('끝낼 때 진행 중인 켜기가 끝난 뒤에 끈다', async () => {
+    const driver = fakeDriver();
+    let release!: () => void;
+    driver.hold = new Promise<void>((resolve) => (release = resolve));
+    const h = await start(driver, { stopOnShutdown: () => true });
+    void h.call('runtime.up');
+    await h.until(() => driver.calls.includes('up'));
+    const closing = h.backend.close();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(driver.calls).not.toContain('down');
+    release();
+    await closing;
+    expect(driver.calls.indexOf('down')).toBeGreaterThan(
+      driver.calls.indexOf('up')
+    );
+  });
+});
+
+describe('runtime.down', () => {
+  it('켜져 있으면 stopping 을 거쳐 끈다', async () => {
+    const driver = fakeDriver(READY);
+    const h = await start(driver);
+    const changes = await h.subscribe('runtime.statusChanged');
+    expect(resultOf(await h.call('runtime.down'))).toEqual(status());
+    expect((h.events(changes) as RuntimeStatus[]).map((s) => s.phase)).toEqual([
+      'ready',
+      'stopping',
+      'stopped',
+    ]);
+    await h.backend.close();
+  });
+
+  it('이미 꺼져 있거나 준비 전이면 아무것도 하지 않는다', async () => {
+    for (const phase of ['stopped', 'absent'] as const) {
+      const driver = fakeDriver(status({ phase }));
+      const h = await start(driver);
+      expect(resultOf(await h.call('runtime.down'))).toMatchObject({ phase });
+      expect(driver.calls).not.toContain('down');
+      await h.backend.close();
+    }
+  });
+
+  it('실패하면 error + 한 줄', async () => {
+    const driver = fakeDriver(READY);
+    driver.fail.down = new Error('stuck');
+    const h = await start(driver);
+    expect(resultOf(await h.call('runtime.down'))).toMatchObject({
+      phase: 'error',
+      message: RUNTIME_MESSAGES.downFailed,
+    });
+    driver.fail.down = new IrisBoxError('runtime', 'VM 이 응답하지 않습니다.');
+    expect(resultOf(await h.call('runtime.down'))).toMatchObject({
+      phase: 'error',
+      message: 'VM 이 응답하지 않습니다.',
+    });
+    await h.backend.close();
+  });
+
+  it('화면이 열려 있으면 먼저 닫는다', async () => {
+    const driver = fakeDriver(READY);
+    const screen = fakeScreen();
+    const h = await start(driver, { screen });
+    expect(resultOf(await h.call('runtime.openScreen'))).toEqual({
+      opened: true,
+    });
+    await h.call('runtime.down');
+    expect(screen.closes).toBe(1);
+    await h.backend.close();
+    expect(screen.closes).toBe(1);
+  });
+});
+
+describe('runtime.installKakaoTalk', () => {
+  it('main 이 알려 준 표의 경로만 설치하고, 쓴 표는 다시 쓰지 못한다', async () => {
+    const driver = fakeDriver(READY);
+    const apkGrants = new ApkGrantTable();
+    const base = apkGrants.grant('/picked/base.apk');
+    const split = apkGrants.grant('/picked/split_config.arm64.apk');
+    const h = await start(driver, { apkGrants });
+    const progress = await h.subscribe('runtime.progress');
+    const result = resultOf(
+      await h.call('runtime.installKakaoTalk', { files: [base, split] })
+    ) as RuntimeStatus;
+    expect(result.kakaoTalk).toEqual({
+      installed: true,
+      version: '25.1.0',
+      loggedIn: false,
+    });
+    expect(driver.installed).toEqual([
+      ['/picked/base.apk', '/picked/split_config.arm64.apk'],
+    ]);
+    expect(h.events(progress)).toEqual(driver.steps.install);
+    expect(
+      errorOf(await h.call('runtime.installKakaoTalk', { files: [base] }))
+    ).toEqual({ code: 'denied', message: RUNTIME_MESSAGES.denied });
+    await h.backend.close();
+  });
+
+  it('표에 없는 값(경로를 직접 넘긴 것 포함)은 denied 이고 드라이버를 부르지 않는다', async () => {
+    const driver = fakeDriver(READY);
+    const h = await start(driver, { apkGrants: new ApkGrantTable() });
+    expect(
+      errorOf(
+        await h.call('runtime.installKakaoTalk', {
+          files: ['/etc/passwd'],
+        })
+      ).code
+    ).toBe('denied');
+    expect(driver.calls).not.toContain('installApk');
+    await h.backend.close();
+  });
+
+  it('표를 받는 곳이 없으면 모두 denied', async () => {
+    const h = await start(fakeDriver(READY));
+    expect(
+      errorOf(await h.call('runtime.installKakaoTalk', { files: ['g'] })).code
+    ).toBe('denied');
+    await h.backend.close();
+  });
+
+  it('안드로이드가 켜져 있지 않으면 표를 쓰지 않고 runtime 오류', async () => {
+    const driver = fakeDriver();
+    const apkGrants = new ApkGrantTable();
+    const grant = apkGrants.grant('/picked/a.apk');
+    const h = await start(driver, { apkGrants });
+    expect(
+      errorOf(await h.call('runtime.installKakaoTalk', { files: [grant] }))
+    ).toEqual({ code: 'runtime', message: RUNTIME_MESSAGES.notReady });
+    expect(apkGrants.take([grant])).toEqual(['/picked/a.apk']);
+    await h.backend.close();
+  });
+
+  it('설치가 실패하면 runtime 오류 한 줄 (IrisBoxError 는 그 문구, 그 밖은 정해진 문구)', async () => {
+    const driver = fakeDriver(READY);
+    const apkGrants = new ApkGrantTable();
+    const h = await start(driver, { apkGrants });
+    driver.fail.install = new IrisBoxError(
+      'input',
+      'APK 가 아닙니다.\n자세한 출력'
+    );
+    expect(
+      errorOf(
+        await h.call('runtime.installKakaoTalk', {
+          files: [apkGrants.grant('/a.apk')],
+        })
+      )
+    ).toEqual({ code: 'runtime', message: 'APK 가 아닙니다.' });
+    driver.fail.install = new Error('adb: /private/path');
+    expect(
+      errorOf(
+        await h.call('runtime.installKakaoTalk', {
+          files: [apkGrants.grant('/a.apk')],
+        })
+      )
+    ).toEqual({ code: 'runtime', message: RUNTIME_MESSAGES.installFailed });
+    await h.backend.close();
+  });
+});
+
+describe('ApkGrantTable', () => {
+  it('같은 표가 두 번이거나 하나라도 모르면 아무것도 지우지 않는다', () => {
+    let n = 0;
+    const table = new ApkGrantTable(() => `g${++n}`);
+    const a = table.grant('/a.apk');
+    const b = table.grant('/b.apk');
+    expect(table.take([a, a])).toBeUndefined();
+    expect(table.take([a, 'nope'])).toBeUndefined();
+    expect(table.take([b, a])).toEqual(['/b.apk', '/a.apk']);
+    expect(table.take([a])).toBeUndefined();
+    expect(noApkGrants.take([a])).toBeUndefined();
+  });
+
+  it('기본 표 이름은 겹치지 않는 무작위 값이고 경로를 담지 않는다', () => {
+    const table = new ApkGrantTable();
+    const a = table.grant('/x/kakao.apk');
+    const b = table.grant('/x/kakao.apk');
+    expect(a).not.toBe(b);
+    expect(a).not.toContain('kakao');
+  });
+});
+
+describe('runtime.artifacts', () => {
+  it('필요한 것과 크기·라이선스·출처, 같은 판이 있는지', async () => {
+    const artifacts = fakeArtifacts([spec('qemu'), spec('scrcpy')], {
+      scrcpy: { id: 'scrcpy', installed: true, version: '1.0.0' },
+    });
+    const h = await start(fakeDriver(), { artifacts });
+    expect(resultOf(await h.call('runtime.artifacts'))).toEqual({
+      artifacts: [
+        {
+          id: 'qemu',
+          version: '1.0.0',
+          bytes: 1000,
+          license: 'Apache-2.0',
+          sourceUrl: 'https://example.invalid/qemu/source',
+          installed: false,
+        },
+        {
+          id: 'scrcpy',
+          version: '1.0.0',
+          bytes: 1000,
+          license: 'Apache-2.0',
+          sourceUrl: 'https://example.invalid/scrcpy/source',
+          installed: true,
+        },
+      ],
+    });
+    await h.backend.close();
+  });
+});
+
+describe('runtime.openScreen', () => {
+  it('켜져 있을 때만 열고, 열려 있으면 다시 띄우지 않는다. 창을 닫으면 다시 열 수 있다', async () => {
+    const driver = fakeDriver();
+    const screen = fakeScreen();
+    const h = await start(driver, { screen });
+    expect(errorOf(await h.call('runtime.openScreen'))).toEqual({
+      code: 'runtime',
+      message: RUNTIME_MESSAGES.notReady,
+    });
+    driver.current = READY;
+    expect(resultOf(await h.call('runtime.openScreen'))).toEqual({
+      opened: true,
+    });
+    expect(resultOf(await h.call('runtime.openScreen'))).toEqual({
+      opened: true,
+    });
+    expect(screen.opens).toBe(1);
+    screen.closeWindow();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    await h.call('runtime.openScreen');
+    expect(screen.opens).toBe(2);
+    // scrcpy 가 비정상으로 끝나도 잊고 경고만 남긴다
+    screen.closeWindow(new Error('scrcpy crashed'));
+    await h.until(() =>
+      h.records.some((r) => r.message === '화면 보기가 끝났습니다')
+    );
+    await h.call('runtime.openScreen');
+    expect(screen.opens).toBe(3);
+    await h.backend.close();
+    expect(screen.closes).toBe(1);
+  });
+
+  it('겹친 열기는 하나만 띄우고, 여는 중에 끝내기가 시작되면 열린 것을 바로 닫는다', async () => {
+    const driver = fakeDriver(READY);
+    const screen = fakeScreen();
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    const open = screen.open.bind(screen);
+    screen.open = async (d) => {
+      await held;
+      return open(d);
+    };
+    const h = await start(driver, { screen });
+    const both = Promise.all([
+      h.call('runtime.openScreen'),
+      h.call('runtime.openScreen'),
+    ]);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    const closing = h.backend.close();
+    release();
+    await closing;
+    expect(screen.opens).toBe(1);
+    expect(screen.closes).toBe(1);
+    void both;
+  });
+
+  it('scrcpy 가 없으면 host 오류', async () => {
+    const h = await start(fakeDriver(READY), { screen: fakeScreen(false) });
+    expect(errorOf(await h.call('runtime.openScreen')).code).toBe('host');
+    await h.backend.close();
+  });
+});
+
+describe('runtime.log', () => {
+  it('줄마다 보내고, Bearer 토큰 모양은 가리고, 길면 자른다', async () => {
+    const driver = fakeDriver(READY);
+    const h = await start(driver);
+    driver.logLines = [
+      'Iris-EX started',
+      'Authorization: Bearer abc.def',
+      'x'.repeat(MAX_LOG_LINE_CHARS + 10),
+    ];
+    const id = await h.subscribe('runtime.log', { source: 'iris-ex' });
+    await h.until(() => h.ended(id) !== undefined);
+    expect(h.events(id)).toEqual([
+      { line: 'Iris-EX started' },
+      { line: 'Authorization: Bearer ***' },
+      { line: 'x'.repeat(MAX_LOG_LINE_CHARS) },
+    ]);
+    expect(h.ended(id)).toEqual({ t: 'end', id });
+    expect(driver.calls).toContain('logs:iris-ex');
+    await h.backend.close();
+  });
+
+  it('구독을 끊으면 드라이버의 읽기도 멈춘다', async () => {
+    const driver = fakeDriver(READY);
+    let release!: () => void;
+    driver.logsHold = new Promise<void>((resolve) => (release = resolve));
+    driver.logLines = ['one', 'two'];
+    const h = await start(driver);
+    const id = await h.subscribe('runtime.log', { source: 'android' });
+    await h.until(() => h.events(id).length === 1);
+    h.unsubscribe(id);
+    await h.until(() => driver.logSignal?.aborted === true);
+    release();
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(h.events(id)).toEqual([{ line: 'one' }]);
+    await h.backend.close();
+  });
+
+  it('해지한 뒤에 난 읽기 오류는 보내지 않는다', async () => {
+    const driver = fakeDriver(READY);
+    let release!: () => void;
+    driver.logsHold = new Promise<void>((resolve) => (release = resolve));
+    driver.logLines = ['one'];
+    driver.failAfterHold = new Error('late');
+    const h = await start(driver);
+    const id = await h.subscribe('runtime.log', { source: 'android' });
+    await h.until(() => h.events(id).length === 1);
+    h.unsubscribe(id);
+    await h.until(() => driver.logSignal?.aborted === true);
+    release();
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(h.ended(id)).toBeUndefined();
+    expect(h.records.some((r) => r.level === 'error')).toBe(false);
+    await h.backend.close();
+  });
+
+  it('읽기가 실패하면 오류와 함께 끝난다', async () => {
+    const driver = fakeDriver(READY);
+    driver.fail.logs = new IrisBoxError('runtime', 'VM 로그를 열 수 없습니다.');
+    const h = await start(driver);
+    const id = await h.subscribe('runtime.log', { source: 'vm' });
+    await h.until(() => h.ended(id) !== undefined);
+    expect(h.ended(id)).toEqual({
+      t: 'end',
+      id,
+      error: { code: 'runtime', message: 'VM 로그를 열 수 없습니다.' },
+    });
+    await h.backend.close();
+  });
+
+  it('드라이버가 없으면 host 오류로 끝난다', async () => {
+    const h = await start(null);
+    const id = await h.subscribe('runtime.log', { source: 'vm' });
+    await h.until(() => h.ended(id) !== undefined);
+    expect(h.ended(id)).toMatchObject({ error: { code: 'host' } });
+    await h.backend.close();
+  });
+});
+
+describe('끝낼 때', () => {
+  it('stopOnShutdown 이 true 면 안드로이드를 끈다', async () => {
+    const driver = fakeDriver(READY);
+    const h = await start(driver, { stopOnShutdown: async () => true });
+    await h.call('runtime.status');
+    await h.backend.close();
+    expect(driver.calls).toContain('down');
+  });
+
+  it('기본(묻지 않음)이나 false 면 끄지 않는다', async () => {
+    for (const stopOnShutdown of [undefined, () => false]) {
+      const driver = fakeDriver(READY);
+      const h = await start(driver, { stopOnShutdown });
+      await h.call('runtime.status');
+      await h.backend.close();
+      expect(driver.calls).not.toContain('down');
+    }
+  });
+
+  it('드라이버를 고른 적이 없으면 끌 것도 없다', async () => {
+    const driver = fakeDriver(READY);
+    const h = await start(driver, { stopOnShutdown: () => true });
+    await h.backend.close();
+    expect(driver.calls).toEqual([]);
+  });
+
+  it('끝내는 중에는 켜기·끄기를 받지 않고 화면도 열지 않는다', async () => {
+    const lifecycle = new Lifecycle(quiet);
+    const driver = fakeDriver(READY);
+    const screen = fakeScreen();
+    const service = new RuntimeService(
+      deps(driver, { screen }),
+      new EventBus(),
+      quiet,
+      new Redactor(),
+      lifecycle
+    );
+    await lifecycle.shutdown();
+    await expect(service.up()).rejects.toMatchObject({
+      code: 'runtime',
+      message: RUNTIME_MESSAGES.closing,
+    });
+    expect(await service.openScreen()).toEqual({ opened: false });
+    expect(screen.opens).toBe(0);
+  });
+});

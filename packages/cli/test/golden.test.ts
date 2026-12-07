@@ -3,8 +3,8 @@
 // golden/cli-session.golden.json 과 비교한다. lib/ 가 남아 있는 동안은 옛 main 도 다시 돌려 기록이 옛 것에서 나왔음을 확인한다.
 //
 // 일부러 바꾼 것은 아래 CHANGES 에만 있다 (그 밖의 차이는 모두 실패):
-// - Iris-EX APK 를 고정 SHA-256 으로만 받는다 (#13 리뷰). 지금 목록의 고정 값은 "미정"이라 받지 않고 APK 를 직접 지정하라고 한다.
-//   그래서 도움말의 build 줄, build(APK 없이), vm build(받아 둔 APK 지우기)의 안내가 바뀌었다.
+// - Iris-EX APK 를 "최신 릴리스"가 아니라 목록에 고정한 판(0.1.0)의 주소에서 받고 SHA-256 으로 확인한다 (#13 리뷰).
+//   그래서 도움말의 build 줄, build(APK 없이)의 받는 주소·안내, vm build(받아 둔 APK 지우기)의 안내가 바뀌었다.
 // - IRIS_BOX_BIND 가 127.0.0.1 밖(0.0.0.0 등)이면 up 이 표준 오류에 경고하고, doctor 가 두 드라이버 모두에 [주의] 를 단다 (#13 리뷰).
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -23,11 +23,14 @@ const golden = JSON.parse(
 const OLD_BUILD_LINE =
   '  iris-box build [Iris-EX.apk]   이미지 만들기 (APK 를 주지 않으면 최신 릴리스를 받음)';
 const NEW_BUILD_LINE =
-  '  iris-box build [Iris-EX.apk]   이미지 만들기 (APK 를 주지 않으면 고정한 판을 받음 — 아직 없으면 APK 를 직접 지정)';
+  '  iris-box build [Iris-EX.apk]   이미지 만들기 (APK 를 주지 않으면 고정한 판을 받아 SHA-256 확인)';
 const helpChanged = (o: Outcome): Outcome => ({
   ...o,
   out: o.out.map((l) => l.replace(OLD_BUILD_LINE, NEW_BUILD_LINE)),
 });
+
+const PINNED_APK =
+  'https://github.com/delivery-junior/Iris-EX/releases/download/ex-v0.1.0/Iris-EX.apk';
 
 const BIND_WARNING =
   'IRIS_BOX_BIND=0.0.0.0 — Iris-EX 포트가 이 컴퓨터 밖(같은 네트워크의 다른 기기)에서도 열립니다. 접속 토큰 하나만 막고 있습니다. 필요하지 않다면 설정(~/.iris-box/.env)에서 127.0.0.1 로 되돌리세요.';
@@ -45,11 +48,12 @@ const CHANGES: Record<string, (o: Outcome) => Outcome> = {
   'prototype name': helpChanged,
   'build without apk (download)': (o) => ({
     ...o,
-    out: [],
+    out: [`Iris-EX 0.1.0 을 받습니다: ${PINNED_APK}`],
     err: [
-      '오류: Iris-EX APK 를 받을 고정 판과 SHA-256 이 아직 정해지지 않아 내려받지 않습니다. APK 파일을 직접 지정하세요: iris-box build <Iris-EX.apk>',
+      '오류: 내려받지 못했습니다 (github.com, HTTP 404). APK 파일을 직접 지정하세요: iris-box build <Iris-EX.apk>',
     ],
-    calls: [],
+    // 넘겨주기(redirect)는 따라가지 않고 직접 확인한다 (artifacts/download.ts)
+    calls: [{ kind: 'fetch', url: PINNED_APK, redirect: 'manual' }],
   }),
   'up 0.0.0.0': bindWarned,
   'vm up 0.0.0.0': bindWarned,
@@ -72,7 +76,7 @@ const CHANGES: Record<string, (o: Outcome) => Outcome> = {
   'vm build reset': (o) => ({
     ...o,
     out: [
-      '받아 둔 Iris-EX APK 를 지웠습니다. 다음에 켤 때 고정한 판을 받습니다 (고정 값이 아직 없으면 APK 를 직접 지정해야 합니다).',
+      '받아 둔 Iris-EX APK 를 지웠습니다. 다음에 켤 때 고정한 판을 받습니다.',
       ...o.out.slice(1),
     ],
   }),
