@@ -1,0 +1,21 @@
+{
+  "$schema": "https://raw.githubusercontent.com/delivery-junior/Iris-Box/main/packages/studio-core/schema/project-v1.schema.json",
+  "schemaVersion": 1,
+  "id": "my-bot",
+  "name": "우리 방 봇",
+  "bot": {
+    "name": "막내봇",
+    "prefix": "/",
+    "timezone": "Asia/Seoul",
+    "admins": ["400000001"],
+    "testRoomIds": ["18400000000000009"]
+  },
+  "connection": { "profile": "local" },
+  "kakaoLink": {
+    "appKeySecret": "KAKAOLINK_APP_KEY",
+    "origin": "https://example.com"
+  },
+  "config": { "apiBase": "https://api.example.com" },
+  "secrets": ["KAKAOLINK_APP_KEY", "SCORE_API_KEY"],
+  "generator": { "version": "1.0.0" }
+}

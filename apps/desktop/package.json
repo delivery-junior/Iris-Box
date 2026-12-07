@@ -8,6 +8,7 @@
   "dependencies": {
     "@iris-box/backend": "0.0.1",
     "@iris-box/contract": "0.0.1",
+    "@iris-box/core": "0.0.1",
     "@iris-box/ui": "0.0.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
