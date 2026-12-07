@@ -273,7 +273,7 @@ export function createVmRuntime(
           step: 'prepare-vm',
           message: 'VM 디스크와 넘길 파일을 준비하는 중',
         });
-        await v.prepare(await load());
+        await v.prepare(await load(), onProgress);
       }),
     up: (onProgress?: ProgressListener) =>
       withDriverLock(home, 'up', async () => {

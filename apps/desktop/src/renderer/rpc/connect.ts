@@ -19,10 +19,17 @@ export interface BackendStatus {
 
 export type ThemeChoice = 'light' | 'dark' | 'system';
 
-/** preload 가 내놓는 window.irisBox 가운데 화면 틀이 쓰는 것 */
+/** 고르기 창의 종류 (preload 의 PickKind) */
+export type PickKind = 'apk' | 'project-dir' | 'backup-file';
+/** 고르기 창의 결과 — 경로가 아니라 표(grant) */
+export type PickResult = { grants: string[] } | { canceled: true };
+
+/** preload 가 내놓는 window.irisBox (preload/bridge.ts 의 IrisBoxBridge 와 같은 모양) */
 export interface IrisBoxApi {
   connect(): void;
   onBackendState(listener: (status: BackendStatus) => void): () => void;
+  /** 고르기 창. 돌려받는 것은 경로가 아니라 표(grant) */
+  pick(kind: PickKind): Promise<PickResult>;
   windowControl(request: {
     action: 'theme';
     theme: ThemeChoice;
