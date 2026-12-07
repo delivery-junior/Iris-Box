@@ -8,6 +8,7 @@ import {
   loadConfig,
   peekConfig,
   takeDriverFlag,
+  withDriverLock,
 } from '@iris-box/core/driver';
 import { commands, createCommands, type CommandDeps } from './commands.ts';
 import type { CliContext } from './index.ts';
@@ -36,6 +37,21 @@ export const HELP = `Iris-Box — 카카오톡 봇 환경(안드로이드 + Iris
   --driver direct|vm             실행 방식. direct(기본): 이 컴퓨터의 Docker 로 바로 · vm(시제품): 작은 Linux VM 을 QEMU 로 띄워 그 안에서.
                                  iris-box init --driver vm 으로 정해 두거나 환경변수 IRIS_BOX_DRIVER 로 줄 수 있습니다.
 `;
+
+/**
+ * 안드로이드·VM 의 상태를 바꾸는 명령. 같은 설정 폴더에서는 데스크톱 앱까지 통틀어 한 번에 하나만 돈다
+ * (driver/lock.ts — 다른 작업이 하고 있으면 기다리지 않고 거절).
+ */
+export const LOCKED_COMMANDS: ReadonlySet<string> = new Set([
+  'build',
+  'up',
+  'down',
+  'restart',
+  'iris-restart',
+  'install-kakao',
+  'backup',
+  'restore',
+]);
 
 /** 명령을 실행하고 종료 코드를 돌려준다. argv 는 `process.argv.slice(2)` */
 export async function main(
@@ -74,25 +90,31 @@ export async function main(
       yes,
       driverFlag,
     };
-    // vm 드라이버를 골랐고 그 드라이버에 같은 이름의 명령이 있으면 그쪽으로 보낸다. 나머지(init, token, mcp …)는 공통이다.
-    if (
-      chooseDriver(driverFlag, sys.env, peekConfig(ctx.home)) === 'vm' &&
-      Object.hasOwn(vmCommands, name)
-    ) {
-      const vm = vmCommands[name] as (typeof vmCommands)[string];
-      return await vm(
-        {
-          sys,
-          home: ctx.home,
-          driver: createVmDriver(sys, ctx.home, deps),
-          loadEnv: () => loadConfig(ctx.home),
-          yes,
-        },
-        ...args
-      );
-    }
-    const command = createCommands(deps)[name] as (typeof commands)[string];
-    return await command(ctx, ...args);
+    const command = name;
+    const run = async (): Promise<number> => {
+      // vm 드라이버를 골랐고 그 드라이버에 같은 이름의 명령이 있으면 그쪽으로 보낸다. 나머지(init, token, mcp …)는 공통이다.
+      if (
+        chooseDriver(driverFlag, sys.env, peekConfig(ctx.home)) === 'vm' &&
+        Object.hasOwn(vmCommands, command)
+      ) {
+        const vm = vmCommands[command] as (typeof vmCommands)[string];
+        return vm(
+          {
+            sys,
+            home: ctx.home,
+            driver: createVmDriver(sys, ctx.home, deps),
+            loadEnv: () => loadConfig(ctx.home),
+            yes,
+          },
+          ...args
+        );
+      }
+      const direct = createCommands(deps)[command] as (typeof commands)[string];
+      return direct(ctx, ...args);
+    };
+    return await (LOCKED_COMMANDS.has(command)
+      ? withDriverLock(ctx.home, command, run)
+      : run());
   } catch (e) {
     if (!isIrisBoxError(e)) throw e;
     // 오류 글에는 바깥(docker·게스트)이 돌려준 글이 섞인다. 접속 토큰이 거기 들어 있어도 화면에 남기지 않는다.
