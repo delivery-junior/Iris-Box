@@ -659,6 +659,7 @@ Studio 로 간다. 이 경우 3~6번은 없다.
 | `CI` · `test (22)` `test (24)` `test (26)` | PR, main | `npm ci` → 형 검사(`tsc -b` + 테스트 형 검사) → lint → 서식 검사 → 커버리지 정직성 검사 → 패키지 테스트. 24 에서만 커버리지(lcov)를 재고 기준 미달이면 실패. 이미지·게스트 셸 문법, CLI help(빌드 없이) | **필수** (이름을 바꾸지 않는다) |
 | `CI` · `codecov` | 위가 끝난 뒤 | 두 lcov 를 올린다 | — |
 | `CI` · `desktop (ubuntu-latest / windows-latest / macos-latest)` | PR, main | Electron 바이너리 받기 → 화면·main·백엔드 빌드 → e2e(ubuntu 는 `xvfb-run`). 화면 비교는 [WP-11](WORK-BREAKDOWN.md#wp-11) 에서 더한다 | 있음. **아직 필수가 아니다** — 안정되면 `desktop (ubuntu-latest)` 를 필수로 올린다(ruleset 변경은 그때) |
+| `Visual baseline update` | PR 에 `update-visual` 라벨(같은 저장소 PR, 쓰기 권한자) | 화면을 찍어(읽기 권한) 달라진 기준 그림 PNG 만 검사해 PR 브랜치에 커밋(`contents: write`, PR 코드 실행 없음) → 봇 계정으로 PR 을 닫았다 열어 검사를 다시 부름 → 라벨 뗌. [`apps/desktop/e2e/visual/README.md`](../apps/desktop/e2e/visual/README.md) | — |
 | `CodeQL` · `Analyze (javascript-typescript)` `Analyze (actions)` | PR, main, 매주 | 그대로. TypeScript 도 같은 언어 묶음이라 설정을 바꾸지 않는다 | **필수** |
 | `Scorecard` | main, 매주 | 그대로 | — |
 | `AI review` | PR | 그대로. 검토 기준 글은 아직 저장소를 "의존성 없는 CLI"로 설명한다 — 새 구조(패키지, 의존성 표, 커버리지 범위)에 맞게 고치는 일은 **소유자가 한다**(검토받는 쪽이 검토 기준을 고치지 않는다) | 승인 1건 필수 |

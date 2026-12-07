@@ -1,0 +1,282 @@
+# 화면 비교 기준 그림 갱신 (라벨)
+# 메인테이너가 PR 에 `update-visual` 라벨을 붙이면, CI 와 같은 Ubuntu 실행기에서 화면을 찍어 달라진 그림을
+# apps/desktop/e2e/visual/*.png 로 그 PR 브랜치에 커밋합니다. "기준 그림은 CI 가 찍은 그림으로만 고친다"는 규칙은 그대로이고,
+# 산출물을 사람이 받아 다시 올리는 단계만 없앱니다 (apps/desktop/e2e/visual/README.md).
+#
+# 보안 (자세한 이유는 apps/desktop/e2e/visual/README.md):
+# - pull_request(labeled) 로만 돕니다. pull_request_target 은 쓰지 않습니다.
+# - 같은 저장소 브랜치의 PR 만. 포크 PR 에서는 어떤 job 도 돌지 않습니다.
+# - 라벨을 붙인 사람이 저장소 쓰기(write·maintain·admin) 권한일 때만 찍습니다 (triage 권한도 라벨은 붙일 수 있어서 따로 확인).
+# - capture: PR 코드를 실행해 화면을 찍는 job. 읽기 권한만, 비밀값 없음.
+# - commit: PR 코드를 실행하지 않습니다. 산출물의 PNG 만 이름·형식·크기를 검사해 apps/desktop/e2e/visual/ 에 넣고
+#   라벨을 붙인 순간의 head 위에만 커밋합니다 (그 뒤 새 커밋이 왔으면 push 가 거절되고 아무것도 바뀌지 않습니다).
+# - 끝나면 성공·실패와 관계없이 라벨을 뗍니다. 다시 하려면 메인테이너가 라벨을 다시 붙입니다.
+# - GITHUB_TOKEN 으로 push 한 커밋은 워크플로를 새로 부르지 않습니다. 그래서 필수 검사가 새 커밋에서 돌도록
+#   AI 검토 봇 토큰(REVIEW_BOT_TOKEN, delivery-jr-automate)으로 PR 을 닫았다 바로 다시 엽니다(reopened → CI·CodeQL·AI review).
+#   커밋을 그 토큰으로 push 하지 않는 이유: 마지막 push 를 한 계정의 승인은 "마지막 push 뒤 승인"으로 인정되지 않을 수 있어
+#   AI 검토 승인이 무효가 됩니다. 닫으면 풀리는 자동 병합 설정은 켜져 있었으면 다시 켭니다.
+name: Visual baseline update
+
+on:
+  pull_request:
+    types: [labeled]
+
+permissions: {}
+
+# 그룹에 라벨 이름을 넣어 다른 라벨을 붙여도 진행 중인 갱신이 취소되지 않게 한다. 같은 PR 의 갱신끼리도 취소하지 않고 줄을 세운다
+# (도중에 취소되면 push 뒤 검사를 다시 부르지 못하거나 라벨이 남을 수 있다)
+concurrency:
+  group: visual-update-${{ github.event.pull_request.number }}-${{ github.event.label.name }}
+  cancel-in-progress: false
+
+jobs:
+  # 라벨을 붙인 사람의 권한 확인
+  gate:
+    if: >-
+      github.event.label.name == 'update-visual' &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - name: Check the labeler's permission
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SENDER: ${{ github.event.sender.login }}
+        run: |
+          set -euo pipefail
+          perm=$(gh api "repos/$REPO/collaborators/$SENDER/permission" --jq .permission)
+          case "$perm" in
+            admin|maintain|write) echo "labeler permission: $perm" ;;
+            *) echo "::error::update-visual 라벨은 쓰기 권한이 있는 사람만 쓸 수 있습니다 (지금: $perm)"; exit 1 ;;
+          esac
+
+  # PR 코드로 화면을 찍는다 (읽기 권한만)
+  capture:
+    needs: gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    outputs:
+      changed: ${{ steps.shots.outputs.changed }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - run: npm ci
+      - name: Download Electron
+        run: node node_modules/electron/install.js
+      - name: Build
+        run: npm run build
+      # ci.yml 의 desktop (ubuntu-latest) 와 같은 조건으로 찍는다
+      - name: Allow the Chromium sandbox (Linux runner)
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      # 비교 모드로 돌린다: 달라진 그림·새 그림만 .actual/ 에 남는다 (--update 는 안 바뀐 그림까지 다시 써서 쓰지 않는다)
+      # 실패는 모든 화면을 다 찍은 뒤의 "화면이 기준 그림과 다릅니다" 일 때만 받아들인다. 도중에 멈춘 실패(일부 그림만 남음)는
+      # 그대로 실패시켜 일부만 커밋하지 않는다.
+      - name: Visual comparison (Linux, xvfb)
+        id: shots
+        run: |
+          # 기본 셸(bash -e)은 실패에서 바로 멈추므로 끄고 종료 코드를 직접 본다
+          set +e -uo pipefail
+          log="$RUNNER_TEMP/visual.log"
+          xvfb-run -a -s '-screen 0 1920x1080x24' node apps/desktop/e2e/visual.mjs 2>&1 | tee "$log"
+          status=$?
+          if [ "$status" -ne 0 ] && ! grep -q '화면이 기준 그림과 다릅니다' "$log"; then
+            echo "::error::화면 비교가 끝까지 돌지 못했습니다 (exit $status). 그림을 커밋하지 않습니다."
+            exit 1
+          fi
+          out="$RUNNER_TEMP/visual-new"
+          mkdir -p "$out"
+          if [ -d apps/desktop/e2e/visual/.actual ]; then
+            find apps/desktop/e2e/visual/.actual -maxdepth 1 -type f -name '*.png' ! -name '*.diff.png' \
+              -exec cp -- {} "$out/" \;
+          fi
+          n=$(find "$out" -type f | wc -l)
+          if [ "$status" -eq 0 ] && [ "$n" -eq 0 ]; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::화면이 기준 그림과 같습니다. 고칠 것이 없습니다."
+          elif [ "$n" -gt 0 ]; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+            echo "달라진 그림 $n 장"
+          else
+            echo "::error::화면을 찍지 못했습니다 (그림 없이 실패)."
+            exit 1
+          fi
+      - name: Keep new baselines
+        if: steps.shots.outputs.changed == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: visual-baseline
+          path: ${{ runner.temp }}/visual-new/
+          if-no-files-found: error
+          retention-days: 3
+
+  # 산출물의 PNG 만 PR 브랜치에 커밋한다 (PR 코드는 실행하지 않는다)
+  commit:
+    needs: capture
+    if: needs.capture.outputs.changed == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    outputs:
+      pushed: ${{ steps.push.outputs.pushed }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: visual-baseline
+          path: ${{ runner.temp }}/visual-new
+      # 이름: 소문자·숫자·하이픈, -light/-dark 로 끝남, 하위 폴더 없음. 형식: PNG 서명 + IHDR + 끝의 IEND,
+      # 가로 1~4096, 세로 1~8192, 4 MiB 이하. 하나라도 어긋나면 아무것도 커밋하지 않는다.
+      - name: Validate PNG files
+        run: |
+          set -euo pipefail
+          src="$RUNNER_TEMP/visual-new"
+          n=0
+          while IFS= read -r -d '' f; do
+            rel=${f#"$src"/}
+            if [ -L "$f" ] || [ ! -f "$f" ]; then echo "::error::일반 파일이 아닙니다: $rel"; exit 1; fi
+            if ! [[ "$rel" =~ ^[a-z0-9]+(-[a-z0-9]+)*-(light|dark)\.png$ ]]; then
+              echo "::error::허용하지 않는 이름입니다: $rel"; exit 1
+            fi
+            size=$(stat -c %s -- "$f")
+            if [ "$size" -lt 57 ] || [ "$size" -gt 4194304 ]; then echo "::error::크기가 이상합니다: $rel ($size)"; exit 1; fi
+            head16=$(head -c 16 -- "$f" | od -An -tx1 | tr -d ' \n')
+            tail12=$(tail -c 12 -- "$f" | od -An -tx1 | tr -d ' \n')
+            if [ "$head16" != 89504e470d0a1a0a0000000d49484452 ] || [ "$tail12" != 0000000049454e44ae426082 ]; then
+              echo "::error::PNG 형식이 아닙니다: $rel"; exit 1
+            fi
+            read -r w h < <(od -An -tu1 -j16 -N8 -- "$f" | awk '{print ($1*16777216)+($2*65536)+($3*256)+$4, ($5*16777216)+($6*65536)+($7*256)+$8}')
+            if [ "$w" -lt 1 ] || [ "$w" -gt 4096 ] || [ "$h" -lt 1 ] || [ "$h" -gt 8192 ]; then
+              echo "::error::그림 크기가 이상합니다: $rel (${w}x${h})"; exit 1
+            fi
+            echo "ok $rel ${w}x${h}"
+            n=$((n + 1))
+          done < <(find "$src" -mindepth 1 -print0)
+          if [ "$n" -eq 0 ]; then echo "::error::그림이 없습니다"; exit 1; fi
+      # 그림 폴더만 꺼낸다 (다른 파일은 작업 폴더에 풀지 않는다)
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+          sparse-checkout: /apps/desktop/e2e/visual/
+          sparse-checkout-cone-mode: false
+      - name: Commit and push
+        id: push
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          SERVER_URL: ${{ github.server_url }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          dest=apps/desktop/e2e/visual
+          src="$RUNNER_TEMP/visual-new"
+          # 브랜치에 같은 이름의 링크가 있어도 따라가지 않고 일반 파일로 바꿔 쓴다
+          find "$src" -mindepth 1 -maxdepth 1 -type f -name '*.png' -exec cp --remove-destination -- {} "$dest/" \;
+          git add -- "$dest"/*.png
+          # 그림 폴더의 PNG 말고는 아무것도 바뀌지 않았는지 한 번 더 본다
+          bad=$(git diff --cached --name-only | grep -Ev '^apps/desktop/e2e/visual/[a-z0-9]+(-[a-z0-9]+)*-(light|dark)\.png$' || true)
+          if [ -n "$bad" ]; then echo "::error::그림 폴더 밖이 바뀌었습니다"; printf '%s\n' "$bad"; exit 1; fi
+          if git diff --cached --quiet; then
+            echo "pushed=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::바뀐 그림이 없습니다."
+            exit 0
+          fi
+          bot='github-actions[bot]'
+          email='41898282+github-actions[bot]@users.noreply.github.com'
+          git -c user.name="$bot" -c user.email="$email" commit -q -s \
+            -m 'test(desktop): 화면 비교 기준 그림 갱신 (CI 자동)' \
+            -m "update-visual 라벨로 CI 가 찍은 그림입니다. 찍은 커밋: $HEAD_SHA
+          실행: $RUN_URL"
+          git diff --stat HEAD~1 HEAD
+          # 라벨을 붙인 순간의 head 위에만 올린다. 브랜치가 그 커밋에서 움직였으면(새 커밋·되돌리기 모두) 올리지 않는다.
+          # 확인과 push 사이에 새 커밋이 오면 fast-forward 가 아니라 거절된다 (강제 push 는 쓰지 않는다)
+          auth=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)
+          echo "::add-mask::$auth"
+          remote_sha=$(git -c "http.$SERVER_URL/.extraheader=AUTHORIZATION: basic $auth" \
+            ls-remote "$SERVER_URL/$REPO.git" "refs/heads/$HEAD_REF" | cut -f1)
+          if [ "$remote_sha" != "$HEAD_SHA" ]; then
+            echo "::error::라벨을 붙인 뒤 브랜치가 바뀌었습니다 ($HEAD_SHA → ${remote_sha:-없음}). 라벨을 다시 붙여 주세요."
+            exit 1
+          fi
+          git -c "http.$SERVER_URL/.extraheader=AUTHORIZATION: basic $auth" \
+            push "$SERVER_URL/$REPO.git" "HEAD:refs/heads/$HEAD_REF"
+          echo "pushed=true" >> "$GITHUB_OUTPUT"
+          {
+            echo '### 기준 그림을 커밋했습니다'
+            echo '```'
+            git diff --stat HEAD~1 HEAD
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  # 필수 검사가 새 커밋에서 돌도록 PR 을 닫았다 다시 연다 (위 머리말 참고). 비밀값만 쓰고 저장소 내용은 받지 않는다.
+  retrigger:
+    needs: commit
+    if: needs.commit.outputs.pushed == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Close and reopen the PR as the bot account
+        env:
+          GH_TOKEN: ${{ secrets.REVIEW_BOT_TOKEN }}
+          PR: ${{ github.event.pull_request.number }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::warning::REVIEW_BOT_TOKEN 이 없어 검사를 다시 부르지 못했습니다. PR 을 닫았다 다시 열어 주세요."
+            exit 0
+          fi
+          # 닫으면 자동 병합 설정이 풀리므로 켜져 있었으면 같은 방식으로 다시 켠다
+          method=$(gh pr view "$PR" -R "$REPO" --json autoMergeRequest --jq '.autoMergeRequest.mergeMethod // ""' || true)
+          gh api -X PATCH "repos/$REPO/pulls/$PR" -f state=closed --silent
+          # 다시 열기는 몇 번 더 시도한다. 끝내 못 열면 실패로 알린다 (PR 이 닫힌 채 남지 않게 사람이 연다)
+          reopened=false
+          for delay in 3 5 10 20 40; do
+            sleep "$delay"
+            if gh api -X PATCH "repos/$REPO/pulls/$PR" -f state=open --silent; then reopened=true; break; fi
+          done
+          if [ "$reopened" != true ]; then
+            echo "::error::PR #$PR 을 닫은 뒤 다시 열지 못했습니다. 메인테이너가 다시 열어 주세요."
+            exit 1
+          fi
+          echo "reopened #$PR"
+          case "$method" in
+            SQUASH) flag=--squash ;;
+            REBASE) flag=--rebase ;;
+            MERGE) flag=--merge ;;
+            *) exit 0 ;;
+          esac
+          gh pr merge "$PR" -R "$REPO" --auto "$flag" \
+            || echo "::warning::자동 병합을 다시 켜지 못했습니다. 메인테이너가 다시 켜 주세요."
+
+  # 성공·실패와 관계없이 라벨을 뗀다 (새 커밋에 다시 쓰려면 다시 붙인다)
+  unlabel:
+    needs: [gate, capture, commit, retrigger]
+    if: >-
+      always() &&
+      github.event.label.name == 'update-visual' &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      pull-requests: write
+    steps:
+      - name: Remove the update-visual label
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          REPO: ${{ github.repository }}
+        run: gh api -X DELETE "repos/$REPO/issues/$PR/labels/update-visual" --silent || true
