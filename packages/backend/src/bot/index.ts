@@ -1,8 +1,7 @@
 // bot.* 영역: 사용자 봇 프로세스. createBackend(environment, { areas: { bot: BotAreaModule.register(options) } })
 //
-// options.runner: 기본 실행기 — 보통 bundledNode({ execPath, npmCli, platform }) (앱에 든 Electron 을 Node 로. 소유자 결정
-//   2026-12-07: 기본은 이것). 설정(bot.setRunner)에서 이 컴퓨터의 Node.js 를 고르면 RunnerChoice 가 그쪽으로 띄운다.
-// options.findNode: 이 컴퓨터의 Node.js 찾기. 기본은 PATH 와 공식 설치 자리(nodeCandidates)를 본다.
+// options.runner: 봇을 무엇으로 실행하나 — bundledNode({ execPath, npmCli, platform }) (앱에 든 Electron 을 Node 로) 또는
+//   systemNode({ nodePath, platform }) (이 컴퓨터의 Node.js). 어느 쪽을 기본으로 할지는 소유자 결정이다.
 // options.connections: 프로젝트의 connection.profile → Iris 주소·토큰·지문. 값이거나, 다른 영역 모듈이 내놓은 것의 토큰
 //   ({ useExisting: IrisService } — iris 영역의 접속 정보 저장소).
 //
@@ -31,14 +30,7 @@ import {
   type ConnectionResolver,
 } from './bot-manager.ts';
 import type { NodeRunner } from './node-runner.ts';
-import {
-  RunnerChoice,
-  findSystemNode,
-  nodeCandidates,
-  nodeProbe,
-  type SystemNodeInfo,
-} from './runner-choice.ts';
-import { BOT_MANAGER, CONNECTIONS, RUNNER_CHOICE } from './tokens.ts';
+import { BOT_MANAGER, CONNECTIONS } from './tokens.ts';
 
 export {
   BOT_ENTRY,
@@ -56,7 +48,7 @@ export {
   type BotTiming,
   type ConnectionResolver,
 } from './bot-manager.ts';
-export { BotController } from './bot.controller.ts';
+export { BOT_RUNNER_NOT_YET, BotController } from './bot.controller.ts';
 export {
   ACKS_FILE,
   AllowedHostsAcks,
@@ -72,24 +64,10 @@ export {
   type NodeCommand,
   type NodeRunner,
 } from './node-runner.ts';
-export {
-  MIN_SYSTEM_NODE,
-  RUNNER_FILE,
-  RUNNER_MESSAGES,
-  RunnerChoice,
-  findSystemNode,
-  nodeCandidates,
-  nodeProbe,
-  usableVersion,
-  type NodeProbe,
-  type RunnerInfo,
-  type SystemNodeInfo,
-} from './runner-choice.ts';
-export { BOT_MANAGER, CONNECTIONS, RUNNER_CHOICE } from './tokens.ts';
+export { BOT_MANAGER, CONNECTIONS } from './tokens.ts';
 
 export interface BotAreaOptions {
   runner: NodeRunner;
-  findNode?: () => Promise<SystemNodeInfo | undefined>;
   /** 값이거나, 다른 영역 모듈이 내놓은 것의 토큰 ({ useExisting: IrisService }) */
   connections: ConnectionResolver | { useExisting: InjectionToken };
   /** 자식에게 물려줄 환경 변수. 기본 process.env */
@@ -117,41 +95,8 @@ export class BotAreaModule {
       providers: [
         connectionsProvider(options.connections),
         {
-          provide: RUNNER_CHOICE,
-          inject: [
-            FOUNDATION.files,
-            TOKENS.environment,
-            FOUNDATION.redactor,
-            FOUNDATION.logger,
-          ],
-          useFactory: (
-            files: BackendFiles,
-            environment: BackendEnvironment,
-            redactor: Redactor,
-            logger: Logger
-          ) =>
-            new RunnerChoice({
-              bundled: options.runner,
-              find:
-                options.findNode ??
-                (() =>
-                  findSystemNode(
-                    nodeCandidates(
-                      options.baseEnv ?? process.env,
-                      options.runner.platform
-                    ),
-                    nodeProbe()
-                  )),
-              files,
-              homeDir: environment.homeDir,
-              redactor,
-              log: logger.for('bot'),
-            }),
-        },
-        {
           provide: BOT_MANAGER,
           inject: [
-            RUNNER_CHOICE,
             CONNECTIONS,
             TOKENS.environment,
             TOKENS.clock,
@@ -165,7 +110,6 @@ export class BotAreaModule {
             FOUNDATION.projects,
           ],
           useFactory: (
-            runner: RunnerChoice,
             connections: ConnectionResolver,
             environment: BackendEnvironment,
             clock: () => number,
@@ -180,7 +124,6 @@ export class BotAreaModule {
           ) =>
             new BotManager({
               ...options,
-              runner,
               connections,
               homeDir: environment.homeDir,
               clock,
@@ -195,7 +138,7 @@ export class BotAreaModule {
             }),
         },
       ],
-      exports: [BOT_MANAGER, RUNNER_CHOICE],
+      exports: [BOT_MANAGER],
     };
   }
 }
