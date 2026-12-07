@@ -1,8 +1,9 @@
 // 설정 → 프로젝트 → 허용 주소 (docs/STUDIO.md 2.6 · 화면 9). HTTP 단계가 사설망으로 요청해도 되는 곳의 목록.
 // 계약은 따로 없다 — studio.project 로 읽고 studio.saveProject 로 쓴다(Project.network). 검사 결과는 그 응답의 issues(P001).
 // 더하거나 넓히는 저장은 확인 창을 거친다(취소가 기본 포커스). 허용 주소가 있는 프로젝트를 이 앱에서 처음 열면 목록을 보여 주고
-// 확인을 받는다. 확인은 백엔드에 남기고(studio.acknowledgeAllowedHosts — bot.start 가 본다), 백엔드가 아직 그 메서드가 없으면
-// 이 앱의 localStorage 에만 남긴다. 확인했는지는 studio.project 의 allowedHostsAcknowledged, 없으면 allowedHostsAcknowledged() 로 안다.
+// 확인을 받는다. 확인은 백엔드가 기억한다(studio.acknowledgeAllowedHosts — 확인 전이면 bot.start 가 denied 로 거절).
+// 확인했는지는 studio.project 의 allowedHostsAcknowledged 로 안다. 저장만으로는 넓힌 목록이 확인되지 않으므로,
+// 이미 확인한 프로젝트에서 저장하면(넓히는 저장은 확인 창을 거친 뒤) 저장한 목록으로 다시 확인을 남긴다.
 import type { MethodOutput, RpcClient } from '@iris-box/contract';
 import { Button, Card, Tag } from '@iris-box/ui';
 import {
@@ -17,15 +18,13 @@ import {
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { ALLOWED, COMMON, SETUP } from './copy.ts';
 import { ErrorLine, LoadError, StateTag } from './parts.tsx';
-import { isNotImplemented, useAction, useCall } from './rpc.ts';
+import { useAction, useCall } from './rpc.ts';
 
 type Project = MethodOutput<'studio.project'>['project'];
 type Issue = MethodOutput<'studio.project'>['issues'][number];
 export type AllowedHost = NonNullable<
   Project['network']
 >['allowedHosts'][number];
-
-export type AckStore = Pick<Storage, 'getItem' | 'setItem'>;
 
 const MAX_HOSTS = 20;
 /** packages/studio-core 의 PATTERNS.allowedHost 와 같은 모양 (자세한 판정은 저장 뒤 P001) */
@@ -38,24 +37,8 @@ function hostKey(entry: AllowedHost): string {
   return `${entry.host}|${ports.join(',')}`;
 }
 
-/** 저장해 두는 확인 표시: 프로젝트마다, 그때의 목록 그대로 */
-export function ackKey(projectId: string): string {
-  return `iris-box.allowedHosts.ack.${projectId}`;
-}
-
 export function signature(hosts: readonly AllowedHost[]): string {
   return hosts.map(hostKey).sort().join(';');
-}
-
-/** 이 목록을 이 앱에서 확인했는지 (목록이 비었으면 확인할 것이 없다) */
-export function allowedHostsAcknowledged(
-  store: AckStore,
-  projectId: string,
-  hosts: readonly AllowedHost[]
-): boolean {
-  return (
-    hosts.length === 0 || store.getItem(ackKey(projectId)) === signature(hosts)
-  );
 }
 
 /** 새 목록에서 옛 목록에 없던 허용(새 호스트, 바뀐 포트) — 이것이 있으면 넓히기다 */
@@ -85,11 +68,9 @@ export function parsePorts(text: string): number[] | undefined | null {
 
 export function AllowedHostsSection({
   client,
-  store = window.localStorage,
   focus = false,
 }: {
   client: RpcClient | undefined;
-  store?: AckStore;
   /** 다른 화면의 "설정 → 허용 주소" 로 왔으면 이 자리로 옮기고 포커스를 둔다 */
   focus?: boolean;
 }) {
@@ -136,12 +117,7 @@ export function AllowedHostsSection({
           />
         ) : null}
         {client && projectId ? (
-          <ProjectHosts
-            key={projectId}
-            client={client}
-            projectId={projectId}
-            store={store}
-          />
+          <ProjectHosts key={projectId} client={client} projectId={projectId} />
         ) : null}
       </div>
     </SettingSection>
@@ -173,11 +149,9 @@ function IssueList({ issues }: { issues: readonly Issue[] }) {
 function ProjectHosts({
   client,
   projectId,
-  store,
 }: {
   client: RpcClient;
   projectId: string;
-  store: AckStore;
 }) {
   const loaded = useCall(client, 'studio.project', { projectId });
   if (loaded.load.state === 'loading') {
@@ -197,7 +171,6 @@ function ProjectHosts({
       project={loaded.load.data.project}
       initialIssues={loaded.load.data.issues}
       initialAcked={loaded.load.data.allowedHostsAcknowledged}
-      store={store}
     />
   );
 }
@@ -208,25 +181,21 @@ function HostsEditor({
   project,
   initialIssues,
   initialAcked,
-  store,
 }: {
   client: RpcClient;
   projectId: string;
   /** 처음 읽은 프로젝트 (허용 주소 목록의 출발점) */
   project: Project;
   initialIssues: Issue[];
-  /** 백엔드가 아는 확인 여부 (없으면 이 앱의 저장소로 판단) */
+  /** 백엔드가 아는 확인 여부. 알려 주지 않으면 목록이 비었을 때만 확인할 것이 없다고 본다 */
   initialAcked: boolean | undefined;
-  store: AckStore;
 }) {
   const [saved, setSaved] = useState<AllowedHost[]>(
     project.network?.allowedHosts ?? []
   );
   const [hosts, setHosts] = useState<AllowedHost[]>(saved);
   const [issues, setIssues] = useState<Issue[]>(initialIssues);
-  const [acked, setAcked] = useState(
-    () => initialAcked ?? allowedHostsAcknowledged(store, projectId, saved)
-  );
+  const [acked, setAcked] = useState(() => initialAcked ?? saved.length === 0);
   const [confirm, setConfirm] = useState<AllowedHost[] | null>(null);
   const [done, setDone] = useState(false);
   const action = useAction();
@@ -234,24 +203,18 @@ function HostsEditor({
   const dirty =
     signature(hosts) !== signature(saved) || noteChanged(saved, hosts);
 
-  /** 백엔드에 확인을 남긴다. 백엔드에 아직 그 메서드가 없으면 이 앱에만. 지금 파일의 목록과 다르면 남지 않는다 */
+  /** 백엔드에 확인을 남긴다. 그 사이 파일의 목록이 바뀌었으면 백엔드가 남기지 않는다 */
   const acknowledge = async (list: AllowedHost[]): Promise<void> => {
     const remembered = await action.run(async () => {
-      try {
-        const result = await client.call('studio.acknowledgeAllowedHosts', {
-          projectId,
-          allowedHosts: list,
-          confirm: true,
-        });
-        if (!result.acknowledged) throw new Error(ALLOWED.ackStale);
-      } catch (error) {
-        if (!isNotImplemented(error)) throw error;
-      }
+      const result = await client.call('studio.acknowledgeAllowedHosts', {
+        projectId,
+        allowedHosts: list,
+        confirm: true,
+      });
+      if (!result.acknowledged) throw new Error(ALLOWED.ackStale);
       return true;
     });
-    if (!remembered) return;
-    store.setItem(ackKey(projectId), signature(list));
-    setAcked(true);
+    if (remembered) setAcked(true);
   };
 
   const write = async () => {

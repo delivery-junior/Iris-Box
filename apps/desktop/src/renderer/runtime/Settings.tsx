@@ -98,11 +98,7 @@ function SettingsView({
       </SettingSection>
       <DriverSection client={client} store={store} />
       <ConnectionsSection client={client} />
-      <AllowedHostsSection
-        client={client}
-        store={store}
-        focus={focusAllowedHosts}
-      />
+      <AllowedHostsSection client={client} focus={focusAllowedHosts} />
       <SettingSection
         title={SETTINGS.secrets}
         description={SETTINGS.secretsDescription}
