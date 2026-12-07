@@ -245,3 +245,25 @@ export function deferred<T>() {
   });
   return { promise, resolve, reject };
 }
+
+type Project = MethodOutput<'studio.project'>['project'];
+
+/** 프로젝트 v2 (packages/studio-core/test/examples/project-v1.json 을 올린 모양) */
+export function project(over: Partial<Project> = {}): Project {
+  return {
+    schemaVersion: 2,
+    id: 'my-bot',
+    name: '우리 방 봇',
+    bot: {
+      name: '막내봇',
+      prefix: '/',
+      timezone: 'Asia/Seoul',
+      admins: ['400000001'],
+      testRoomIds: ['18400000000000009'],
+    },
+    connection: { profile: 'local' },
+    secrets: [],
+    generator: { version: '1.0.0' },
+    ...over,
+  };
+}
