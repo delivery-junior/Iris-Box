@@ -28,7 +28,7 @@ import {
   type SandboxResult,
   type ToBot,
 } from '@iris-box/studio-core';
-import { concat, from, type Observable } from 'rxjs';
+import { concat, defer, from, type Observable } from 'rxjs';
 import type { BackendFiles } from '../config/files.ts';
 import type { EventBus } from '../events/event-bus.ts';
 import type { ProjectDirectory } from '../foundation.ts';
@@ -203,6 +203,12 @@ interface ProjectState {
   builtVersion: number | null;
   sandbox?: SandboxProcess;
   sandboxQueue: Promise<unknown>;
+  /** 빌드는 프로젝트마다 하나씩 (봇의 빌드와 샌드박스의 빌드가 같은 dist/ 에 쓴다) */
+  buildQueue: Promise<unknown>;
+  /** 정지가 들어올 때마다 오른다. 준비하는 사이에 정지가 들어온 시작은 띄우지 않는다 */
+  startToken: number;
+  /** 시간을 넘겨 버린 reload 의 수. 봇은 차례로 답하므로 그만큼의 늦은 답은 버린다 */
+  staleReloads: number;
   readyTimer?: ReturnType<typeof setTimeout>;
 }
 
@@ -287,6 +293,9 @@ export class BotManager implements BotLink {
         codeVersion: 0,
         builtVersion: null,
         sandboxQueue: Promise.resolve(),
+        buildQueue: Promise.resolve(),
+        startToken: 0,
+        staleReloads: 0,
       };
       this.states.set(projectId, state);
     }
@@ -380,9 +389,12 @@ export class BotManager implements BotLink {
 
   /** 지금까지 남은 줄(최근 5,000줄)을 먼저, 그 뒤로 새 줄 */
   logs(projectId: string): Observable<BotLogLine> {
-    return concat(
-      from([...this.state(projectId).lines]),
-      this.deps.events.on('bot.log', projectId)
+    // 구독하는 순간의 줄을 먼저, 이어서 새 줄 (한 번에 동기로 이어지므로 사이에 빠지는 줄이 없다)
+    return defer(() =>
+      concat(
+        from([...this.state(projectId).lines]),
+        this.deps.events.on('bot.log', projectId)
+      )
     );
   }
 
@@ -489,6 +501,7 @@ export class BotManager implements BotLink {
   async start(projectId: string): Promise<BotStatus> {
     const state = this.state(projectId);
     if (ACTIVE.includes(state.status.state)) return state.status;
+    const token = state.startToken;
     const prepared = await this.prepare(projectId);
     const profile = prepared.project.connection.profile;
     const connection = await this.deps.connections.connection(profile);
@@ -497,8 +510,10 @@ export class BotManager implements BotLink {
     }
     if (connection.token) this.deps.redactor.remember(connection.token);
     const secrets = await this.projectSecrets(projectId, prepared.project);
-    // 기다리는 동안 다른 시작이 먼저 들어왔으면 그것을 따른다
-    if (ACTIVE.includes(state.status.state)) return state.status;
+    // 기다리는 동안 다른 시작이 먼저 들어왔거나 정지가 들어왔으면 띄우지 않는다
+    if (ACTIVE.includes(state.status.state) || token !== state.startToken) {
+      return state.status;
+    }
 
     state.stopRequested = false;
     state.lastErrorLine = undefined;
@@ -555,24 +570,30 @@ export class BotManager implements BotLink {
       return { exit: { code: null, signal: null }, lastLine: '' };
     }
     let lastLine = '';
-    const { child } = this.spawn(
-      projectId,
-      stage,
-      command,
-      {
-        cwd: prepared.dir,
-        env: this.baseEnv(prepared.project, {}),
-        ipc: false,
-      },
-      { signalGraceMs: this.timing.stopGraceMs },
-      (_stream, line) => {
-        if (line.trim() !== '') lastLine = line;
-      }
-    );
-    if (owner === 'bot') state.child = child;
-    const exit = await child.exited;
-    if (owner === 'bot') state.child = undefined;
-    return { exit, lastLine };
+    const run = async () => {
+      const { child } = this.spawn(
+        projectId,
+        stage,
+        command,
+        {
+          cwd: prepared.dir,
+          env: this.baseEnv(prepared.project, {}),
+          ipc: false,
+        },
+        { signalGraceMs: this.timing.stopGraceMs },
+        (_stream, line) => {
+          if (line.trim() !== '') lastLine = line;
+        }
+      );
+      if (owner === 'bot') state.child = child;
+      const exit = await child.exited;
+      if (owner === 'bot') state.child = undefined;
+      return { exit, lastLine };
+    };
+    // 빌드·설치는 프로젝트마다 하나씩 (같은 node_modules/ · dist/ 에 쓴다)
+    const queued = state.buildQueue.then(run);
+    state.buildQueue = queued.catch(() => undefined);
+    return queued;
   }
 
   private async sequence(
@@ -699,6 +720,11 @@ export class BotManager implements BotLink {
         );
       }
     } else if (message.type === 'reloaded') {
+      if (state.staleReloads > 0) {
+        // 시간을 넘겨 버린 요청의 늦은 답이다
+        state.staleReloads -= 1;
+        return;
+      }
       state.reloads.shift()?.(message.ok);
       if (!message.ok) {
         this.pushLine(
@@ -734,6 +760,8 @@ export class BotManager implements BotLink {
   async stop(projectId: string): Promise<BotStatus> {
     await this.resolveDir(projectId);
     const state = this.state(projectId);
+    // 아직 준비 중(접속 정보·비밀값을 읽는 중)인 시작이 있으면 띄우지 않게 한다
+    state.startToken += 1;
     if (state.status.state === 'stopped') return state.status;
     if (state.status.state === 'crashed') {
       return this.update(projectId, { state: 'stopped' });
@@ -783,6 +811,7 @@ export class BotManager implements BotLink {
     }
     return withTimer(answered, this.timing.reloadMs, () => {
       forget();
+      state.staleReloads += 1;
       return false;
     });
   }
@@ -838,7 +867,13 @@ export class BotManager implements BotLink {
     const answered = new Promise<SandboxResult>((resolve, reject) =>
       sandbox.pending.set(id, { resolve, reject })
     );
-    sandbox.handle.send({ type: 'sandbox', id, input } satisfies ToBot);
+    try {
+      sandbox.handle.send({ type: 'sandbox', id, input } satisfies ToBot);
+    } catch {
+      // IPC 가 막 닫혔다: 기다리지 않고 바로 실패. 요청을 지웠으므로 끝나는 쪽의 정리가 이 약속을 거절하지 않는다
+      sandbox.pending.delete(id);
+      throw new IrisBoxError('runtime', BOT_MESSAGES.sandboxEnded);
+    }
     return withTimer(answered, this.timing.sandboxMs, () => {
       sandbox.pending.delete(id);
       throw new IrisBoxError('runtime', BOT_MESSAGES.sandboxTimeout);
@@ -920,10 +955,17 @@ export class BotManager implements BotLink {
       }
       sandbox.pending.clear();
     });
-    await withTimer(sandbox.ready, this.timing.sandboxReadyMs, () => {
-      void child.stop();
+    const ready = await withTimer(
+      sandbox.ready.then(() => true),
+      this.timing.sandboxReadyMs,
+      () => false
+    );
+    if (!ready) {
+      // 다음 요청이 멈추는 중인 프로세스로 가지 않게 지우고, 끝날 때까지 기다린다
+      state.sandbox = undefined;
+      await child.stop();
       throw new IrisBoxError('runtime', BOT_MESSAGES.sandboxStartFailed(''));
-    });
+    }
     return sandbox;
   }
 }

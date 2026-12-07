@@ -769,3 +769,48 @@ describe('pid 를 모를 때', () => {
     expect(await h.manager.status(PROJECT_ID)).not.toHaveProperty('pid');
   });
 });
+
+describe('검토 반영 (#55)', () => {
+  it('접속 정보를 읽는 사이에 정지가 들어오면 그 시작은 띄우지 않는다', async () => {
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    const h = setup({
+      connections: {
+        async connection() {
+          await gate;
+          return { url: 'http://127.0.0.1:9' };
+        },
+      },
+    });
+    const starting = h.manager.start(PROJECT_ID);
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    expect((await h.manager.stop(PROJECT_ID)).state).toBe('stopped');
+    release();
+    expect((await starting).state).toBe('stopped');
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    expect(h.host.children).toHaveLength(0);
+  });
+
+  it('시간을 넘긴 reload 의 늦은 답이 다음 reload 의 답이 되지 않는다', async () => {
+    const h = setup({ pilot: { reloadAnswer: null } });
+    await h.manager.start(PROJECT_ID);
+    await idle(h, 'running');
+    expect(await h.manager.reload(PROJECT_ID, 'features')).toBe(false);
+    const next = h.manager.reload(PROJECT_ID, 'rooms');
+    // 첫 요청의 늦은 "성공" → 버린다. 그다음 답이 두 번째 요청의 것
+    h.host.last.message({ type: 'reloaded', ok: true });
+    h.host.last.message({ type: 'reloaded', ok: false });
+    expect(await next).toBe(false);
+  });
+
+  it('로그 구독은 구독하는 순간의 줄을 먼저 받는다 (만든 때가 아니라)', async () => {
+    const h = setup();
+    await h.manager.start(PROJECT_ID);
+    await idle(h, 'running');
+    const stream = h.manager.logs(PROJECT_ID);
+    h.host.last.line('stdout', '만든 뒤의 줄');
+    const got: string[] = [];
+    stream.subscribe((l) => got.push(l.line)).unsubscribe();
+    expect(got.at(-1)).toBe('만든 뒤의 줄');
+  });
+});

@@ -331,3 +331,48 @@ describe('샌드박스의 빌드는 봇의 상태를 건드리지 않는다', ()
     );
   });
 });
+
+describe('검토 반영 (#55)', () => {
+  it('보내는 순간 IPC 가 닫혀 있으면 기다리지 않고 바로 실패한다', async () => {
+    const h = setup();
+    await h.manager.sandbox(PROJECT_ID, input);
+    h.host.last.sendThrows = true;
+    await expect(h.manager.sandbox(PROJECT_ID, input)).rejects.toMatchObject({
+      message: BOT_MESSAGES.sandboxEnded,
+    });
+    // 끝나는 쪽의 정리가 다시 거절해도 처리되지 않은 거절이 남지 않는다
+    h.host.last.exit(1);
+    await new Promise((resolve) => setTimeout(resolve, 5));
+  });
+
+  it('ready 시간이 지나면 그 프로세스를 지우고 끝날 때까지 기다린다 — 다음 요청은 새 프로세스로', async () => {
+    const h = setup({ pilot: { sandboxReady: false } });
+    await expect(h.manager.sandbox(PROJECT_ID, input)).rejects.toMatchObject({
+      message: BOT_MESSAGES.sandboxStartFailed(''),
+    });
+    expect(h.host.last.done).toBe(true);
+    h.pilot.sandboxReady = true;
+    await h.manager.sandbox(PROJECT_ID, input);
+    expect(h.host.children.map(h.kindOf)).toEqual([
+      'build',
+      'sandbox',
+      'sandbox',
+    ]);
+  });
+
+  it('빌드는 프로젝트마다 하나씩: 샌드박스가 빌드하는 동안 봇을 시작하면 그 빌드가 끝난 뒤에 빌드한다', async () => {
+    const h = setup({ pilot: { buildExit: null } });
+    const sandbox = h.manager.sandbox(PROJECT_ID, input);
+    await until(() => h.host.children.length === 1);
+    await h.manager.start(PROJECT_ID);
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    expect(h.host.children).toHaveLength(1);
+    h.host.children[0]?.exit(0);
+    await sandbox;
+    await until(
+      () => h.host.children.filter((c) => h.kindOf(c) === 'build').length === 2
+    );
+    h.host.children.filter((c) => h.kindOf(c) === 'build')[1]?.exit(0);
+    await until(() => h.statuses.at(-1) === 'running');
+  });
+});
