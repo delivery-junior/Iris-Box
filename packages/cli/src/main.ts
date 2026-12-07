@@ -53,6 +53,16 @@ export const LOCKED_COMMANDS: ReadonlySet<string> = new Set([
   'restore',
 ]);
 
+/** 이 명령줄이 상태를 바꾸는 명령인가 (LOCKED_COMMANDS). 해석할 수 없으면 false */
+export function changesState(argv: readonly string[]): boolean {
+  try {
+    const [name] = takeDriverFlag(argv.filter((a) => a !== '--yes')).rest;
+    return name !== undefined && LOCKED_COMMANDS.has(name);
+  } catch {
+    return false;
+  }
+}
+
 /** 명령을 실행하고 종료 코드를 돌려준다. argv 는 `process.argv.slice(2)` */
 export async function main(
   argv: readonly string[],
