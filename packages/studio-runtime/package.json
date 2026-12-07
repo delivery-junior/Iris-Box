@@ -4,6 +4,11 @@
   "private": true,
   "description": "Studio 가 만든 봇 프로젝트가 쓰는 실행 라이브러리 (node-iris 위에서 동작)",
   "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "files": [
+    "dist"
+  ],
   "license": "MIT",
   "exports": {
     ".": {

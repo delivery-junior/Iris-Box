@@ -2,6 +2,8 @@
 import {
   existsSync,
   mkdirSync,
+  readFileSync,
+  readdirSync,
   rmSync,
   symlinkSync,
   writeFileSync,
@@ -9,8 +11,15 @@ import {
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { Feature, Project } from '@iris-box/studio-core';
-import { scaffoldProject } from '@iris-box/studio-core/codegen';
-import { STUDIO_MESSAGES } from '../../src/studio/index.ts';
+import {
+  NODE_IRIS_VERSION,
+  scaffoldProject,
+} from '@iris-box/studio-core/codegen';
+import {
+  STUDIO_MESSAGES,
+  VENDOR_DIR,
+  type RuntimePackage,
+} from '../../src/studio/index.ts';
 import {
   codeHook,
   hello,
@@ -20,7 +29,8 @@ import {
   rooms,
   welcome,
 } from '../../../studio-core/test/fixtures.ts';
-import { HOME, studioHarness } from './harness.ts';
+import { nodeProjectFs, type ProjectFs } from '../../src/studio/project-fs.ts';
+import { GRANT, HOME, studioHarness } from './harness.ts';
 
 const cleanups: (() => void)[] = [];
 function setup(...args: Parameters<typeof studioHarness>) {
@@ -152,6 +162,293 @@ describe('프로젝트 만들기·열기', () => {
       code: 'input',
       message: STUDIO_MESSAGES.noProject,
     });
+  });
+});
+
+describe('이미 있는 프로젝트 열기 (studio.openProject)', () => {
+  it('studio/project.json 이 있으면 쓰지 않고 목록에 더한다 (같은 폴더는 같은 id)', async () => {
+    const h = setup();
+    h.write(
+      'studio/project.json',
+      JSON.stringify({ ...fixtureProject, id: 'other-bot' })
+    );
+    const before = h.snapshot();
+    expect(await h.service.openProject({ dir: GRANT })).toEqual({
+      projectId: 'other-bot',
+    });
+    expect(await h.service.openProject({ dir: GRANT })).toEqual({
+      projectId: 'other-bot',
+    });
+    expect(h.snapshot()).toEqual(before);
+    expect((await h.service.projects()).projects).toHaveLength(1);
+  });
+
+  it('프로젝트 파일을 읽을 수 없어도 연다 (폴더 이름으로 id — 화면이 문제를 보여 준다)', async () => {
+    const h = setup();
+    h.write('studio/project.json', '{');
+    expect(await h.service.openProject({ dir: GRANT })).toEqual({
+      projectId: 'my-bot',
+    });
+  });
+
+  it('Studio 프로젝트가 아닌 폴더(빈 폴더, 평범한 node-iris 프로젝트)는 input 이고 아무것도 쓰지 않는다', async () => {
+    const h = setup();
+    await expect(h.service.openProject({ dir: GRANT })).rejects.toMatchObject({
+      code: 'input',
+      message: STUDIO_MESSAGES.notProject,
+    });
+    h.write('package.json', '{"name":"mine"}');
+    await expect(h.service.openProject({ dir: GRANT })).rejects.toMatchObject({
+      code: 'input',
+    });
+    expect([...h.snapshot().keys()]).toEqual(['package.json']);
+    expect(await h.service.projects()).toEqual({ projects: [] });
+  });
+
+  it('고르기 창의 표가 아니면 denied', async () => {
+    const h = setup();
+    await expect(h.service.openProject({ dir: h.dir })).rejects.toMatchObject({
+      code: 'denied',
+      message: STUDIO_MESSAGES.noGrant,
+    });
+  });
+});
+
+describe('새 폴더에 만들기 (createProject 의 folder)', () => {
+  const create = (
+    h: ReturnType<typeof setup>,
+    folder: string,
+    name = '내 봇'
+  ) =>
+    h.service.createProject({
+      dir: GRANT,
+      name,
+      connectionProfile: 'local',
+      folder,
+    });
+
+  it('고른 폴더 아래에 새 폴더를 만들어 거기에 만든다. id 는 폴더 이름에서 (한글뿐이면 bot)', async () => {
+    const h = setup();
+    expect(await create(h, '내 봇')).toEqual({ projectId: 'bot' });
+    expect(await create(h, 'Ping Bot', '핑 봇')).toEqual({
+      projectId: 'ping-bot',
+    });
+    const files = [...h.snapshot().keys()];
+    expect(files).toContain('내 봇/studio/project.json');
+    expect(files).toContain('내 봇/src/app.ts');
+    expect(files).toContain('Ping Bot/package.json');
+    expect(await h.service.projects()).toEqual({
+      projects: [
+        { id: 'bot', name: '내 봇', dir: join(h.dir, '내 봇') },
+        { id: 'ping-bot', name: '핑 봇', dir: join(h.dir, 'Ping Bot') },
+      ],
+    });
+  });
+
+  it('그 이름이 이미 있으면(폴더든 파일이든) 덮어쓰지 않고 input', async () => {
+    const h = setup();
+    h.write('내 봇/메모.txt', '그대로');
+    h.write('파일', 'x');
+    for (const folder of ['내 봇', '파일']) {
+      await expect(create(h, folder)).rejects.toMatchObject({
+        code: 'input',
+        message: STUDIO_MESSAGES.folderExists(folder),
+      });
+    }
+    expect([...h.snapshot().keys()].sort()).toEqual(['내 봇/메모.txt', '파일']);
+    expect(await h.service.projects()).toEqual({ projects: [] });
+  });
+
+  it('폴더 이름이 아닌 것은 (계약을 거치지 않고 불러도) input 이고 아무것도 만들지 않는다', async () => {
+    const h = setup();
+    for (const folder of ['../밖', 'a/b', '..', 'CON', 'bot.']) {
+      await expect(create(h, folder)).rejects.toMatchObject({
+        code: 'input',
+        message: STUDIO_MESSAGES.badFolder,
+      });
+    }
+    expect(h.snapshot().size).toBe(0);
+    expect(readdirSync(h.root)).toEqual(['my-bot']);
+  });
+
+  it('설정 검증에 실패하면 폴더도 만들지 않는다', async () => {
+    const h = setup();
+    await expect(
+      h.service.createProject({
+        dir: GRANT,
+        name: '봇',
+        connectionProfile: '',
+        folder: '새 봇',
+      })
+    ).rejects.toMatchObject({ code: 'input' });
+    expect(readdirSync(h.dir)).toEqual([]);
+  });
+
+  it('런타임 묶음이 틀리면 폴더를 만들기 전에 config 오류 (빈 폴더를 남기지 않는다)', async () => {
+    const h = setup({
+      deps: {
+        runtimePackages: async () => [
+          { name: 'left-pad', fileName: 'x.tgz', bytes: new Uint8Array() },
+        ],
+      },
+    });
+    await expect(create(h, '새 봇')).rejects.toMatchObject({ code: 'config' });
+    expect(readdirSync(h.dir)).toEqual([]);
+  });
+
+  it('폴더를 만든 뒤 쓰기에 실패하면 그 폴더를 지우고 처음 오류를 알린다 (다시 만들 수 있게)', async () => {
+    const real = nodeProjectFs();
+    let failWrites = true;
+    let failRemove = false;
+    const fs: ProjectFs = {
+      ...real,
+      writeNew: async (path, data) => {
+        if (failWrites) throw new Error('ENOSPC');
+        await real.writeNew(path, data);
+      },
+      removeTree: async (path) => {
+        if (failRemove) throw new Error('EBUSY');
+        await real.removeTree(path);
+      },
+    };
+    const h = setup({ deps: { fs } });
+    await expect(create(h, '새 봇')).rejects.toThrow('ENOSPC');
+    expect(readdirSync(h.dir)).toEqual([]);
+    expect(await h.service.projects()).toEqual({ projects: [] });
+    // 지우기마저 실패해도 처음 오류
+    failRemove = true;
+    await expect(create(h, '둘째')).rejects.toThrow('ENOSPC');
+    failWrites = false;
+    expect(await create(h, '새 봇')).toEqual({ projectId: 'bot' });
+  });
+
+  it('고른 폴더 자체가 Studio 프로젝트여도 folder 가 있으면 그 아래에 새로 만든다', async () => {
+    const h = setup();
+    h.write('studio/project.json', JSON.stringify(fixtureProject));
+    expect(await create(h, 'child')).toEqual({ projectId: 'child' });
+    expect(existsSync(join(h.dir, 'child/studio/project.json'))).toBe(true);
+  });
+});
+
+describe('런타임 묶음 (runtimePackages)', () => {
+  const packages: RuntimePackage[] = [
+    {
+      name: '@iris-box/studio-runtime',
+      fileName: 'iris-box-studio-runtime-0.0.1.tgz',
+      bytes: new Uint8Array([1, 2, 3]),
+    },
+    {
+      name: '@iris-box/studio-core',
+      fileName: 'iris-box-studio-core-0.0.1.tgz',
+      bytes: new Uint8Array([4, 5]),
+    },
+  ];
+
+  it('새 프로젝트의 vendor/ 에 넣고 package.json 의 의존성이 그 파일을 가리킨다 (다른 값은 틀 그대로)', async () => {
+    const h = setup({ deps: { runtimePackages: async () => packages } });
+    await h.create();
+    expect([
+      ...readFileSync(join(h.dir, VENDOR_DIR, packages[0]!.fileName)),
+    ]).toEqual([1, 2, 3]);
+    expect([
+      ...readFileSync(join(h.dir, 'vendor/iris-box-studio-core-0.0.1.tgz')),
+    ]).toEqual([4, 5]);
+    const manifest = JSON.parse(h.read('package.json')) as {
+      dependencies: Record<string, string>;
+      devDependencies: Record<string, string>;
+    };
+    expect(manifest.dependencies).toEqual({
+      '@delivery-junior/node-iris': NODE_IRIS_VERSION,
+      '@iris-box/studio-runtime':
+        'file:vendor/iris-box-studio-runtime-0.0.1.tgz',
+      '@iris-box/studio-core': 'file:vendor/iris-box-studio-core-0.0.1.tgz',
+      dotenv: expect.any(String),
+    });
+    const template = scaffoldProject(
+      JSON.parse(h.read('studio/project.json')) as Project,
+      { runtimeVersion: '0.0.1' }
+    ).find((file) => file.path === 'package.json')!;
+    expect(manifest.devDependencies).toEqual(
+      (JSON.parse(template.text) as typeof manifest).devDependencies
+    );
+  });
+
+  it('묶음이 없거나 비었으면 runtimeVersion 을 적고 vendor/ 를 만들지 않는다', async () => {
+    for (const runtimePackages of [undefined, async () => []]) {
+      const h = setup({ deps: { runtimePackages } });
+      await h.create();
+      expect(
+        (
+          JSON.parse(h.read('package.json')) as {
+            dependencies: Record<string, string>;
+          }
+        ).dependencies['@iris-box/studio-runtime']
+      ).toBe('0.0.1');
+      expect(existsSync(join(h.dir, VENDOR_DIR))).toBe(false);
+    }
+  });
+
+  it('이미 있는 node-iris 프로젝트에는 넣지 않는다 (package.json 은 사람 것)', async () => {
+    let asked = 0;
+    const h = setup({
+      deps: {
+        runtimePackages: async () => {
+          asked += 1;
+          return packages;
+        },
+      },
+    });
+    h.write('package.json', '{"name":"mine"}');
+    await h.create();
+    expect(asked).toBe(0);
+    expect(existsSync(join(h.dir, VENDOR_DIR))).toBe(false);
+    expect(h.read('package.json')).toBe('{"name":"mine"}');
+  });
+
+  it('vendor/ 에 같은 내용이 이미 있으면 그대로 두고, 다른 것이 있으면 아무것도 쓰지 않고 input', async () => {
+    const same = setup({ deps: { runtimePackages: async () => packages } });
+    mkdirSync(join(same.dir, VENDOR_DIR));
+    writeFileSync(
+      join(same.dir, VENDOR_DIR, packages[0]!.fileName),
+      new Uint8Array([1, 2, 3])
+    );
+    await same.create();
+    expect(existsSync(join(same.dir, 'studio/project.json'))).toBe(true);
+
+    const path = `${VENDOR_DIR}/${packages[1]!.fileName}`;
+    for (const conflict of ['다름', 'folder', 'link']) {
+      const h = setup({ deps: { runtimePackages: async () => packages } });
+      mkdirSync(join(h.dir, VENDOR_DIR));
+      const target = join(h.dir, path);
+      if (conflict === '다름') writeFileSync(target, 'other');
+      if (conflict === 'folder') mkdirSync(target);
+      if (conflict === 'link') symlinkSync(join(h.root, 'none'), target);
+      await expect(h.create()).rejects.toMatchObject({
+        code: 'input',
+        message: STUDIO_MESSAGES.vendorConflict(path),
+      });
+      expect(readdirSync(h.dir)).toEqual([VENDOR_DIR]);
+      expect(readdirSync(join(h.dir, VENDOR_DIR))).toEqual([
+        packages[1]!.fileName,
+      ]);
+    }
+  });
+
+  it('정한 이름·파일 이름이 아니면 하나도 쓰지 않고 config 오류', async () => {
+    for (const bad of [
+      { ...packages[0]!, name: 'left-pad' },
+      { ...packages[0]!, fileName: '../x.tgz' },
+      { ...packages[0]!, fileName: 'x.tar' },
+    ]) {
+      const h = setup({
+        deps: { runtimePackages: async () => [packages[1]!, bad] },
+      });
+      await expect(h.create()).rejects.toMatchObject({
+        code: 'config',
+        message: STUDIO_MESSAGES.badRuntimePackage(bad.fileName),
+      });
+      expect(h.snapshot().size).toBe(0);
+    }
   });
 });
 

@@ -118,21 +118,10 @@ const refused = (frame: ServerFrame) =>
   frame.t === 'res' && !frame.ok ? frame.error.code : 'ok';
 
 describe('studio 영역 (createBackend)', () => {
-  it('studio.openProject · createProject 의 folder 는 처리기가 채워지기 전까지 not-implemented — 아무것도 쓰지 않는다', async () => {
+  it('studio.openProject 는 프로젝트가 아닌 폴더를 거절하고 아무것도 쓰지 않는다. createProject 의 folder 는 그 아래에 새 폴더로', async () => {
     const { area, dir } = await start();
-    expect(refused(await area.call('studio.openProject', { dir: 'g1' }))).toBe(
-      'not-implemented'
-    );
-    expect(
-      refused(
-        await area.call('studio.createProject', {
-          dir: 'g1',
-          name: '내 봇',
-          connectionProfile: 'local',
-          folder: '내 봇',
-        })
-      )
-    ).toBe('not-implemented');
+    const open = await area.call('studio.openProject', { dir: 'g1' });
+    expect(refused(open)).toBe('input');
     expect(snapshot(dir).size).toBe(0);
     // 폴더 이름이 아닌 것(경로)은 계약 단계에서 거절
     expect(
@@ -145,6 +134,16 @@ describe('studio 영역 (createBackend)', () => {
         })
       )
     ).toBe('invalid');
+    const { projectId } = await area.ok<{ projectId: string }>(
+      'studio.createProject',
+      { dir: 'g1', name: '내 봇', connectionProfile: 'local', folder: '내 봇' }
+    );
+    expect(projectId).toBe('bot');
+    expect([...snapshot(dir).keys()]).toContain('내 봇/studio/project.json');
+    // 목록에는 적은 이름으로 보인다
+    expect(await area.ok('studio.projects', {})).toMatchObject({
+      projects: [{ id: 'bot', name: '내 봇' }],
+    });
   });
 
   it('모든 이름에 처리기가 있고, confirm: true 가 없는 revert · eject · testSend 는 계약 단계에서 거절된다', async () => {

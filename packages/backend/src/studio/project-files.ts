@@ -198,6 +198,17 @@ export class ProjectFiles {
     );
   }
 
+  /**
+   * 처음 한 번만 쓰는 이진 파일 (새 프로젝트의 런타임 묶음). 썼으면 true. 자리에 무엇이든 있으면 쓰지 않는다.
+   * 가는 길에 링크·파일이 있으면 denied. 쓰기는 O_EXCL 이라 판정과 쓰기 사이에 생긴 것도 덮어쓰지 않는다(그때는 오류).
+   */
+  async writeBytesIfAbsent(path: string, bytes: Uint8Array): Promise<boolean> {
+    const target = await this.prepare(path);
+    if ((await this.fs.kind(target)) !== null) return false;
+    await this.fs.writeNew(target, bytes);
+    return true;
+  }
+
   /** 보통 파일 하나를 옮긴다. 받는 자리에 무엇이든 있으면 denied (덮어쓰지 않는다) */
   async move(from: string, to: string): Promise<void> {
     const source = await this.locate(from);

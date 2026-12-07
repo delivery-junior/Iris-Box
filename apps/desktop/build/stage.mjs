@@ -10,10 +10,13 @@
 //   out/vendor/npm/               봇 의존성 설치·빌드용 npm (resources/npm). package.json 의 dependencies 에 고정한 판을
 //                                 package-lock.json 의 무결성 값으로 받은 그대로 — LICENSE(Artistic-2.0)와 함께 든 의존성의
 //                                 고지문까지. 설치할 때 생기는 node_modules/.bin 링크만 뺀다 (공개 묶음에는 없다).
+//   out/vendor/studio-packages/   새 봇 프로젝트에 넣을 Studio 런타임 묶음 (resources/studio-packages). studio-core ·
+//                                 studio-runtime 을 npm pack 한 것과 packages.json (build/studio-packages.mjs)
 import { cpSync, existsSync, readFileSync, rmSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { basename, dirname, join } from 'node:path';
 import { build } from 'vite';
+import { packStudioPackages } from './studio-packages.mjs';
 
 const desktop = join(import.meta.dirname, '..');
 const out = join(desktop, 'out');
@@ -70,3 +73,11 @@ for (const need of ['bin/npm-cli.js', 'LICENSE']) {
   }
 }
 console.log(`out/vendor/npm 준비됨 (npm ${npmVersion})`);
+
+const studioPackages = packStudioPackages(
+  join(desktop, '..', '..'),
+  join(vendor, 'studio-packages')
+);
+console.log(
+  `out/vendor/studio-packages 준비됨 (${studioPackages.map((p) => p.fileName).join(', ')})`
+);

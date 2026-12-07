@@ -28,7 +28,11 @@ import type { Logger } from '../logging/logger.ts';
 import type { ProjectFs } from './project-fs.ts';
 import type { ProjectRegistry } from './registry.ts';
 import { StudioController } from './studio.controller.ts';
-import { StudioService, type TestSender } from './studio.service.ts';
+import {
+  StudioService,
+  type RuntimePackage,
+  type TestSender,
+} from './studio.service.ts';
 import { STUDIO_SERVICE, TEST_SENDER } from './tokens.ts';
 
 export { unifiedDiff } from './diff.ts';
@@ -44,8 +48,11 @@ export {
 } from './registry.ts';
 export { StudioController } from './studio.controller.ts';
 export {
+  RUNTIME_PACKAGE_NAMES,
   STUDIO_MESSAGES,
   StudioService,
+  VENDOR_DIR,
+  type RuntimePackage,
   type StudioBots,
   type StudioDeps,
   type TestSendRequest,
@@ -60,8 +67,10 @@ export interface StudioAreaOptions {
   resolveDirGrant(grant: string): string | undefined;
   /** 시험 전송. 값이거나, 다른 영역 모듈이 내놓은 것의 토큰 ({ useExisting: IrisService }) */
   testSender: TestSender | { useExisting: InjectionToken };
-  /** 새 프로젝트의 package.json 에 적을 @iris-box/studio-runtime 의 판 */
+  /** 새 프로젝트의 package.json 에 적을 @iris-box/studio-runtime 의 판 (runtimePackages 가 없을 때) */
   runtimeVersion: string;
+  /** 새 프로젝트에 함께 넣을 런타임 묶음 (StudioDeps.runtimePackages) */
+  runtimePackages?: () => Promise<readonly RuntimePackage[]>;
   fs?: ProjectFs;
 }
 
@@ -99,6 +108,7 @@ export class StudioAreaModule {
               clock,
               log: logger.for('studio'),
               runtimeVersion: options.runtimeVersion,
+              runtimePackages: options.runtimePackages,
               fs: options.fs,
             }),
         },

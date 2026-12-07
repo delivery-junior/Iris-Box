@@ -21,13 +21,16 @@ import {
 import { IrisBoxError } from '@iris-box/core';
 import type { ProcessLike } from '@iris-box/core/host';
 import { bundledNode } from '@iris-box/backend/bot';
+import { STUDIO_MESSAGES } from '@iris-box/backend/studio';
 import {
+  STUDIO_PACKAGES_DIR,
   STUDIO_RUNTIME_VERSION,
   backendOptions,
   botRunner,
   bundledNpmCli,
   hostApkGrants,
   localInstance,
+  studioRuntimePackages,
   systemRoot,
 } from '../src/backend-host/assemble.ts';
 import type { HostServices } from '../src/backend-host/host.ts';
@@ -166,6 +169,107 @@ describe('STUDIO_RUNTIME_VERSION', () => {
       )
     ) as { version: string };
     expect(STUDIO_RUNTIME_VERSION).toBe(pkg.version);
+  });
+});
+
+/** build/studio-packages.mjs 가 만드는 모양 (내용은 가짜 바이트) */
+function fakePackages(dir: string, packages: unknown = undefined): void {
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, 'iris-box-studio-runtime-0.0.1.tgz'), 'runtime');
+  writeFileSync(join(dir, 'iris-box-studio-core-0.0.1.tgz'), 'core');
+  writeFileSync(
+    join(dir, 'packages.json'),
+    JSON.stringify(
+      packages === undefined
+        ? {
+            packages: [
+              {
+                name: '@iris-box/studio-core',
+                fileName: 'iris-box-studio-core-0.0.1.tgz',
+              },
+              {
+                name: '@iris-box/studio-runtime',
+                fileName: 'iris-box-studio-runtime-0.0.1.tgz',
+              },
+            ],
+          }
+        : packages
+    )
+  );
+}
+
+describe('studioRuntimePackages', () => {
+  it('packages.json 이 있는 첫 폴더의 묶음을 읽는다. 없으면 빈 목록', async () => {
+    const root = scratch();
+    const first = join(root, 'resources', STUDIO_PACKAGES_DIR);
+    const second = join(root, 'dev', STUDIO_PACKAGES_DIR);
+    expect(await studioRuntimePackages([first, second])()).toEqual([]);
+    fakePackages(second);
+    const read = await studioRuntimePackages([first, second])();
+    expect(
+      read.map((p) => [p.name, p.fileName, Buffer.from(p.bytes).toString()])
+    ).toEqual([
+      ['@iris-box/studio-core', 'iris-box-studio-core-0.0.1.tgz', 'core'],
+      [
+        '@iris-box/studio-runtime',
+        'iris-box-studio-runtime-0.0.1.tgz',
+        'runtime',
+      ],
+    ]);
+    // 부를 때마다 다시 읽는다 — 첫 폴더가 생기면 그것을
+    fakePackages(first, {
+      packages: [
+        {
+          name: '@iris-box/studio-core',
+          fileName: 'iris-box-studio-core-0.0.1.tgz',
+        },
+      ],
+    });
+    const again = await studioRuntimePackages([first, second])();
+    expect(again.map((p) => p.fileName)).toEqual([
+      'iris-box-studio-core-0.0.1.tgz',
+    ]);
+  });
+
+  it.each([
+    ['모양이 틀림', { packages: 'x' }, 'packages.json'],
+    ['null', null, 'packages.json'],
+    ['항목이 null', { packages: [null] }, 'undefined'],
+    ['이름이 없음', { packages: [{ fileName: 'a.tgz' }] }, 'a.tgz'],
+    [
+      '폴더 밖을 가리킴',
+      { packages: [{ name: 'n', fileName: '../x/a.tgz' }] },
+      '../x/a.tgz',
+    ],
+    ['tgz 가 아님', { packages: [{ name: 'n', fileName: 'a.txt' }] }, 'a.txt'],
+    [
+      '파일이 없음',
+      { packages: [{ name: 'n', fileName: 'none.tgz' }] },
+      'none.tgz',
+    ],
+  ])('packages.json 이 %s 이면 config 오류', async (_, manifest, what) => {
+    const dir = join(scratch(), STUDIO_PACKAGES_DIR);
+    fakePackages(dir, manifest);
+    await expect(studioRuntimePackages([dir])()).rejects.toMatchObject({
+      code: 'config',
+      message: STUDIO_MESSAGES.badRuntimePackage(what),
+    });
+  });
+
+  it('깨진 JSON, 폴더인 묶음도 config 오류 (날 오류를 그대로 올리지 않는다)', async () => {
+    const dir = join(scratch(), STUDIO_PACKAGES_DIR);
+    fakePackages(dir);
+    writeFileSync(join(dir, 'packages.json'), '{');
+    await expect(studioRuntimePackages([dir])()).rejects.toMatchObject({
+      code: 'config',
+      message: STUDIO_MESSAGES.badRuntimePackage('packages.json'),
+    });
+    fakePackages(dir, { packages: [{ name: 'n', fileName: 'sub.tgz' }] });
+    mkdirSync(join(dir, 'sub.tgz'));
+    await expect(studioRuntimePackages([dir])()).rejects.toMatchObject({
+      code: 'config',
+      message: STUDIO_MESSAGES.badRuntimePackage('sub.tgz'),
+    });
   });
 });
 
@@ -533,6 +637,47 @@ describe('studio · bot 영역 (backendOptions)', () => {
       ok: true,
       result: { state: 'stopped' },
     });
+  });
+
+  it('새 폴더에 만들기: 앱의 resources/studio-packages 의 묶음을 vendor/ 에 넣고, 열기는 Studio 프로젝트만 받는다', async () => {
+    const parent = scratch();
+    const { client, home } = await assembled(rememberingMain(), (grant) =>
+      grant === 'parent' ? parent : undefined
+    );
+    fakePackages(join(home, 'resources', STUDIO_PACKAGES_DIR));
+    const created = (await client.call('studio.createProject', {
+      dir: 'parent',
+      name: '핑 봇',
+      connectionProfile: 'local',
+      folder: '핑 봇',
+    })) as { ok: true; result: { projectId: string } };
+    expect(created).toMatchObject({ ok: true, result: { projectId: 'bot' } });
+    const dir = join(parent, '핑 봇');
+    expect(readdirSync(join(dir, 'vendor')).sort()).toEqual([
+      'iris-box-studio-core-0.0.1.tgz',
+      'iris-box-studio-runtime-0.0.1.tgz',
+    ]);
+    const pkg = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8')) as {
+      dependencies: Record<string, string>;
+    };
+    expect(pkg.dependencies).toMatchObject({
+      '@iris-box/studio-runtime':
+        'file:vendor/iris-box-studio-runtime-0.0.1.tgz',
+      '@iris-box/studio-core': 'file:vendor/iris-box-studio-core-0.0.1.tgz',
+    });
+    // 같은 이름은 덮어쓰지 않는다
+    expect(
+      await client.call('studio.createProject', {
+        dir: 'parent',
+        name: '핑 봇',
+        connectionProfile: 'local',
+        folder: '핑 봇',
+      })
+    ).toMatchObject({ ok: false, error: { code: 'input' } });
+    // 고른 폴더(만들 곳)는 Studio 프로젝트가 아니다
+    expect(
+      await client.call('studio.openProject', { dir: 'parent' })
+    ).toMatchObject({ ok: false, error: { code: 'input' } });
   });
 
   it('시험 전송은 iris 영역의 IrisService 로 간다 (닫힌 127.0.0.1 포트: iris 오류, 토큰은 응답에 없다)', async () => {
