@@ -615,7 +615,7 @@ it('prepare: 받은 APK의 SHA-256이 고정 값과 다르면 두지 않고, 기
   assert.equal(existsSync(tampered.driver.paths.apk), false);
   assert.equal(existsSync(`${tampered.driver.paths.apk}.part`), false);
 
-  // 기본 목록(artifacts/manifest.ts)의 Iris-EX APK 는 고정한 0.1.0 릴리스 주소에서 받는다 (가짜 fetch 라 404)
+  // 기본 목록(artifacts/manifest.ts)의 Iris-EX APK 는 고정한 0.2.0 릴리스 주소에서 받는다 (가짜 fetch 라 404)
   const urls: string[] = [];
   const pinned = vmSys({
     apk: false,
@@ -634,7 +634,7 @@ it('prepare: 받은 APK의 SHA-256이 고정 값과 다르면 두지 않고, 기
     isCli(/HTTP 404.*APK 파일을 직접 지정하세요/)
   );
   assert.deepEqual(urls, [
-    'https://github.com/delivery-junior/Iris-EX/releases/download/ex-v0.1.0/Iris-EX.apk',
+    'https://github.com/delivery-junior/Iris-EX/releases/download/ex-v0.2.0/Iris-EX.apk',
   ]);
   assert.equal(existsSync(pinnedDriver.paths.apk), false);
 
