@@ -36,7 +36,12 @@ const output = [];
 let passed = false;
 // 띄운 뒤 백엔드가 처음 답할 때까지의 시간 (느려지면 로그에서 바로 보이게)
 const launchedAt = performance.now();
-const app = await electron.launch({ args, timeout: 30_000 });
+// IRIS_BOX_NO_ELEVATE=1: 가속 켜기가 관리자 권한 창(UAC)을 띄우지 않고 거절한다 — 실행기에서 UAC 가 뜨면 안 된다
+const app = await electron.launch({
+  args,
+  timeout: 30_000,
+  env: { ...process.env, IRIS_BOX_NO_ELEVATE: '1' },
+});
 for (const name of ['stdout', 'stderr']) {
   app.process()[name]?.on('data', (chunk) => {
     streams[name] += String(chunk);
@@ -68,6 +73,13 @@ try {
   await page.getByRole('button', { name: '설정', exact: true }).click();
   await page.getByRole('heading', { name: '설정', exact: true }).waitFor();
   assert.ok(page.url().startsWith('app://iris-box/index.html'));
+  // 1-2. 설정 → 실행 방식의 가상화 가속 칸: 진짜 백엔드가 이 운영체제에서 가속을 물어 본 답 (단추는 누르지 않는다)
+  const accel = page.getByTestId('accelerator');
+  await accel.waitFor({ timeout: 60_000 });
+  const accelState = await page.getByTestId('accel-state').textContent();
+  const accelText = (await accel.textContent()) ?? '';
+  assert.ok(accelState, '가속 상태 태그가 보여야 합니다');
+  console.log(`ok  가상화 가속 칸: ${accelState} — ${accelText.slice(0, 300)}`);
   await page.getByRole('button', { name: '홈', exact: true }).click();
   await version.waitFor({ timeout: 15_000 });
   console.log('ok  화면 틀: 사이드바로 화면을 옮긴다');

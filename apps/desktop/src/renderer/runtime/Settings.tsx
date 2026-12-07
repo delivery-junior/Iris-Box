@@ -17,7 +17,9 @@ import {
 import { useState } from 'react';
 import { AllowedHostsSection } from './AllowedHosts.tsx';
 import { ConnectionForm, type ConnectionSummary } from './Connections.tsx';
+import { AcceleratorPanel } from './Accelerator.tsx';
 import {
+  ACCEL,
   COMMON,
   CONNECTION_FORM,
   CONNECTION_STATE,
@@ -201,6 +203,9 @@ function DriverSection({
               />
             </SettingRow>
           ))}
+          <SettingRow title={ACCEL.title} layout="block">
+            <AcceleratorPanel client={client} />
+          </SettingRow>
           <SettingRow title={SETUP.check.matrix} layout="block">
             <SupportMatrix />
           </SettingRow>

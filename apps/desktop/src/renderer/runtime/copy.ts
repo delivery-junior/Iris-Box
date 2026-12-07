@@ -508,7 +508,7 @@ export const FIXES: Record<HostOs, Record<DriverId, readonly string[]>> = {
     ],
     vm: [
       'BIOS/UEFI 설정에서 가상화(Intel VT-x · AMD-V)를 켭니다.',
-      '"Windows 기능 켜기/끄기"에서 "Windows 하이퍼바이저 플랫폼"을 켜고 다시 시작합니다.',
+      '위의 "가속 켜기" 단추로 "Windows 하이퍼바이저 플랫폼"을 켜고(관리자 권한 창에서 "예") 컴퓨터를 다시 시작합니다.',
     ],
   },
   mac: {
@@ -516,10 +516,61 @@ export const FIXES: Record<HostOs, Record<DriverId, readonly string[]>> = {
       'macOS 에서는 direct 를 쓸 수 없습니다(Docker Desktop · OrbStack 의 VM 커널에 binder 가 없음). vm 을 씁니다.',
     ],
     vm: [
-      'Hypervisor.framework 를 씁니다. 따로 켤 것은 없지만, macOS 에서는 아직 아무도 확인하지 못했습니다.',
+      'Hypervisor.framework 를 씁니다. 따로 켤 것은 없습니다 — 위의 "가상화 가속" 칸이 쓸 수 없다고 하면 그 까닭을 읽어 주세요. macOS 에서는 아직 아무도 확인하지 못했습니다.',
     ],
   },
 };
+
+type AccelStatus = MethodOutput<'runtime.accelerator'>;
+
+/** 가상화 가속 (처음 설정의 점검 단계, 설정 → 실행 방식). 관리자 권한이 필요한 일은 운영체제가 묻는다 (UAC) */
+export const ACCEL = {
+  title: '가상화 가속',
+  lead: 'vm 방식은 CPU 의 가상화 기능을 써야 쓸 만한 속도가 납니다.',
+  /** 상태 태그 */
+  tag: (s: AccelStatus): TagText => {
+    if (s.available)
+      return s.slow
+        ? { tone: 'warn', text: '가속 없음 · 느림' }
+        : { tone: 'good', text: '쓸 수 있음' };
+    if (s.reason === 'reboot') return { tone: 'warn', text: '다시 시작 필요' };
+    if (s.reason === 'unknown') return { tone: 'warn', text: '확인 못 함' };
+    return { tone: 'bad', text: '쓸 수 없음' };
+  },
+  slow: '가속 없이 CPU 를 흉내 냅니다(tcg). 켜지기는 하지만 쓸 수 없을 만큼 느립니다. 설정 파일(.env)의 IRIS_BOX_VM_ACCEL 을 지우면 가속을 씁니다.',
+  enable: '가속 켜기 (관리자 권한 창이 뜹니다)',
+  enabling:
+    '관리자 권한 창(UAC)에서 "예"를 누르세요. 창이 보이지 않으면 작업 표시줄에서 깜빡이는 아이콘을 누르세요.',
+  enableNote:
+    '처음 한 번만 하면 됩니다. "예"를 누르면 Windows 가 "Windows 하이퍼바이저 플랫폼" 기능을 켭니다.',
+  rebootTitle: '다시 시작 필요',
+  reboot:
+    '가속을 켰습니다. 컴퓨터를 다시 시작해야 쓸 수 있습니다. 열어 둔 작업을 저장한 뒤 시작 → 전원 → 다시 시작을 누르세요. 다시 시작한 뒤 Iris-Box 를 열면 이 화면이 가속을 다시 확인합니다.',
+  already: '이미 쓸 수 있습니다. 따로 할 일이 없습니다.',
+  recheck: '다시 확인',
+  resign:
+    '받아 둔 QEMU 에 하이퍼바이저 권한 서명이 없습니다. 안드로이드를 켤 때 Iris-Box 가 자동으로 다시 서명합니다.',
+  manualTitle: '직접 하는 방법',
+  manualLead: '단추로 켜지 못했으면 아래처럼 직접 할 수 있습니다.',
+  steps: {
+    'powershell-admin': [
+      '화면 왼쪽 아래 시작 단추를 누르고 "PowerShell" 을 검색합니다.',
+      '"Windows PowerShell" 에서 "관리자 권한으로 실행"을 누르고, 묻는 창에서 "예"를 누릅니다.',
+      '아래 명령을 "복사"로 복사한 뒤, 파란 PowerShell 창에 마우스 오른쪽 단추를 눌러 붙여 넣고 Enter 를 누릅니다.',
+      '끝나면 컴퓨터를 다시 시작합니다.',
+    ],
+    terminal: [
+      '터미널을 엽니다.',
+      '아래 명령을 복사해 붙여 넣고 Enter 를 누릅니다 (비밀번호를 물으면 이 컴퓨터의 로그인 비밀번호).',
+      '로그아웃했다가 다시 로그인한 뒤 "다시 확인"을 누릅니다.',
+    ],
+  } as const,
+  command: '명령',
+  copy: '복사',
+  copied: '복사했습니다',
+  copyFailed:
+    '복사하지 못했습니다. 명령을 마우스로 끌어 선택한 뒤 Ctrl+C 로 복사하세요.',
+} as const;
 
 /** 설정 → 프로젝트 → 허용 주소 (docs/STUDIO.md 2.6, 화면 9) */
 export const ALLOWED = {
