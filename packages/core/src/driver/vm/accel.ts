@@ -69,35 +69,35 @@ const NESTED_HINT =
 
 export const ACCEL_TEXT = {
   whpx: {
-    off: '"Windows 하이퍼바이저 플랫폼" 기능이 꺼져 있습니다. 처음 한 번만 켜면 됩니다 — Iris-Box 가 관리자 권한(UAC 창)을 물어 대신 켤 수 있고(앱의 "가속 켜기" 단추, 명령줄은 iris-box accel enable), 켠 뒤에는 컴퓨터를 다시 시작해야 합니다.',
+    off: '"Windows 하이퍼바이저 플랫폼" 기능이 꺼져 있습니다. 처음 한 번만 켜면 됩니다. Iris-Box가 관리자 권한(UAC 창)을 요청해 대신 켤 수 있으며(앱의 "가속 켜기" 버튼, 명령줄은 iris-box accel enable), 켠 뒤에는 컴퓨터를 다시 시작해야 합니다.',
     reboot:
       '"Windows 하이퍼바이저 플랫폼" 기능은 켜져 있지만 아직 동작하지 않습니다. 컴퓨터를 다시 시작하세요.',
     firmware:
-      '이 PC 의 펌웨어(BIOS/UEFI)에서 가상화(Intel VT-x 또는 AMD-V, "SVM")가 꺼져 있습니다. 컴퓨터를 켤 때 BIOS 설정에 들어가 켜야 합니다 (제조사마다 메뉴 이름이 다릅니다).',
-    nested: `이 Windows 는 가상 머신 안에서 돌고 있고, 바깥 컴퓨터가 CPU 가상화를 넘겨주지 않습니다. ${NESTED_HINT}`,
+      '이 PC의 펌웨어(BIOS/UEFI)에서 가상화(Intel VT-x 또는 AMD-V, "SVM")가 꺼져 있습니다. 컴퓨터를 시작할 때 BIOS 설정에 들어가 켜야 합니다 (제조사마다 메뉴 이름이 다릅니다).',
+    nested: `이 Windows는 가상 머신 안에서 실행되고 있고, 호스트 컴퓨터가 CPU 가상화를 전달하지 않습니다. ${NESTED_HINT}`,
     missing:
-      '이 Windows 에는 "Windows 하이퍼바이저 플랫폼" 기능이 없습니다. Windows 10 1803(2018년 4월 업데이트)보다 오래된 판이면 Windows 업데이트를 먼저 하세요.',
+      '이 Windows에는 "Windows 하이퍼바이저 플랫폼" 기능이 없습니다. Windows 10 1803(2018년 4월 업데이트)보다 오래된 버전이면 Windows 업데이트를 먼저 하세요.',
     unknown:
-      '"Windows 하이퍼바이저 플랫폼" 기능이 켜져 있는지 확인하지 못했습니다. 켜기 시도에서 막히면 이 기능부터 확인하세요.',
-    inVm: '가상 머신 안입니다 — 바깥 컴퓨터에서 중첩 가상화가 켜져 있어야 실제로 동작합니다.',
+      '"Windows 하이퍼바이저 플랫폼" 기능이 켜져 있는지 확인하지 못했습니다. 켜는 데 실패하면 이 기능부터 확인하세요.',
+    inVm: '가상 머신 안입니다. 호스트 컴퓨터에서 중첩 가상화가 켜져 있어야 실제로 동작합니다.',
   },
   hvf: {
-    arm64: 'Apple Silicon 은 따로 설치하거나 켤 것이 없습니다.',
+    arm64: 'Apple Silicon에서는 따로 설치하거나 켤 것이 없습니다.',
     unsupported:
-      '이 Mac 의 CPU 는 Hypervisor.framework(하드웨어 가상화)를 쓸 수 없습니다 (`sysctl kern.hv_support` 가 1 이 아님). 아주 오래된 Intel Mac 이 이렇고, 이 Mac 에서는 vm 방식을 쓸 수 없습니다.',
-    nested: `이 macOS 는 가상 머신 안에서 돌고 있어 Hypervisor.framework 를 쓸 수 없습니다. ${NESTED_HINT}`,
+      '이 Mac의 CPU는 Hypervisor.framework(하드웨어 가상화)를 사용할 수 없습니다 (`sysctl kern.hv_support`가 1이 아님). 아주 오래된 Intel Mac이 여기에 해당하며, 이 Mac에서는 vm 방식을 사용할 수 없습니다.',
+    nested: `이 macOS는 가상 머신 안에서 실행되고 있어 Hypervisor.framework를 사용할 수 없습니다. ${NESTED_HINT}`,
     unknown:
-      'Hypervisor.framework 를 쓸 수 있는지 확인하지 못했습니다 (`sysctl kern.hv_support` 를 읽지 못함).',
+      'Hypervisor.framework를 사용할 수 있는지 확인하지 못했습니다 (`sysctl kern.hv_support`를 읽지 못함).',
     resign:
-      '받아 둔 QEMU 에 하이퍼바이저 권한 서명이 없어, 켤 때 Iris-Box 가 자동으로 다시 서명합니다 (따로 할 일 없음).',
+      '다운로드한 QEMU에 하이퍼바이저 권한 서명이 없어, 시작할 때 Iris-Box가 자동으로 다시 서명합니다 (따로 할 일 없음).',
   },
   kvm: {
-    nested: `이 Linux 는 가상 머신 안에서 돌고 있고 /dev/kvm 이 없습니다. 클라우드 서버라면 중첩 가상화를 지원하는 종류여야 합니다. ${NESTED_HINT}`,
+    nested: `이 Linux는 가상 머신 안에서 실행되고 있고 /dev/kvm이 없습니다. 클라우드 서버라면 중첩 가상화를 지원하는 종류여야 합니다. ${NESTED_HINT}`,
   },
   override: (label: string, value: string) =>
-    `설정(IRIS_BOX_VM_ACCEL)에 따라 ${label} 대신 ${value} 을(를) 씁니다. tcg 는 가속이 없어 매우 느립니다.`,
+    `설정(IRIS_BOX_VM_ACCEL)에 따라 ${label} 대신 ${value}을(를) 사용합니다. tcg는 가속이 없어 매우 느립니다.`,
   unsupportedHost: (platform: string, arch: string) =>
-    `vm 드라이버는 이 환경(${platform} ${arch})을 아직 지원하지 않습니다.`,
+    `vm 방식은 이 환경(${platform} ${arch})을 아직 지원하지 않습니다.`,
 } as const;
 
 export type WhpxState =
@@ -295,7 +295,7 @@ export function accelDetail(status: AcceleratorStatus): string {
   const manual = status.manual;
   if (!manual) return status.detail;
   return manual.shell === 'powershell-admin'
-    ? `${status.detail} 직접 켜려면 관리자 PowerShell 에서: ${manual.command}`
+    ? `${status.detail} 직접 켜려면 관리자 PowerShell에서: ${manual.command}`
     : `${status.detail} 명령: ${manual.command}`;
 }
 
@@ -309,14 +309,17 @@ export async function enableWhpx(
   capture: AsyncCapture
 ): Promise<EnableAcceleratorResult> {
   if (platform !== 'win32')
-    fail('Windows 하이퍼바이저 플랫폼은 Windows 에서만 켭니다.', 'input');
+    fail(
+      'Windows 하이퍼바이저 플랫폼은 Windows에서만 켤 수 있습니다.',
+      'input'
+    );
   const r = await capture(POWERSHELL, [...PS_ARGS, WHPX_ENABLE_SCRIPT]);
   if (!r.ok) {
     const why = r.out.includes(UAC_DECLINED)
       ? '관리자 권한 창(UAC)에서 "예"를 누르지 않아 켜지 않았습니다.'
-      : `Windows 하이퍼바이저 플랫폼을 켜지 못했습니다 (${(r.err || r.out).trim() || '까닭을 알 수 없음'}).`;
+      : `Windows 하이퍼바이저 플랫폼을 켜지 못했습니다 (${(r.err || r.out).trim() || '원인을 알 수 없음'}).`;
     fail(
-      `${why} 다시 눌러 "예"를 고르거나, 관리자 PowerShell 에서 직접 실행하세요: ${WHPX_ENABLE_COMMAND}`,
+      `${why} 다시 시도해 "예"를 선택하거나, 관리자 PowerShell에서 직접 실행하세요: ${WHPX_ENABLE_COMMAND}`,
       'host'
     );
   }

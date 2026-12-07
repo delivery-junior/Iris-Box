@@ -40,7 +40,7 @@ function afterSend(after: unknown[], before: unknown[] = []): RouteHandler {
 }
 
 const SENT_LOG = join(environment.homeDir, 'logs', 'sent.log');
-const TEXT = '시험 전송입니다';
+const TEXT = '테스트 전송입니다';
 
 async function setup(
   routes: Record<string, RouteHandler> = {},
@@ -120,8 +120,8 @@ function wsClosedOnServer(server: FakeIrisServer): Promise<void> {
   });
 }
 
-describe('시험 전송 — 거절', () => {
-  it('확인하지 않았거나, 시험 방이 아니거나, 시험 방이 너무 많으면 denied 이고 아무것도 보내지 않는다', async () => {
+describe('테스트 전송 — 거절', () => {
+  it('확인하지 않았거나, 테스트 방이 아니거나, 테스트 방이 너무 많으면 denied이고 아무것도 보내지 않는다', async () => {
     const { server, service, written } = await setup();
     const denied = [
       [request({ confirm: false }), IRIS_MESSAGES.notConfirmed],
@@ -152,8 +152,8 @@ describe('시험 전송 — 거절', () => {
   });
 });
 
-describe('시험 전송 — 보내기', () => {
-  it('/ws 로 봇 자신의 메시지가 돌아오면 delivered. 보낸 기록에는 글 내용이 없다', async () => {
+describe('테스트 전송 — 보내기', () => {
+  it('/ws로 봇 자신의 메시지가 돌아오면 delivered. 보낸 기록에는 글 내용이 없다', async () => {
     const ref: { server?: FakeIrisServer } = {};
     const s = await setup({
       'POST /reply': echoing(() => ref.server as FakeIrisServer),
@@ -329,7 +329,7 @@ describe('시험 전송 — 보내기', () => {
     };
     expect(await s.service.sendTest(request())).toEqual({ delivered: true });
     expect(s.records.map((r) => r.message)).toContain(
-      '시험 전송 기록(sent.log)을 남기지 못했습니다'
+      '테스트 전송 기록(sent.log)을 남기지 못했습니다'
     );
   });
 
@@ -350,7 +350,7 @@ describe('시험 전송 — 보내기', () => {
     expect(lines.map((l) => JSON.parse(l).delivered)).toEqual([false, false]);
   });
 
-  it('/ws 에 붙지 못해도 보내고 최근 메시지로 확인한다. 봇 ID 를 몰라도 origin WRITE 면 자기 것', async () => {
+  it('/ws에 붙지 못해도 보내고 최근 메시지로 확인한다. 봇 ID를 몰라도 origin WRITE면 자기 것', async () => {
     const s = await setup(
       {
         'GET /ex/info': () => ({ status: 500 }),
@@ -365,7 +365,7 @@ describe('시험 전송 — 보내기', () => {
     expect(await s.service.sendTest(request())).toEqual({ delivered: true });
   });
 
-  it('Iris-EX 가 전송을 받지 않으면 iris 오류이고 기록은 error', async () => {
+  it('Iris-EX가 전송을 받지 않으면 iris 오류이고 기록은 error', async () => {
     const s = await setup({ 'POST /reply': () => ({ status: 500 }) });
     await expect(s.service.sendTest(request())).rejects.toMatchObject({
       code: 'iris',

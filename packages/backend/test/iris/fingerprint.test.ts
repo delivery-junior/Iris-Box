@@ -44,7 +44,7 @@ describe('tlsFingerprintProbe', () => {
     });
   });
 
-  it('TLS 로 답하지 않으면 시간이 다 되어 iris 오류', async () => {
+  it('TLS로 답하지 않으면 시간이 다 되어 iris 오류', async () => {
     const sockets: Socket[] = [];
     const silent: Server = createServer((s) => void sockets.push(s));
     await new Promise<void>((r) => silent.listen(0, '127.0.0.1', r));

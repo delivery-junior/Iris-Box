@@ -18,7 +18,7 @@ const fail = (message: string): never => {
 
 function checkName(name: string): void {
   if (!SECRET_NAME_PATTERN.test(name))
-    fail('비밀값 이름이 올바르지 않습니다 (영문·숫자·_ . - 만, 100자까지).');
+    fail('비밀값 이름이 올바르지 않습니다 (영문·숫자·_ . -만, 100자까지).');
 }
 
 type Entries = Record<string, string>;
@@ -100,7 +100,7 @@ export function createFileSecretStore(file: string): SecretStore {
       serial(async () => {
         checkName(name);
         if (value.length > MAX_SECRET_VALUE)
-          fail('비밀값이 너무 깁니다 (16KB 까지).');
+          fail('비밀값이 너무 깁니다 (16KB까지).');
         const entries = await load();
         entries[name] = value;
         await save(entries);

@@ -44,7 +44,7 @@ function checkId(name: string, v: string): void {
   if (!ID.test(v) || BigInt(v) < INT64_MIN || BigInt(v) > INT64_MAX)
     throw new IrisBoxError(
       'input',
-      `${name} 는 숫자 문자열(64비트 ID)이어야 합니다`
+      `${name}는 숫자 문자열(64비트 ID)이어야 합니다`
     );
 }
 
@@ -57,7 +57,7 @@ function transportFor(
     if (url.protocol !== 'https:')
       throw new IrisBoxError(
         'input',
-        '인증서 지문(tlsFingerprint)은 https 주소에만 씁니다'
+        '인증서 지문(tlsFingerprint)은 https 주소에만 사용합니다'
       );
     return createPinnedTransport(connection.tlsFingerprint);
   }
@@ -77,12 +77,12 @@ function parseUrl(raw: string): URL {
   if (url.protocol !== 'http:' && url.protocol !== 'https:')
     throw new IrisBoxError(
       'input',
-      `Iris-EX 주소는 http:// 또는 https:// 여야 합니다: ${url.protocol}`
+      `Iris-EX 주소는 http:// 또는 https://여야 합니다: ${url.protocol}`
     );
   if (url.username || url.password || url.search)
     throw new IrisBoxError(
       'input',
-      'Iris-EX 주소에 사용자 정보나 쿼리(?token= 등)를 넣지 마세요'
+      'Iris-EX 주소에 사용자 정보나 쿼리(?token= 등)를 포함하지 마세요'
     );
   return url;
 }
@@ -261,7 +261,7 @@ export function wrapIrisClient(c: IrisClient): IrisExClient {
         )
       );
       if (r.success === false)
-        throw new IrisError('Iris-EX 가 전송 요청을 받지 않았습니다');
+        throw new IrisError('Iris-EX가 전송 요청을 거부했습니다');
     },
 
     subscribe(onFrame, signal) {

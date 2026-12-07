@@ -127,7 +127,7 @@ it('Windows: 꺼져 있으면 앱이 켤 수 있고, 손으로 할 PowerShell �
   assert.equal(WHPX_MANUAL.shell, 'powershell-admin');
   assert.match(
     accelDetail(off),
-    /UAC.*다시 시작.*직접 켜려면 관리자 PowerShell 에서: Enable-WindowsOptionalFeature -Online -FeatureName HypervisorPlatform -All -NoRestart$/
+    /UAC.*다시 시작.*직접 켜려면 관리자 PowerShell에서: Enable-WindowsOptionalFeature -Online -FeatureName HypervisorPlatform -All -NoRestart$/
   );
 
   const ready = await win('1 True False');
@@ -165,7 +165,7 @@ it('Windows: 꺼져 있으면 앱이 켤 수 있고, 손으로 할 PowerShell �
   assert.deepEqual(unknown.manual, WHPX_MANUAL);
 });
 
-it('macOS: kern.hv_support 가 1 이면 HVF, 아니면 가상 머신 안인지 · 지원하지 않는 Mac 인지', async () => {
+it('macOS: kern.hv_support가 1이면 HVF, 아니면 가상 머신 안인지 · 지원하지 않는 Mac인지', async () => {
   const mac = (table: Record<string, CaptureResult>, arch = 'arm64') =>
     probe('darwin', answers(table), { arch });
 
@@ -174,7 +174,7 @@ it('macOS: kern.hv_support 가 1 이면 HVF, 아니면 가상 머신 안인지 �
   assert.equal(silicon.available, true);
   assert.match(
     silicon.detail,
-    /^Hypervisor\.framework\(HVF\) — Apple Silicon 은 따로/
+    /^Hypervisor\.framework\(HVF\) — Apple Silicon에서는 따로/
   );
   const intel = await mac({ 'sysctl kern.hv_support': ok('1') }, 'x64');
   assert.equal(intel.detail, 'Hypervisor.framework(HVF)');
@@ -208,7 +208,7 @@ it('macOS: kern.hv_support 가 1 이면 HVF, 아니면 가상 머신 안인지 �
   assert.equal(unknown.canEnable, false);
 });
 
-it('Linux: /dev/kvm 이 있고 쓸 수 있으면 KVM. 없으면 가상 머신 안인지 보고, 권한이 없으면 kvm 그룹 명령', async () => {
+it('Linux: /dev/kvm이 있고 쓸 수 있으면 KVM. 없으면 가상 머신 안인지 보고, 권한이 없으면 kvm 그룹 명령', async () => {
   const linux = (fs: HostSystem['fs']) => probe('linux', answers({}), { fs });
   const ready = await linux(fsOf({ exists: ['/dev/kvm'] }));
   assert.equal(ready.accelerator, 'kvm');
@@ -238,7 +238,7 @@ it('Linux: /dev/kvm 이 있고 쓸 수 있으면 KVM. 없으면 가상 머신 �
   );
 });
 
-it('설정이 다른 방식을 고르면 묻지 않고 override — tcg 는 느림으로 표시', async () => {
+it('설정이 다른 방식을 고르면 묻지 않고 override — tcg는 느림으로 표시', async () => {
   let asked = 0;
   const capture: AsyncCapture = async () => {
     asked += 1;
@@ -254,7 +254,7 @@ it('설정이 다른 방식을 고르면 묻지 않고 override — tcg 는 느�
     available: true,
     reason: 'override',
     detail:
-      '설정(IRIS_BOX_VM_ACCEL)에 따라 Windows 하이퍼바이저 플랫폼(WHPX) 대신 tcg 을(를) 씁니다. tcg 는 가속이 없어 매우 느립니다.',
+      '설정(IRIS_BOX_VM_ACCEL)에 따라 Windows 하이퍼바이저 플랫폼(WHPX) 대신 tcg을(를) 사용합니다. tcg는 가속이 없어 매우 느립니다.',
     canEnable: false,
     slow: true,
   });
@@ -271,7 +271,7 @@ it('설정이 다른 방식을 고르면 묻지 않고 override — tcg 는 느�
   assert.equal(same.reason, 'ready');
 });
 
-it('vm 드라이버가 지원하지 않는 환경이면 unsupported (가속 없음)', async () => {
+it('vm 방식가 지원하지 않는 환경이면 unsupported (가속 없음)', async () => {
   const none = await probeAccelerator(
     undefined,
     {},
@@ -286,7 +286,7 @@ it('vm 드라이버가 지원하지 않는 환경이면 unsupported (가속 없�
     slow: false,
     available: false,
     reason: 'unsupported',
-    detail: 'vm 드라이버는 이 환경(freebsd x64)을 아직 지원하지 않습니다.',
+    detail: 'vm 방식은 이 환경(freebsd x64)을 아직 지원하지 않습니다.',
     canEnable: false,
   });
   // 운영체제는 되지만 CPU 구조가 안 되는 경우(ARM64 Windows)도 드라이버가 같은 답을 준다
@@ -296,7 +296,7 @@ it('vm 드라이버가 지원하지 않는 환경이면 unsupported (가속 없�
   assert.match(status.detail, /win32 arm64/);
 });
 
-it('WHPX 켜기 스크립트: UAC 창으로 관리자 PowerShell 을 띄우고 그 종료 코드로 끝낸다. 거절은 표시를 낸다', () => {
+it('WHPX 켜기 스크립트: UAC 창으로 관리자 PowerShell을 띄우고 그 종료 코드로 끝낸다. 거절은 표시를 낸다', () => {
   assert.match(
     WHPX_ENABLE_SCRIPT,
     /Start-Process -FilePath powershell\.exe -Verb RunAs -Wait -PassThru/
@@ -346,11 +346,11 @@ it('enableWhpx: 성공하면 다시 시작 필요, 거절·실패는 host 오류
   );
   await assert.rejects(
     enableWhpx('win32', async () => bad('')),
-    isCli(/켜지 못했습니다 \(까닭을 알 수 없음\)/)
+    isCli(/켜지 못했습니다 \(원인을 알 수 없음\)/)
   );
   await assert.rejects(
     enableWhpx('linux', async () => ok('')),
-    isCli(/Windows 에서만/)
+    isCli(/Windows에서만/)
   );
 });
 
@@ -419,7 +419,7 @@ it('드라이버의 켜기: 꺼져 있을 때만 UAC 창을 띄우고, 이미 �
   const linux = vmSys({ kvm: 'none' });
   await assert.rejects(
     createVmDriver(linux, linux.home).enableAccelerator({}),
-    isCli(/\/dev\/kvm 이 없습니다/)
+    isCli(/\/dev\/kvm이 없습니다/)
   );
 });
 
@@ -440,7 +440,7 @@ it('createAcceleratorControl: 부를 때마다 설정을 새로 읽고 새로 �
   assert.equal((await control.status()).slow, true);
 });
 
-it('createRuntimeDrivers: 데스크톱은 UAC 를 기다리는 동안 막지 않는 capture 를 긴 시간 제한으로 쓴다', async () => {
+it('createRuntimeDrivers: 데스크톱은 UAC를 기다리는 동안 막지 않는 capture를 긴 시간 제한으로 쓴다', async () => {
   const spawned: string[][] = [];
   const sys = vmSys({ platform: 'win32' });
   const processes = {

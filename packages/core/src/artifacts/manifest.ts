@@ -40,8 +40,8 @@ const SCRCPY_RELEASE = `https://github.com/Genymobile/scrcpy/releases/download/v
 // 보여 줄지는 아직 정하지 않았다 (소유자 확인 항목).
 const SCRCPY_SOURCE = `https://github.com/Genymobile/scrcpy/tree/v${SCRCPY_VERSION}`;
 const SCRCPY_NOTICE =
-  'scrcpy(Apache-2.0) 공식 릴리스를 고치지 않고 그대로 씁니다. ' +
-  '묶음에 adb(Android SDK platform-tools)와 FFmpeg·SDL·libusb 가 함께 들어 있습니다. ' +
+  'scrcpy(Apache-2.0) 공식 릴리스를 수정 없이 그대로 사용합니다. ' +
+  '묶음에 adb(Android SDK platform-tools)와 FFmpeg·SDL·libusb가 함께 들어 있습니다. ' +
   `소스: ${SCRCPY_SOURCE}`;
 
 function scrcpy(
@@ -139,7 +139,7 @@ export const IRIS_EX_ARTIFACT: ArtifactEntry = Object.freeze({
   maxUnpackedBytes: 0,
   maxEntries: 0,
   notice:
-    'Iris-EX(MIT) 공식 릴리스를 고치지 않고 그대로 씁니다. 원본 Iris(dolidolih/Iris, MIT)를 바탕으로 합니다. ' +
+    'Iris-EX(MIT) 공식 릴리스를 수정 없이 그대로 사용합니다. 원본 Iris(dolidolih/Iris, MIT)를 바탕으로 합니다. ' +
     `소스: ${IRIS_EX_SOURCE}`,
 });
 

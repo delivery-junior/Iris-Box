@@ -33,7 +33,7 @@ describe('blockedReason — 이 컴퓨터·사설망 주소는 막는다', () =>
     'fd12:3456::1',
     'fe80::1%eth0',
     'ff02::1',
-  ])('%s 은 막는다', (address) => {
+  ])('%s은 막는다', (address) => {
     expect(blockedReason(address)).toBe(ADDRESS_MESSAGES.private);
   });
 
@@ -48,7 +48,7 @@ describe('blockedReason — 이 컴퓨터·사설망 주소는 막는다', () =>
     '2001:4860:4860::8888',
     '2002:808:808::1', // 6to4 안의 8.8.8.8
     '2606:4700::1111',
-  ])('%s 은 통과', (address) => {
+  ])('%s은 통과', (address) => {
     expect(blockedReason(address)).toBeNull();
   });
 

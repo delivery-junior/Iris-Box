@@ -100,7 +100,7 @@ describe('entrySegments — 항목 이름', () => {
     ['other/a', 'pkg', '묶음 폴더 밖'],
     ['pkgx/a', 'pkg', '묶음 폴더 밖'],
     ['', '', '경로 조각'],
-  ])('%j 는 거절한다', (name, prefix, why) => {
+  ])('%j는 거절한다', (name, prefix, why) => {
     expect(() => entrySegments(name, prefix)).toThrow(why);
   });
 });
@@ -154,7 +154,7 @@ describe('tar.gz', () => {
     expect(await readFile(join(dest, 'n'.repeat(96)), 'utf8')).toBe('full');
   });
 
-  it('실행 파일 목록이 없으면 모두 0644 로 푼다', async () => {
+  it('실행 파일 목록이 없으면 모두 0644로 푼다', async () => {
     const dest = await untarTo([{ name: 'pkg/a', data: 'x' }], {
       executables: undefined,
     });
@@ -171,11 +171,7 @@ describe('tar.gz', () => {
   });
 
   it.each<[string, TarEntry[], RegExp]>([
-    [
-      '../ 로 나가는 항목',
-      [{ name: 'pkg/../../evil', data: 'x' }],
-      /경로 조각/,
-    ],
+    ['../로 나가는 항목', [{ name: 'pkg/../../evil', data: 'x' }], /경로 조각/],
     ['절대 경로', [{ name: '/tmp/evil', data: 'x' }], /절대 경로/],
     [
       'pax 경로로 나가는 항목',
@@ -241,12 +237,12 @@ describe('tar.gz', () => {
     [
       '망가진 pax 길이',
       [{ name: 'x', type: 'x', data: 'abc path=x\n' }],
-      /pax 머리가 올바르지/,
+      /pax 헤더가 올바르지/,
     ],
     [
       '너무 긴 이름 머리',
       [{ name: 'L', type: 'L', data: 'a'.repeat(70_000) }],
-      /머리가 너무 깁니다/,
+      /헤더가 너무 깁니다/,
     ],
     ['실행 파일이 없는 묶음', [{ name: 'pkg/README', data: 'x' }], /실행 파일/],
   ])('%s → 거절', async (_title, entries, pattern) => {
@@ -256,7 +252,7 @@ describe('tar.gz', () => {
   it('pax 길이가 숫자가 아니면 거절한다', async () => {
     await rejects(
       untarTo([{ name: 'x', type: 'x', data: ' path=x\n' }]),
-      /pax 머리/
+      /pax 헤더/
     );
   });
 
@@ -290,7 +286,7 @@ describe('tar.gz', () => {
     );
   });
 
-  it('잘린 tar 와 망가진 gzip 은 거절한다', async () => {
+  it('잘린 tar와 망가진 gzip은 거절한다', async () => {
     const whole = tar(GOOD_TAR, { end: false });
     await rejects(
       untarTo([], {}, gzipSync(whole.subarray(0, whole.length - 600))),
@@ -380,7 +376,7 @@ describe('zip', () => {
     expect((await stat(join(dest, 'README'))).mode & 0o777).toBe(0o644);
   });
 
-  it('Windows 에서 만든 zip(외부 속성이 DOS)과 ASCII 이름(UTF-8 표시 없음), 빈 파일, 주석을 읽는다', async () => {
+  it('Windows에서 만든 zip(외부 속성이 DOS)과 ASCII 이름(UTF-8 표시 없음), 빈 파일, 주석을 읽는다', async () => {
     const dest = await unzipTo(
       [],
       {},
@@ -408,11 +404,7 @@ describe('zip', () => {
   });
 
   it.each<[string, ZipEntry[], RegExp]>([
-    [
-      '../ 로 나가는 항목',
-      [{ name: 'pkg/../../evil', data: 'x' }],
-      /경로 조각/,
-    ],
+    ['../로 나가는 항목', [{ name: 'pkg/../../evil', data: 'x' }], /경로 조각/],
     ['절대 경로', [{ name: '/etc/evil', data: 'x' }], /절대 경로/],
     ['역슬래시 경로', [{ name: 'pkg\\..\\evil', data: 'x' }], /글자/],
     ['드라이브 문자', [{ name: 'C:/evil', data: 'x' }], /글자/],
@@ -433,7 +425,7 @@ describe('zip', () => {
       /암호화된 항목/,
     ],
     [
-      '모르는 압축 방식',
+      '알 수 없는 압축 방식',
       [{ name: 'pkg/a', data: 'x', method: 12 }],
       /압축 방식/,
     ],
@@ -462,12 +454,12 @@ describe('zip', () => {
     [
       'UTF-8 표시 없이 ASCII 밖의 이름',
       [{ name: 'x', rawName: Buffer.from('pkg/\xe9', 'latin1'), flags: 0 }],
-      /UTF-8 이 아닌 이름/,
+      /UTF-8이 아닌 이름/,
     ],
     [
       'UTF-8 표시는 있지만 잘못된 바이트',
       [{ name: 'x', rawName: Buffer.from([0x70, 0x6b, 0x67, 0x2f, 0xff]) }],
-      /UTF-8 이 아닌 이름/,
+      /UTF-8이 아닌 이름/,
     ],
     [
       '같은 이름 두 번',
@@ -480,7 +472,7 @@ describe('zip', () => {
     [
       '항목 머리 서명 틀림',
       [{ name: 'pkg/a', data: 'x', localSignature: 0x12345678 }],
-      /항목 머리/,
+      /항목 헤더/,
     ],
     ['실행 파일이 없는 묶음', [{ name: 'pkg/README', data: 'x' }], /실행 파일/],
   ])('%s → 거절', async (_title, entries, pattern) => {

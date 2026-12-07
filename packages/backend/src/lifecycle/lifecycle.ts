@@ -79,11 +79,11 @@ export class Lifecycle {
       );
       if (outcome === TIMED_OUT) {
         this.log.warn(
-          `끝내기: ${task.name} 이(가) ${timeoutMs}ms 안에 끝나지 않아 넘어갑니다`
+          `끝내기: ${task.name}이(가) ${timeoutMs}ms 안에 끝나지 않아 넘어갑니다`
         );
       }
     } catch (error) {
-      this.log.warn(`끝내기: ${task.name} 에서 오류가 나 넘어갑니다`, {
+      this.log.warn(`끝내기: ${task.name}에서 오류가 나 넘어갑니다`, {
         error,
       });
     }

@@ -67,7 +67,7 @@ function stoppableSys(
   });
 }
 
-it('help 와 모르는 명령', async () => {
+it('help와 알 수 없는 명령', async () => {
   for (const argv of [[], ['help'], ['--help'], ['-h'], ['--yes']]) {
     const sys = fakeSys();
     assert.equal(await main(argv, sys), 0);
@@ -77,7 +77,7 @@ it('help 와 모르는 명령', async () => {
   assert.equal(await main(['nope'], sys), 1);
   assert.deepEqual(sys.lines, {
     out: [HELP],
-    err: ['모르는 명령입니다: nope\n'],
+    err: ['알 수 없는 명령입니다: nope\n'],
   });
   // 객체에 원래 있는 이름(constructor 등)을 명령으로 착각하지 않는다
   assert.equal(await main(['constructor'], fakeSys()), 1);
@@ -106,7 +106,7 @@ it('endpoint: 기본값과 0.0.0.0 처리', () => {
   });
 });
 
-it('설정이 없으면 init 을 안내하고 아무것도 실행하지 않는다', async () => {
+it('설정이 없으면 init을 안내하고 아무것도 실행하지 않는다', async () => {
   for (const name of [
     'build',
     'up',
@@ -143,7 +143,7 @@ it('init: 설정을 만들고, 다시 실행하면 토큰과 바꾼 값을 유�
   // Iris-EX 포트는 적지 않는다 — 처음 켤 때 빈 포트를 고른다
   assert.equal(
     sys.lines.out[2],
-    'Iris-EX 주소: 아직 없음 (처음 켤 때 빈 포트를 골라 설정에 적습니다)'
+    'Iris-EX 주소: 아직 없음 (처음 시작할 때 빈 포트를 선택해 설정에 저장합니다)'
   );
 
   writeFileSync(file, `${first}IRIS_BOX_PORT=3999\n`);
@@ -154,22 +154,22 @@ it('init: 설정을 만들고, 다시 실행하면 토큰과 바꾼 값을 유�
   assert.equal(sys.calls.length, 0);
 });
 
-it('doctor: direct 를 쓸 수 있으면 0 이고 direct 를 권한다', async () => {
+it('doctor: direct를 쓸 수 있으면 0이고 direct를 권한다', async () => {
   const good = fakeSys();
   assert.equal(await main(['doctor'], good), 0);
-  assert.match(good.lines.out[0]!, /direct 드라이버/);
+  assert.match(good.lines.out[0]!, /direct 방식/);
   assert.match(
     good.lines.out[1]!,
-    /\[확인\] binder: binderfs 사용 가능[\s\S]*실행할 수 있습니다\.$/
+    /\[정상\] binder: binderfs 사용 가능[\s\S]*실행할 수 있습니다\.$/
   );
-  assert.match(good.lines.out[2]!, /vm 드라이버 \(시제품\)/);
+  assert.match(good.lines.out[2]!, /vm 방식 \(시제품\)/);
   assert.match(
     good.lines.out[3]!,
-    /\[불가\] 가상화 가속: \/dev\/kvm 이 없습니다/
+    /\[실패\] 가상화 가속: \/dev\/kvm이 없습니다/
   );
   assert.equal(
     good.lines.out[4],
-    '\nIris-EX 주소: 아직 없음 (처음 켤 때 빈 포트를 골라 설정에 적습니다)'
+    '\nIris-EX 주소: 아직 없음 (처음 시작할 때 빈 포트를 선택해 설정에 저장합니다)'
   );
   assert.match(good.lines.out[5]!, /권장: direct —/);
   assert.equal(good.lines.out.length, 6);
@@ -182,7 +182,7 @@ it('doctor: 둘 다 안 되면 1', async () => {
   assert.equal(await main(['doctor'], noDocker), 1);
   assert.match(
     noDocker.lines.out[1]!,
-    /\[불가\] Docker: docker 명령이 없습니다/
+    /\[실패\] Docker: docker 명령이 없습니다/
   );
   assert.match(noDocker.lines.out[5]!, /권장: 없음 —/);
 });
@@ -207,7 +207,7 @@ it('token, open', async () => {
   assert.deepEqual(noToken.lines.out, []);
 });
 
-it('build: 준 APK 를 이미지 폴더에 복사하고 docker build', async () => {
+it('build: 준 APK를 이미지 폴더에 복사하고 docker build', async () => {
   const sys = fakeSys({ run: () => 4 });
   writeConfig(sys, 'IRIS_BOX_IMAGE=my/image:1\nIRIS_TOKEN=abc\n');
   const apk = join(sys.base, 'given.apk');
@@ -231,7 +231,7 @@ it('build: 준 APK 를 이미지 폴더에 복사하고 docker build', async () 
   assert.equal(missing.calls.length, 0);
 });
 
-it('build: APK 를 주지 않으면 고정한 판을 받아 SHA-256 을 확인한다 (가짜 fetch)', async () => {
+it('build: APK를 주지 않으면 고정한 판을 받아 SHA-256을 확인한다 (가짜 fetch)', async () => {
   const sys = fakeSys({
     fetch: async () => new Response('DOWNLOADED', { status: 200 }),
   });
@@ -246,7 +246,7 @@ it('build: APK 를 주지 않으면 고정한 판을 받아 SHA-256 을 확인�
   assert.equal(fetched.init!.redirect, 'manual');
   assert.equal(
     sys.lines.out[0],
-    `Iris-EX v0.36 을 받습니다: ${IRIS_EX_RELEASE}`
+    `Iris-EX v0.36을 다운로드합니다: ${IRIS_EX_RELEASE}`
   );
   assert.deepEqual(dockerArgs(sys), [
     ['build', '-t', 'iris-box:local', join(sys.root, 'image')],
@@ -267,19 +267,19 @@ it('build: APK 를 주지 않으면 고정한 판을 받아 SHA-256 을 확인�
   });
   writeConfig(tampered);
   assert.equal(await main(['build'], tampered, { irisApk: SPEC }), 1);
-  assert.match(lastErr(tampered), /SHA-256 이 목록과 다릅니다/);
+  assert.match(lastErr(tampered), /SHA-256이 목록과 다릅니다/);
   assert.ok(!existsSync(join(tampered.root, 'image', 'Iris-EX.apk')));
   assert.deepEqual(dockerArgs(tampered), []);
 });
 
-it('build: 고정 값이 "미정"인 목록이면 내려받지 않고 APK 를 직접 지정하라고 한다', async () => {
+it('build: 고정 값이 "미정"인 목록이면 내려받지 않고 APK를 직접 지정하라고 한다', async () => {
   const sys = fakeSys({ fetch: async () => assert.fail('받으면 안 됨') });
   writeConfig(sys);
   const pending = { ...SPEC, version: '미정', url: '미정', sha256: '미정' };
   assert.equal(await main(['build'], sys, { irisApk: pending }), 1);
   assert.match(
     lastErr(sys),
-    /^오류: Iris-EX APK 를 받을 고정 판과 SHA-256 이 아직 정해지지 않아 내려받지 않습니다\. APK 파일을 직접 지정하세요: iris-box build <Iris-EX\.apk>$/
+    /^오류: 다운로드할 Iris-EX APK의 고정 버전과 SHA-256이 아직 정해지지 않아 다운로드하지 않습니다\. APK 파일을 직접 지정하세요: iris-box build <Iris-EX\.apk>$/
   );
   assert.deepEqual(sys.calls, []);
 });
@@ -315,7 +315,7 @@ it('up: 점검 → compose up → 토큰 넣기', async () => {
   ]);
   assert.match(shellOf(put!.args!), /cat > \/data\/iris-ex\/env && chmod 600/);
   assert.deepEqual(put!.options, { input: 'IRIS_TOKEN=secret-token\n' });
-  assert.match(sys.lines.out.at(-1)!, /켰습니다/);
+  assert.match(sys.lines.out.at(-1)!, /시작했습니다/);
 });
 
 it('up: 실패하는 경우들', async () => {
@@ -335,7 +335,7 @@ it('up: 실패하는 경우들', async () => {
   });
   writeConfig(noBinder);
   assert.equal(await main(['up'], noBinder), 1);
-  assert.match(noBinder.lines.out[0]!, /\[불가\] binder/);
+  assert.match(noBinder.lines.out[0]!, /\[실패\] binder/);
   assert.match(lastErr(noBinder), /아직 실행할 수 없습니다/);
   assert.deepEqual(
     noBinder.calls.filter((c) => c.kind === 'run'),
@@ -355,7 +355,7 @@ it('up: 실패하는 경우들', async () => {
   assert.equal(await main(['up'], putFails), 1);
   assert.equal(
     lastErr(putFails),
-    '오류: 토큰을 컨테이너에 넣지 못했습니다: no such container'
+    '오류: 토큰을 컨테이너에 전달하지 못했습니다: no such container'
   );
   // 30초 동안(0.5초 간격 60번) 다시 해 본 뒤에 포기한다
   assert.equal(putFails.calls.filter((c) => c.args?.[0] === 'exec').length, 60);
@@ -369,7 +369,7 @@ it('up: 실패하는 경우들', async () => {
   });
   writeConfig(silent);
   assert.equal(await main(['up'], silent), 1);
-  assert.equal(lastErr(silent), '오류: 토큰을 컨테이너에 넣지 못했습니다.');
+  assert.equal(lastErr(silent), '오류: 토큰을 컨테이너에 전달하지 못했습니다.');
 });
 
 it('up: 막 켜진 컨테이너가 아직 셸을 실행하지 못하면 될 때까지 다시 넣는다', async () => {
@@ -385,10 +385,10 @@ it('up: 막 켜진 컨테이너가 아직 셸을 실행하지 못하면 될 때�
   assert.equal(await main(['up'], sys), 0);
   assert.equal(execs, 3);
   assert.equal(sys.calls.filter((c) => c.kind === 'sleep').length, 2);
-  assert.match(sys.lines.out.at(-1)!, /켰습니다/);
+  assert.match(sys.lines.out.at(-1)!, /시작했습니다/);
 });
 
-it('down: 안드로이드에 정상 종료를 요청하고, docker stop 이 끝나기를 기다린다', async () => {
+it('down: 안드로이드에 정상 종료를 요청하고, docker stop이 끝나기를 기다린다', async () => {
   const sys = fakeSys();
   writeConfig(sys);
   assert.equal(await main(['down'], sys), 0);
@@ -426,7 +426,7 @@ it('down: 안드로이드에 정상 종료를 요청하고, docker stop 이 끝�
   assert.match(sys.lines.out[0]!, /정상 종료합니다 \(최대 30초\)/);
 });
 
-it('down: 요청을 넣지 못하면 그냥 docker 로 끄고, 꺼져 있으면 compose stop 만', async () => {
+it('down: 요청을 넣지 못하면 그냥 docker로 끄고, 꺼져 있으면 compose stop만', async () => {
   const failing = fakeSys({
     capture: (cmd, args) =>
       args[0] === 'exec' ? bad('container is restarting') : null,
@@ -480,8 +480,8 @@ it('status: 꺼져 있을 때', async () => {
     writeConfig(sys);
     assert.equal(await main(['status'], sys), 0);
     assert.deepEqual(sys.lines.out, [
-      '컨테이너: 꺼짐',
-      'Iris-EX 주소: http://127.0.0.1:3000 (자동으로 고른 포트)',
+      '컨테이너: 중지됨',
+      'Iris-EX 주소: http://127.0.0.1:3000 (자동 선택된 포트)',
     ]);
     assert.ok(!sys.calls.some((c) => c.kind === 'fetch'));
   }
@@ -504,7 +504,7 @@ function androidState({
   };
 }
 
-it('status: 켜져 있고 Iris-EX 가 응답할 때', async () => {
+it('status: 켜져 있고 Iris-EX가 응답할 때', async () => {
   const sys = fakeSys({
     capture: androidState(),
     fetch: async () => ({
@@ -519,8 +519,8 @@ it('status: 켜져 있고 Iris-EX 가 응답할 때', async () => {
   writeConfig(sys);
   assert.equal(await main(['status'], sys), 0);
   assert.deepEqual(sys.lines.out, [
-    '컨테이너: 켜짐',
-    'Iris-EX 주소: http://127.0.0.1:3000 (자동으로 고른 포트)',
+    '컨테이너: 실행 중',
+    'Iris-EX 주소: http://127.0.0.1:3000 (자동 선택된 포트)',
     '안드로이드 부팅: 완료',
     '카카오톡: 설치됨 (26.10.0)',
     '카카오톡 DB: 있음',
@@ -545,8 +545,8 @@ it('status: 부팅 중 · 카카오톡 없음 · Iris-EX 응답 없음', async (
   assert.equal(await main(['status'], sys), 0);
   assert.deepEqual(sys.lines.out.slice(2), [
     '안드로이드 부팅: 진행 중',
-    '카카오톡: 설치 안 됨 — iris-box install-kakao <apk>',
-    '카카오톡 DB: 없음 (로그인 전)',
+    '카카오톡: 미설치 (iris-box install-kakao <apk>로 설치)',
+    '카카오톡 DB: 없음 (로그인 필요)',
     'Iris-EX: 응답 없음',
   ]);
 });
@@ -559,7 +559,7 @@ it('status: DB 확인 명령이 실패하면 "있음"으로 읽지 않는다, HT
   writeConfig(unauthorized);
   assert.equal(await main(['status'], unauthorized), 0);
   assert.deepEqual(unauthorized.lines.out.slice(4), [
-    '카카오톡 DB: 없음 (로그인 전)',
+    '카카오톡 DB: 없음 (로그인 필요)',
     'Iris-EX: HTTP 401',
   ]);
 
@@ -590,7 +590,7 @@ it('install-kakao: 인자 검사와 꺼진 컨테이너', async () => {
   const apk = join(sys.base, 'k.apk');
   writeFileSync(apk, '12345');
   assert.equal(await main(['install-kakao', apk], sys), 1);
-  assert.match(lastErr(sys), /컨테이너가 꺼져 있습니다/);
+  assert.match(lastErr(sys), /컨테이너가 중지되어 있습니다/);
   assert.ok(!sys.calls.some((c) => c.kind === 'pipe'));
 });
 
@@ -707,7 +707,7 @@ it('install-kakao: 분할 설치가 단계마다 실패하는 경우', async () 
         capture: pm(),
         pipeFile: (file: string) => (file.endsWith('split.apk') ? 1 : 0),
       },
-      /split\.apk 를 올리지 못했습니다/,
+      /split\.apk를 올리지 못했습니다/,
     ],
     [
       {
@@ -770,7 +770,7 @@ it('logs, shell: 컨테이너가 켜져 있어야 하고 종료 코드를 그대
     const off = fakeSys({ capture: stopped });
     writeConfig(off);
     assert.equal(await main([name], off), 1);
-    assert.match(lastErr(off), /컨테이너가 꺼져 있습니다/);
+    assert.match(lastErr(off), /컨테이너가 중지되어 있습니다/);
     assert.deepEqual(dockerArgs(off, 'run'), []);
   }
 });
@@ -804,10 +804,10 @@ it('logs -f: 켜진 컨테이너에서 새 줄을 이어서 보여 준다 (꺼�
   const off = fakeSys({ capture: stopped });
   writeConfig(off);
   assert.equal(await main(['logs', '-f'], off), 1);
-  assert.match(lastErr(off), /컨테이너가 꺼져 있습니다/);
+  assert.match(lastErr(off), /컨테이너가 중지되어 있습니다/);
 });
 
-it('printFollow: signal 이 멈추면 0 으로 돌아온다', async () => {
+it('printFollow: signal이 멈추면 0으로 돌아온다', async () => {
   const sys = fakeSys();
   const stop = new AbortController();
   const code = await printFollow(
@@ -828,7 +828,7 @@ it('iris-restart', async () => {
   writeConfig(sys);
   assert.equal(await main(['iris-restart'], sys), 0);
   assert.equal(shellOf(sys.calls.at(-1)!.args!), 'setprop ctl.restart iris-ex');
-  assert.deepEqual(sys.lines.out, ['Iris-EX 를 다시 시작했습니다.']);
+  assert.deepEqual(sys.lines.out, ['Iris-EX를 다시 시작했습니다.']);
 
   const restartFails =
     (err: string) => (_cmd: string, args: readonly string[]) =>
@@ -843,7 +843,7 @@ it('iris-restart', async () => {
   assert.equal(lastErr(silent), '오류: 다시 시작하지 못했습니다.');
 });
 
-it('backup: 끄고 → 볼륨을 tar 로 → 다시 켠다', async () => {
+it('backup: 끄고 → 볼륨을 tar로 → 다시 켠다', async () => {
   const sys = stoppableSys();
   writeConfig(sys);
   assert.equal(await main(['backup'], sys), 1);
@@ -875,11 +875,11 @@ it('backup: 끄고 → 볼륨을 tar 로 → 다시 켠다', async () => {
   ]);
   assert.equal(statSync(out).mode & 0o777, 0o600);
   assert.equal(start!.at(-1), 'start');
-  assert.match(sys.lines.out[0]!, /잠시 끕니다/);
+  assert.match(sys.lines.out[0]!, /잠시 중지합니다/);
   assert.match(sys.lines.out.at(-1)!, /로그인 정보가 그대로/);
 });
 
-it('backup/restore 도우미 이미지는 digest 로 고정한다', () => {
+it('backup/restore 도우미 이미지는 digest로 고정한다', () => {
   assert.match(HELPER_IMAGE, /^busybox:[\w.-]+@sha256:[0-9a-f]{64}$/);
 });
 
@@ -916,7 +916,7 @@ it('backup: 끈 뒤에도 켜져 있으면 묶지 않고 멈춘다', async () =>
   const sys = fakeSys({ run: () => 1 }); // compose stop 이 실패해 계속 켜져 있다
   writeConfig(sys);
   assert.equal(await main(['backup', join(sys.base, 'b.tar')], sys), 1);
-  assert.match(lastErr(sys), /컨테이너를 끄지 못해 백업하지 않았습니다/);
+  assert.match(lastErr(sys), /컨테이너를 중지하지 못해 백업하지 않았습니다/);
   const runs = dockerArgs(sys, 'run');
   assert.equal(runs.length, 1);
   assert.deepEqual(runs[0]!.slice(-3), ['stop', '-t', '30']);
@@ -942,7 +942,7 @@ it('restore: --yes 없이는 지우지 않는다', async () => {
   writeConfig(sys);
   assert.equal(await main(['restore'], sys), 1);
   assert.equal(await main(['restore', join(sys.base, 'none.tar')], sys), 1);
-  assert.match(lastErr(sys), /되돌릴 백업 파일을 지정하세요/);
+  assert.match(lastErr(sys), /복원할 백업 파일을 지정하세요/);
   const file = join(sys.base, 'b.tar');
   writeFileSync(file, '');
   assert.equal(await main(['restore', file], sys), 1);
@@ -1010,7 +1010,10 @@ it('restore: 데이터는 되돌렸는데 컨테이너를 켜지 못하면 알�
   const file = join(sys.base, 'b.tar');
   writeFileSync(file, LEGACY_TAR);
   assert.equal(await main(['restore', file, '--yes'], sys), 1);
-  assert.match(lastErr(sys), /데이터는 되돌렸지만 컨테이너를 켜지 못했습니다/);
+  assert.match(
+    lastErr(sys),
+    /데이터는 복원했지만 컨테이너를 시작하지 못했습니다/
+  );
   assert.deepEqual(sys.lines.out, []);
 });
 
@@ -1023,7 +1026,7 @@ it('restore: 실패하면 컨테이너를 켜지 않는다', async () => {
   const file = join(sys.base, 'b.tar');
   writeFileSync(file, LEGACY_TAR);
   assert.equal(await main(['restore', file, '--yes'], sys), 1);
-  assert.match(lastErr(sys), /되돌리지 못했습니다/);
+  assert.match(lastErr(sys), /복원하지 못했습니다/);
   assert.ok(!dockerArgs(sys, 'run').some((a) => a!.at(-1) === '-d'));
 });
 
@@ -1053,13 +1056,13 @@ it('restore: 옛 형식이 끝까지 읽히지 않거나 컨테이너가 꺼지�
     assert.equal(await main(['restore', f, '--yes'], sys), 1);
     assert.match(
       lastErr(sys),
-      /컨테이너를 끄지 못해 되돌리지 않았습니다.*데이터는 그대로/
+      /컨테이너를 중지하지 못해 복원하지 않았습니다.*데이터는 그대로/
     );
     assert.equal(deleted(sys), false);
   }
 });
 
-it('restore: 심볼릭 링크는 실제 파일의 폴더를 넘기고, 보통 파일이 아니면 거절한다', async () => {
+it('restore: 심볼릭 링크는 실제 파일의 폴더를 넘기고, 일반 파일이 아니면 거절한다', async () => {
   const sys = fakeSys({ capture: stopped });
   writeConfig(sys);
   const real = join(sys.base, 'real');
@@ -1082,11 +1085,11 @@ it('restore: 심볼릭 링크는 실제 파일의 폴더를 넘기고, 보통 �
     await main(['restore', join(dir.base, 'd.tar'), '--yes'], dir),
     1
   );
-  assert.match(lastErr(dir), /보통 파일이 아닙니다/);
+  assert.match(lastErr(dir), /일반 파일이 아닙니다/);
   assert.deepEqual(dockerArgs(dir, 'run'), []);
 });
 
-it('bot: create-node-iris-app 을 실행하고 접속 주소를 알려 준다', async () => {
+it('bot: create-node-iris-app을 실행하고 접속 주소를 알려 준다', async () => {
   const sys = fakeSys();
   writeConfig(sys);
   assert.equal(await main(['bot'], sys), 1);
@@ -1123,7 +1126,7 @@ it('오류 글에 접속 토큰이 섞여 있으면 가린다 (설정 파일·�
   assert.equal(await main(['up'], sys), 1);
   assert.equal(
     lastErr(sys),
-    '오류: 토큰을 컨테이너에 넣지 못했습니다: cannot write IRIS_TOKEN=[가림]'
+    '오류: 토큰을 컨테이너에 전달하지 못했습니다: cannot write IRIS_TOKEN=[가림]'
   );
   const fromEnv = leak('env-token-1234');
   writeConfig(fromEnv, 'IRIS_TOKEN=env-token-1234\n');
@@ -1197,7 +1200,7 @@ describe('screen', () => {
     return { seen, screenViewer, finish, close };
   }
 
-  it('scrcpy 가 없으면 설치를 안내하고 adb 를 열지 않는다', async () => {
+  it('scrcpy가 없으면 설치를 안내하고 adb를 열지 않는다', async () => {
     const sys = fakeSys();
     writeConfig(sys);
     const v = fakeViewer(false);
@@ -1205,7 +1208,7 @@ describe('screen', () => {
       await main(['screen'], sys, { screenViewer: v.screenViewer }),
       1
     );
-    assert.match(lastErr(sys), /scrcpy 를 찾지 못했습니다\. 설치하세요/);
+    assert.match(lastErr(sys), /scrcpy를 찾지 못했습니다\. 설치하세요/);
     assert.equal(v.seen.driver, undefined);
     // 기본 ProcessHost 는 진짜 createProcessHost (띄우지는 않는다)
     assert.equal(typeof v.seen.options?.processes.spawn, 'function');
@@ -1233,14 +1236,14 @@ describe('screen', () => {
       v.finish();
       assert.equal(await running, 0);
       assert.deepEqual(sys.lines.out, [
-        '화면을 열었습니다. 창을 닫거나 Ctrl+C 로 끝냅니다.',
+        '화면을 열었습니다. 창을 닫거나 Ctrl+C를 누르면 종료합니다.',
         '화면 보기를 닫았습니다.',
       ]);
       assert.deepEqual(stops, [1]);
     }
   });
 
-  it('Ctrl+C 를 받으면 scrcpy 와 adb 를 닫고 끝난다. 끝난 뒤의 신호는 아무 일도 하지 않는다', async () => {
+  it('Ctrl+C를 받으면 scrcpy와 adb를 닫고 끝난다. 끝난 뒤의 신호는 아무 일도 하지 않는다', async () => {
     const sys = fakeSys();
     writeConfig(sys);
     const v = fakeViewer();
@@ -1262,7 +1265,7 @@ describe('screen', () => {
     await Promise.resolve();
   });
 
-  it('여는 중에 Ctrl+C 를 받으면 열리자마자 닫는다', async () => {
+  it('여는 중에 Ctrl+C를 받으면 열리자마자 닫는다', async () => {
     const sys = fakeSys();
     writeConfig(sys);
     const v = fakeViewer();
@@ -1312,17 +1315,17 @@ describe('screen', () => {
     assert.equal(await running, 1);
     assert.match(
       lastErr(sys),
-      /화면 보기를 닫지 못했습니다: adb gone — adb 가 켜진 채 남았을 수 있습니다/
+      /화면 보기를 닫지 못했습니다: adb gone. adb가 켜진 채 남아 있을 수 있습니다/
     );
   });
 
-  it('기본 부품: 진짜 화면 보기는 PATH 의 scrcpy 를 찾고, 진짜 신호 듣기는 끝나면 그만 듣는다', async () => {
+  it('기본 부품: 진짜 화면 보기는 PATH의 scrcpy를 찾고, 진짜 신호 듣기는 끝나면 그만 듣는다', async () => {
     const sys = fakeSys({
       capture: (cmd) => (cmd === 'scrcpy' ? { ...bad(), missing: true } : null),
     });
     writeConfig(sys);
     assert.equal(await main(['screen'], sys), 1);
-    assert.match(lastErr(sys), /scrcpy 를 찾지 못했습니다/);
+    assert.match(lastErr(sys), /scrcpy를 찾지 못했습니다/);
 
     const before = process.listenerCount('SIGINT');
     const v = fakeViewer();
@@ -1337,7 +1340,7 @@ describe('screen', () => {
     assert.equal(process.listenerCount('SIGINT'), before);
   });
 
-  it('설정이 없으면 화면을 찾기 전에 init 을 안내한다', async () => {
+  it('설정이 없으면 화면을 찾기 전에 init을 안내한다', async () => {
     const sys = fakeSys();
     const v = fakeViewer();
     assert.equal(
@@ -1347,7 +1350,7 @@ describe('screen', () => {
     assert.equal(v.seen.options, undefined);
   });
 
-  it('processInterrupts: SIGINT·SIGTERM 을 듣고, 돌려준 함수로 그만 듣는다', () => {
+  it('processInterrupts: SIGINT·SIGTERM을 듣고, 돌려준 함수로 그만 듣는다', () => {
     const before = [
       process.listenerCount('SIGINT'),
       process.listenerCount('SIGTERM'),

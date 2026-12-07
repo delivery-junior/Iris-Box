@@ -127,7 +127,7 @@ const check = async (
   config = {}
 ) => (await driver.detect(config)).find((c) => c.title === title)!;
 
-it('qemuVersion: `QEMU emulator version 8.2.2 (…)` 의 앞 두 자리', () => {
+it('qemuVersion: `QEMU emulator version 8.2.2 (…)`의 앞 두 자리', () => {
   assert.deepEqual(
     qemuVersion('QEMU emulator version 8.2.2 (Debian 1:8.2.2+ds)'),
     [8, 2]
@@ -136,7 +136,7 @@ it('qemuVersion: `QEMU emulator version 8.2.2 (…)` 의 앞 두 자리', () => 
   assert.equal(qemuVersion('true'), null);
 });
 
-it('이미 설치된 QEMU 는 목록에 이 컴퓨터용이 없을 때만, 8.2 이상일 때만 쓴다 (판을 읽지 못하면 막지 않는다)', async () => {
+it('이미 설치된 QEMU는 목록에 이 컴퓨터용이 없을 때만, 8.2 이상일 때만 쓴다 (판을 읽지 못하면 막지 않는다)', async () => {
   const version = (line: string) => (_cmd: string, args: readonly string[]) =>
     args[0] === '--version' ? ok(line) : null;
   for (const [line, level] of [
@@ -151,12 +151,12 @@ it('이미 설치된 QEMU 는 목록에 이 컴퓨터용이 없을 때만, 8.2 �
     if (level === 'fail')
       assert.match(
         qemu.detail,
-        /설치된 QEMU 가 너무 오래되었습니다 \(QEMU emulator version .*, 8\.2 이상 필요\)\. QEMU 를 설치하세요/
+        /설치된 QEMU가 너무 오래되었습니다 \(QEMU emulator version .*, 8\.2 이상 필요\)\. QEMU를 설치하세요/
       );
   }
 });
 
-it('macOS·Windows 에는 QEMU 를 손으로 설치하라는 안내를 하지 않는다', async () => {
+it('macOS·Windows에는 QEMU를 손으로 설치하라는 안내를 하지 않는다', async () => {
   const none = (cmd: string) =>
     cmd.includes('qemu') ? missing() : cmd === 'sysctl' ? ok('1') : null;
   for (const platform of ['darwin', 'win32'] as const) {
@@ -165,12 +165,12 @@ it('macOS·Windows 에는 QEMU 를 손으로 설치하라는 안내를 하지 �
       'QEMU'
     );
     assert.equal(qemu.level, 'fail');
-    assert.match(qemu.detail, /내려받기가 아직 들어 있지 않습니다/);
+    assert.match(qemu.detail, /다운로드가 아직 포함되어 있지 않습니다/);
     assert.doesNotMatch(qemu.detail, /brew|winget|설치하세요/);
   }
 });
 
-it('IRIS_BOX_VM_QEMU_DIR: 그 폴더(또는 그 아래 bin/)의 QEMU 만 쓴다', async () => {
+it('IRIS_BOX_VM_QEMU_DIR: 그 폴더(또는 그 아래 bin/)의 QEMU만 쓴다', async () => {
   const dir = '/opt/my-qemu';
   const only = (allowed: string[]) => (cmd: string, args: readonly string[]) =>
     args[0] === '--version'
@@ -202,12 +202,12 @@ it('IRIS_BOX_VM_QEMU_DIR: 그 폴더(또는 그 아래 bin/)의 QEMU 만 쓴다'
   const noImg = make({ capture: only([join(dir, 'qemu-system-x86_64')]) });
   assert.equal(
     (await check(noImg.driver, 'QEMU', cfg)).detail,
-    `IRIS_BOX_VM_QEMU_DIR(${dir}) 에서 qemu-img 을(를) 실행하지 못했습니다.`
+    `IRIS_BOX_VM_QEMU_DIR(${dir})에서 qemu-img을(를) 실행하지 못했습니다.`
   );
   const nothing = make({ capture: only([]) });
   assert.match(
     (await check(nothing.driver, 'QEMU', cfg)).detail,
-    /에서 qemu-system-x86_64 을\(를\)/
+    /에서 qemu-system-x86_64을\(를\)/
   );
   await assert.rejects(
     nothing.driver.prepare(cfg),
@@ -215,26 +215,26 @@ it('IRIS_BOX_VM_QEMU_DIR: 그 폴더(또는 그 아래 bin/)의 QEMU 만 쓴다'
   );
 });
 
-it('목록에 이 컴퓨터용 QEMU 가 있으면: 점검은 "처음 켤 때 받습니다", 준비가 받고(진행 표시), 켜기는 받은 것을 쓴다', async () => {
+it('목록에 이 컴퓨터용 QEMU가 있으면: 점검은 "처음 시작할 때 받습니다", 준비가 받고(진행 표시), 켜기는 받은 것을 쓴다', async () => {
   const qemu = qemuFor('linux', 'x64');
   const { sys, store, driver } = make({}, (base) => fakeStore(base, [qemu]));
   const line = await check(driver, 'QEMU');
   assert.equal(line.level, 'ok');
   assert.equal(
     line.detail,
-    `처음 켤 때 Iris-Box 가 받습니다: QEMU ${qemu.version} (50 MB, GPL-2.0-only, 소스: ${qemu.sourceUrl})`
+    `처음 시작할 때 Iris-Box가 다운로드합니다: QEMU ${qemu.version} (50 MB, GPL-2.0-only, 소스: ${qemu.sourceUrl})`
   );
   // 받기 전에는 켜지 않는다 (받기는 prepare 가)
   await assert.rejects(
     driver.start(CONFIG),
-    isCli(/QEMU 를 아직 받지 않았습니다/)
+    isCli(/QEMU를 아직 다운로드하지 않았습니다/)
   );
   // 백업도 받지 않고 멈춘다 (qemu-img 만 쓰는 일에 QEMU 를 내려받지 않는다)
   mkdirSync(sys.vmDir, { recursive: true });
   writeFileSync(join(sys.vmDir, 'data.qcow2'), 'DATA-DISK');
   await assert.rejects(
     driver.backup(CONFIG, join(sys.base, 'b.tar')),
-    isCli(/QEMU 를 아직 받지 않았습니다/)
+    isCli(/QEMU를 아직 다운로드하지 않았습니다/)
   );
   assert.deepEqual(store.installs, []);
 
@@ -250,9 +250,12 @@ it('목록에 이 컴퓨터용 QEMU 가 있으면: 점검은 "처음 켤 때 받
       ['download-qemu', 1],
     ]
   );
-  assert.match(progress[0]!.message, /QEMU .* 을\(를\) 받는 중 \(50 MB\)/);
+  assert.match(
+    progress[0]!.message,
+    /QEMU .*을\(를\) 다운로드하는 중 \(50 MB\)/
+  );
   assert.deepEqual(sys.lines.out.slice(0, 3), [
-    `QEMU ${qemu.version} 을(를) 받는 중 (50 MB): ${qemu.url}`,
+    `QEMU ${qemu.version}을(를) 다운로드하는 중 (50 MB): ${qemu.url}`,
     '  50%',
     '  100%',
   ]);
@@ -277,7 +280,7 @@ it('목록에 이 컴퓨터용 QEMU 가 있으면: 점검은 "처음 켤 때 받
   );
 });
 
-it('받아 둔 QEMU 가 실행되지 않으면 지우고 다시 받으라고 한다. 받았는데도 찾지 못하면 오류', async () => {
+it('다운로드한 QEMU가 실행되지 않으면 지우고 다시 받으라고 한다. 받았는데도 찾지 못하면 오류', async () => {
   const qemu = qemuFor('linux', 'x64');
   const broken = make(
     {
@@ -288,16 +291,16 @@ it('받아 둔 QEMU 가 실행되지 않으면 지우고 다시 받으라고 한
   );
   assert.match(
     (await check(broken.driver, 'QEMU')).detail,
-    /받아 둔 QEMU\(.*store.*qemu\) 의 qemu-system-x86_64 이\(가\) 실행되지 않습니다\. .*다시 받으세요/
+    /다운로드한 QEMU\(.*store.*qemu\)의 qemu-system-x86_64이\(가\) 실행되지 않습니다\. .*다시 다운로드하세요/
   );
   const lost = make({}, (base) => fakeStore(base, [qemu], { keep: false }));
   await assert.rejects(
     lost.driver.prepare(CONFIG),
-    isCli(/^QEMU 를 받았지만 찾지 못했습니다\.$/)
+    isCli(/^QEMU를 다운로드했지만 찾지 못했습니다\.$/)
   );
 });
 
-it('가속 상태(macOS): 받아 둔 QEMU 에 권한 서명이 없으면 resign — 읽기만 하고 서명은 켤 때 한다', async () => {
+it('가속 상태(macOS): 다운로드한 QEMU에 권한 서명이 없으면 resign — 읽기만 하고 서명은 시작할 때 한다', async () => {
   const qemu = qemuFor('darwin', 'arm64');
   const darwin = (
     codesign: (args: readonly string[]) => CaptureResult | null,
@@ -360,7 +363,7 @@ it('가속 상태(macOS): 받아 둔 QEMU 에 권한 서명이 없으면 resign 
   assert.equal((await make().driver.acceleratorStatus({})).reason, 'ready');
 });
 
-it('macOS: 받은 QEMU 에 하이퍼바이저 권한이 있는지 codesign 으로 보고, 없으면 임시 서명으로 넣는다', async () => {
+it('macOS: 다운로드한 QEMU에 하이퍼바이저 권한이 있는지 codesign으로 보고, 없으면 임시 서명으로 넣는다', async () => {
   const qemu = qemuFor('darwin', 'arm64');
   const exe = (base: string) =>
     join(base, 'store', 'qemu', 'bin', 'qemu-system-aarch64');
@@ -461,7 +464,7 @@ it('macOS: 받은 QEMU 에 하이퍼바이저 권한이 있는지 codesign 으�
   await assert.rejects(
     refused.driver.prepare(CONFIG),
     isCli(
-      /하이퍼바이저 권한\(com\.apple\.security\.hypervisor\)을 넣지 못했습니다: codesign: permission denied/
+      /하이퍼바이저 권한\(com\.apple\.security\.hypervisor\)을 추가하지 못했습니다: codesign: permission denied/
     )
   );
   const quiet = make(
@@ -474,7 +477,7 @@ it('macOS: 받은 QEMU 에 하이퍼바이저 권한이 있는지 codesign 으�
   );
   await assert.rejects(
     quiet.driver.prepare(CONFIG),
-    isCli(/넣지 못했습니다: out only$/)
+    isCli(/추가하지 못했습니다: out only$/)
   );
 
   // Iris-Box 가 받은 것이 아니면(이미 설치된 QEMU) 서명을 건드리지 않는다
@@ -505,11 +508,11 @@ it('게스트 이미지: 설정 → 받은 것 → 직접 둔 ~/.iris-box/vm/gue
   const fresh = make({ guest: false }, (base) => fakeStore(base, [guest]));
   assert.match(
     (await check(fresh.driver, '게스트 이미지')).detail,
-    /^처음 켤 때 Iris-Box 가 받습니다: 게스트 이미지 1 \(90 MB, GPL-2\.0-only, 소스: https:\/\/github\.com\/delivery-junior\/Iris-Box\/releases\/tag\/qemu-v11\.1\.4-irisbox\.1\)$/
+    /^처음 시작할 때 Iris-Box가 다운로드합니다: 게스트 이미지 1 \(90 MB, GPL-2\.0-only, 소스: https:\/\/github\.com\/delivery-junior\/Iris-Box\/releases\/tag\/qemu-v11\.1\.4-irisbox\.1\)$/
   );
   await assert.rejects(
     fresh.driver.start(CONFIG),
-    isCli(/게스트 이미지를 아직 받지 않았습니다/)
+    isCli(/게스트 이미지를 아직 다운로드하지 않았습니다/)
   );
   const progress: Progress[] = [];
   await fresh.driver.prepare(CONFIG, (p) => progress.push(p));
@@ -531,7 +534,7 @@ it('게스트 이미지: 설정 → 받은 것 → 직접 둔 ~/.iris-box/vm/gue
         IRIS_BOX_VM_GUEST: '/nowhere',
       })
     ).detail,
-    /^\/nowhere 에 vmlinuz, initramfs, rootfs\.qcow2 이\(가\) 없습니다\. IRIS_BOX_VM_GUEST 설정을 지우면/
+    /^\/nowhere에 vmlinuz, initramfs, rootfs\.qcow2이\(가\) 없습니다\. IRIS_BOX_VM_GUEST 설정을 삭제하면/
   );
 
   // 받았는데 파일이 없으면 오류
@@ -540,7 +543,7 @@ it('게스트 이미지: 설정 → 받은 것 → 직접 둔 ~/.iris-box/vm/gue
   );
   await assert.rejects(
     empty.driver.prepare(CONFIG),
-    isCli(/^게스트 이미지를 받았지만 찾지 못했습니다\.$/)
+    isCli(/^게스트 이미지를 다운로드했지만 찾지 못했습니다\.$/)
   );
 
   // 받은 것으로 기록됐는데 폴더에서 파일이 지워졌으면 쓰지 않고 다시 받는 길을 알려 준다
@@ -550,13 +553,13 @@ it('게스트 이미지: 설정 → 받은 것 → 직접 둔 ~/.iris-box/vm/gue
   await assert.rejects(
     broken.driver.prepare(CONFIG),
     isCli(
-      /^받은 게스트 이미지 폴더\(.*guest-image\)에 vmlinuz, initramfs, rootfs\.qcow2 이\(가\) 없습니다\. 그 폴더를 지우고 다시 켜면/
+      /^다운로드한 게스트 이미지 폴더\(.*guest-image\)에 vmlinuz, initramfs, rootfs\.qcow2이\(가\) 없습니다\. 그 폴더를 삭제하고 다시 시작하면/
     )
   );
   assert.deepEqual(broken.store.installs, []);
 });
 
-it('켜기 전 확인: QEMU 가 아예 없으면 점검과 같은 안내로 멈춘다', async () => {
+it('켜기 전 확인: QEMU가 아예 없으면 점검과 같은 안내로 멈춘다', async () => {
   const { driver } = make({
     capture: (cmd) => (cmd.startsWith('qemu-system') ? missing() : null),
   });
@@ -567,11 +570,11 @@ it('켜기 전 확인: QEMU 가 아예 없으면 점검과 같은 안내로 멈�
   const noGuest = make({ guest: false });
   await assert.rejects(
     noGuest.driver.start(CONFIG),
-    isCli(/rootfs\.qcow2 이\(가\) 없습니다/)
+    isCli(/rootfs\.qcow2이\(가\) 없습니다/)
   );
 });
 
-it('RuntimeDriver.prepare 는 내려받기 진행을 넘긴다', async () => {
+it('RuntimeDriver.prepare는 내려받기 진행을 넘긴다', async () => {
   const sys = vmSys();
   writeConfig(sys);
   const store = fakeStore(sys.base, [qemuFor('linux', 'x64')]);
@@ -584,16 +587,16 @@ it('RuntimeDriver.prepare 는 내려받기 진행을 넘긴다', async () => {
   assert.deepEqual(steps, ['prepare-vm', ...Array(4).fill('download-qemu')]);
 });
 
-it('기본 저장소는 <home>/artifacts 에 앱의 목록 — 공개된 릴리스의 QEMU 를 처음 켤 때 받는다 (이미 설치된 QEMU 보다 먼저)', async () => {
+it('기본 저장소는 <home>/artifacts에 앱의 목록 — 공개된 릴리스의 QEMU를 처음 시작할 때 받는다 (이미 설치된 QEMU보다 먼저)', async () => {
   const sys = vmSys();
   const driver = createVmDriver(sys, sys.home);
   assert.equal(
     (await check(driver, 'QEMU')).detail,
-    `처음 켤 때 Iris-Box 가 받습니다: QEMU ${QEMU_BUILD} (29 MB, GPL-2.0-only, 소스: https://github.com/delivery-junior/Iris-Box/releases/tag/qemu-v${QEMU_BUILD})`
+    `처음 시작할 때 Iris-Box가 다운로드합니다: QEMU ${QEMU_BUILD} (29 MB, GPL-2.0-only, 소스: https://github.com/delivery-junior/Iris-Box/releases/tag/qemu-v${QEMU_BUILD})`
   );
 });
 
-it('진짜 저장소로: 받은 QEMU 묶음(bin/·share/)을 풀고 실행 파일에만 실행 권한을 준다 (127.0.0.1 서버)', async () => {
+it('진짜 저장소로: 다운로드한 QEMU 묶음(bin/·share/)을 풀고 실행 파일에만 실행 권한을 준다 (127.0.0.1 서버)', async () => {
   const qemu = QEMU_ARTIFACTS.find(
     (e) => e.platform === 'linux' && e.arch === 'x64'
   )!;

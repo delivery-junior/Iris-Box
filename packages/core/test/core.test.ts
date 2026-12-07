@@ -18,17 +18,17 @@ import {
 describe('IrisBoxError', () => {
   it('종류(code)와 원인(cause)을 가진다', () => {
     const cause = new Error('ECONNREFUSED');
-    const error = new IrisBoxError('iris', 'Iris-EX 에 연결하지 못했습니다', {
+    const error = new IrisBoxError('iris', 'Iris-EX에 연결하지 못했습니다', {
       cause,
     });
     expect(error).toBeInstanceOf(Error);
     expect(error.name).toBe('IrisBoxError');
     expect(error.code).toBe('iris');
-    expect(error.message).toBe('Iris-EX 에 연결하지 못했습니다');
+    expect(error.message).toBe('Iris-EX에 연결하지 못했습니다');
     expect(error.cause).toBe(cause);
   });
 
-  it('isIrisBoxError 는 다른 오류와 구분한다', () => {
+  it('isIrisBoxError는 다른 오류와 구분한다', () => {
     expect(isIrisBoxError(new IrisBoxError('input', '잘못된 값'))).toBe(true);
     expect(isIrisBoxError(new Error('버그'))).toBe(false);
     expect(isIrisBoxError({ code: 'input', message: '흉내' })).toBe(false);
@@ -52,7 +52,7 @@ describe('드라이버', () => {
     });
   });
 
-  it('드라이버는 direct 와 vm 둘이다', () => {
+  it('드라이버는 direct와 vm 둘이다', () => {
     expect(DRIVER_IDS).toEqual(['direct', 'vm']);
     expect(ACCELERATORS).toEqual(['kvm', 'whpx', 'hvf', 'tcg']);
     expect(ACCEL_REASONS).toContain('off');
@@ -70,13 +70,13 @@ describe('Iris-EX 경로 정책', () => {
 });
 
 describe('설정과 내려받는 것', () => {
-  it('지금 CLI 가 쓰는 설정 키와 같다', () => {
+  it('지금 CLI가 쓰는 설정 키와 같다', () => {
     expect(DEFAULT_HOME_DIRNAME).toBe('.iris-box');
     expect(ENV_KEYS).toContain('IRIS_TOKEN');
     expect(ENV_KEYS).toContain('IRIS_BOX_BIND');
   });
 
-  it('카카오톡 APK 는 내려받는 목록에 없다', () => {
+  it('카카오톡 APK는 내려받는 목록에 없다', () => {
     expect(ARTIFACT_IDS).toEqual([
       'qemu',
       'guest-image',

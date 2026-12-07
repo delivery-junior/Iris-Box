@@ -41,7 +41,7 @@ it('검증된 구성(Ubuntu arm64 + binderfs)은 전부 통과', () => {
   assert.match(formatChecks(evaluate(linuxOk)), /실행할 수 있습니다/);
 });
 
-it('docker 가 없거나 접속할 수 없으면 거기서 멈춘다', () => {
+it('docker가 없거나 접속할 수 없으면 거기서 멈춘다', () => {
   assert.deepEqual(levels({ ...linuxOk, dockerInstalled: false }), [
     'fail:Docker',
   ]);
@@ -54,7 +54,7 @@ it('docker 가 없거나 접속할 수 없으면 거기서 멈춘다', () => {
   assert.match(denied[0]!.detail, /permission denied/);
 });
 
-it('binder 가 없으면 불가 — WSL 과 일반 Linux 의 안내가 다르다', () => {
+it('binder가 없으면 불가 — WSL과 일반 Linux의 안내가 다르다', () => {
   const none = { ...linuxOk, filesystems: 'ext4\n' };
   assert.match(
     evaluate(none).find((c) => c.title === 'binder')!.detail,
@@ -73,7 +73,7 @@ it('binder 가 없으면 불가 — WSL 과 일반 Linux 의 안내가 다르다
   );
 });
 
-it('"binder" 가 다른 낱말의 일부일 때는 속지 않는다', () => {
+it('"binder"가 다른 낱말의 일부일 때는 속지 않는다', () => {
   const f = { ...linuxOk, filesystems: 'nodev\tnotbinderfs\n' };
   assert.equal(evaluate(f).find((c) => c.title === 'binder')!.level, 'fail');
 });
@@ -87,7 +87,7 @@ it('16K 페이지 커널은 불가', () => {
   );
 });
 
-it('Docker Desktop 기본 VM 과 OrbStack 은 불가', () => {
+it('Docker Desktop 기본 VM과 OrbStack은 불가', () => {
   const mac = { ...linuxOk, platform: 'darwin', dockerOs: 'Docker Desktop' };
   assert.ok(levels(mac).includes('fail:실행 환경'));
   assert.ok(
@@ -119,7 +119,7 @@ it('주의 항목: x86_64, Rust binder, dma_heap 없음', () => {
   assert.match(formatChecks(evaluate(f)), /실행할 수 있습니다/);
 });
 
-it('주의 항목: 모듈 자동 적재가 꺼졌는데 xt_nat 이 없으면 포트 연결이 실패할 수 있다', () => {
+it('주의 항목: 모듈 자동 적재가 꺼졌는데 xt_nat이 없으면 포트 연결이 실패할 수 있다', () => {
   // 안드로이드 컨테이너를 한 번 켠 호스트에서 실제로 본 상태 (Ubuntu 26.04, 커널 7.0)
   const warned = evaluate({
     ...linuxOk,
@@ -151,7 +151,7 @@ it('.env 읽고 쓰기', () => {
   assert.throws(() => serializeEnv({ IRIS_TOKEN: 'a\nb' }));
 });
 
-it('접속 오류 내용이 없으면 괄호 없이 안내하고, compose 가 없으면 불가', () => {
+it('접속 오류 내용이 없으면 괄호 없이 안내하고, compose가 없으면 불가', () => {
   const denied = evaluate({
     ...linuxOk,
     dockerReachable: false,
@@ -169,7 +169,7 @@ it('접속 오류 내용이 없으면 괄호 없이 안내하고, compose 가 �
   );
 });
 
-it('Linux 가 아니면 VM 안에서 확인하라고 안내하고 멈춘다', () => {
+it('Linux가 아니면 VM 안에서 확인하라고 안내하고 멈춘다', () => {
   // docker info 가 운영체제 이름을 주지 않아도 죽지 않는다
   const got = evaluate({
     platform: 'darwin',
@@ -203,7 +203,7 @@ const sysWith = (over: Record<string, unknown>): ProbeSystem => ({
   ...over,
 });
 
-it('probe: Linux 에서 모으는 사실', async () => {
+it('probe: Linux에서 모으는 사실', async () => {
   const config = gzipSync('CONFIG_ANDROID_BINDER_IPC=y\n');
   const fs = fakeHostFs(
     {
@@ -248,7 +248,7 @@ it('probe: Linux 에서 모으는 사실', async () => {
   assert.equal(usual.natModuleLoaded, false);
 });
 
-it('probe: 읽을 수 없는 것은 null, docker 가 없거나 접속하지 못할 때', async () => {
+it('probe: 읽을 수 없는 것은 null, docker가 없거나 접속하지 못할 때', async () => {
   const none = {
     platform: 'linux',
     arch: 'x64',
@@ -282,7 +282,7 @@ it('probe: 읽을 수 없는 것은 null, docker 가 없거나 접속하지 못�
   assert.equal(denied.dockerError, 'permission denied while trying to connect');
 });
 
-it('probe: Linux 가 아니면 /proc 을 보지 않는다', async () => {
+it('probe: Linux가 아니면 /proc을 보지 않는다', async () => {
   const fs = {
     existsSync: () => assert.fail('보면 안 됨'),
     readFileSync: () => assert.fail('보면 안 됨'),

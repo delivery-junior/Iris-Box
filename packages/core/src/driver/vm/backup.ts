@@ -65,15 +65,15 @@ export function backupMismatches(
 ): string[] {
   const out: string[] = [];
   if (meta.arch !== arch)
-    out.push(`CPU 구조가 다릅니다 (백업 ${meta.arch}, 지금 ${arch})`);
+    out.push(`CPU 구조가 다릅니다 (백업 ${meta.arch}, 현재 ${arch})`);
   if (meta.androidImage !== androidImage)
     out.push(
-      `안드로이드 이미지가 다릅니다 (백업 ${meta.androidImage}, 지금 ${androidImage})`
+      `안드로이드 이미지가 다릅니다 (백업 ${meta.androidImage}, 현재 ${androidImage})`
     );
   const want = JSON.stringify(DEVICE_PROFILE);
   if (JSON.stringify(meta.device) !== want)
     out.push(
-      `기기 속성이 다릅니다 (백업 ${JSON.stringify(meta.device)}, 지금 ${want})`
+      `기기 속성이 다릅니다 (백업 ${JSON.stringify(meta.device)}, 현재 ${want})`
     );
   return out;
 }
@@ -208,7 +208,7 @@ export function readHeader(block: Buffer): TarHeader | null {
     !text(257, 6).startsWith('ustar') ||
     !/^[0-7]+$/.test(size)
   )
-    throw new Error('tar 머리가 깨졌습니다');
+    throw new Error('tar 헤더가 손상되었습니다');
   return { name: text(0, 100), size: parseInt(size, 8), type: text(156, 1) };
 }
 
@@ -219,7 +219,7 @@ export interface BackupContents {
   dataBytes: number;
 }
 
-const BAD = '이 파일은 Iris-Box vm 드라이버의 백업이 아닙니다';
+const BAD = '이 파일은 Iris-Box vm 방식의 백업이 아닙니다';
 
 /** 백업 파일의 메타데이터와 데이터 디스크 위치를 읽는다. 모양이 다르면 IrisBoxError('input') */
 export function readBackup(file: string): BackupContents {
@@ -227,7 +227,7 @@ export function readBackup(file: string): BackupContents {
   const read = (offset: number, length: number) => {
     const buf = Buffer.alloc(length);
     const n = readSync(fd, buf, 0, length, offset);
-    if (n !== length) throw new Error('파일이 중간에 끝납니다');
+    if (n !== length) throw new Error('파일이 중간에 잘렸습니다');
     return buf;
   };
   try {
@@ -242,28 +242,28 @@ export function readBackup(file: string): BackupContents {
       const size = paxSize ?? h.size;
       paxSize = undefined;
       if (h.type === 'x') {
-        if (size > META_MAX) throw new Error('pax 머리가 너무 큽니다');
+        if (size > META_MAX) throw new Error('pax 헤더가 너무 큽니다');
         const records = read(offset, size).toString('utf8');
         const m = /(?:^|\n)\d+ size=(\d+)\n/.exec(records);
         if (m) paxSize = Number(m[1]);
       } else if (h.type !== '0') {
-        throw new Error(`모르는 항목: ${h.name}`);
+        throw new Error(`알 수 없는 항목: ${h.name}`);
       } else if (h.name === META_NAME && !meta) {
         if (size > META_MAX) throw new Error('메타데이터가 너무 큽니다');
         meta = JSON.parse(read(offset, size).toString('utf8')) as VmBackupMeta;
       } else if (h.name === DATA_NAME && meta) {
         if (size === 0) throw new Error('데이터 디스크가 비어 있습니다');
-        if (offset + size > total) throw new Error('파일이 중간에 끝납니다');
+        if (offset + size > total) throw new Error('파일이 중간에 잘렸습니다');
         if (
           meta.format !== BACKUP_FORMAT ||
           meta.version !== BACKUP_VERSION ||
           meta.driver !== 'vm' ||
           meta.data?.bytes !== size
         )
-          throw new Error('메타데이터가 이 판의 형식과 다릅니다');
+          throw new Error('메타데이터가 이 버전의 형식과 다릅니다');
         return { meta, dataOffset: offset, dataBytes: size };
       } else {
-        throw new Error(`모르는 항목: ${h.name}`);
+        throw new Error(`알 수 없는 항목: ${h.name}`);
       }
       offset += size + padding(size).length;
     }
@@ -297,7 +297,7 @@ export async function extractData(
   );
   if (hash.digest('hex') !== contents.meta.data.sha256)
     fail(
-      `${BAD}: 데이터 디스크의 SHA-256 이 메타데이터와 다릅니다 (파일이 깨졌을 수 있습니다)`,
+      `${BAD}: 데이터 디스크의 SHA-256이 메타데이터와 다릅니다 (파일이 손상되었을 수 있습니다)`,
       'input'
     );
 }

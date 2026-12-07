@@ -85,7 +85,7 @@ const closedOf = (s: net.Socket) =>
     else s.once('close', () => done());
   });
 
-it('freeLoopbackPort: 127.0.0.1 에서 지금 빈 포트', async () => {
+it('freeLoopbackPort: 127.0.0.1에서 지금 빈 포트', async () => {
   const port = await freeLoopbackPort();
   assert.ok(port > 0 && port < 65536);
   const server = net.createServer();
@@ -93,7 +93,7 @@ it('freeLoopbackPort: 127.0.0.1 에서 지금 빈 포트', async () => {
   await new Promise<void>((done) => server.close(() => done()));
 });
 
-it('forwardLoopback: 127.0.0.1 에만 열고 바이트를 그대로 잇고, close 하면 연결까지 끊는다', async () => {
+it('forwardLoopback: 127.0.0.1에만 열고 바이트를 그대로 잇고, close 하면 연결까지 끊는다', async () => {
   const upstream = await echoServer();
   const fwd = await forwardLoopback({ host: '127.0.0.1', port: upstream.port });
   assert.notEqual(fwd.port, upstream.port);
@@ -146,7 +146,7 @@ it('forwardLoopback: 듣지 못하면 reject', async () => {
   }
 });
 
-it('direct openAdb: 켜진 컨테이너의 내부 주소:5555 로 잇는 127.0.0.1 중계', async () => {
+it('direct openAdb: 켜진 컨테이너의 내부 주소:5555로 잇는 127.0.0.1 중계', async () => {
   const forwards: { host: string; port: number }[] = [];
   const forward = async (upstream: { host: string; port: number }) => {
     forwards.push(upstream);
@@ -212,7 +212,7 @@ it('direct openAdb: 켜진 컨테이너의 내부 주소:5555 로 잇는 127.0.0
   assert.equal(closed, 1);
 });
 
-it('direct openAdb: adbd 를 켜지 못하거나 중계를 열지 못하면 adbd 를 끄고 멈춘다', async () => {
+it('direct openAdb: adbd를 켜지 못하거나 중계를 열지 못하면 adbd를 끄고 멈춘다', async () => {
   const running = (on: ReturnType<typeof ok>) =>
     fakeSys({
       capture: (_c, args) =>
@@ -228,8 +228,11 @@ it('direct openAdb: adbd 를 켜지 못하거나 중계를 열지 못하면 adbd
     sys.calls.filter((c) => offId(c.args?.at(-1))).length;
 
   for (const [answer, re] of [
-    [bad('adbd: not found\nmore'), /adb 를 켜지 못했습니다: adbd: not found$/],
-    [bad(''), /adb 를 켜지 못했습니다\.$/],
+    [
+      bad('adbd: not found\nmore'),
+      /adb를 활성화하지 못했습니다: adbd: not found$/,
+    ],
+    [bad(''), /adb를 활성화하지 못했습니다\.$/],
   ] as const) {
     const sys = running(answer);
     writeConfig(sys);
@@ -260,7 +263,7 @@ it('direct openAdb: adbd 를 켜지 못하거나 중계를 열지 못하면 adbd
   assert.equal(offCalls(sys), 1);
 });
 
-it('direct openAdb: 중계를 닫다 실패해도 adbd 는 끈다', async () => {
+it('direct openAdb: 중계를 닫다 실패해도 adbd는 끈다', async () => {
   const sys = fakeSys({
     capture: (_c, args) =>
       args[0] === 'inspect' && args[2] === '{{.State.Running}}'
@@ -289,7 +292,7 @@ it('direct openAdb: 꺼져 있거나 내부 주소가 없으면 열지 않는다
   writeConfig(off);
   await assert.rejects(
     createDirectDriver(off, off.home).openAdb({}),
-    isCli(/컨테이너가 꺼져 있습니다/)
+    isCli(/컨테이너가 중지되어 있습니다/)
   );
   for (const answer of [ok(''), ok('<no value>'), bad('no such container')]) {
     const sys = fakeSys({
@@ -360,7 +363,7 @@ function vmWithMonitor(
   return { sys, lines, scripts };
 }
 
-it('vm openAdb: QEMU 에 127.0.0.1 포트 전달을 더하고 close 때 뺀다', async () => {
+it('vm openAdb: QEMU에 127.0.0.1 포트 전달을 더하고 close 때 뺀다', async () => {
   const { sys, lines, scripts } = vmWithMonitor((line) =>
     line.startsWith('hostfwd_remove')
       ? 'host forwarding rule for tcp:127.0.0.1:40100 removed\r\n'
@@ -401,13 +404,13 @@ it('vm openAdb: QEMU 에 127.0.0.1 포트 전달을 더하고 close 때 뺀다',
   assert.equal(lines.length, 4);
 });
 
-it('vm openAdb: adbd 를 켜지 못하거나 전달을 더하지 못하면 adbd 를 끄고 멈춘다', async () => {
+it('vm openAdb: adbd를 켜지 못하거나 전달을 더하지 못하면 adbd를 끄고 멈춘다', async () => {
   for (const [answer, re] of [
     [
       { code: 1, err: 'grep: timeout\nx' },
-      /adb 를 켜지 못했습니다: grep: timeout$/,
+      /adb를 활성화하지 못했습니다: grep: timeout$/,
     ],
-    [{ code: 1 }, /adb 를 켜지 못했습니다\.$/],
+    [{ code: 1 }, /adb를 활성화하지 못했습니다\.$/],
   ] as const) {
     const { sys, lines, scripts } = vmWithMonitor(
       () => '',
@@ -450,7 +453,7 @@ it('vm openAdb: adbd 를 켜지 못하거나 전달을 더하지 못하면 adbd 
   );
 });
 
-it('vm openAdb: 게스트 에이전트가 켜는 중에 끊기거나 전달을 빼다 실패해도 adbd 는 끈다', async () => {
+it('vm openAdb: 게스트 에이전트가 켜는 중에 끊기거나 전달을 빼다 실패해도 adbd는 끈다', async () => {
   const cut = vmWithMonitor(
     () => '',
     USERNET,
@@ -490,7 +493,7 @@ it('vm openAdb: 게스트 에이전트가 켜는 중에 끊기거나 전달을 �
   );
 });
 
-it('vm openAdb: 그 사이 VM 을 껐으면 close 는 아무것도 하지 않는다', async () => {
+it('vm openAdb: 그 사이 VM을 껐으면 close는 아무것도 하지 않는다', async () => {
   const { sys, lines } = vmWithMonitor(() => null);
   const v = createVmDriver(sys, sys.home, {
     pingTimeoutMs: 5,
@@ -502,12 +505,12 @@ it('vm openAdb: 그 사이 VM 을 껐으면 close 는 아무것도 하지 않는
   assert.equal(lines.length, 1);
 });
 
-it('vm openAdb: 꺼져 있거나 QEMU 가 거절하면 알린다', async () => {
+it('vm openAdb: 꺼져 있거나 QEMU가 거절하면 알린다', async () => {
   const off = vmSys();
   writeConfig(off, 'IRIS_TOKEN=t\n');
   await assert.rejects(
     createVmDriver(off, off.home, { pingTimeoutMs: 5 }).openAdb({}),
-    isCli(/VM 이 꺼져 있습니다/)
+    isCli(/VM이 중지되어 있습니다/)
   );
 
   const busy = vmWithMonitor(
@@ -581,7 +584,7 @@ it('vm openAdb: 지난 화면 보기가 남긴 전달(프로세스가 죽어 닫
   assert.deepEqual(quiet.lines, ['hostfwd_add net0 tcp:127.0.0.1:40106-:5555']);
 });
 
-it('vm openAdb: 포트를 정하지 않으면 127.0.0.1 의 빈 포트를 고른다', async () => {
+it('vm openAdb: 포트를 정하지 않으면 127.0.0.1의 빈 포트를 고른다', async () => {
   const { sys, lines } = vmWithMonitor(() => '');
   const f = await createVmDriver(sys, sys.home, { pingTimeoutMs: 5 }).openAdb(
     {}

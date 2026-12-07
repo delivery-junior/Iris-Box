@@ -28,9 +28,9 @@ const withProject = (change: (p: Project) => void) => {
 
 describe('F001 — 없는 문구 키', () => {
   const message =
-    '문구 `missing` 가 없습니다. 문구를 추가하거나 다른 문구를 골라 주세요.';
+    '문구 `missing`가 없습니다. 문구를 추가하거나 다른 문구를 선택해 주세요.';
 
-  it('reply 의 template', () => {
+  it('reply의 template', () => {
     const f = edit(hello, (f) => {
       f.steps = [{ type: 'reply', template: 'missing' }];
     });
@@ -39,7 +39,7 @@ describe('F001 — 없는 문구 키', () => {
     expect(validator.feature(f, snapshot()).ok).toBe(false);
   });
 
-  it('조건의 onDenied · onLimited, 카드의 fallback, http·code 의 onError, 분기 안', () => {
+  it('조건의 onDenied · onLimited, 카드의 fallback, http·code의 onError, 분기 안', () => {
     const f = edit(lookupScore, (f) => {
       f.guards = [
         { type: 'role', allow: ['HOST'], onDenied: 'missing' },
@@ -66,7 +66,7 @@ describe('F001 — 없는 문구 키', () => {
     ]);
   });
 
-  it('send 의 template', () => {
+  it('send의 template', () => {
     const f = edit(welcome, (f) => {
       f.steps[1] = { type: 'send', to: { kind: 'adminRoom' }, template: 'x' };
     });
@@ -91,19 +91,19 @@ describe('F002 — 문구의 중괄호·서식', () => {
     expect(only('F002', f)).toEqual([
       [
         '/templates/reply',
-        '문구 `reply` 의 4번째 글자: 닫는 중괄호가 없습니다.',
+        '문구 `reply`의 4번째 글자: 닫는 중괄호가 없습니다.',
       ],
     ]);
   });
 
-  it('모르는 서식', () => {
+  it('알 수 없는 서식', () => {
     const f = edit(hello, (f) => {
       f.templates.reply = '{nickname|upper}';
     });
     expect(only('F002', f)).toEqual([
       [
         '/templates/reply',
-        '문구 `reply` 의 1번째 글자: 모르는 서식 `upper` 입니다.',
+        '문구 `reply`의 1번째 글자: 알 수 없는 서식 `upper`입니다.',
       ],
     ]);
   });
@@ -119,20 +119,20 @@ describe('F002 — 문구의 중괄호·서식', () => {
     expect(only('F002', f)).toEqual([
       [
         '/templates/unused',
-        '문구 `unused` 의 1번째 글자: 여는 중괄호가 없습니다.',
+        '문구 `unused`의 1번째 글자: 여는 중괄호가 없습니다.',
       ],
       [
         '/steps/1/cases/0/when/left',
-        '문구 `steps.1.cases.0.when.left` 의 1번째 글자: 닫는 중괄호가 없습니다.',
+        '문구 `steps.1.cases.0.when.left`의 1번째 글자: 닫는 중괄호가 없습니다.',
       ],
       [
         '/steps/2/args/NICKNAME',
-        '문구 `steps.2.args.NICKNAME` 의 1번째 글자: 서식 `mask` 에는 인자를 쓰지 않습니다.',
+        '문구 `steps.2.args.NICKNAME`의 1번째 글자: 서식 `mask`에는 인자를 사용하지 않습니다.',
       ],
     ]);
   });
 
-  it('답하기의 이미지 주소, http 의 본문 (JSON 의 중괄호도 {{ }} 로 써야 한다)', () => {
+  it('답하기의 이미지 주소, http의 본문 (JSON의 중괄호도 {{ }}로 써야 한다)', () => {
     const withBody = (body: string) =>
       edit(hello, (f) => {
         f.steps = [
@@ -155,17 +155,17 @@ describe('F002 — 문구의 중괄호·서식', () => {
     expect(only('F002', withBody('{"name": "{nickname}"}'))).toEqual([
       [
         '/steps/0/imageUrl',
-        '문구 `steps.0.imageUrl` 의 25번째 글자: 닫는 중괄호가 없습니다.',
+        '문구 `steps.0.imageUrl`의 25번째 글자: 닫는 중괄호가 없습니다.',
       ],
       [
         '/steps/1/body',
-        '문구 `steps.1.body` 의 1번째 글자: 변수 `"name": "{nickname}"` 의 이름이 올바르지 않습니다.',
+        '문구 `steps.1.body`의 1번째 글자: 변수 `"name": "{nickname}"`의 이름이 올바르지 않습니다.',
       ],
     ]);
     expect(only('F002', withBody('{{"name": "{nickname}"}}'))).toEqual([
       [
         '/steps/0/imageUrl',
-        '문구 `steps.0.imageUrl` 의 25번째 글자: 닫는 중괄호가 없습니다.',
+        '문구 `steps.0.imageUrl`의 25번째 글자: 닫는 중괄호가 없습니다.',
       ],
     ]);
   });
@@ -190,13 +190,13 @@ describe('F003 — 이 트리거에서 값이 없는 변수 (경고)', () => {
         severity: 'warning',
         path: '/templates/reply',
         message:
-          '문구 `reply` 의 `args` 는 이 기능에서 값이 없어 빈 칸으로 나옵니다.',
+          '문구 `reply`의 `args`는 이 기능에서 값이 없어 빈칸으로 표시됩니다.',
       },
     ]);
     expect(validator.feature(f, snapshot()).ok).toBe(true);
   });
 
-  it('스케줄에서 {nickname}, onLimited 가 아닌 문구의 {seconds}, 없는 상수, 모르는 이름', () => {
+  it('스케줄에서 {nickname}, onLimited가 아닌 문구의 {seconds}, 없는 상수, 알 수 없는 이름', () => {
     const f = edit(morningNotice, (f) => {
       f.templates.message =
         '{nickname} {seconds} {config.nope} {config.apiBase.x} {config} {score}';
@@ -213,7 +213,7 @@ describe('F003 — 이 트리거에서 값이 없는 변수 (경고)', () => {
     );
   });
 
-  it('프로젝트에 상수가 없으면 config 는 모두 없음', () => {
+  it('프로젝트에 상수가 없으면 config는 모두 없음', () => {
     const f = edit(morningNotice, (f) => {
       f.templates.message = '{config.apiBase}';
     });
@@ -225,7 +225,7 @@ describe('F003 — 이 트리거에서 값이 없는 변수 (경고)', () => {
     ]);
   });
 
-  it('onLimited 문구를 다른 곳에서도 쓰면 {seconds} 는 거기서 빈 칸', () => {
+  it('onLimited 문구를 다른 곳에서도 쓰면 {seconds}는 거기서 빈 칸', () => {
     const f = edit(hello, (f) => {
       f.steps.push({ type: 'reply', template: 'throttled' });
     });
@@ -234,7 +234,7 @@ describe('F003 — 이 트리거에서 값이 없는 변수 (경고)', () => {
     ]);
   });
 
-  it('걸리지 않는 가장 가까운 예: 명령 기능의 {args}, 입장의 {nickname}, onLimited 의 {seconds}, 있는 상수, 공통 변수', () => {
+  it('걸리지 않는 가장 가까운 예: 명령 기능의 {args}, 입장의 {nickname}, onLimited의 {seconds}, 있는 상수, 공통 변수', () => {
     expect(only('F003', lookupScore)).toEqual([]);
     expect(only('F003', welcome)).toEqual([]);
     expect(only('F003', hello)).toEqual([]);
@@ -260,7 +260,7 @@ describe('F004 — 트리거와 단계가 맞지 않음', () => {
     expect(only('F004', f)).toEqual([
       [
         '/steps/0',
-        '정해진 때 실행하는 기능에는 "이 방에 답하기"를 쓸 수 없습니다. "다른 방으로 보내기"를 쓰세요.',
+        '정해진 때 실행하는 기능에는 "이 방에 답하기"를 사용할 수 없습니다. "다른 방으로 보내기"를 사용하세요.',
       ],
     ]);
   });
@@ -283,7 +283,7 @@ describe('F004 — 트리거와 단계가 맞지 않음', () => {
     expect(only('F004', f)).toEqual([
       [
         '/steps/0',
-        '정해진 때 실행하는 기능에는 "카드 보내기"를 쓸 수 없습니다. "다른 방으로 보내기"를 쓰세요.',
+        '정해진 때 실행하는 기능에는 "카드 보내기"를 사용할 수 없습니다. "다른 방으로 보내기"를 사용하세요.',
       ],
       ['/steps/1/cases/0/do/0', MESSAGES.F004reply],
     ]);
@@ -297,7 +297,7 @@ describe('F004 — 트리거와 단계가 맞지 않음', () => {
 
 describe('F005 — 스케줄 전용 조건', () => {
   const message =
-    '"최소 대화 수"와 "같은 내용 건너뛰기"는 정해진 때 실행하는 기능에서만 쓸 수 있습니다.';
+    '"최소 대화 수"와 "같은 내용 건너뛰기"는 정해진 때 실행하는 기능에서만 사용할 수 있습니다.';
 
   it('키워드 기능에 minActivity · skipIfSameAsLast', () => {
     const f = edit(hello, (f) => {
@@ -318,7 +318,7 @@ describe('F005 — 스케줄 전용 조건', () => {
 });
 
 describe('F006 — 방 목록이 비었음', () => {
-  it('roomIds 가 빈 목록이거나 없음', () => {
+  it('roomIds가 빈 목록이거나 없음', () => {
     const empty = edit(hello, (f) => {
       f.scope = { rooms: 'list', roomIds: [] };
     });
@@ -326,12 +326,12 @@ describe('F006 — 방 목록이 비었음', () => {
       f.scope = { rooms: 'list' };
     });
     expect(only('F006', empty)).toEqual([
-      ['/scope', '방을 하나 이상 골라 주세요.'],
+      ['/scope', '방을 하나 이상 선택해 주세요.'],
     ]);
     expect(only('F006', missing)).toEqual([['/scope', MESSAGES.F006]]);
   });
 
-  it('걸리지 않는 가장 가까운 예: 방 하나, 또는 enabled 의 빈 목록', () => {
+  it('걸리지 않는 가장 가까운 예: 방 하나, 또는 enabled의 빈 목록', () => {
     expect(
       only(
         'F006',
@@ -356,13 +356,13 @@ describe('F007 — 스케줄인데 보낼 방을 정할 수 없음', () => {
     f.scope = { rooms: 'enabled' };
   });
   const message =
-    '보낼 방을 정할 수 없습니다. 방 목록을 고르거나, 방별 설정에서 이 기능을 켠 방이 있어야 합니다.';
+    '보낼 방을 정할 수 없습니다. 방 목록을 선택하거나, 방별 설정에서 이 기능을 켠 방이 있어야 합니다.';
 
   it('방별 설정에 켠 방이 없음', () => {
     expect(only('F007', enabledScope)).toEqual([['/scope', message]]);
   });
 
-  it('방별 설정이 비어 있으면 enabledByDefault 로도 정할 수 없음', () => {
+  it('방별 설정이 비어 있으면 enabledByDefault로도 정할 수 없음', () => {
     const f = edit(enabledScope, (f) => {
       f.enabledByDefault = true;
     });
@@ -413,11 +413,11 @@ describe('F008 — 정규식', () => {
     expect(only('F008', regex(['^안녕$', '(a+)+', '(']))).toEqual([
       [
         '/trigger/patterns/1',
-        '정규식 `(a+)+` 을 쓸 수 없습니다: 반복 안에 반복이 있어 아주 느려질 수 있습니다.',
+        '정규식 `(a+)+`을 사용할 수 없습니다: 반복 안에 반복이 있어 아주 느려질 수 있습니다.',
       ],
       [
         '/trigger/patterns/2',
-        '정규식 `(` 을 쓸 수 없습니다: 정규식 문법이 올바르지 않습니다.',
+        '정규식 `(`을 사용할 수 없습니다: 정규식 문법이 올바르지 않습니다.',
       ],
     ]);
   });
@@ -453,7 +453,7 @@ describe('F009 — cron 식 · 시간대', () => {
     expect(only('F009', cron('0 9 * * * *'))).toEqual([
       [
         '/trigger/when/expression',
-        '실행 시각을 읽을 수 없습니다: 칸이 5개여야 합니다(지금 6개).',
+        '실행 시각을 읽을 수 없습니다: 칸이 5개여야 합니다(현재 6개).',
       ],
     ]);
     expect(only('F009', cron('0 25 * * *'))).toEqual([
@@ -468,7 +468,7 @@ describe('F009 — cron 식 · 시간대', () => {
     expect(only('F009', cron('0 9 * * 1-5', 'Mars/Base'))).toEqual([
       [
         '/trigger/timezone',
-        '실행 시각을 읽을 수 없습니다: 시간대 `Mars/Base` 를 찾을 수 없습니다.',
+        '실행 시각을 읽을 수 없습니다: 시간대 `Mars/Base`를 찾을 수 없습니다.',
       ],
     ]);
   });
@@ -480,7 +480,7 @@ describe('F009 — cron 식 · 시간대', () => {
 });
 
 describe('F010 — 카카오링크 설정 없음', () => {
-  it('프로젝트에 kakaoLink 가 없음', () => {
+  it('프로젝트에 kakaoLink가 없음', () => {
     const context = withProject((p) => {
       delete p.kakaoLink;
     });
@@ -502,9 +502,9 @@ describe('F010 — 카카오링크 설정 없음', () => {
 });
 
 describe('F011 — 등록되지 않은 비밀값', () => {
-  it('헤더의 비밀값 이름이 secrets 에 없음 (secrets 가 아예 없어도)', () => {
+  it('헤더의 비밀값 이름이 secrets에 없음 (secrets가 아예 없어도)', () => {
     const message =
-      '비밀값 `SCORE_API_KEY` 이 등록되어 있지 않습니다. 설정 → 비밀값에서 추가해 주세요.';
+      '비밀값 `SCORE_API_KEY`이 등록되어 있지 않습니다. 설정 → 비밀값에서 추가해 주세요.';
     const fewer = withProject((p) => {
       p.secrets = ['KAKAOLINK_APP_KEY'];
     });
@@ -549,13 +549,13 @@ describe('F012 — http 주소', () => {
     expect(only('F012', at('http://192.168.0.2/x'))).toEqual([
       [
         '/steps/0/url',
-        '이 주소로는 요청할 수 없습니다: 사설망 주소입니다. 설정 → 프로젝트 → 허용 주소에 넣어야 쓸 수 있습니다.',
+        '이 주소로는 요청할 수 없습니다: 사설망 주소입니다. 설정 → 프로젝트 → 허용 주소에 추가해야 사용할 수 있습니다.',
       ],
     ]);
     expect(only('F012', at('file:///etc/passwd'))).toEqual([
       [
         '/steps/0/url',
-        MESSAGES.F012('http:// 나 https:// 로 시작하는 주소여야 합니다.'),
+        MESSAGES.F012('http://나 https://로 시작하는 주소여야 합니다.'),
       ],
     ]);
   });
@@ -565,7 +565,7 @@ describe('F012 — http 주소', () => {
     expect(only('F012', at('https://api.example.com/{args}'))).toEqual([]);
   });
 
-  it('허용 주소에 있는 사설 IP 는 통과, 포트가 다르면 그 이유', () => {
+  it('허용 주소에 있는 사설 IP는 통과, 포트가 다르면 그 이유', () => {
     const context = withProject((p) => {
       p.network = {
         allowedHosts: [
@@ -619,7 +619,7 @@ describe('F012 — http 주소', () => {
     ).toEqual([]);
   });
 
-  it('프로젝트에 상수가 없으면 {config.…} 는 변수다', () => {
+  it('프로젝트에 상수가 없으면 {config.…}는 변수다', () => {
     const context = withProject((p) => {
       delete p.config;
     });
@@ -641,7 +641,7 @@ describe('F013 — 단계의 결과 변수', () => {
         'https://api.example.com/{result.x}';
     });
     const message =
-      '변수 `result` 은 1번째 단계에서 만들어집니다. 그 앞에서는 쓸 수 없습니다.';
+      '변수 `result`은 1번째 단계에서 만들어집니다. 그 앞에서는 사용할 수 없습니다.';
     expect(only('F013', f)).toEqual([
       ['/templates/error', message],
       ['/templates/quota', message],
@@ -649,7 +649,7 @@ describe('F013 — 단계의 결과 변수', () => {
     ]);
   });
 
-  it('같은 이름을 두 번 만듦 (분기 안 포함), Studio 가 정해 둔 이름', () => {
+  it('같은 이름을 두 번 만듦 (분기 안 포함), Studio가 정해 둔 이름', () => {
     const f = edit(codeHook, (f) => {
       f.steps.push(
         {
@@ -685,12 +685,12 @@ describe('F013 — 단계의 결과 변수', () => {
     expect(only('F013', f)).toEqual([
       [
         '/steps/2/output',
-        '변수 `summary` 은 이미 1번째 단계에서 만들어집니다. 다른 이름을 써 주세요.',
+        '변수 `summary`은 이미 1번째 단계에서 만들어집니다. 다른 이름을 사용해 주세요.',
       ],
       ['/steps/3/cases/0/do/0/output', MESSAGES.F013duplicate('summary', 1)],
       [
         '/steps/4/output',
-        '변수 `nickname` 은 Studio 가 정해 둔 이름입니다. 다른 이름을 써 주세요.',
+        '변수 `nickname`은 Studio가 정해 둔 이름입니다. 다른 이름을 사용해 주세요.',
       ],
     ]);
   });
@@ -734,7 +734,7 @@ describe('F013 — 단계의 결과 변수', () => {
       (f.steps[2] as { args: Record<string, string> }).args.SCORE = '{extra.n}';
     });
     const message =
-      '변수 `extra` 은 2번째 단계의 한 갈래 안에서만 만들어집니다. 그 갈래 밖에서는 쓸 수 없습니다.';
+      '변수 `extra`은 2번째 단계의 한 갈래 안에서만 만들어집니다. 그 갈래 밖에서는 사용할 수 없습니다.';
     expect(only('F013', f)).toEqual([
       ['/templates/multiple', message],
       ['/steps/2/args/SCORE', message],
@@ -767,13 +767,13 @@ describe('F014 — 조건의 연산자와 비교 값', () => {
       (branch.cases[0] as { when: unknown }).when = condition;
     });
 
-  it('"비어 있음" 에 비교 값', () => {
+  it('"비어 있음"에 비교 값', () => {
     expect(
       only('F014', when({ left: '{args}', op: 'empty', right: 0 }))
     ).toEqual([
       [
         '/steps/1/cases/0/when/right',
-        '"비어 있음" 조건에는 비교할 값을 적지 않습니다.',
+        '"비어 있음" 조건에는 비교할 값을 입력하지 않습니다.',
       ],
     ]);
     expect(
@@ -783,7 +783,7 @@ describe('F014 — 조건의 연산자와 비교 값', () => {
 
   it('비교 연산자에 비교 값이 없음', () => {
     expect(only('F014', when({ left: '{args}', op: 'gte' }))).toEqual([
-      ['/steps/1/cases/0/when', '비교할 값을 적어 주세요.'],
+      ['/steps/1/cases/0/when', '비교할 값을 입력해 주세요.'],
     ]);
   });
 
@@ -851,7 +851,7 @@ describe('X001 — 명령 이름이 겹침', () => {
   it('손으로 쓴 코드의 명령', () => {
     const context = snapshot({ codeCommandNames: ['점수'] });
     expect(only('X001', lookupScore, context)).toEqual([
-      ['/trigger/names/0', '명령 `점수` 은 이미 `코드` 에서 쓰고 있습니다.'],
+      ['/trigger/names/0', '명령 `점수`은 이미 `코드`에서 사용 중입니다.'],
     ]);
   });
 
@@ -867,7 +867,7 @@ describe('X001 — 명령 이름이 겹침', () => {
     expect(only('X001', f)).toEqual([
       [
         '/trigger/names/1',
-        '명령 `score` 은 이미 `lookup-score` 에서 쓰고 있습니다.',
+        '명령 `score`은 이미 `lookup-score`에서 사용 중입니다.',
       ],
     ]);
   });
@@ -896,19 +896,19 @@ describe('X001 — 명령 이름이 겹침', () => {
   });
 });
 
-describe('X002 — 기능 ID 와 파일 이름 (featureFileIssue)', () => {
+describe('X002 — 기능 ID와 파일 이름 (featureFileIssue)', () => {
   it('다름', () => {
     expect(featureFileIssue('hello', 'studio/features/hi.json')).toEqual({
       code: 'X002',
       severity: 'error',
       path: '/id',
-      message: '기능 ID `hello` 가 파일 이름과 다릅니다.',
+      message: '기능 ID `hello`가 파일 이름과 다릅니다.',
     });
     expect(featureFileIssue('hello', 'hello.jsonc')?.code).toBe('X002');
     expect(featureFileIssue('hello', 'Hello.json')?.code).toBe('X002');
   });
 
-  it('걸리지 않는 가장 가까운 예: 같은 이름 (경로 구분자는 / 와 \\ 둘 다)', () => {
+  it('걸리지 않는 가장 가까운 예: 같은 이름 (경로 구분자는 /와 \\ 둘 다)', () => {
     expect(featureFileIssue('hello', 'hello.json')).toBeNull();
     expect(featureFileIssue('hello', 'studio/features/hello.json')).toBeNull();
     expect(
@@ -931,7 +931,7 @@ describe('P001 — 프로젝트 값', () => {
         'P001',
         'error',
         '/bot/timezone',
-        '시간대: 시간대 `Asia/Seol` 를 찾을 수 없습니다.',
+        '시간대: 시간대 `Asia/Seol`를 찾을 수 없습니다.',
       ],
     ]);
   });
@@ -956,43 +956,43 @@ describe('P001 — 프로젝트 값', () => {
         'P001',
         'error',
         '/network/allowedHosts/1/host',
-        '허용 주소: 호스트 `1.2.3` 를 읽을 수 없습니다. 이름, IP, 또는 `192.168.0.0/24` 모양으로 적어 주세요.',
+        '허용 주소: 호스트 `1.2.3`를 읽을 수 없습니다. 이름, IP, 또는 `192.168.0.0/24` 형식으로 입력해 주세요.',
       ],
       [
         'P001',
         'error',
         '/network/allowedHosts/2/host',
-        '허용 주소: `10.0.0.0/16` 는 범위가 너무 넓습니다. IPv4 는 /24, IPv6 는 /64 보다 좁게 적어 주세요.',
+        '허용 주소: `10.0.0.0/16`는 범위가 너무 넓습니다. IPv4는 /24, IPv6는 /64보다 좁게 입력해 주세요.',
       ],
       [
         'P001',
         'error',
         '/network/allowedHosts/3/host',
-        '허용 주소: `192.168.0.10/24` 는 범위의 시작 주소가 아닙니다. `192.168.0.0/24` 으로 적어 주세요.',
+        '허용 주소: `192.168.0.10/24`는 범위의 시작 주소가 아닙니다. `192.168.0.0/24`으로 입력해 주세요.',
       ],
       [
         'P001',
         'error',
         '/network/allowedHosts/4/host',
-        '허용 주소: `127.0.0.1` 는 이 컴퓨터나 특수 용도 주소라 허용할 수 없습니다.',
+        '허용 주소: `127.0.0.1`는 이 컴퓨터나 특수 용도 주소라 허용할 수 없습니다.',
       ],
       [
         'P001',
         'warning',
         '/network/allowedHosts/5/host',
-        '허용 주소: `8.8.8.8` 는 공개 주소라 적지 않아도 요청할 수 있습니다.',
+        '허용 주소: `8.8.8.8`는 공개 주소라 추가하지 않아도 요청할 수 있습니다.',
       ],
       [
         'P001',
         'error',
         '/network/allowedHosts/6/host',
-        '허용 주소: `nas.home.arpa` 가 두 번 있습니다. 포트는 한 줄에 모아 적어 주세요.',
+        '허용 주소: `nas.home.arpa`가 두 번 있습니다. 포트는 한 줄에 모아 입력해 주세요.',
       ],
       [
         'P001',
         'error',
         '/network/allowedHosts/8/host',
-        '허용 주소: `192.168.0.0/24` 가 두 번 있습니다. 포트는 한 줄에 모아 적어 주세요.',
+        '허용 주소: `192.168.0.0/24`가 두 번 있습니다. 포트는 한 줄에 모아 입력해 주세요.',
       ],
     ]);
     // 경고만 있으면 ok
@@ -1023,13 +1023,13 @@ describe('P001 — 프로젝트 값', () => {
         'P001',
         'error',
         '/kakaoLink/appKeySecret',
-        '카카오링크 앱 키: 비밀값 목록에 `KAKAOLINK_APP_KEY` 이 없습니다. 설정 → 비밀값에서 추가해 주세요.',
+        '카카오링크 앱 키: 비밀값 목록에 `KAKAOLINK_APP_KEY`이 없습니다. 설정 → 비밀값에서 추가해 주세요.',
       ],
       [
         'P001',
         'error',
         '/kakaoLink/origin',
-        '카카오링크 도메인: http:// 나 https:// 로 시작하는 주소여야 합니다.',
+        '카카오링크 도메인: http://나 https://로 시작하는 주소여야 합니다.',
       ],
     ]);
     const q = structuredClone(project);
@@ -1056,7 +1056,7 @@ describe('P001 — 프로젝트 값', () => {
         'P001',
         'error',
         '/kakaoLink/origin',
-        '카카오링크 도메인: http:// 나 https:// 로 시작하는 주소여야 합니다.',
+        '카카오링크 도메인: http://나 https://로 시작하는 주소여야 합니다.',
       ],
     ]);
   });
@@ -1065,13 +1065,13 @@ describe('P001 — 프로젝트 값', () => {
     'https://example.com:8443',
     'https://카카오.kr',
     'HTTPS://EXAMPLE.COM',
-  ])('카카오링크 도메인으로 쓸 수 있음: %s', (origin) => {
+  ])('카카오링크 도메인으로 사용 가능: %s', (origin) => {
     const p = structuredClone(project);
     (p.kakaoLink as { origin: string }).origin = origin;
     expect(p001(p)).toEqual([]);
   });
 
-  it('걸리지 않는 가장 가까운 예: 끝 / 가 있는 도메인, 카카오링크 없음', () => {
+  it('걸리지 않는 가장 가까운 예: 끝 /가 있는 도메인, 카카오링크 없음', () => {
     const p = structuredClone(project);
     (p.kakaoLink as { origin: string }).origin = 'http://localhost:8080/';
     expect(p001(p)).toEqual([]);
@@ -1097,13 +1097,13 @@ describe('P001 — 프로젝트 값', () => {
         'F002',
         'error',
         '/rooms/18400000000000001/features/hello/templates/reply',
-        '문구 `reply` 의 1번째 글자: 닫는 중괄호가 없습니다.',
+        '문구 `reply`의 1번째 글자: 닫는 중괄호가 없습니다.',
       ],
       [
         'P001',
         'warning',
         '/rooms/18400000000000001/features/ghost',
-        '방 `18400000000000001`: 없는 기능 `ghost` 의 설정입니다.',
+        '방 `18400000000000001`: 없는 기능 `ghost`의 설정입니다.',
       ],
     ]);
   });
@@ -1119,7 +1119,7 @@ describe('P001 — 프로젝트 값', () => {
     });
   });
 
-  it('명세의 예 "시험 방이 6개 이상" 은 스키마(maxItems 5)가 먼저 S001 로 잡는다', () => {
+  it('명세의 예 "테스트 방이 6개 이상"은 스키마(maxItems 5)가 먼저 S001로 잡는다', () => {
     const p = structuredClone(project);
     p.bot.testRoomIds = ['1', '2', '3', '4', '5', '6'];
     expect(p001(p)).toEqual([
@@ -1127,7 +1127,7 @@ describe('P001 — 프로젝트 값', () => {
         'S001',
         'error',
         '/bot/testRoomIds',
-        '`bot.testRoomIds` 의 값이 올바르지 않습니다. 5개 이하여야 합니다.',
+        '`bot.testRoomIds`의 값이 올바르지 않습니다. 5개 이하여야 합니다.',
       ],
     ]);
   });
@@ -1142,7 +1142,7 @@ describe('예제 다섯 개는 서로를 맥락으로 두고 오류 0', () => {
   );
 });
 
-describe('문구가 docs/STUDIO.md 2.4 의 표와 글자가 같다', () => {
+describe('문구가 docs/STUDIO.md 2.4의 표와 글자가 같다', () => {
   const doc = readFileSync(
     new URL('../../../../docs/STUDIO.md', import.meta.url),
     'utf8'

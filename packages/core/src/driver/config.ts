@@ -29,7 +29,7 @@ export function peekConfig(home: string): EnvValues {
 export function loadConfig(home: string): EnvValues {
   const file = envFileOf(home);
   if (!existsSync(file))
-    fail('설정이 없습니다. 먼저 `iris-box init` 을 실행하세요.', 'config');
+    fail('설정이 없습니다. 먼저 `iris-box init`을 실행하세요.', 'config');
   return parseEnv(readFileSync(file, 'utf8'));
 }
 
@@ -42,7 +42,7 @@ const LOOPBACK = new Set(['127.0.0.1', 'localhost', '::1', '[::1]']);
 export function bindWarning(config: Readonly<EnvValues>): string | null {
   const bind = config.IRIS_BOX_BIND || '127.0.0.1';
   if (LOOPBACK.has(bind)) return null;
-  return `IRIS_BOX_BIND=${bind} — Iris-EX 포트가 이 컴퓨터 밖(같은 네트워크의 다른 기기)에서도 열립니다. 접속 토큰 하나만 막고 있습니다. 필요하지 않다면 설정(~/.iris-box/.env)에서 127.0.0.1 로 되돌리세요.`;
+  return `IRIS_BOX_BIND=${bind} 설정 때문에 Iris-EX 포트가 이 컴퓨터 밖(같은 네트워크의 다른 기기)에서도 열립니다. 접속 토큰만으로 보호됩니다. 필요하지 않다면 설정(~/.iris-box/.env)에서 127.0.0.1로 되돌리세요.`;
 }
 
 /** 설정에 빠진 값을 기본값으로 채우고 접속 토큰이 없으면 만든다 (init). 새로 만들었으면 created */

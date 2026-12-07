@@ -15,12 +15,13 @@ export const TEMPLATE_MESSAGES = {
   unclosed: '닫는 중괄호가 없습니다.',
   unopened: '여는 중괄호가 없습니다.',
   emptyName: '변수 이름이 없습니다.',
-  badName: (name: string) => `변수 \`${name}\` 의 이름이 올바르지 않습니다.`,
+  badName: (name: string) => `변수 \`${name}\`의 이름이 올바르지 않습니다.`,
   emptyFilter: '서식 이름이 없습니다.',
-  unknownFilter: (name: string) => `모르는 서식 \`${name}\` 입니다.`,
-  noArgAllowed: (name: string) => `서식 \`${name}\` 에는 인자를 쓰지 않습니다.`,
-  argRequired: (name: string) => `서식 \`${name}\` 에는 인자가 있어야 합니다.`,
-  badArg: (name: string) => `서식 \`${name}\` 의 인자가 올바르지 않습니다.`,
+  unknownFilter: (name: string) => `알 수 없는 서식 \`${name}\`입니다.`,
+  noArgAllowed: (name: string) =>
+    `서식 \`${name}\`에는 인자를 사용하지 않습니다.`,
+  argRequired: (name: string) => `서식 \`${name}\`에는 인자가 있어야 합니다.`,
+  badArg: (name: string) => `서식 \`${name}\`의 인자가 올바르지 않습니다.`,
 } as const;
 
 /** percent 의 소수 자릿수 상한 */

@@ -39,7 +39,7 @@ function scratch(): string {
 }
 
 it(
-  'disk_by_serial: virtio-blk 의 /sys/block/vdX/serial 로 디스크를 찾는다',
+  'disk_by_serial: virtio-blk의 /sys/block/vdX/serial로 디스크를 찾는다',
   { skip: !hasSh },
   () => {
     const sys = scratch();
@@ -68,7 +68,7 @@ it(
 );
 
 it(
-  'disk_is_blank: 1MiB 를 다 읽었고 전부 0 일 때만 새 디스크로 본다',
+  'disk_is_blank: 1MiB를 다 읽었고 전부 0 일 때만 새 디스크로 본다',
   { skip: !hasSh },
   () => {
     const dir = scratch();
@@ -89,7 +89,7 @@ it(
 );
 
 it(
-  'normalize_image: 레지스트리가 없는 이름만 Docker Hub 로 보내고, 태그+digest 는 digest 만 남긴다',
+  'normalize_image: 레지스트리가 없는 이름만 Docker Hub로 보내고, 태그+digest는 digest만 남긴다',
   { skip: !hasSh },
   () => {
     const cases = {

@@ -57,7 +57,7 @@ export function createScreenViewer(options: ScreenViewerOptions): ScreenViewer {
     if (!scrcpy)
       throw new IrisBoxError(
         'host',
-        'scrcpy 를 찾지 못했습니다. 처음 설정에서 받거나 직접 설치해 주세요.'
+        'scrcpy를 찾지 못했습니다. 초기 설정에서 다운로드하거나 직접 설치해 주세요.'
       );
 
     const lease = await driver.openAdb();
@@ -70,7 +70,7 @@ export function createScreenViewer(options: ScreenViewerOptions): ScreenViewer {
       await release();
       throw new IrisBoxError(
         'denied',
-        `adb 를 127.0.0.1 밖(${String(host)})에 연 드라이버는 쓰지 않습니다`
+        `adb를 127.0.0.1 밖(${String(host)})에 연 실행 방식은 사용하지 않습니다`
       );
     }
     if (
@@ -82,7 +82,7 @@ export function createScreenViewer(options: ScreenViewerOptions): ScreenViewer {
       await release();
       throw new IrisBoxError(
         'runtime',
-        `드라이버가 준 adb 포트가 올바르지 않습니다: ${String(port)}`
+        `실행 방식이 알려 준 adb 포트가 올바르지 않습니다: ${String(port)}`
       );
     }
 
@@ -93,7 +93,7 @@ export function createScreenViewer(options: ScreenViewerOptions): ScreenViewer {
       serverPort = await (options.freePort ?? freeLoopbackPort)();
     } catch (error) {
       await release();
-      throw new IrisBoxError('runtime', 'adb 서버 포트를 고르지 못했습니다', {
+      throw new IrisBoxError('runtime', 'adb 서버 포트를 선택하지 못했습니다', {
         cause: error,
       });
     }
@@ -128,7 +128,7 @@ export function createScreenViewer(options: ScreenViewerOptions): ScreenViewer {
       });
     } catch (error) {
       await release();
-      throw new IrisBoxError('runtime', 'scrcpy 를 시작하지 못했습니다', {
+      throw new IrisBoxError('runtime', 'scrcpy를 시작하지 못했습니다', {
         cause: error,
       });
     }

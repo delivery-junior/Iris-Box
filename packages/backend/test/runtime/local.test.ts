@@ -129,8 +129,8 @@ function connections(h: Harness) {
     );
 }
 
-describe("runtime.up → 'local' 접속 정보", () => {
-  it('드라이버를 처음 쓰기 전에 설정을 마련하고, 켠 뒤 토큰은 SecretStore 로만 둔다', async () => {
+describe("runtime.up → 'local' 연결 정보", () => {
+  it('드라이버를 처음 쓰기 전에 설정을 마련하고, 켠 뒤 토큰은 SecretStore로만 둔다', async () => {
     const server = await iris();
     const order: string[] = [];
     const local = instance(TOKEN, order);
@@ -256,13 +256,13 @@ describe("runtime.up → 'local' 접속 정보", () => {
       h.records.some(
         (r) =>
           r.level === 'warn' &&
-          r.message.includes('접속 정보로 등록하지 못했습니다')
+          r.message.includes('연결 정보로 등록하지 못했습니다')
       )
     ).toBe(true);
     expect(JSON.stringify(h.client.sent)).not.toContain(TOKEN);
   });
 
-  it(`접속 정보가 이미 ${MAX_PROFILES}개면 등록하지 않는다 (켜기는 성공)`, async () => {
+  it(`연결 정보가 이미 ${MAX_PROFILES}개면 등록하지 않는다 (켜기는 성공)`, async () => {
     const server = await iris();
     const files = memoryFiles();
     files.written.set(
@@ -305,7 +305,7 @@ describe("runtime.up → 'local' 접속 정보", () => {
     const local = instance(
       TOKEN,
       undefined,
-      new IrisBoxError('config', '설정 폴더에 쓸 수 없습니다.')
+      new IrisBoxError('config', '설정 폴더에 사용할 수 없습니다.')
     );
     const h = await start(driverAt(server.url), { instance: local });
     // probe·status 는 설정 없이도 된다 — 읽기만 하는 질문이 설정 파일·접속 토큰을 만들지 않는다
@@ -317,7 +317,7 @@ describe("runtime.up → 'local' 접속 정보", () => {
     const frame = await h.call('runtime.up');
     expect(frame).toMatchObject({
       ok: false,
-      error: { code: 'config', message: '설정 폴더에 쓸 수 없습니다.' },
+      error: { code: 'config', message: '설정 폴더에 사용할 수 없습니다.' },
     });
     await h.call('runtime.up');
     expect(local.calls).toBe(2);
@@ -349,7 +349,7 @@ describe("runtime.up → 'local' 접속 정보", () => {
     expect(calls).toBe(2);
   });
 
-  it('켠 뒤 상태를 읽지 못하면 starting 에 머물지 않고 error', async () => {
+  it('켠 뒤 상태를 읽지 못하면 starting에 머물지 않고 error', async () => {
     const server = await iris();
     const driver = driverAt(server.url);
     const read = driver.status;
@@ -361,11 +361,11 @@ describe("runtime.up → 'local' 접속 정보", () => {
     expect(resultOf(await h.call('runtime.up'))).toMatchObject({
       phase: 'error',
       message:
-        '안드로이드를 켜지 못했습니다 (단계: status). 로그를 확인해 주세요.',
+        '안드로이드를 시작하지 못했습니다 (단계: status). 로그를 확인해 주세요.',
     });
   });
 
-  it('설정은 한 번만 마련한다 (probe 로 드라이버를 고른 뒤에도)', async () => {
+  it('설정은 한 번만 마련한다 (probe로 드라이버를 고른 뒤에도)', async () => {
     const server = await iris();
     const local = instance();
     const h = await start(driverAt(server.url), { instance: local });
@@ -380,7 +380,7 @@ describe("runtime.up → 'local' 접속 정보", () => {
     expect(local.calls).toBe(2);
   });
 
-  it('instance 가 없으면 설정을 만들지도 등록하지도 않는다', async () => {
+  it('instance가 없으면 설정을 만들지도 등록하지도 않는다', async () => {
     const server = await iris();
     const h = await start(driverAt(server.url));
     await h.call('runtime.up');

@@ -112,7 +112,7 @@ function expectNowhere(h: Harness, secret: string) {
 }
 
 describe('iris 영역 — 조립', () => {
-  it('꽂으면 iris 는 자리 표시가 아니고 계약의 이름이 모두 채워진다. 서비스는 전역으로 내놓는다', async () => {
+  it('꽂으면 iris는 자리 표시가 아니고 계약의 이름이 모두 채워진다. 서비스는 전역으로 내놓는다', async () => {
     const h = await start();
     expect(h.backend.placeholders).not.toContain('iris');
     expect(h.backend.missing()).toEqual([]);
@@ -123,7 +123,7 @@ describe('iris 영역 — 조립', () => {
 });
 
 describe('iris.saveConnection — http', () => {
-  it('토큰은 SecretStore 로만 간다: 응답·이벤트·로그·프로필 파일에 없다', async () => {
+  it('토큰은 SecretStore로만 간다: 응답·이벤트·로그·프로필 파일에 없다', async () => {
     const server = await fake();
     const h = await start();
     const result = resultOf(
@@ -170,7 +170,7 @@ describe('iris.saveConnection — http', () => {
     );
   });
 
-  it('클라이언트 오류 글에 토큰이 들어 있어도 로그에는 *** 로 남는다', async () => {
+  it('클라이언트 오류 글에 토큰이 들어 있어도 로그에는 ***로 남는다', async () => {
     const server = await fake();
     const leaky: IrisExClientFactory = {
       create: (connection) => ({
@@ -188,13 +188,13 @@ describe('iris.saveConnection — http', () => {
     );
     expect(result).toMatchObject({ connection: { state: 'unreachable' } });
     const warned = h.records.find(
-      (r) => r.message === 'Iris-EX 에 연결하지 못했습니다'
+      (r) => r.message === 'Iris-EX에 연결하지 못했습니다'
     );
     expect(JSON.stringify(warned?.fields)).toContain('token=***');
     expectNowhere(h, TOKEN);
   });
 
-  it('profileId 를 주지 않으면 겹치지 않는 새 id 를 짓는다', async () => {
+  it('profileId를 주지 않으면 겹치지 않는 새 id를 짓는다', async () => {
     const h = await start({ newId: undefined });
     const ids = [];
     for (const name of ['a', 'b']) {
@@ -242,7 +242,7 @@ describe('iris.saveConnection — http', () => {
     });
   });
 
-  it('설정을 읽지 못하면 systemEvents 없이 connected 이고 경고만 남긴다', async () => {
+  it('설정을 읽지 못하면 systemEvents 없이 connected이고 경고만 남긴다', async () => {
     const server = await fake({ 'GET /config': () => ({ status: 500 }) });
     const h = await start();
     const result = resultOf(
@@ -259,7 +259,7 @@ describe('iris.saveConnection — http', () => {
     ).toBe(true);
   });
 
-  it('봇 ID 가 아직 없으면(빈 값) botId 를 넣지 않는다', async () => {
+  it('봇 ID가 아직 없으면(빈 값) botId를 넣지 않는다', async () => {
     const server = await fake({
       'GET /ex/info': () => ({
         json: { name: 'Iris-EX', version: '0.1.0', bot_id: null, realtime: {} },
@@ -322,7 +322,7 @@ describe('iris.saveConnection — http', () => {
     expect(h.written.has(PROFILES_PATH)).toBe(false);
   });
 
-  it('profileId 로 고치면 같은 프로필을 바꾸고, 토큰을 주지 않으면 있던 토큰을 그대로 쓴다', async () => {
+  it('profileId로 고치면 같은 프로필을 바꾸고, 토큰을 주지 않으면 있던 토큰을 그대로 쓴다', async () => {
     const server = await fake();
     const h = await start();
     await h.call('iris.saveConnection', {
@@ -488,7 +488,7 @@ describe('iris.saveConnection — http', () => {
   });
 });
 
-describe('iris.saveConnection — https 는 지문을 고정한다', () => {
+describe('iris.saveConnection — https는 지문을 고정한다', () => {
   it('지문이 없으면 저장하지 않고 지문을 돌려준다. 그때 토큰을 보내지 않는다', async () => {
     const cert = createSelfSignedCert();
     const server = await fake({}, cert);
@@ -644,7 +644,7 @@ describe('iris.rooms · iris.members', () => {
     expect(server.requests.at(-1)?.path).toBe(`/room/${ROOM}/members`);
   });
 
-  it('모르는 프로필은 input, Iris-EX 오류는 iris', async () => {
+  it('알 수 없는 프로필은 input, Iris-EX 오류는 iris', async () => {
     const { h, server } = await connected();
     expect(errorOf(await h.call('iris.rooms', { profileId: 'nope' }))).toEqual({
       code: 'input',
@@ -685,7 +685,7 @@ describe('iris.recentMessages', () => {
     expectNowhere(h, TOKEN);
   });
 
-  it('limit 를 넘기고, 봇 ID 를 모르면 extension.is_mine 으로만 mine', async () => {
+  it('limit를 넘기고, 봇 ID를 모르면 extension.is_mine으로만 mine', async () => {
     const server = await fake();
     const h = await start();
     await h.call('iris.saveConnection', {
@@ -736,7 +736,7 @@ describe('iris.message', () => {
     expect(h.ended(id)).toBeUndefined();
   });
 
-  it('포트가 닫혀도 /ws 를 닫는다', async () => {
+  it('포트가 닫혀도 /ws를 닫는다', async () => {
     const { h, server } = await connected();
     await h.subscribe('iris.message', { profileId: 'p1' });
     await server.waitWs();
@@ -757,14 +757,14 @@ describe('iris.message', () => {
     });
   });
 
-  it('모르는 프로필이면 input 오류로 끝난다', async () => {
+  it('알 수 없는 프로필이면 input 오류로 끝난다', async () => {
     const h = await start();
     const id = await h.subscribe('iris.message', { profileId: 'nope' });
     await h.until(() => h.ended(id) !== undefined);
     expect(h.ended(id)).toMatchObject({ error: { code: 'input' } });
   });
 
-  it('붙기 전에 끊으면 /ws 를 열지 않는다', async () => {
+  it('붙기 전에 끊으면 /ws를 열지 않는다', async () => {
     let release!: () => void;
     const hold = new Promise<void>((resolve) => (release = resolve));
     const server = await fake();

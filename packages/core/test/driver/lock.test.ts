@@ -65,14 +65,14 @@ it('잠금: 살아 있는 프로세스가 가진 동안은 기다리지 않고 �
   assert.throws(
     () => acquireDriverLock(dir, 'up'),
     isCli(
-      /^다른 작업\(백업, pid \d+, .* 시작\)이 진행 중입니다\. 끝난 뒤 다시 시도하세요\. 진행 중인 작업이 없는데 이 안내가 계속되면 .*driver\.lock 을 지우세요\.$/
+      /^다른 작업\(백업, pid \d+, .* 시작\)이 진행 중입니다\. 완료된 뒤 다시 시도하세요\. 진행 중인 작업이 없는데 이 메시지가 계속 나타나면 .*driver\.lock을 삭제하세요\.$/
     )
   );
   lock.release();
   acquireDriverLock(dir, 'up').release();
 });
 
-it('잠금: 죽은 pid 의 잠금은 치우고 가져간다', () => {
+it('잠금: 죽은 pid의 잠금은 치우고 가져간다', () => {
   const dir = home();
   const file = join(dir, LOCK_FILE);
   writeFileSync(file, holder(deadPid()));
@@ -123,7 +123,7 @@ it('잠금: 보는 사이 바뀌면 다시 보고, 잠금 자리가 폴더면 �
           return true;
         },
       }),
-    isCli(/다른 작업\(끄기, pid 12/)
+    isCli(/다른 작업\(중지, pid 12/)
   );
   rmSync(file);
   mkdirSync(file);
@@ -174,7 +174,7 @@ it('잠금 경쟁: 둘이 같은 남은 잠금을 보고 치워도, 먼저 잡�
           return pid !== dead;
         },
       }),
-    isCli(/다른 작업이 막 시작되었습니다/)
+    isCli(/다른 작업이 방금 시작되었습니다/)
   );
   assert.equal(readFileSync(file, 'utf8'), holder(dead));
 });
@@ -200,7 +200,7 @@ it('reclaim: 쥔 프로세스가 죽었거나 읽을 수 없으면 치우고, �
           return pid === 23;
         },
       }),
-    isCli(/다른 작업이 막 시작되었습니다/)
+    isCli(/다른 작업이 방금 시작되었습니다/)
   );
   assert.equal(readFileSync(guard, 'utf8'), holder(23, 'reclaim'));
   rmSync(guard);
@@ -215,7 +215,7 @@ it('reclaim: 쥔 프로세스가 죽었거나 읽을 수 없으면 치우고, �
 
 // root 는 권한 비트와 상관없이 쓸 수 있어 이 시험이 뜻이 없다 (CI 는 root 가 아님)
 it.skipIf(process.getuid?.() === 0)(
-  '잠금: 쓸 수 없는 폴더의 오류는 그대로',
+  '잠금: 사용할 수 없는 폴더의 오류는 그대로',
   () => {
     const dir = home();
     chmodSync(dir, 0o500);
@@ -243,7 +243,7 @@ it('기본 생사 판정: 이 프로세스는 살아 있고, 끝난 프로세스
   }
 });
 
-it('withDriverLock: fn 의 결과를 돌려주고, 실패해도 푼다', async () => {
+it('withDriverLock: fn의 결과를 돌려주고, 실패해도 푼다', async () => {
   const dir = home();
   assert.equal(await withDriverLock(dir, 'up', () => 7), 7);
   await assert.rejects(

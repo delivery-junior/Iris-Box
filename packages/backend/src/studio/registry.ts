@@ -88,7 +88,7 @@ export class ProjectRegistry implements ProjectDirectory {
     if (projects.length >= MAX_PROJECTS) {
       throw new IrisBoxError(
         'input',
-        `프로젝트는 ${String(MAX_PROJECTS)}개까지 기억합니다. 쓰지 않는 프로젝트를 목록에서 빼 주세요.`
+        `프로젝트는 ${String(MAX_PROJECTS)}개까지 등록할 수 있습니다. 사용하지 않는 프로젝트를 목록에서 제거해 주세요.`
       );
     }
     const base = ID.test(preferred) ? preferred.slice(0, 36) : 'bot';

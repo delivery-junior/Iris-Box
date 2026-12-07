@@ -155,39 +155,39 @@ function withPackages(
 
 export const STUDIO_MESSAGES = {
   noProject: '프로젝트를 찾을 수 없습니다.',
-  noGrant: '고른 폴더를 찾을 수 없습니다. 폴더를 다시 골라 주세요.',
+  noGrant: '선택한 폴더를 찾을 수 없습니다. 폴더를 다시 선택해 주세요.',
   notProject:
-    '고른 폴더는 Iris-Box 봇 프로젝트가 아닙니다. 안에 studio 폴더(studio/project.json)가 있는 프로젝트 폴더를 골라 주세요.',
+    '선택한 폴더는 Iris-Box 봇 프로젝트가 아닙니다. 안에 studio 폴더(studio/project.json)가 있는 프로젝트 폴더를 선택해 주세요.',
   badFolder:
-    '폴더 이름으로 쓸 수 없는 이름입니다. / \\ : * ? " < > | 같은 글자를 빼고, 점이나 빈칸으로 시작하거나 끝나지 않게 적어 주세요.',
+    '폴더 이름으로 사용할 수 없는 이름입니다. / \\ : * ? " < > | 같은 문자를 제외하고, 점이나 빈칸으로 시작하거나 끝나지 않게 입력해 주세요.',
   folderExists: (name: string) =>
-    `"${name}" 폴더가 이미 있습니다. 다른 이름을 적거나 다른 곳을 골라 주세요.`,
+    `"${name}" 폴더가 이미 있습니다. 다른 이름을 입력하거나 다른 위치를 선택해 주세요.`,
   badRuntimePackage: (fileName: string) =>
-    `앱에 든 Studio 런타임 묶음이 올바르지 않습니다 (${fileName}). 앱을 다시 설치해 주세요.`,
+    `앱에 포함된 Studio 런타임 번들이 올바르지 않습니다 (${fileName}). 앱을 다시 설치해 주세요.`,
   vendorConflict: (path: string) =>
-    `프로젝트 폴더에 이미 ${path} 가 있는데 앱에 든 Studio 런타임 묶음과 다릅니다. 그 파일을 옮기거나 다른 폴더를 골라 주세요.`,
+    `프로젝트 폴더에 이미 ${path}가 있는데 앱에 포함된 Studio 런타임 번들과 다릅니다. 그 파일을 옮기거나 다른 폴더를 선택해 주세요.`,
   badProject: (detail: string) =>
     `프로젝트 설정(studio/project.json)을 읽을 수 없습니다. ${detail}`,
-  badFeatureId: '기능 ID 로 쓸 수 없는 값입니다.',
+  badFeatureId: '기능 ID로 사용할 수 없는 값입니다.',
   noFeature: '기능을 찾을 수 없습니다.',
   badFeature: (detail: string) => `기능 파일을 읽을 수 없습니다. ${detail}`,
   indexId:
-    '기능 ID "index" 는 생성 파일 목록(index.ts)과 이름이 같아 쓸 수 없습니다. 다른 ID 를 골라 주세요.',
-  ejectedId: '이 ID 의 기능은 코드로 넘겼습니다. 다른 ID 를 골라 주세요.',
+    '기능 ID "index"는 생성 파일 목록(index.ts)과 이름이 같아 사용할 수 없습니다. 다른 ID를 선택해 주세요.',
+  ejectedId: '이 ID의 기능은 코드로 넘겼습니다. 다른 ID를 선택해 주세요.',
   readOnly:
-    '이 기능은 더 새로운 Studio 로 만들어져 읽기 전용입니다. Studio 를 갱신해 주세요.',
+    '이 기능은 더 새로운 Studio로 만들어져 읽기 전용입니다. 앱을 최신 버전으로 업데이트해 주세요.',
   structureLocked:
-    '이 기능의 코드는 직접 고친 상태라 구조(트리거 종류·단계·명령 이름 …)는 바꿀 수 없습니다. 문구·방·한도 같은 내용만 바꿀 수 있습니다.',
+    '이 기능의 코드는 직접 수정한 상태라 구조(트리거 종류·단계·명령 이름 …)는 변경할 수 없습니다. 문구·방·한도 같은 내용만 변경할 수 있습니다.',
   cannotGenerate: (detail: string) =>
     `이 기능의 코드를 만들 수 없습니다. ${detail}`,
-  hasErrors: '고칠 곳이 남아 있어 코드를 만들 수 없습니다.',
+  hasErrors: '수정할 항목이 남아 있어 코드를 만들 수 없습니다.',
   ejectTargetExists: (path: string) =>
-    `${path} 가 이미 있어 코드로 넘기지 않았습니다.`,
-  notTestRoom: '시험 방으로 정한 방에만 보낼 수 있습니다.',
+    `${path}가 이미 있어 코드로 넘기지 않았습니다.`,
+  notTestRoom: '테스트 방으로 정한 방에만 보낼 수 있습니다.',
   idMismatch:
-    '기능 파일 이름과 파일 안의 ID 가 달라 바꾸지 않습니다. 파일 이름이나 ID 를 먼저 맞춰 주세요.',
+    '기능 파일 이름과 파일 안의 ID가 달라 변경하지 않습니다. 파일 이름이나 ID를 먼저 맞춰 주세요.',
   indexEdited: (path: string) =>
-    `등록 목록(${path})을 직접 고친 상태라, 생성 코드를 지우면 빌드가 깨집니다. 등록 목록을 Studio 버전으로 되돌리거나 손으로 정리한 뒤 다시 해 주세요.`,
+    `등록 목록(${path})을 직접 수정한 상태라, 생성 코드를 삭제하면 빌드가 실패합니다. 등록 목록을 Studio 버전으로 되돌리거나 직접 정리한 뒤 다시 시도해 주세요.`,
 } as const;
 
 /** after 의 모든 주소·포트가 before 에 이미 있다 (포트가 없으면 80·443) */
@@ -512,7 +512,7 @@ export class StudioService {
           unsupported: false,
           issues: [
             fileIssue(
-              `${FEATURES_DIR}/${fileName} 를 JSON 으로 읽을 수 없습니다.`
+              `${FEATURES_DIR}/${fileName}를 JSON으로 읽을 수 없습니다.`
             ),
           ],
         });
@@ -1002,7 +1002,7 @@ export class StudioService {
       disk.kind === 'file' ? new TextDecoder().decode(disk.bytes) : '';
     return {
       diff: unifiedDiff(generated.text, text, {
-        before: `Studio 가 만들 내용 (${generated.path})`,
+        before: `Studio가 만들 내용 (${generated.path})`,
         after: `디스크의 파일 (${generated.path})`,
       }),
     };

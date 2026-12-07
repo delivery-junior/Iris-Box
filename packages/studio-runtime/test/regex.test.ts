@@ -14,7 +14,7 @@ describe('testWithin', () => {
     expect(REGEX_TIME_LIMIT_MS).toBe(50);
   });
 
-  it('시간 안에 끝나지 않으면 null 이고, 그 뒤에도 계속 쓸 수 있다', () => {
+  it('시간 안에 끝나지 않으면 null이고, 그 뒤에도 계속 쓸 수 있다', () => {
     const started = performance.now();
     expect(testWithin(SLOW, SLOW_INPUT, 20)).toBeNull();
     expect(performance.now() - started).toBeLessThan(2000);

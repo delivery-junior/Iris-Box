@@ -85,7 +85,7 @@ it('selector: 두 드라이버를 함께 점검하고, 겹친 호출은 같은 �
   assert.equal(direct.probes, 2);
 });
 
-it('selector: 점검이 실패하면 기억하지 않고 다음 호출이 다시 점검한다. cacheMs 0 이면 겹친 호출만 묶는다', async () => {
+it('selector: 점검이 실패하면 기억하지 않고 다음 호출이 다시 점검한다. cacheMs 0이면 겹친 호출만 묶는다', async () => {
   let fail = true;
   const broken = {
     id: 'direct',
@@ -188,7 +188,7 @@ function answeringProcesses(
   return { processes, spawned };
 }
 
-it('createRuntimeDrivers({ processes }): 점검의 짧은 명령(docker, qemu --version, sysctl)도 ProcessHost 로 — sys.capture(spawnSync)를 부르지 않는다', async () => {
+it('createRuntimeDrivers({ processes }): 점검의 짧은 명령(docker, qemu --version, sysctl)도 ProcessHost로 — sys.capture(spawnSync)를 부르지 않는다', async () => {
   const sys = vmSys({ platform: 'darwin', arch: 'arm64' });
   const { processes, spawned } = answeringProcesses((spec) => {
     if (spec.cmd === 'docker') return { code: null };
@@ -205,13 +205,13 @@ it('createRuntimeDrivers({ processes }): 점검의 짧은 명령(docker, qemu --
   assert.deepEqual(
     sys.calls.filter((c) => c.kind === 'capture'),
     [],
-    'spawnSync 로 기다린 명령이 없다'
+    'spawnSync로 기다린 명령이 없다'
   );
   assert.ok(spawned.some((s) => s.cmd === 'sysctl'));
   assert.ok(spawned.some((s) => s.cmd === 'docker' && s.args[0] === 'info'));
 });
 
-it('direct.status: 꺼져 있으면 토큰을 읽지 않고(설정도 만들지 않고), 켜져 있으면 세 가지를 함께 묻고 토큰으로 Iris-EX 에 묻는다', async () => {
+it('direct.status: 꺼져 있으면 토큰을 읽지 않고(설정도 만들지 않고), 켜져 있으면 세 가지를 함께 묻고 토큰으로 Iris-EX에 묻는다', async () => {
   let tokenReads = 0;
   const token = async () => {
     tokenReads++;

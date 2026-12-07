@@ -57,7 +57,7 @@ describe('parseIp', () => {
     '1:2:3:4:5:6:7:8:9',
     'g::1',
     '',
-  ])('IP 가 아님: %s', (text) => {
+  ])('IP가 아님: %s', (text) => {
     expect(parseIp(text)).toBeNull();
   });
 });
@@ -247,7 +247,7 @@ describe('allowRules', () => {
 });
 
 describe('urlHost · urlPort', () => {
-  it('URL 의 호스트와 실제 포트', () => {
+  it('URL의 호스트와 실제 포트', () => {
     expect(urlHost(new URL('http://NAS.Home.Arpa./x'))).toBe('nas.home.arpa');
     expect(urlHost(new URL('http://[FD00::1]/'))).toBe('fd00::1');
     expect(urlPort(new URL('http://a/'))).toBe(80);
@@ -281,7 +281,7 @@ describe('allowsAddress — 막혀 있던 사설 주소를 여는지', () => {
       expect(allows('http://nas.home.arpa:5000/', address)).toBe(false);
   });
 
-  it('IP·범위로 적은 줄: URL 에 IP 를 직접 적었을 때만', () => {
+  it('IP·범위로 적은 줄: URL에 IP를 직접 적었을 때만', () => {
     expect(allows('http://192.168.0.77:8080/', '192.168.0.77')).toBe(true);
     expect(allows('http://[fd00::10]/', 'fd00::10')).toBe(true);
     expect(allows('https://[fd00::10]/', 'fd00:0::10')).toBe(true);
@@ -323,7 +323,7 @@ describe('isIrisHost', () => {
   });
 });
 
-describe('urlProblem 과 허용 목록 (F012)', () => {
+describe('urlProblem과 허용 목록 (F012)', () => {
   const policy = {
     rules: allowRules({
       allowedHosts: [

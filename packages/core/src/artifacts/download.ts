@@ -47,7 +47,7 @@ export function requireHttps(url: string): URL {
     return fail(`주소가 올바르지 않습니다: ${url}`, error);
   }
   if (parsed.protocol !== 'https:')
-    fail(`https 주소만 받습니다: ${parsed.protocol}//${parsed.host}`);
+    fail(`https 주소에서만 다운로드합니다: ${parsed.protocol}//${parsed.host}`);
   return parsed;
 }
 
@@ -80,9 +80,9 @@ async function get(
     });
     if (!REDIRECTS.has(response.status)) return { response, url };
     await discard(response);
-    if (hop >= maxRedirects) fail('넘겨주기(redirect)가 너무 많습니다');
+    if (hop >= maxRedirects) fail('리디렉션이 너무 많습니다');
     const location = response.headers.get('location');
-    if (!location) fail('넘겨줄 주소가 없습니다');
+    if (!location) fail('리디렉션할 주소가 없습니다');
     url = requireHttps(new URL(location, url).href);
   }
 }
@@ -110,7 +110,7 @@ async function attempt(request: DownloadRequest): Promise<void> {
     start = 0;
   } else {
     await discard(response);
-    const message = `내려받지 못했습니다 (${url.host}, HTTP ${response.status})`;
+    const message = `다운로드하지 못했습니다 (${url.host}, HTTP ${response.status})`;
     if (response.status >= 500 || response.status === 429)
       throw new Retryable(message);
     fail(message);
@@ -129,7 +129,8 @@ async function attempt(request: DownloadRequest): Promise<void> {
   try {
     for await (const chunk of response.body as AsyncIterable<Uint8Array>) {
       received += chunk.length;
-      if (received > bytes) fail(`목록의 크기(${bytes}바이트)보다 많이 옵니다`);
+      if (received > bytes)
+        fail(`목록의 크기(${bytes}바이트)보다 많은 데이터를 받았습니다`);
       // writeFile 은 짧게 쓰인 경우에도 끝까지 다시 쓴다
       await handle.writeFile(chunk);
       request.onProgress?.(received, bytes);
@@ -141,7 +142,7 @@ async function attempt(request: DownloadRequest): Promise<void> {
   } finally {
     await handle.close();
   }
-  if (received < bytes) throw new Retryable('끝까지 받지 못했습니다');
+  if (received < bytes) throw new Retryable('끝까지 다운로드하지 못했습니다');
 }
 
 export async function sha256File(path: string): Promise<string> {
@@ -157,7 +158,7 @@ export async function sha256File(path: string): Promise<string> {
 export async function download(request: DownloadRequest): Promise<void> {
   requireHttps(request.url);
   if (!SHA256.test(request.sha256))
-    fail('목록의 SHA-256 이 정해지지 않았거나 올바르지 않습니다');
+    fail('목록의 SHA-256이 정해지지 않았거나 올바르지 않습니다');
   if (!Number.isSafeInteger(request.bytes) || request.bytes <= 0)
     fail('목록의 크기가 올바르지 않습니다');
   const maxAttempts = request.maxAttempts ?? 3;
@@ -168,7 +169,7 @@ export async function download(request: DownloadRequest): Promise<void> {
         break;
       } catch (error) {
         if (request.signal?.aborted)
-          fail('내려받기를 멈췄습니다', request.signal.reason);
+          fail('다운로드를 취소했습니다', request.signal.reason);
         if (error instanceof Retryable) {
           if (n >= maxAttempts)
             fail(`${error.message} (${n}번 시도)`, error.cause);
@@ -182,7 +183,7 @@ export async function download(request: DownloadRequest): Promise<void> {
     const actual = await sha256File(request.partPath);
     if (actual !== request.sha256)
       fail(
-        `받은 파일의 SHA-256 이 목록과 다릅니다 (기대 ${request.sha256}, 받음 ${actual}). 지웠습니다`
+        `다운로드한 파일의 SHA-256이 목록과 다릅니다 (기대 ${request.sha256}, 실제 ${actual}). 파일을 삭제했습니다`
       );
   } catch (error) {
     await rm(request.partPath, { force: true });

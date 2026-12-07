@@ -34,7 +34,7 @@ const after = (args: string[], flag: string) =>
 const all = (args: string[], flag: string) =>
   args.flatMap((a: string, i: number) => (a === flag ? [args[i + 1]] : []));
 
-it('qemuArgs: Linux x86_64 는 KVM·host CPU·q35·ttyS0, 화면 없이 커널 직접 부팅', () => {
+it('qemuArgs: Linux x86_64는 KVM·host CPU·q35·ttyS0, 화면 없이 커널 직접 부팅', () => {
   const args = qemuArgs({ ...base, arch: ARCHES.x64!, host: HOSTS.linux! });
   assert.equal(after(args, '-accel'), 'kvm');
   assert.equal(after(args, '-cpu'), 'host');
@@ -53,7 +53,7 @@ it('qemuArgs: Linux x86_64 는 KVM·host CPU·q35·ttyS0, 화면 없이 커널 �
   assert.ok(args.includes('-nodefaults'));
 });
 
-it('qemuArgs: 디스크 세 개를 serial 로 구별하고, 넘기는 파일 디스크는 읽기 전용', () => {
+it('qemuArgs: 디스크 세 개를 serial로 구별하고, 넘기는 파일 디스크는 읽기 전용', () => {
   const args = qemuArgs({ ...base, arch: ARCHES.x64!, host: HOSTS.linux! });
   assert.deepEqual(all(args, '-drive'), [
     'file=/h/os.qcow2,if=none,id=os,format=qcow2,discard=unmap',
@@ -96,7 +96,7 @@ it('qemuArgs: 유닉스 소켓 채널 (Linux·macOS)', () => {
   );
 });
 
-it('qemuArgs: Windows 는 WHPX·이름 있는 CPU 모델·127.0.0.1 TCP 채널', () => {
+it('qemuArgs: Windows는 WHPX·이름 있는 CPU 모델·127.0.0.1 TCP 채널', () => {
   const args = qemuArgs({
     ...base,
     arch: ARCHES.x64!,
@@ -111,7 +111,7 @@ it('qemuArgs: Windows 는 WHPX·이름 있는 CPU 모델·127.0.0.1 TCP 채널',
   ]);
 });
 
-it('qemuArgs: Apple Silicon 은 HVF·virt 머신·ttyAMA0', () => {
+it('qemuArgs: Apple Silicon은 HVF·virt 머신·ttyAMA0', () => {
   const args = qemuArgs({ ...base, arch: ARCHES.arm64!, host: HOSTS.darwin! });
   assert.equal(after(args, '-accel'), 'hvf');
   assert.equal(after(args, '-cpu'), 'host');

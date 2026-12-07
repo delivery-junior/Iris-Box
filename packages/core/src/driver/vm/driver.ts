@@ -156,24 +156,24 @@ export const TCP_CONTROL_KEY = 'IRIS_BOX_VM_TCP_CONTROL';
 
 /** 제어 채널(Windows 의 인증 없는 TCP)에 대한 안내. 점검의 "제어 채널" 줄과 켜기 실패 글이 쓴다 */
 export const CONTROL_TEXT = {
-  risk: 'VM 을 다루는 채널(QMP·게스트 에이전트)을 이 컴퓨터의 127.0.0.1 TCP 포트로 엽니다. 인증이 없어 이 컴퓨터에서 도는 어떤 프로그램이든(다른 Windows 계정의 것 포함) VM 에 명령을 보낼 수 있습니다.',
+  risk: 'VM 제어 채널(QMP·게스트 에이전트)을 이 컴퓨터의 127.0.0.1 TCP 포트로 엽니다. 인증이 없으므로 이 컴퓨터에서 실행되는 모든 프로그램이(다른 Windows 계정의 프로그램 포함) VM에 명령을 보낼 수 있습니다.',
   allowed: {
-    cli: `(${TCP_CONTROL_KEY}=1 로 허용함)`,
+    cli: `(${TCP_CONTROL_KEY}=1로 허용함)`,
     app: '(앱의 설정에서 허용함)',
   },
   how: {
     cli: (envFile: string) =>
-      `혼자 쓰는 컴퓨터에서 이 위험을 받아들인다면 \`iris-box init --tcp-control\` 을 실행하세요 (설정 파일 ${envFile} 에 ${TCP_CONTROL_KEY}=1 을 넣습니다).`,
-    app: '혼자 쓰는 컴퓨터라면 앱의 "제어 채널" 칸(처음 설정의 점검 단계, 설정 → 실행 방식)에서 "이 PC 는 나 혼자 씁니다 — 제어 채널 켜기"를 고르세요.',
+      `혼자 사용하는 컴퓨터이고 이 위험을 감수한다면 \`iris-box init --tcp-control\`을 실행하세요 (설정 파일 ${envFile}에 ${TCP_CONTROL_KEY}=1을 추가합니다).`,
+    app: '혼자 사용하는 컴퓨터라면 앱의 "제어 채널" 항목(초기 설정의 점검 단계, 설정 → 실행 방식)에서 제어 채널을 켜세요.',
   },
   refused: {
-    cli: '이 운영체제에서는 VM 제어 채널을 인증 없는 127.0.0.1 TCP 포트로 열어야 합니다. `iris-box doctor` 의 "제어 채널" 항목을 읽고, 받아들인다면 `iris-box init --tcp-control` 을 실행하세요.',
-    app: '이 운영체제에서는 VM 제어 채널을 인증 없는 127.0.0.1 TCP 포트로 열어야 합니다. 설정 → 실행 방식의 "제어 채널" 칸을 읽고, 혼자 쓰는 컴퓨터라면 켜세요.',
+    cli: '이 운영체제에서는 VM 제어 채널을 인증 없는 127.0.0.1 TCP 포트로 열어야 합니다. `iris-box doctor`의 "제어 채널" 항목을 읽고, 감수한다면 `iris-box init --tcp-control`을 실행하세요.',
+    app: '이 운영체제에서는 VM 제어 채널을 인증 없는 127.0.0.1 TCP 포트로 열어야 합니다. 설정 → 실행 방식의 "제어 채널" 항목을 읽고, 혼자 사용하는 컴퓨터라면 켜세요.',
   },
   notRequired:
-    '이 운영체제에서는 VM 제어 채널에 유닉스 소켓을 써서 따로 허용할 것이 없습니다.',
+    '이 운영체제에서는 VM 제어 채널에 유닉스 소켓을 사용하므로 따로 허용할 것이 없습니다.',
   stopFirst:
-    'vm 방식의 안드로이드가 켜져 있는 동안에는 제어 채널을 끌 수 없습니다 (끄면 그 VM 을 다룰 수 없게 됩니다). 안드로이드를 끈 뒤 다시 하세요.',
+    'vm 방식의 안드로이드가 실행 중인 동안에는 제어 채널을 끌 수 없습니다 (끄면 그 VM을 제어할 수 없게 됩니다). 안드로이드를 중지한 뒤 다시 시도하세요.',
 } as const;
 
 /** 화면 보기 동안만 열린 adb 포트 (+ 이 설치의 키) */
@@ -324,7 +324,7 @@ export function createVmDriver(
     if (/Could not set up host forwarding rule/.test(log)) {
       const port = portOf(config, iris);
       const text = isAutoPort(config, iris.key)
-        ? `포트 ${port}(Iris-EX)를 이 컴퓨터의 다른 프로그램이 쓰고 있어 QEMU 가 바로 끝났습니다. 다시 켜면 빈 포트를 새로 고릅니다.`
+        ? `포트 ${port}(Iris-EX)를 이 컴퓨터의 다른 프로그램이 사용 중이어서 QEMU가 시작 직후 종료되었습니다. 다시 시작하면 빈 포트를 새로 선택합니다.`
         : portBusyText(iris, port, envFileOf(home), surface);
       return `${text} (로그: ${paths.log})`;
     }
@@ -332,8 +332,8 @@ export function createVmDriver(
       controls.length > 0 &&
       /Failed to bind socket|Address already in use/i.test(log)
     )
-      return `VM 제어 포트(${controls.map((c) => portOf(config, c)).join('·')})를 이 컴퓨터의 다른 프로그램이 쓰고 있어 QEMU 가 바로 끝났습니다. 그 프로그램을 끄거나, 설정 파일 ${envFileOf(home)} 에서 ${controls.map((c) => c.key).join('·')} 줄을 지우고 다시 켜면 빈 포트를 고릅니다. 로그: ${paths.log}`;
-    return `QEMU 가 바로 끝났습니다. 로그를 확인하세요: ${paths.log}`;
+      return `VM 제어 포트(${controls.map((c) => portOf(config, c)).join('·')})를 이 컴퓨터의 다른 프로그램이 사용 중이어서 QEMU가 시작 직후 종료되었습니다. 그 프로그램을 종료하거나, 설정 파일 ${envFileOf(home)}에서 ${controls.map((c) => c.key).join('·')} 줄을 삭제하고 다시 시작하면 빈 포트를 선택합니다. 로그: ${paths.log}`;
+    return `QEMU가 시작 직후 종료되었습니다. 로그를 확인하세요: ${paths.log}`;
   }
 
   const target = (
@@ -391,7 +391,7 @@ export function createVmDriver(
       socket = await sys.connect(target(config, 'agent'));
     } catch {
       fail(
-        'VM 에 붙지 못했습니다. `iris-box status` 로 켜져 있는지 확인하세요.'
+        'VM에 연결하지 못했습니다. `iris-box status`로 실행 중인지 확인하세요.'
       );
     }
     const broken = (e: Error): never =>
@@ -460,12 +460,12 @@ export function createVmDriver(
   ): Promise<boolean> {
     const pid = await runningPid(config);
     if (!pid) return false;
-    sys.out('데이터가 바뀌지 않게 VM 을 잠시 끕니다.');
+    sys.out('데이터가 바뀌지 않게 VM을 잠시 중지합니다.');
     await driver.stop(config);
     // 켜진 VM 의 디스크를 묶거나 바꾸면 깨진다. 그 QEMU 가 끝나지 않았으면 아무것도 하지 않고 멈춘다
     if (sys.isAlive(pid))
       fail(
-        `VM 을 끄지 못해 ${what}하지 않았습니다. \`iris-box down\` 으로 끈 뒤 다시 시도하세요.`
+        `VM을 중지하지 못해 ${what}하지 않았습니다. \`iris-box down\`으로 중지한 뒤 다시 시도하세요.`
       );
     return true;
   }
@@ -473,7 +473,7 @@ export function createVmDriver(
   /** 되돌릴 디스크가 qcow2 이고 다른 파일(backing file, 외부 data file)을 가리키지 않으며 깨지지 않았는가 */
   function checkRestoredDisk(tool: { path: string }, file: string): void {
     const bad = (why: string): never =>
-      fail(`백업의 데이터 디스크를 쓸 수 없습니다: ${why}`, 'input');
+      fail(`백업의 데이터 디스크를 사용할 수 없습니다: ${why}`, 'input');
     const info = sys.capture(tool.path, [
       'info',
       '--output=json',
@@ -490,16 +490,16 @@ export function createVmDriver(
     try {
       parsed = JSON.parse(info.out) as typeof parsed;
     } catch {
-      return bad('qemu-img info 의 답을 읽지 못했습니다');
+      return bad('qemu-img info의 답을 읽지 못했습니다');
     }
     // 다른 파일을 가리키는 디스크는 게스트에 이 컴퓨터의 파일을 보여 줄 수 있다. 우리 백업은 그런 디스크를 만들지 않는다
-    if (parsed.format !== 'qcow2') bad(`형식이 qcow2 가 아닙니다`);
+    if (parsed.format !== 'qcow2') bad(`형식이 qcow2가 아닙니다`);
     if (parsed['backing-filename'] !== undefined)
       bad('다른 디스크 파일(backing file)을 가리킵니다');
     if (parsed['format-specific']?.data?.['data-file'] !== undefined)
       bad('바깥 데이터 파일(data-file)을 가리킵니다');
     const check = sys.capture(tool.path, ['check', '-q', '-f', 'qcow2', file]);
-    if (!check.ok) bad(check.err || check.out || '깨진 디스크입니다');
+    if (!check.ok) bad(check.err || check.out || '손상된 디스크입니다');
   }
 
   const failedWith = (prefix: string, e: unknown): never => {
@@ -511,7 +511,7 @@ export function createVmDriver(
   function supported() {
     if (!arch || !host || !tools)
       fail(
-        `vm 드라이버는 이 환경(${sys.platform} ${sys.arch})을 아직 지원하지 않습니다.`,
+        `vm 방식은 이 환경(${sys.platform} ${sys.arch})을 아직 지원하지 않습니다.`,
         'host'
       );
     return { host, arch, tools };
@@ -524,7 +524,7 @@ export function createVmDriver(
     if (!qemu.tools)
       fail(
         qemu.problem ??
-          'QEMU 를 아직 받지 않았습니다. 먼저 `iris-box up` 으로 준비하세요.',
+          'QEMU를 아직 다운로드하지 않았습니다. 먼저 `iris-box up`으로 준비하세요.',
         'host'
       );
     return { qemu: qemu.tools, host: h, arch: a, tools: t };
@@ -551,7 +551,7 @@ export function createVmDriver(
     if (!guest.tools)
       fail(
         guest.problem ??
-          '게스트 이미지를 아직 받지 않았습니다. 먼저 `iris-box up` 으로 준비하세요.',
+          '게스트 이미지를 아직 다운로드하지 않았습니다. 먼저 `iris-box up`으로 준비하세요.',
         'host'
       );
     return { qemu: qemu.qemu, guest: guest.tools, host: h, arch: a };
@@ -570,7 +570,7 @@ export function createVmDriver(
         add(
           'fail',
           'VM',
-          `vm 드라이버는 이 환경(${sys.platform} ${sys.arch})을 아직 지원하지 않습니다.`
+          `vm 방식은 이 환경(${sys.platform} ${sys.arch})을 아직 지원하지 않습니다.`
         );
         return checks;
       }
@@ -633,14 +633,14 @@ export function createVmDriver(
         add(
           'warn',
           '검증 상태',
-          `vm 드라이버는 지금까지 Linux x86_64 + KVM 에서만 실제로 돌려 보았습니다. ${sys.platform} ${sys.arch} 는 미검증입니다 (docs/VERIFICATION.md).`
+          `vm 방식은 지금까지 Linux x86_64 + KVM에서만 실제로 실행해 보았습니다. ${sys.platform} ${sys.arch}는 미검증입니다 (docs/VERIFICATION.md).`
         );
       }
       if (arch.guest === 'x86_64') {
         add(
           'warn',
           'CPU',
-          'x86_64 에서는 카카오톡(ARM 전용)이 번역기를 거쳐 실행됩니다. 실계정으로 검증된 환경은 ARM64 쪽입니다.'
+          'x86_64에서는 카카오톡(ARM 전용)이 번역기를 거쳐 실행됩니다. 실계정으로 검증된 환경은 ARM64 쪽입니다.'
         );
       }
       return checks;
@@ -662,14 +662,14 @@ export function createVmDriver(
       const { tools: t } = supported();
       if (!config.IRIS_TOKEN)
         fail(
-          '설정에 접속 토큰(IRIS_TOKEN)이 없습니다. `iris-box init` 을 다시 실행하세요.',
+          '설정에 접속 토큰(IRIS_TOKEN)이 없습니다. `iris-box init`을 다시 실행하세요.',
           'config'
         );
       const androidImage = config.IRIS_BOX_VM_ANDROID_IMAGE;
       // 게스트는 이 값을 config 파일의 한 줄(IMAGE=…)로 읽는다. 줄바꿈·공백·따옴표가 끼어들지 못하게 이미지 참조 모양만 받는다.
       if (androidImage && !IMAGE_REF.test(androidImage))
         fail(
-          `IRIS_BOX_VM_ANDROID_IMAGE 가 이미지 이름이 아닙니다: ${JSON.stringify(androidImage)} (예: redroid/redroid:14.0.0-latest)`,
+          `IRIS_BOX_VM_ANDROID_IMAGE가 이미지 이름이 아닙니다: ${JSON.stringify(androidImage)} (예: redroid/redroid:14.0.0-latest)`,
           'config'
         );
       // 받는 것은 설정을 다 확인한 뒤에 한다 (설정이 틀렸으면 수십 MB 를 받기 전에 멈춘다)
@@ -797,7 +797,7 @@ export function createVmDriver(
         return true;
       }
       return fail(
-        `3분 가까이 기다렸지만 게스트가 응답하지 않았습니다 (마지막 오류: ${last}). 콘솔 로그: ${paths.console}`
+        `약 3분 동안 기다렸지만 게스트가 응답하지 않았습니다 (마지막 오류: ${last}). 콘솔 로그: ${paths.console}`
       );
     },
 
@@ -923,7 +923,7 @@ export function createVmDriver(
       // 시험(e2e)에서는 절대 관리자 권한 창을 띄우지 않는다
       if (sys.env.IRIS_BOX_NO_ELEVATE === '1')
         fail(
-          '이 실행에서는 관리자 권한 창을 띄우지 않습니다 (IRIS_BOX_NO_ELEVATE=1).',
+          '이 실행에서는 관리자 권한 창을 표시하지 않습니다 (IRIS_BOX_NO_ELEVATE=1).',
           'host'
         );
       const status = await accelStatus(config);
@@ -1001,7 +1001,7 @@ export function createVmDriver(
       if (existsSync(out)) fail(`이미 있는 파일입니다: ${out}`, 'input');
       if (!existsSync(paths.data))
         fail(
-          '백업할 데이터 디스크(data.qcow2)가 없습니다. `iris-box up` 으로 한 번 켠 뒤에 백업하세요.'
+          '백업할 데이터 디스크(data.qcow2)가 없습니다. `iris-box up`으로 한 번 시작한 뒤에 백업하세요.'
         );
       const { img, arch: archSpec } = await requireTools(config);
       const wasRunning = await stopFor(config, '백업');
@@ -1044,10 +1044,10 @@ export function createVmDriver(
       yes: boolean
     ): Promise<void> {
       if (!file || !existsSync(file))
-        fail('되돌릴 백업 파일을 지정하세요.', 'input');
+        fail('복원할 백업 파일을 지정하세요.', 'input');
       if (!yes)
         fail(
-          '지금 있는 안드로이드 데이터(로그인 포함)를 모두 지우고 백업으로 바꿉니다. 계속하려면 --yes 를 붙이세요.',
+          '현재 안드로이드 데이터(로그인 포함)를 모두 삭제하고 백업으로 교체합니다. 계속하려면 --yes를 붙이세요.',
           'input'
         );
       const { img, arch: archSpec } = await requireTools(config);
@@ -1059,10 +1059,10 @@ export function createVmDriver(
       );
       if (problems.length > 0)
         fail(
-          `이 백업은 지금 환경과 맞지 않아 되돌리지 않습니다 — ${problems.join('; ')}. 데이터는 그대로입니다.`,
+          `이 백업은 현재 환경과 맞지 않아 복원하지 않습니다: ${problems.join('; ')}. 데이터는 그대로입니다.`,
           'input'
         );
-      const wasRunning = await stopFor(config, '되돌리기를 ');
+      const wasRunning = await stopFor(config, '복원');
       mkdirSync(dir, { recursive: true, mode: 0o700 });
       const incoming = `${paths.data}.restore`;
       rmSync(incoming, { force: true });
@@ -1076,7 +1076,7 @@ export function createVmDriver(
         rmSync(incoming, { force: true });
         // 바꾸지 않았으므로 켜져 있던 VM 은 그대로 다시 켠다
         if (wasRunning) await driver.up(config);
-        failedWith('되돌리지 못했습니다 (데이터는 그대로입니다)', e);
+        failedWith('복원하지 못했습니다 (데이터는 그대로입니다)', e);
       }
       await driver.up(config);
     },
@@ -1088,7 +1088,7 @@ export function createVmDriver(
      */
     async openAdb(config: Readonly<EnvValues>): Promise<VmAdbForward> {
       if (!(await runningPid(config)))
-        fail('VM 이 꺼져 있습니다. `iris-box up` 으로 켜세요.');
+        fail('VM이 중지되어 있습니다. `iris-box up`으로 시작하세요.');
       const key = ensureAdbKey(home);
       const id = sessionId();
       const port = await freePort();
@@ -1099,7 +1099,7 @@ export function createVmDriver(
           (await withQmp(config, (qmp) =>
             qmp.call('human-monitor-command', { 'command-line': line })
           ).catch((e: Error) =>
-            fail(`VM 에 adb 포트를 열지 못했습니다: ${e.message}`)
+            fail(`VM에 adb 포트를 열지 못했습니다: ${e.message}`)
           )) ?? ''
         ).trim();
       // adbd 끄기는 실패해도 넘어간다 (VM·안드로이드가 이미 꺼졌으면 adbd 도 없다)
@@ -1115,7 +1115,7 @@ export function createVmDriver(
       if (!on.ok) {
         await adbdOff();
         fail(
-          `안드로이드의 adb 를 켜지 못했습니다${on.err ? `: ${on.err.split('\n')[0]}` : '.'}`
+          `안드로이드의 adb를 활성화하지 못했습니다${on.err ? `: ${on.err.split('\n')[0]}` : '.'}`
         );
       }
       try {
@@ -1126,7 +1126,7 @@ export function createVmDriver(
         const added = await monitor(
           `hostfwd_add ${NETDEV_ID} ${rule}-:${GUEST_ADB_PORT}`
         );
-        if (added) fail(`VM 에 adb 포트를 열지 못했습니다: ${added}`);
+        if (added) fail(`VM에 adb 포트를 열지 못했습니다: ${added}`);
       } catch (error) {
         await adbdOff();
         throw error;
@@ -1147,7 +1147,7 @@ export function createVmDriver(
             }
             // not found: 그 사이 다른 화면 보기가 이 전달을 남은 것으로 보고 이미 뺐다
             if (!/removed|not found/.test(removed))
-              fail(`VM 의 adb 포트를 닫지 못했습니다: ${removed}`);
+              fail(`VM의 adb 포트를 닫지 못했습니다: ${removed}`);
           })()),
       };
     },

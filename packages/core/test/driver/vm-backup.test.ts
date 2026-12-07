@@ -117,13 +117,13 @@ it('backupMeta · backupMismatches: CPU 구조 · 안드로이드 이미지 · �
     device: { ...DEVICE_PROFILE, width: 1080 },
   };
   assert.deepEqual(backupMismatches(other, 'x86_64', IMAGE), [
-    'CPU 구조가 다릅니다 (백업 aarch64, 지금 x86_64)',
-    `안드로이드 이미지가 다릅니다 (백업 other, 지금 ${IMAGE})`,
-    `기기 속성이 다릅니다 (백업 ${JSON.stringify(other.device)}, 지금 ${JSON.stringify(DEVICE_PROFILE)})`,
+    'CPU 구조가 다릅니다 (백업 aarch64, 현재 x86_64)',
+    `안드로이드 이미지가 다릅니다 (백업 other, 현재 ${IMAGE})`,
+    `기기 속성이 다릅니다 (백업 ${JSON.stringify(other.device)}, 현재 ${JSON.stringify(DEVICE_PROFILE)})`,
   ]);
 });
 
-it('tarEntry: 8 GiB 를 넘는 크기는 pax 머리(size=)를 앞에 붙인다', () => {
+it('tarEntry: 8 GiB를 넘는 크기는 pax 머리(size=)를 앞에 붙인다', () => {
   assert.equal(tarEntry('data.qcow2', 10).length, 1);
   const big = 2 ** 34;
   const [pax, record, pad, ustar] = tarEntry('data.qcow2', big) as Buffer[];
@@ -135,7 +135,7 @@ it('tarEntry: 8 GiB 를 넘는 크기는 pax 머리(size=)를 앞에 붙인다',
   assert.equal(ustar!.subarray(124, 135).toString(), '00000000000');
 });
 
-it('writeBackup · readBackup · extractData: 메타데이터와 디스크를 tar 하나로, 다시 꺼내면 SHA-256 이 같다', async () => {
+it('writeBackup · readBackup · extractData: 메타데이터와 디스크를 tar 하나로, 다시 꺼내면 SHA-256이 같다', async () => {
   const { sys } = setup();
   const disk = join(sys.base, 'disk');
   const body = Buffer.alloc(1300, 7);
@@ -175,7 +175,7 @@ it('writeBackup · readBackup · extractData: 메타데이터와 디스크를 ta
       { ...contents, meta: { ...meta, data: { ...meta.data, sha256: 'x' } } },
       join(sys.base, 'bad')
     ),
-    isCli(/SHA-256 이 메타데이터와 다릅니다/)
+    isCli(/SHA-256이 메타데이터와 다릅니다/)
   );
 });
 
@@ -231,38 +231,38 @@ it('readBackup: pax 머리의 크기를 쓰고, 우리 백업이 아닌 파일�
       (e) =>
         e instanceof IrisBoxError &&
         e.code === 'input' &&
-        /^이 파일은 Iris-Box vm 드라이버의 백업이 아닙니다: /.test(e.message) &&
+        /^이 파일은 Iris-Box vm 방식의 백업이 아닙니다: /.test(e.message) &&
         why.test(e.message)
     );
   };
   rejects('empty', [], /데이터 디스크가 없습니다/);
-  rejects('short', Buffer.alloc(100), /중간에 끝납니다/);
+  rejects('short', Buffer.alloc(100), /중간에 잘렸습니다/);
   const broken = archive(file('iris-box-backup.json', json));
   broken[0] = 0x41;
-  rejects('sum', broken, /tar 머리가 깨졌습니다/);
+  rejects('sum', broken, /tar 헤더가 손상되었습니다/);
   const notUstar = archive(file('iris-box-backup.json', json));
   notUstar.write('gnu  ', 257);
   notUstar.fill(' ', 148, 156);
   let sum = 0;
   for (const b of notUstar.subarray(0, 512)) sum += b;
   notUstar.write(sum.toString(8).padStart(6, '0') + '\0 ', 148);
-  rejects('ustar', notUstar, /tar 머리가 깨졌습니다/);
+  rejects('ustar', notUstar, /tar 헤더가 손상되었습니다/);
   const noSize = archive(file('iris-box-backup.json', json));
   noSize.fill(0, 124, 136);
   noSize.fill(' ', 148, 156);
   let sum2 = 0;
   for (const b of noSize.subarray(0, 512)) sum2 += b;
   noSize.write(sum2.toString(8).padStart(6, '0') + '\0 ', 148);
-  rejects('size', noSize, /tar 머리가 깨졌습니다/);
-  rejects('dir', file('iris-box-backup.json', json, '5'), /모르는 항목/);
-  rejects('order', file('data.qcow2', body), /모르는 항목: data\.qcow2/);
+  rejects('size', noSize, /tar 헤더가 손상되었습니다/);
+  rejects('dir', file('iris-box-backup.json', json, '5'), /알 수 없는 항목/);
+  rejects('order', file('data.qcow2', body), /알 수 없는 항목: data\.qcow2/);
   rejects(
     'twice',
     [
       ...file('iris-box-backup.json', json),
       ...file('iris-box-backup.json', json),
     ],
-    /모르는 항목: iris-box-backup\.json/
+    /알 수 없는 항목: iris-box-backup\.json/
   );
   rejects(
     'bigmeta',
@@ -272,7 +272,7 @@ it('readBackup: pax 머리의 크기를 쓰고, 우리 백업이 아닌 파일�
   rejects(
     'bigpax',
     file('PaxHeaders/x', Buffer.alloc(70_000, 32), 'x'),
-    /pax 머리가 너무 큽니다/
+    /pax 헤더가 너무 큽니다/
   );
   rejects(
     'empty-data',
@@ -292,7 +292,7 @@ it('readBackup: pax 머리의 크기를 쓰고, 우리 백업이 아닌 파일�
     ...file('iris-box-backup.json', json),
     ...(tarEntry('data.qcow2', 4096) as Buffer[]),
   ]);
-  rejects('truncated', truncated, /중간에 끝납니다/);
+  rejects('truncated', truncated, /중간에 잘렸습니다/);
   for (const [name, bad] of [
     ['format', { ...meta, format: 'x' }],
     ['version', { ...meta, version: 2 }],
@@ -306,11 +306,11 @@ it('readBackup: pax 머리의 크기를 쓰고, 우리 백업이 아닌 파일�
         ...file('iris-box-backup.json', Buffer.from(JSON.stringify(bad))),
         ...file('data.qcow2', body),
       ],
-      /이 판의 형식과 다릅니다/
+      /이 버전의 형식과 다릅니다/
     );
 });
 
-it('backup: 꺼진 VM 의 데이터 디스크를 변환해 메타데이터와 함께 묶는다 (600, 임시 파일은 남지 않음)', async () => {
+it('backup: 꺼진 VM의 데이터 디스크를 변환해 메타데이터와 함께 묶는다 (600, 임시 파일은 남지 않음)', async () => {
   let copyMode = 0;
   const { sys, v } = setup({
     img: (args) => {
@@ -369,7 +369,7 @@ it('backup: 켜져 있으면 정상 종료한 뒤 묶고 다시 켠다', async (
     alive: (_p, n) => n !== 2 && n !== 3,
   });
   await v.backup({ IRIS_TOKEN: 't' }, join(sys.base, 'b.tar'));
-  assert.equal(sys.lines.out[0], '데이터가 바뀌지 않게 VM 을 잠시 끕니다.');
+  assert.equal(sys.lines.out[0], '데이터가 바뀌지 않게 VM을 잠시 중지합니다.');
   assert.equal(sys.calls.filter((c) => c.kind === 'spawn').length, 1);
   assert.ok(readBackup(join(sys.base, 'b.tar')));
 });
@@ -396,7 +396,7 @@ it('backup: 묶지 않고 멈추는 경우 — 이름 없음, 이미 있음, 디
   const stuck = setup({ running: true });
   await assert.rejects(
     stuck.v.backup({}, join(stuck.sys.base, 'b.tar')),
-    isCli(/VM 을 끄지 못해 백업하지 않았습니다/)
+    isCli(/VM을 중지하지 못해 백업하지 않았습니다/)
   );
   assert.equal(existsSync(join(stuck.sys.base, 'b.tar')), false);
 
@@ -438,7 +438,7 @@ it('backup: 묶지 않고 멈추는 경우 — 이름 없음, 이미 있음, 디
   );
 });
 
-it('backup: 메타데이터의 이미지는 이 디스크로 마지막에 켠 것 (prepare 가 적어 둔 값), 없으면 지금 설정', async () => {
+it('backup: 메타데이터의 이미지는 이 디스크로 마지막에 켠 것 (prepare가 적어 둔 값), 없으면 지금 설정', async () => {
   const { sys, v } = setup();
   writeFileSync(join(sys.vmDir, 'android-image'), 'redroid/redroid:13.0.0');
   const out = await v.backup(
@@ -483,16 +483,16 @@ async function makeBackup(
   return file;
 }
 
-it('restore: --yes 가 있어야 하고, 맞는 백업이면 데이터 디스크를 바꾸고 켠다', async () => {
+it('restore: --yes가 있어야 하고, 맞는 백업이면 데이터 디스크를 바꾸고 켠다', async () => {
   const { sys, v } = setup();
   const file = await makeBackup(sys, 'b.tar');
   await assert.rejects(
     v.restore({}, undefined, true),
-    isCli(/되돌릴 백업 파일을 지정하세요/)
+    isCli(/복원할 백업 파일을 지정하세요/)
   );
   await assert.rejects(
     v.restore({}, join(sys.base, 'none.tar'), true),
-    isCli(/되돌릴 백업 파일을 지정하세요/)
+    isCli(/복원할 백업 파일을 지정하세요/)
   );
   await assert.rejects(
     v.restore({}, file, false),
@@ -534,7 +534,7 @@ it('restore: --yes 가 있어야 하고, 맞는 백업이면 데이터 디스크
   assert.equal(sys.calls.filter((c) => c.kind === 'spawn').length, 1);
   assert.deepEqual(sys.lines.out, [
     '백업에서 데이터 디스크를 꺼내는 중입니다.',
-    'Iris-EX 포트로 127.0.0.1:41000 를 골랐습니다.',
+    'Iris-EX 포트로 127.0.0.1:41000를 선택했습니다.',
   ]);
 });
 
@@ -549,7 +549,10 @@ it('restore: 켜져 있으면 끄고 바꾼다, 끄지 못하면 바꾸지 않�
     readFileSync(join(on.sys.vmDir, 'data.qcow2'), 'utf8'),
     'BACKED-UP'
   );
-  assert.equal(on.sys.lines.out[0], '데이터가 바뀌지 않게 VM 을 잠시 끕니다.');
+  assert.equal(
+    on.sys.lines.out[0],
+    '데이터가 바뀌지 않게 VM을 잠시 중지합니다.'
+  );
 
   // 꺼낸 디스크가 깨졌으면 바꾸지 않고 켜져 있던 VM 을 다시 켠다
   const broken = setup({
@@ -576,7 +579,7 @@ it('restore: 켜져 있으면 끄고 바꾼다, 끄지 못하면 바꾸지 않�
   const stuck = setup({ running: true });
   await assert.rejects(
     stuck.v.restore({}, await makeBackup(stuck.sys, 'b.tar'), true),
-    isCli(/VM 을 끄지 못해 되돌리기를 하지 않았습니다/)
+    isCli(/VM을 중지하지 못해 복원하지 않았습니다/)
   );
   assert.equal(
     readFileSync(join(stuck.sys.vmDir, 'data.qcow2'), 'utf8'),
@@ -596,7 +599,7 @@ it('restore: 맞지 않는 백업은 아무것도 바꾸지 않고 거절한다 
       e instanceof IrisBoxError &&
       e.code === 'input' &&
       e.message ===
-        '이 백업은 지금 환경과 맞지 않아 되돌리지 않습니다 — CPU 구조가 다릅니다 (백업 aarch64, 지금 x86_64). 데이터는 그대로입니다.'
+        '이 백업은 현재 환경과 맞지 않아 복원하지 않습니다: CPU 구조가 다릅니다 (백업 aarch64, 현재 x86_64). 데이터는 그대로입니다.'
   );
   // 설정으로 다른 이미지를 고르면 같은 백업도 거절한다
   const ok1 = await makeBackup(sys, 'ok.tar');
@@ -624,19 +627,19 @@ it('restore: 꺼낸 디스크가 올바르지 않으면 바꾸지 않는다 (SHA
   const cases: [QemuImg, RegExp][] = [
     [
       (a) => (a[0] === 'info' ? bad('Could not open') : null),
-      /쓸 수 없습니다: Could not open/,
+      /사용할 수 없습니다: Could not open/,
     ],
     [
       (a) => (a[0] === 'info' ? bad('', 'out only') : null),
-      /쓸 수 없습니다: out only/,
+      /사용할 수 없습니다: out only/,
     ],
     [
       (a) => (a[0] === 'info' ? ok('not json') : null),
-      /qemu-img info 의 답을 읽지 못했습니다/,
+      /qemu-img info의 답을 읽지 못했습니다/,
     ],
     [
       (a) => (a[0] === 'info' ? ok('{"format":"raw"}') : null),
-      /형식이 qcow2 가 아닙니다/,
+      /형식이 qcow2가 아닙니다/,
     ],
     [
       (a) =>
@@ -659,7 +662,7 @@ it('restore: 꺼낸 디스크가 올바르지 않으면 바꾸지 않는다 (SHA
       /2 errors were found/,
     ],
     [(a) => (a[0] === 'check' ? bad('', 'leaks') : null), /leaks/],
-    [(a) => (a[0] === 'check' ? bad() : null), /깨진 디스크입니다/],
+    [(a) => (a[0] === 'check' ? bad() : null), /손상된 디스크입니다/],
   ];
   for (const [img, why] of cases) {
     const { sys, v } = setup({ img });
@@ -683,7 +686,7 @@ it('restore: 꺼낸 디스크가 올바르지 않으면 바꾸지 않는다 (SHA
   }));
   await assert.rejects(
     v.restore({}, file, true),
-    isCli(/SHA-256 이 메타데이터와 다릅니다/)
+    isCli(/SHA-256이 메타데이터와 다릅니다/)
   );
   assert.equal(
     readFileSync(join(sys.vmDir, 'data.qcow2'), 'utf8'),
@@ -699,7 +702,7 @@ it('restore: 꺼낸 디스크가 올바르지 않으면 바꾸지 않는다 (SHA
   });
   await assert.rejects(
     thrown.v.restore({}, await makeBackup(thrown.sys, 'b.tar'), true),
-    isCli(/^되돌리지 못했습니다 \(데이터는 그대로입니다\): spawn EAGAIN$/)
+    isCli(/^복원하지 못했습니다 \(데이터는 그대로입니다\): spawn EAGAIN$/)
   );
   assert.equal(
     readFileSync(join(thrown.sys.vmDir, 'data.qcow2'), 'utf8'),
@@ -707,7 +710,7 @@ it('restore: 꺼낸 디스크가 올바르지 않으면 바꾸지 않는다 (SHA
   );
 });
 
-it('RuntimeDriver(vm): backup · restore 는 진행을 알리고 같은 일을 한다 (restore 는 화면이 확인한 뒤라 --yes)', async () => {
+it('RuntimeDriver(vm): backup · restore는 진행을 알리고 같은 일을 한다 (restore는 화면이 확인한 뒤라 --yes)', async () => {
   const { sys } = setup();
   const r = createVmRuntime(sys, sys.home, {
     ports: fakePorts(),
@@ -729,7 +732,7 @@ it('RuntimeDriver(vm): backup · restore 는 진행을 알리고 같은 일을 �
   );
 });
 
-it('backup · restore: QEMU 가 아직 없으면 받지 않고 멈춘다', async () => {
+it('backup · restore: QEMU가 아직 없으면 받지 않고 멈춘다', async () => {
   const sys = vmSys({
     agent: execAgent(() => ({ out: 'running' })),
     // qemu-img 도 qemu-system 도 없는 컴퓨터 (묶음은 아직 받지 않았다)

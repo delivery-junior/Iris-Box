@@ -95,7 +95,7 @@ describe('nodeFiles', () => {
     expect(() => files.read(join(root, 'plain', 'under'))).toThrow(/ENOTDIR/);
   });
 
-  it('root 가 파일 시스템의 뿌리여도 그 안의 경로를 받는다', () => {
+  it('root가 파일 시스템의 뿌리여도 그 안의 경로를 받는다', () => {
     const files = nodeFiles(parse(dir).root);
     expect(files.read(join(dir, 'none.json'))).toBeUndefined();
   });

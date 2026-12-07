@@ -32,7 +32,7 @@ const input: SandboxInput = {
 };
 
 describe('샌드박스', () => {
-  it('처음에는 빌드하고, 프로젝트의 런타임으로 startSandbox 를 부르는 프로세스를 띄운다 (Iris 주소·토큰 없이)', async () => {
+  it('처음에는 빌드하고, 프로젝트의 런타임으로 startSandbox를 부르는 프로세스를 띄운다 (Iris 주소·토큰 없이)', async () => {
     const h = setup();
     const result = await h.manager.sandbox(PROJECT_ID, input);
     expect(result).toEqual({
@@ -172,7 +172,7 @@ describe('샌드박스', () => {
     ]);
   });
 
-  it('ready 전에 끝나면 마지막 줄과 함께 실패. 제시간에 ready 가 없으면 멈추고 실패', async () => {
+  it('ready 전에 끝나면 마지막 줄과 함께 실패. 제시간에 ready가 없으면 멈추고 실패', async () => {
     const h = setup({ pilot: { sandboxReady: false } });
     const waiting = h.manager.sandbox(PROJECT_ID, input);
     await until(() => h.kindOf(h.host.last) === 'sandbox');
@@ -225,7 +225,7 @@ describe('샌드박스', () => {
     ]);
   });
 
-  it('모르는 id 의 답과 모르는 메시지는 버리고, 실행 기록·로그는 봇과 같이 받는다', async () => {
+  it('알 수 없는 id의 답과 알 수 없는 메시지는 버리고, 실행 기록·로그는 봇과 같이 받는다', async () => {
     const h = setup({ pilot: { sandboxAnswer: null } });
     const waiting = h.manager.sandbox(PROJECT_ID, input);
     await until(() => h.host.last.sent.length === 1);
@@ -267,7 +267,7 @@ describe('샌드박스', () => {
     expect(await h.manager.reload(PROJECT_ID, 'rooms')).toBe(false);
   });
 
-  it('모르는 프로젝트는 input', async () => {
+  it('알 수 없는 프로젝트는 input', async () => {
     const h = setup();
     await expect(h.manager.sandbox('nope', input)).rejects.toMatchObject({
       code: 'input',
@@ -333,7 +333,7 @@ describe('샌드박스의 빌드는 봇의 상태를 건드리지 않는다', ()
 });
 
 describe('검토 반영 (#55)', () => {
-  it('보내는 순간 IPC 가 닫혀 있으면 기다리지 않고 바로 실패한다', async () => {
+  it('보내는 순간 IPC가 닫혀 있으면 기다리지 않고 바로 실패한다', async () => {
     const h = setup();
     await h.manager.sandbox(PROJECT_ID, input);
     h.host.last.sendThrows = true;

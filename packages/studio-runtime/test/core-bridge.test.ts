@@ -10,7 +10,7 @@ import { fakeEngine, fakeValidator } from './fakes.ts';
 import { hello, project, rooms } from '../../studio-core/test/fixtures.ts';
 
 describe('studio-core 와의 연결 (인터페이스만 안다)', () => {
-  it('createTemplateEngine({ timeZone }) 으로 시간대마다 엔진을 만든다', () => {
+  it('createTemplateEngine({ timeZone })으로 시간대마다 엔진을 만든다', () => {
     const seen: unknown[] = [];
     const factory = engineFactoryFrom({
       createTemplateEngine: (options: { timeZone: string }) => {
@@ -24,7 +24,7 @@ describe('studio-core 와의 연결 (인터페이스만 안다)', () => {
     expect(seen).toEqual([{ timeZone: 'Asia/Seoul' }]);
   });
 
-  it('createValidator() 로 검증기를 만든다', () => {
+  it('createValidator()로 검증기를 만든다', () => {
     const validator = fakeValidator();
     expect(validatorFrom({ createValidator: () => validator })).toBe(validator);
   });

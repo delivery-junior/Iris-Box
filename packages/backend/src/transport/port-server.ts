@@ -127,11 +127,11 @@ export class PortServer extends Server implements CustomTransportStrategy {
 
   // Server 의 추상 메서드. 이 전송에는 바깥으로 내보낼 연결 객체도 상태 이벤트도 없다.
   on(): never {
-    throw new Error('PortServer 는 이벤트를 내지 않습니다');
+    throw new Error('PortServer는 이벤트를 내지 않습니다');
   }
 
   unwrap<T>(): T {
-    throw new Error('PortServer 에는 꺼낼 연결 객체가 없습니다');
+    throw new Error('PortServer에는 꺼낼 연결 객체가 없습니다');
   }
 
   private detach(port: BackendPort): void {

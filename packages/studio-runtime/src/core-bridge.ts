@@ -11,7 +11,7 @@ type Module = Readonly<Record<string, unknown>>;
 
 export const BRIDGE_MESSAGES = {
   missing: (what: string) =>
-    `${what}을(를) 찾지 못했습니다. @iris-box/studio-core 가 이 런타임과 맞는 버전인지 확인해 주세요.`,
+    `${what}을(를) 찾지 못했습니다. @iris-box/studio-core가 이 런타임과 맞는 버전인지 확인해 주세요.`,
 } as const;
 
 function factory(module: Module, name: string, what: string): unknown {

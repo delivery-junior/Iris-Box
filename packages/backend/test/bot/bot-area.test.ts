@@ -102,10 +102,10 @@ async function waitFor(area: AreaClient, state: BotStatus['state']) {
     if ((await stateOf(area)) === state) return;
     await new Promise((resolve) => setTimeout(resolve, 10));
   }
-  throw new Error(`${state} 가 되지 않았습니다 (지금 ${await stateOf(area)})`);
+  throw new Error(`${state}가 되지 않았습니다 (현재 ${await stateOf(area)})`);
 }
 
-describe('bot 영역 (node 로 만든 가짜 봇)', () => {
+describe('bot 영역 (node로 만든 가짜 봇)', () => {
   it('설치 → 빌드 → 실행 → running, 로그의 토큰은 가려지고, 정지는 shutdown 메시지로 깔끔하게', async () => {
     const dir = project();
     const area = await start(dir);
@@ -160,7 +160,7 @@ describe('bot 영역 (node 로 만든 가짜 봇)', () => {
     expect(traces.got).toEqual([]);
   }, 30_000);
 
-  it('스스로 죽으면 crashed 로 두고 다시 띄우지 않는다', async () => {
+  it('스스로 죽으면 crashed로 두고 다시 띄우지 않는다', async () => {
     const dir = project({ installed: true });
     const area = await start(dir, {
       baseEnv: { PATH: process.env.PATH, FAKE_BOT_CRASH: '1' },
@@ -223,7 +223,7 @@ describe('bot 영역 (node 로 만든 가짜 봇)', () => {
     );
   }, 30_000);
 
-  it('모르는 프로젝트는 input 오류', async () => {
+  it('알 수 없는 프로젝트는 input 오류', async () => {
     const area = await start(project());
     expect(await area.call('bot.start', { projectId: 'nope' })).toMatchObject({
       ok: false,
@@ -231,7 +231,7 @@ describe('bot 영역 (node 로 만든 가짜 봇)', () => {
     });
   });
 
-  it('샌드박스: 프로젝트의 런타임으로 띄우고, Iris 주소·토큰을 주지 않으므로 가짜 Iris 의 /reply 가 0건', async () => {
+  it('샌드박스: 프로젝트의 런타임으로 띄우고, Iris 주소·토큰을 주지 않으므로 가짜 Iris의 /reply가 0건', async () => {
     const iris = await startFakeIris();
     cleanups.push(() => iris.close());
     const dir = project({ installed: true });

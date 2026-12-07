@@ -146,7 +146,7 @@ export class Handle implements FeatureHandle {
     const content = this.contentFor(vars);
     const feature = content?.features.get(this.id);
     if (!content || !feature) {
-      throw new Error(`기능 ${this.id} 를 불러오지 못했습니다`);
+      throw new Error(`기능 ${this.id}를 불러오지 못했습니다`);
     }
     return { content, feature };
   }
@@ -159,7 +159,7 @@ export class Handle implements FeatureHandle {
     const node = resolve(feature, pointer) as { type?: unknown } | undefined;
     if (node?.type !== type) {
       throw new Error(
-        `기능 ${this.id} 의 ${pointer} 는 ${type} 단계가 아닙니다. 코드를 다시 만들고 봇을 다시 시작해 주세요`
+        `기능 ${this.id}의 ${pointer}는 ${type} 단계가 아닙니다. 코드를 다시 만들고 봇을 다시 시작해 주세요`
       );
     }
     return node as T;
@@ -237,7 +237,7 @@ export class Handle implements FeatureHandle {
                 if (compiled === null) {
                   this.shared.log(
                     'warn',
-                    `기능 ${this.id}: 정규식 ${pattern} 을 쓸 수 없어 건너뜁니다`
+                    `기능 ${this.id}: 정규식 ${pattern}을 쓸 수 없어 건너뜁니다`
                   );
                 }
                 this.regexes.set(key, compiled);
@@ -253,7 +253,7 @@ export class Handle implements FeatureHandle {
                 // 받은 글은 로그에 남기지 않는다
                 this.shared.log(
                   'warn',
-                  `기능 ${this.id}: 정규식 ${pattern} 이 메시지 하나의 정규식 시간(${String(REGEX_TIME_LIMIT_MS)}ms) 안에 끝나지 않아 맞지 않는 것으로 봅니다`
+                  `기능 ${this.id}: 정규식 ${pattern}이 메시지 하나의 정규식 시간(${String(REGEX_TIME_LIMIT_MS)}ms) 안에 끝나지 않아 일치하지 않는 것으로 처리합니다`
                 );
                 return false;
               }
@@ -343,7 +343,7 @@ export class Handle implements FeatureHandle {
           ? (role.allowNonOpenChat ?? true)
           : (role.allow as string[]).includes(type);
       if (!ok) {
-        this.trace('guard:role', 'block', `${type} 은 쓸 수 없습니다`);
+        this.trace('guard:role', 'block', `${type}은 사용할 수 없습니다`);
         await this.deny(context, role.onDenied, {});
         return false;
       }
@@ -378,7 +378,7 @@ export class Handle implements FeatureHandle {
         this.trace(
           'guard:throttle',
           'block',
-          `한도 ${hits.length}/${throttle.max} — ${seconds}초 뒤`
+          `한도 ${hits.length}/${throttle.max} · ${seconds}초 후`
         );
         await this.deny(context, throttle.onLimited, { seconds });
         return false;
@@ -474,7 +474,7 @@ export class Handle implements FeatureHandle {
         this.trace(
           this.at(pointer, 'reply'),
           'error',
-          '이미지 주소는 https 로 시작해야 합니다'
+          '이미지 주소는 https로 시작해야 합니다'
         );
         return;
       }
@@ -616,7 +616,9 @@ export class Handle implements FeatureHandle {
     const saved = store.data.cards[roomId];
     const failures = saved?.day === today ? saved.failures : 0;
     if (failures >= 2) {
-      return fallback('오늘 이 방에서 카드가 연속으로 실패해 글로 보냅니다');
+      return fallback(
+        '오늘 이 방에서 카드가 연속으로 실패해 텍스트로 보냅니다'
+      );
     }
     const sender = this.shared.cards();
     if (typeof sender === 'string') return fallback(sender);
@@ -627,7 +629,7 @@ export class Handle implements FeatureHandle {
       await store.save();
       this.shared.log(
         'warn',
-        `카드를 보내지 못해 글로 대신 보냈습니다 (${this.id}, ${roomId}): ${(error as Error).message}`
+        `카드를 보내지 못해 텍스트로 대신 보냈습니다 (${this.id}, ${roomId}): ${(error as Error).message}`
       );
       return fallback('카드를 보내지 못했습니다');
     }
@@ -650,7 +652,7 @@ export class Handle implements FeatureHandle {
       throw new Error('주소를 읽을 수 없습니다');
     }
     if (url.protocol !== 'https:' && url.protocol !== 'http:') {
-      throw new Error('http 나 https 주소만 쓸 수 있습니다');
+      throw new Error('http나 https 주소만 사용할 수 있습니다');
     }
     const irisHost = this.shared.irisHost();
     if (irisHost !== null && url.hostname === irisHost) {
@@ -665,7 +667,7 @@ export class Handle implements FeatureHandle {
       else {
         const secret = this.shared.secret(value.secret);
         if (secret === undefined) {
-          throw new Error(`비밀값 ${value.secret} 이 설정되어 있지 않습니다`);
+          throw new Error(`비밀값 ${value.secret}이 설정되어 있지 않습니다`);
         }
         headers[name] = secret;
       }
@@ -688,9 +690,9 @@ export class Handle implements FeatureHandle {
       }
       if (run.http.mode === 'fake') {
         if (!(pointer in run.http.responses)) {
-          throw new Error('가짜 응답이 없습니다');
+          throw new Error('모의 응답이 없습니다');
         }
-        this.trace(at, 'ran', '가짜 응답');
+        this.trace(at, 'ran', '모의 응답');
         return run.http.responses[pointer];
       }
     }
@@ -716,13 +718,13 @@ export class Handle implements FeatureHandle {
       addressCheck(url, policy)
     );
     if (response.status < 200 || response.status >= 300) {
-      throw new Error(`응답 코드가 ${response.status} 입니다`);
+      throw new Error(`응답 코드가 ${response.status}입니다`);
     }
     let parsed: unknown;
     try {
       parsed = JSON.parse(response.body);
     } catch {
-      throw new Error('응답이 JSON 이 아닙니다');
+      throw new Error('응답이 JSON이 아닙니다');
     }
     this.trace(at, 'ran', undefined, this.shared.env.now() - started);
     return parsed;
@@ -746,7 +748,7 @@ export class Handle implements FeatureHandle {
     this.trace(
       this.at(pointer, 'code'),
       'ran',
-      sandboxRuns.getStore() ? '직접 쓴 코드를 실행했습니다' : undefined,
+      sandboxRuns.getStore() ? '직접 작성한 코드를 실행했습니다' : undefined,
       this.shared.env.now() - started
     );
     return result;
@@ -757,7 +759,7 @@ export class Handle implements FeatureHandle {
     const condition = resolve(feature, pointer) as Condition | undefined;
     if (typeof condition?.op !== 'string') {
       throw new Error(
-        `기능 ${this.id} 의 ${pointer} 는 조건이 아닙니다. 코드를 다시 만들고 봇을 다시 시작해 주세요`
+        `기능 ${this.id}의 ${pointer}는 조건이 아닙니다. 코드를 다시 만들고 봇을 다시 시작해 주세요`
       );
     }
     const result = compare(
@@ -786,7 +788,7 @@ export class Handle implements FeatureHandle {
     this.trace(this.at(pointer, step?.type ?? 'step'), 'error', message);
     this.shared.log(
       'warn',
-      `기능 ${this.id} 의 ${pointer} 가 실패했습니다: ${message}`
+      `기능 ${this.id}의 ${pointer}가 실패했습니다: ${message}`
     );
     if (context && step?.onError !== undefined) {
       const roomId = context.room.getIdAsString();
@@ -802,7 +804,7 @@ export class Handle implements FeatureHandle {
     const run = sandboxRuns.getStore();
     if (run) {
       if (run.forceDue !== this.id) return false;
-      this.trace('trigger', 'pass', '지금 실행');
+      this.trace('trigger', 'pass', '즉시 실행');
       return true;
     }
     const content = this.shared.content();

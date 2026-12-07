@@ -106,7 +106,7 @@ export function evaluateHost(f: HostFacts): Check[] {
     add(
       'fail',
       'Docker',
-      'docker 명령이 없습니다. Docker Engine 을 설치하세요.'
+      'docker 명령이 없습니다. Docker Engine을 설치하세요.'
     );
     return checks;
   }
@@ -114,7 +114,7 @@ export function evaluateHost(f: HostFacts): Check[] {
     add(
       'fail',
       'Docker',
-      `docker 에 접속하지 못했습니다${f.dockerError ? ` (${f.dockerError})` : ''}. Docker 가 켜져 있는지, 내 계정이 docker 그룹에 있는지 확인하세요.`
+      `docker에 접속하지 못했습니다${f.dockerError ? ` (${f.dockerError})` : ''}. Docker가 실행 중인지, 현재 계정이 docker 그룹에 있는지 확인하세요.`
     );
     return checks;
   }
@@ -127,21 +127,21 @@ export function evaluateHost(f: HostFacts): Check[] {
     add(
       'fail',
       'Docker Compose',
-      '`docker compose` 를 쓸 수 없습니다. compose 플러그인을 설치하세요.'
+      '`docker compose`를 사용할 수 없습니다. compose 플러그인을 설치하세요.'
     );
 
   if (/docker desktop/i.test(f.dockerOs || '') && !f.isWsl) {
     add(
       'fail',
       '실행 환경',
-      'Docker Desktop 의 기본 VM 에는 binder 가 없어 redroid 가 뜨지 않습니다. macOS 는 Lima 같은 Linux VM 을, Windows 는 binder 를 넣은 WSL2 커널을 쓰세요 (docs/HOSTS.md).'
+      'Docker Desktop의 기본 VM에는 binder가 없어 redroid가 실행되지 않습니다. macOS는 Lima 같은 Linux VM을, Windows는 binder를 포함한 WSL2 커널을 사용하세요 (docs/HOSTS.md).'
     );
   }
   if (/orbstack/i.test(f.dockerOs || '')) {
     add(
       'fail',
       '실행 환경',
-      'OrbStack 에서는 redroid 가 부팅되지 않는 것으로 보고되어 있습니다. Lima VM 을 쓰세요 (docs/HOSTS.md).'
+      'OrbStack에서는 redroid가 부팅되지 않는 것으로 보고되어 있습니다. Lima VM을 사용하세요 (docs/HOSTS.md).'
     );
   }
 
@@ -149,7 +149,7 @@ export function evaluateHost(f: HostFacts): Check[] {
     add(
       'warn',
       '운영체제',
-      `${f.platform} 에서는 Docker 가 도는 Linux VM 쪽을 직접 확인할 수 없습니다. VM 안에서 \`iris-box doctor\` 를 실행하세요.`
+      `${f.platform}에서는 Docker가 실행되는 Linux VM 쪽을 직접 확인할 수 없습니다. VM 안에서 \`iris-box doctor\`를 실행하세요.`
     );
     return checks;
   }
@@ -161,13 +161,13 @@ export function evaluateHost(f: HostFacts): Check[] {
     add(
       'fail',
       'binder',
-      'WSL2 기본 커널에는 binder 가 없습니다. binder 를 켠 커널을 빌드해 .wslconfig 에 지정해야 합니다 (docs/HOSTS.md).'
+      'WSL2 기본 커널에는 binder가 없습니다. binder를 켠 커널을 빌드해 .wslconfig에 지정해야 합니다 (docs/HOSTS.md).'
     );
   } else {
     add(
       'fail',
       'binder',
-      '커널에 binder 가 없습니다. Ubuntu: `sudo apt install linux-modules-extra-$(uname -r) && sudo modprobe binder_linux devices="binder,hwbinder,vndbinder"`'
+      '커널에 binder가 없습니다. Ubuntu: `sudo apt install linux-modules-extra-$(uname -r) && sudo modprobe binder_linux devices="binder,hwbinder,vndbinder"`'
     );
   }
 
@@ -175,7 +175,7 @@ export function evaluateHost(f: HostFacts): Check[] {
     add(
       'fail',
       '메모리 페이지',
-      `페이지 크기가 ${f.pageSize} 입니다. redroid 는 4KB 페이지 커널이 필요합니다.`
+      `페이지 크기가 ${f.pageSize}입니다. redroid는 4KB 페이지 커널이 필요합니다.`
     );
   } else if (f.pageSize === 4096) {
     add('ok', '메모리 페이지', '4KB');
@@ -188,28 +188,28 @@ export function evaluateHost(f: HostFacts): Check[] {
     add(
       'warn',
       'binder 드라이버',
-      '이 커널은 Rust binder 드라이버를 씁니다. redroid 에서 문제가 보고된 구성입니다.'
+      '이 커널은 Rust binder 드라이버를 사용합니다. redroid에서 문제가 보고된 구성입니다.'
     );
   }
   if (f.moduleAutoloadOff && !f.natModuleLoaded) {
     add(
       'warn',
       '포트 연결',
-      '커널 모듈 자동 적재가 꺼져 있고(kernel.modprobe 가 비어 있음 — 안드로이드 컨테이너를 한 번 켜면 재부팅 전까지 이렇게 됩니다) xt_nat 모듈이 없습니다. `iris-box up` 이 "Unable to enable DNAT rule" 로 실패하면 `sudo modprobe xt_nat` 뒤에 다시 실행하세요.'
+      '커널 모듈 자동 로드가 꺼져 있고(kernel.modprobe가 비어 있음. 안드로이드 컨테이너를 한 번 시작하면 재부팅 전까지 이 상태가 됩니다) xt_nat 모듈이 없습니다. `iris-box up`이 "Unable to enable DNAT rule"로 실패하면 `sudo modprobe xt_nat`를 실행한 뒤 다시 시도하세요.'
     );
   }
   if (f.dmaHeap === false) {
     add(
       'warn',
       '화면 인코더',
-      '/dev/dma_heap/system 이 없습니다. 화면 미러링(scrcpy 계열)이 동작하지 않을 수 있습니다. Iris-EX 와 봇에는 영향이 없습니다.'
+      '/dev/dma_heap/system이 없습니다. 화면 미러링(scrcpy 계열)이 동작하지 않을 수 있습니다. Iris-EX와 봇에는 영향이 없습니다.'
     );
   }
   if (f.dockerArch && !/aarch64|arm64/.test(f.dockerArch)) {
     add(
       'warn',
       'CPU',
-      'x86_64 에서는 카카오톡(ARM 전용)이 번역기를 거쳐 실행됩니다. 실계정으로 검증된 환경은 ARM64 쪽입니다.'
+      'x86_64에서는 카카오톡(ARM 전용)이 번역기를 거쳐 실행됩니다. 실계정으로 검증된 환경은 ARM64 쪽입니다.'
     );
   }
   return checks;
@@ -223,9 +223,9 @@ export async function checkHost(
 }
 
 const MARK: Record<CheckLevel, string> = {
-  ok: '[확인]',
+  ok: '[정상]',
   warn: '[주의]',
-  fail: '[불가]',
+  fail: '[실패]',
 };
 
 export function formatChecks(checks: readonly Check[]): string {

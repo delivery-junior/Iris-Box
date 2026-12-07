@@ -10,7 +10,7 @@ import { VERSION } from '../src/version.ts';
 const main = vi.hoisted(() => vi.fn(async () => 7));
 vi.mock('../src/main.ts', () => ({ main, changesState: () => false }));
 
-it('bin: argv 와 실제 실행 환경(저장소 최상위)으로 main 을 부르고 종료 코드를 남긴다', async () => {
+it('bin: argv와 실제 실행 환경(저장소 최상위)으로 main을 부르고 종료 코드를 남긴다', async () => {
   const argv = process.argv;
   const exitCode = process.exitCode;
   onTestFinished(() => {
@@ -45,7 +45,7 @@ it('bin: argv 와 실제 실행 환경(저장소 최상위)으로 main 을 부�
   assert.deepEqual(exit.mock.calls.at(-1), [0]);
 });
 
-it('판 번호는 packages/cli/package.json 과 같다', () => {
+it('판 번호는 packages/cli/package.json과 같다', () => {
   const pkg = JSON.parse(
     readFileSync(new URL('../package.json', import.meta.url), 'utf8')
   ) as { version: string };

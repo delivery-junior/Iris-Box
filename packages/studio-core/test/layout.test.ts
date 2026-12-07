@@ -24,7 +24,7 @@ import {
 } from '@iris-box/studio-core';
 
 describe('프로젝트 파일 배치', () => {
-  it('기능 ID 에서 경로·이름을 만든다', () => {
+  it('기능 ID에서 경로·이름을 만든다', () => {
     expect(featureFile('lookup-score')).toBe(
       'studio/features/lookup-score.json'
     );
@@ -35,7 +35,7 @@ describe('프로젝트 파일 배치', () => {
     expect(scheduleId('morning-notice')).toBe('studio:morning-notice');
   });
 
-  it('경로를 벗어나는 ID 는 받지 않는다', () => {
+  it('경로를 벗어나는 ID는 받지 않는다', () => {
     expect(isFeatureId('hello')).toBe(true);
     for (const bad of ['../x', 'a/b', 'A', '', '1abc', 'a'.repeat(41), 'a.b']) {
       expect(isFeatureId(bad)).toBe(false);
@@ -46,7 +46,7 @@ describe('프로젝트 파일 배치', () => {
     }
   });
 
-  it('Studio 가 쓰는 곳은 studio/ 와 src/studio/generated/ 뿐이다', () => {
+  it('Studio가 쓰는 곳은 studio/와 src/studio/generated/ 뿐이다', () => {
     expect(PROJECT_FILE).toBe('studio/project.json');
     expect(ROOMS_FILE).toBe('studio/rooms.json');
     expect(MANIFEST_FILE).toBe('studio/.manifest.json');
@@ -87,7 +87,7 @@ describe('그 밖의 약속', () => {
     expect(FILTERS).toContain('mask');
   });
 
-  it('생성 코드는 node-iris 와 런타임만 import 한다', () => {
+  it('생성 코드는 node-iris와 런타임만 import 한다', () => {
     expect(GENERATED_IMPORTS).toEqual({
       nodeIris: '@delivery-junior/node-iris',
       runtime: '@iris-box/studio-runtime',

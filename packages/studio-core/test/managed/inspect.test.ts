@@ -82,7 +82,7 @@ describe('머리 (docs/STUDIO.md 4.2)', () => {
     expect(isHash(`${HASH}\n`)).toBe(false);
   });
 
-  it('조금이라도 다르면 머리가 없는 것으로 본다', () => {
+  it('조금이라도 다르면 헤더가 없는 것으로 본다', () => {
     const tampered = [
       withLine(file.text, 0, HEADER.managed), // 안내문 없음
       withLine(file.text, 0, `${HEADER.managed} — 다른 안내`),
@@ -144,7 +144,7 @@ describe('상태 여섯 가지', () => {
     expect(state(`${file.text}// 끝에 주석\n`)).toBe('modified');
   });
 
-  it('unmarked: 머리가 없거나, 다른 기능의 머리다', () => {
+  it('unmarked: 헤더가 없거나, 다른 기능의 머리다', () => {
     expect(state(stripHeader(file.text))).toBe('unmarked');
     expect(state('export {};\n')).toBe('unmarked');
     // 다른 기능의 파일을 통째로 이 자리에 복사
@@ -157,7 +157,7 @@ describe('상태 여섯 가지', () => {
     ).toBe('unmarked');
   });
 
-  it('unsupported: 원본의 schemaVersion 이 더 높다 — 파일이 있든 없든', () => {
+  it('unsupported: 원본의 schemaVersion이 더 높다 — 파일이 있든 없든', () => {
     expect(inspectUnsupported('hello', null)).toEqual({
       featureId: 'hello',
       file: 'src/studio/generated/hello.ts',
@@ -171,7 +171,7 @@ describe('상태 여섯 가지', () => {
     });
   });
 
-  it('상태 목록은 여섯이고, 덮어쓸 수 있는 것은 managed · stale · missing 뿐이다', () => {
+  it('상태 목록은 여섯이고, 덮어사용할 수 있는 옵션은 managed · stale · missing 뿐이다', () => {
     expect([...MANAGED_STATES]).toEqual([
       'managed',
       'stale',
@@ -215,7 +215,7 @@ describe('안전하게 떨어지는 경우', () => {
     expect(state(file.text.replace('"hello"', '"﻿hello"'))).toBe('modified');
   });
 
-  it('UTF-8 이 아닌 바이트는 해시를 보지 않고 unmarked', () => {
+  it('UTF-8이 아닌 바이트는 해시를 보지 않고 unmarked', () => {
     const bytes = new TextEncoder().encode(file.text);
     expect(inspectBytes('hello', bytes, file.sourceHash).state).toBe('managed');
     for (const bad of [
@@ -258,7 +258,7 @@ describe('안전하게 떨어지는 경우', () => {
     ).toBe('managed');
   });
 
-  it('기능 ID 가 경로를 벗어나면 판정하지 않고 RangeError (한국어)', () => {
+  it('기능 ID가 경로를 벗어나면 판정하지 않고 RangeError (한국어)', () => {
     expect(() => inspect('../../etc/passwd', file.text, HASH)).toThrow(
       /기능 ID 로 쓸 수 없는 값입니다/
     );
@@ -281,7 +281,7 @@ describe('써도 되는가 (planWrite)', () => {
     });
   });
 
-  it('managed 이고 본문이 같으면(서식만 달라도) 건드리지 않는다', () => {
+  it('managed이고 본문이 같으면(서식만 달라도) 건드리지 않는다', () => {
     expect(planWrite(file, file.text).decision.action).toBe('unchanged');
     expect(planWrite(file, file.text.replace(/\n/g, '\r\n'))).toEqual({
       decision: {
@@ -314,7 +314,7 @@ describe('써도 되는가 (planWrite)', () => {
     });
   });
 
-  it('modified · unmarked 에서는 쓸 글자를 돌려주지 않는다', () => {
+  it('modified · unmarked에서는 쓸 글자를 돌려주지 않는다', () => {
     for (const current of [
       file.text.replace('return;', 'return 1;'),
       stripHeader(file.text),
@@ -328,13 +328,13 @@ describe('써도 되는가 (planWrite)', () => {
     expect(planWriteBytes(stale, Uint8Array.from([0xff])).text).toBeNull();
   });
 
-  it('생성 파일의 경로가 기능 ID 와 맞지 않으면 거절', () => {
+  it('생성 파일의 경로가 기능 ID와 맞지 않으면 거절', () => {
     expect(() => planWrite({ ...file, path: 'src/app.ts' }, null)).toThrow(
-      /경로가 기능 ID 와 맞지 않습니다/
+      /경로가 기능 ID와 맞지 않습니다/
     );
   });
 
-  it('index.ts 도 같은 방식으로 판정한다 (기능 ID 자리는 "index")', () => {
+  it('index.ts도 같은 방식으로 판정한다 (기능 ID 자리는 "index")', () => {
     const index = generateIndex(['hello']);
     expect(planWrite(index, index.text).decision.action).toBe('unchanged');
     expect(
@@ -353,8 +353,8 @@ describe('써도 되는가 (planWrite)', () => {
   });
 });
 
-describe('ManagedFiles 와 eject', () => {
-  it('api/managed.ts 의 인터페이스를 채운다', () => {
+describe('ManagedFiles와 eject', () => {
+  it('api/managed.ts의 인터페이스를 채운다', () => {
     const managed = createManagedFiles();
     expect(managed.bodyHash(file.text)).toBe(file.bodyHash);
     expect(managed.readHeader(file.text)?.featureId).toBe('hello');
@@ -363,7 +363,7 @@ describe('ManagedFiles 와 eject', () => {
     );
   });
 
-  it('stripHeader: 머리 네 줄만 떼고 사람의 글자는 그대로, 머리가 온전하지 않으면 아무것도 떼지 않는다', () => {
+  it('stripHeader: 머리 네 줄만 떼고 사람의 글자는 그대로, 헤더가 온전하지 않으면 아무것도 떼지 않는다', () => {
     const edited = file.text.replace('return;', 'return; // 사람');
     expect(stripHeader(edited)).toBe(lines(edited).slice(4).join('\n'));
     const broken = withLine(edited, 3, '// @studio-hash 고침');

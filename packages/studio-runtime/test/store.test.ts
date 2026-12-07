@@ -12,7 +12,7 @@ const PATH = '/bot/.studio/state.json';
 const NOW = Date.UTC(2026, 11, 7, 3, 0, 0);
 
 describe('parseState', () => {
-  it('JSON 이 아니거나, 판이 다르거나, 칸이 빠지면 null', () => {
+  it('JSON이 아니거나, 판이 다르거나, 칸이 빠지면 null', () => {
     expect(parseState('{')).toBeNull();
     expect(parseState('[]')).toBeNull();
     expect(parseState('null')).toBeNull();
@@ -155,7 +155,7 @@ describe('StateStore', () => {
     ]);
   });
 
-  it('saveLater: 모아서 한 번, 그 사이의 save 는 기다리던 쓰기를 대신한다', async () => {
+  it('saveLater: 모아서 한 번, 그 사이의 save는 기다리던 쓰기를 대신한다', async () => {
     const env = fakeEnv({ now: NOW });
     const store = new StateStore(env, PATH);
     store.saveLater(5000);

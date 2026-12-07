@@ -45,7 +45,7 @@ function fail(message: string): never {
 const load = ({ home }: CliContext) => loadConfig(home);
 
 const KAKAO_DONE = [
-  '카카오톡을 설치했습니다. 화면에서 로그인하세요 — 반드시 "서브로 사용하기"(보조 기기)를 고르세요.',
+  '카카오톡을 설치했습니다. 화면에서 로그인하세요. 반드시 "서브로 사용하기"(보조 기기)를 선택하세요.',
   '그 선택지가 보이지 않으면 로그인하지 말고 멈추세요. 휴대폰의 카카오톡이 로그아웃될 수 있습니다.',
 ];
 
@@ -108,14 +108,14 @@ export interface CommandDeps {
 /** 손으로 할 때 어디서 실행하는지 (명령은 그 아래 줄에 그대로) */
 export const ACCEL_WHERE = {
   'powershell-admin':
-    '직접 하려면: 시작 → "PowerShell" 검색 → "관리자 권한으로 실행" → 아래 줄을 붙여 넣고 Enter → 끝나면 컴퓨터 다시 시작',
+    '직접 하려면: 시작 → "PowerShell" 검색 → "관리자 권한으로 실행" → 아래 줄을 붙여 넣고 Enter → 완료되면 컴퓨터 다시 시작',
   terminal: '직접 하려면 터미널에서 아래 줄을 실행하세요:',
 } as const;
 
-const ACCEL_MARK = { true: '[확인]', false: '[불가]' } as const;
+const ACCEL_MARK = { true: '[정상]', false: '[실패]' } as const;
 
 const NO_SCRCPY =
-  'scrcpy 를 찾지 못했습니다. 설치하세요 (예: sudo apt install scrcpy · brew install scrcpy · https://github.com/Genymobile/scrcpy).';
+  'scrcpy를 찾지 못했습니다. 설치하세요 (예: sudo apt install scrcpy · brew install scrcpy · https://github.com/Genymobile/scrcpy).';
 
 export interface InitOptions {
   /** --tcp-control 이면 true, --no-tcp-control 이면 false, 없으면 undefined */
@@ -125,7 +125,7 @@ export interface InitOptions {
 }
 
 const INIT_USAGE =
-  '쓸 수 있는 것: --driver, --tcp-control, --no-tcp-control, --port <번호|auto>';
+  '사용할 수 있는 옵션: --driver, --tcp-control, --no-tcp-control, --port <번호|auto>';
 
 /** init 의 인자. 그 밖의 것·서로 맞지 않는 것은 거절 */
 export function initOptions(args: readonly string[]): InitOptions {
@@ -140,15 +140,15 @@ export function initOptions(args: readonly string[]): InitOptions {
       }
       const port = Number(value);
       if (!value || !Number.isInteger(port) || port < 1 || port > 65535)
-        fail('--port 뒤에는 1~65535 사이의 번호나 auto 를 주세요.');
+        fail('--port 뒤에는 1~65535 사이의 번호나 auto를 지정하세요.');
       out.port = port;
       continue;
     }
     if (arg !== '--tcp-control' && arg !== '--no-tcp-control')
-      fail(`모르는 init 옵션입니다: ${arg} (${INIT_USAGE})`);
+      fail(`알 수 없는 init 옵션입니다: ${arg} (${INIT_USAGE})`);
     const next = arg === '--tcp-control';
     if (out.tcp !== undefined && out.tcp !== next)
-      fail('--tcp-control 과 --no-tcp-control 은 함께 쓸 수 없습니다.');
+      fail('--tcp-control과 --no-tcp-control은 함께 사용할 수 없습니다.');
     out.tcp = next;
   }
   return out;
@@ -157,9 +157,9 @@ export function initOptions(args: readonly string[]): InitOptions {
 /** 설정의 Iris-EX 주소 한 줄 (아직 고르지 않았으면 그렇다고) */
 export function irisAddressLine(config: Readonly<Record<string, string>>) {
   if (!config.IRIS_BOX_PORT)
-    return 'Iris-EX 주소: 아직 없음 (처음 켤 때 빈 포트를 골라 설정에 적습니다)';
+    return 'Iris-EX 주소: 아직 없음 (처음 시작할 때 빈 포트를 선택해 설정에 저장합니다)';
   const { host, port } = irisEndpoint(config);
-  return `Iris-EX 주소: http://${host}:${port}${isAutoPort(config, 'IRIS_BOX_PORT') ? ' (자동으로 고른 포트)' : ''}`;
+  return `Iris-EX 주소: http://${host}:${port}${isAutoPort(config, 'IRIS_BOX_PORT') ? ' (자동 선택된 포트)' : ''}`;
 }
 
 export function createCommands(deps: CommandDeps = {}): CliCommands {
@@ -173,18 +173,18 @@ export function createCommands(deps: CommandDeps = {}): CliCommands {
       const viaVm = await createVmDriver(sys, home, deps).detect(config);
       const pick = recommendDriver({ direct: host, vm: viaVm });
       sys.out(
-        '■ direct 드라이버 — 이 컴퓨터의 Docker 로 안드로이드 컨테이너를 바로 실행'
+        '■ direct 방식 — 이 컴퓨터의 Docker로 안드로이드 컨테이너를 바로 실행'
       );
       sys.out(formatChecks(host));
       sys.out(
-        '\n■ vm 드라이버 (시제품) — 작은 Linux VM 을 QEMU 로 띄워 그 안에서 실행'
+        '\n■ vm 방식 (시제품) — 작은 Linux VM을 QEMU로 실행해 그 안에서 실행'
       );
       sys.out(formatChecks(viaVm));
       sys.out(`\n${irisAddressLine(config)}`);
       sys.out(`권장: ${pick.driver ?? '없음'} — ${pick.reason}`);
       if (pick.driver === 'vm')
         sys.out(
-          'vm 드라이버는 직접 골라야 켜집니다: `iris-box init --driver vm` 뒤 `iris-box up`'
+          'vm 방식은 직접 선택해야 사용됩니다: `iris-box init --driver vm` 뒤 `iris-box up`'
         );
       return pick.driver ? 0 : 1;
     },
@@ -201,18 +201,20 @@ export function createCommands(deps: CommandDeps = {}): CliCommands {
         const { rebootRequired } = await accel.enable();
         sys.out(
           rebootRequired
-            ? '켰습니다. 컴퓨터를 다시 시작해야 가속을 쓸 수 있습니다. 다시 시작한 뒤 `iris-box accel` 로 확인하세요.'
-            : '이미 쓸 수 있습니다. 따로 할 일이 없습니다.'
+            ? '가속을 켰습니다. 컴퓨터를 다시 시작해야 가속을 사용할 수 있습니다. 다시 시작한 뒤 `iris-box accel`로 확인하세요.'
+            : '이미 사용할 수 있습니다. 따로 할 일이 없습니다.'
         );
         return 0;
       }
       if (sub !== undefined)
-        fail(`모르는 accel 명령입니다: ${sub} (쓸 수 있는 것: enable)`);
+        fail(
+          `알 수 없는 accel 명령입니다: ${sub} (사용할 수 있는 옵션: enable)`
+        );
       const s = await accel.status();
       const mark =
         s.reason === 'override' ? '[주의]' : ACCEL_MARK[`${s.available}`];
       sys.out(
-        `${mark} 가상화 가속: ${s.label}${s.slow ? ' (가속 없음 — 매우 느림)' : ''}`
+        `${mark} 가상화 가속: ${s.label}${s.slow ? ' (가속 없음, 매우 느림)' : ''}`
       );
       if (s.detail !== s.label) sys.out(s.detail);
       if (s.canEnable)
@@ -243,20 +245,20 @@ export function createCommands(deps: CommandDeps = {}): CliCommands {
       sys.out(`설정: ${envFile}`);
       sys.out(
         created
-          ? '접속 토큰을 새로 만들었습니다 (`iris-box token` 으로 확인).'
+          ? '접속 토큰을 새로 만들었습니다 (`iris-box token`으로 확인).'
           : '기존 접속 토큰을 유지했습니다.'
       );
       if (control)
         sys.out(
           control.allowed
-            ? 'vm 제어 채널(127.0.0.1 TCP, 인증 없음)을 허용했습니다. 이 컴퓨터를 다른 사람과 함께 쓰게 되면 `iris-box init --no-tcp-control` 로 거두세요.'
-            : 'vm 제어 채널 허용을 거뒀습니다. Windows 에서는 다시 허용하기 전까지 vm 방식을 켤 수 없습니다.'
+            ? 'vm 제어 채널(127.0.0.1 TCP, 인증 없음)을 허용했습니다. 이 컴퓨터를 다른 사람과 함께 사용하게 되면 `iris-box init --no-tcp-control`로 해제하세요.'
+            : 'vm 제어 채널 허용을 해제했습니다. Windows에서는 다시 허용하기 전까지 vm 방식을 사용할 수 없습니다.'
         );
       if (port !== undefined)
         sys.out(
           port === 'auto'
-            ? 'Iris-EX 포트는 켤 때 빈 것을 자동으로 고릅니다.'
-            : `Iris-EX 포트를 ${port} 로 정했습니다. 다른 프로그램이 쓰고 있으면 켜지 않고 알려 줍니다.`
+            ? 'Iris-EX 포트는 시작할 때 빈 포트를 자동으로 선택합니다.'
+            : `Iris-EX 포트를 ${port}로 지정했습니다. 다른 프로그램이 사용 중이면 시작하지 않고 알려 줍니다.`
         );
       sys.out(irisAddressLine(peekConfig(home)));
       sys.out('다음: `iris-box doctor` → `iris-box build` → `iris-box up`');
@@ -273,7 +275,7 @@ export function createCommands(deps: CommandDeps = {}): CliCommands {
       const code = await direct(ctx).up(config);
       if (code !== 0) return code;
       ctx.sys.out(
-        '켰습니다. 부팅에는 보통 10초에서 1분쯤 걸립니다. `iris-box status` 로 확인하세요.'
+        '시작했습니다. 부팅에는 보통 10초에서 1분쯤 걸립니다. `iris-box status`로 확인하세요.'
       );
       return 0;
     },
@@ -291,17 +293,17 @@ export function createCommands(deps: CommandDeps = {}): CliCommands {
       const config = load(ctx);
       const s = await direct(ctx).status(config);
       if (!s.running) {
-        sys.out('컨테이너: 꺼짐');
+        sys.out('컨테이너: 중지됨');
         sys.out(irisAddressLine(config));
         return 0;
       }
-      sys.out('컨테이너: 켜짐');
+      sys.out('컨테이너: 실행 중');
       sys.out(irisAddressLine(config));
       sys.out(`안드로이드 부팅: ${s.booted ? '완료' : '진행 중'}`);
       sys.out(
-        `카카오톡: ${s.kakao ? `설치됨 (${s.kakao})` : '설치 안 됨 — iris-box install-kakao <apk>'}`
+        `카카오톡: ${s.kakao ? `설치됨 (${s.kakao})` : '미설치 (iris-box install-kakao <apk>로 설치)'}`
       );
-      sys.out(`카카오톡 DB: ${s.loggedIn ? '있음' : '없음 (로그인 전)'}`);
+      sys.out(`카카오톡 DB: ${s.loggedIn ? '있음' : '없음 (로그인 필요)'}`);
       sys.out(`Iris-EX: ${(await irisInfo(sys, config)).text}`);
       return 0;
     },
@@ -316,7 +318,7 @@ export function createCommands(deps: CommandDeps = {}): CliCommands {
       const { host, port } = irisEndpoint(load(ctx));
       ctx.sys.out(`대시보드: http://${host}:${port}/dashboard`);
       ctx.sys.out(
-        '처음 열면 토큰을 묻습니다. `iris-box token` 의 값을 넣으세요.'
+        '처음 열면 토큰을 묻습니다. `iris-box token`의 값을 입력하세요.'
       );
       return 0;
     },
@@ -325,7 +327,7 @@ export function createCommands(deps: CommandDeps = {}): CliCommands {
       const config = load(ctx);
       if (!config.IRIS_TOKEN)
         fail(
-          '설정에 접속 토큰(IRIS_TOKEN)이 없습니다. `iris-box init` 을 다시 실행하세요.'
+          '설정에 접속 토큰(IRIS_TOKEN)이 없습니다. `iris-box init`을 다시 실행하세요.'
         );
       ctx.sys.out(config.IRIS_TOKEN);
       return 0;
@@ -373,7 +375,7 @@ export function createCommands(deps: CommandDeps = {}): CliCommands {
         closeFailed = reject;
       }).catch((error: unknown) =>
         fail(
-          `화면 보기를 닫지 못했습니다: ${(error as Error).message} — adb 가 켜진 채 남았을 수 있습니다. 화면을 한 번 더 열었다 닫으면 꺼집니다.`
+          `화면 보기를 닫지 못했습니다: ${(error as Error).message}. adb가 켜진 채 남아 있을 수 있습니다. 화면을 한 번 더 열었다 닫으면 꺼집니다.`
         )
       );
       // 화면이 먼저 닫힌 뒤의 실패는 기다리는 쪽이 없다
@@ -388,7 +390,8 @@ export function createCommands(deps: CommandDeps = {}): CliCommands {
       try {
         session = await viewer.open(driver);
         if (interrupted) closeNow(session);
-        else sys.out('화면을 열었습니다. 창을 닫거나 Ctrl+C 로 끝냅니다.');
+        else
+          sys.out('화면을 열었습니다. 창을 닫거나 Ctrl+C를 누르면 종료합니다.');
         await Promise.race([session.closed, closeError]);
       } finally {
         stop();
@@ -399,7 +402,7 @@ export function createCommands(deps: CommandDeps = {}): CliCommands {
 
     async 'iris-restart'(ctx) {
       direct(ctx).irisRestart(load(ctx));
-      ctx.sys.out('Iris-EX 를 다시 시작했습니다.');
+      ctx.sys.out('Iris-EX를 다시 시작했습니다.');
       return 0;
     },
 
@@ -414,7 +417,7 @@ export function createCommands(deps: CommandDeps = {}): CliCommands {
 
     async restore(ctx, file) {
       await direct(ctx).restore(load(ctx), file, ctx.yes);
-      ctx.sys.out('되돌렸습니다. `iris-box status` 로 확인하세요.');
+      ctx.sys.out('복원했습니다. `iris-box status`로 확인하세요.');
       return 0;
     },
 
@@ -434,7 +437,7 @@ export function createCommands(deps: CommandDeps = {}): CliCommands {
       const { host, port } = irisEndpoint(config);
       sys.out(`\n이 환경의 Iris-EX 주소: ${host}:${port}`);
       sys.out(
-        '봇의 .env 에 IRIS_URL 과 IRIS_TOKEN(`iris-box token`)을 넣으세요.'
+        '봇의 .env에 IRIS_URL과 IRIS_TOKEN(`iris-box token`)을 입력하세요.'
       );
       return 0;
     },

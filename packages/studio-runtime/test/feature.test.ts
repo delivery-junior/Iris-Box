@@ -36,7 +36,7 @@ async function one(
   return { ...h, F: h.runtime.feature(feature.id) };
 }
 
-describe('compare — branch 의 조건', () => {
+describe('compare — branch의 조건', () => {
   it.each([
     ['', 'empty', undefined, true],
     ['  ', 'empty', undefined, true],
@@ -96,7 +96,7 @@ describe('키워드 트리거', () => {
     expect(contains.matches(message(sent, 'roBOT'))).toBe(false);
   });
 
-  it('정규식: 쓸 수 없는 식은 한 번 경고하고 건너뛴다. 피드 메시지는 빈 글로 본다', async () => {
+  it('정규식: 사용할 수 없는 식은 한 번 경고하고 건너뛴다. 피드 메시지는 빈 글로 본다', async () => {
     const sent: Sent[] = [];
     const h = await one(keyword('regex', ['(a+)+$', '^\\d+$']));
     expect(h.F.matches(message(sent, '123'))).toBe(true);
@@ -142,7 +142,7 @@ describe('키워드 트리거', () => {
 });
 
 describe('퇴장 트리거', () => {
-  it('kinds 로 스스로 나감·내보내짐을 고른다. 이름은 피드에서', async () => {
+  it('kinds로 스스로 나감·내보내짐을 고른다. 이름은 피드에서', async () => {
     const sent: Sent[] = [];
     const left = await one(
       base({ trigger: { type: 'leave', kinds: ['left'] } })
@@ -273,13 +273,13 @@ describe('문구', () => {
 });
 
 describe('단계', () => {
-  it('생성 코드의 위치가 JSON 과 맞지 않으면(구조가 바뀜) 다시 만들라고 던진다', async () => {
+  it('생성 코드의 위치가 JSON과 맞지 않으면(구조가 바뀜) 다시 만들라고 던진다', async () => {
     const h = await harness();
     const F = h.runtime.feature('hello');
     const context = message([], '안녕');
     const vars = await F.vars(context);
     await expect(F.send(context, 'steps/0', vars)).rejects.toThrow(
-      '기능 hello 의 steps/0 는 send 단계가 아닙니다. 코드를 다시 만들고 봇을 다시 시작해 주세요'
+      '기능 hello의 steps/0는 send 단계가 아닙니다. 코드를 다시 만들고 봇을 다시 시작해 주세요'
     );
     await expect(F.reply(context, 'steps/9/x', vars)).rejects.toThrow(
       'reply 단계가 아닙니다'
@@ -287,10 +287,10 @@ describe('단계', () => {
     expect(() => F.test('steps/0', vars)).toThrow('조건이 아닙니다');
     await expect(
       h.runtime.feature('nope').reply(context, 'steps/0', vars)
-    ).rejects.toThrow('기능 nope 를 불러오지 못했습니다');
+    ).rejects.toThrow('기능 nope를 불러오지 못했습니다');
   });
 
-  it('reply 의 이미지: https 만 보낸다', async () => {
+  it('reply의 이미지: https만 보낸다', async () => {
     const sent: Sent[] = [];
     const h = await one(
       base({
@@ -319,7 +319,7 @@ describe('단계', () => {
     ]);
   });
 
-  it('send: 정한 방으로, 받은 메시지가 없으면 bot.api 로', async () => {
+  it('send: 정한 방으로, 받은 메시지가 없으면 bot.api로', async () => {
     const sent: Sent[] = [];
     const h = await one(
       base({
@@ -342,7 +342,7 @@ describe('단계', () => {
     expect(h.botSent).toEqual([{ room: OTHER_ROOM, text: 'B', kind: 'text' }]);
   });
 
-  it('send(adminRoom) 를 스케줄에서: 범위의 방들의 운영진 방으로 (겹치면 한 번)', async () => {
+  it('send(adminRoom)를 스케줄에서: 범위의 방들의 운영진 방으로 (겹치면 한 번)', async () => {
     const h = await one(
       base({
         trigger: { type: 'schedule', when: { kind: 'daily', at: '09:00' } },
@@ -366,7 +366,7 @@ describe('단계', () => {
     expect(h.botSent.map((s) => s.room)).toEqual([ADMIN_ROOM]);
   });
 
-  it('send(scopeRooms) 를 rooms.json 에서 켠 방으로, 없으면 건너뛴다', async () => {
+  it('send(scopeRooms)를 rooms.json에서 켠 방으로, 없으면 건너뛴다', async () => {
     const h = await one(
       base({
         enabledByDefault: false,
@@ -398,7 +398,7 @@ describe('단계', () => {
     expect(empty.botSent).toEqual([]);
   });
 
-  it('받은 메시지도 bot 도 없으면 보낼 수 없다고 던진다', async () => {
+  it('받은 메시지도 bot도 없으면 보낼 수 없다고 던진다', async () => {
     const h = await harness({
       features: [
         base({
@@ -416,11 +416,11 @@ describe('단계', () => {
     await h.runtime.start({ projectDir: '/bot', bot: undefined as never });
     const F = h.runtime.feature('f');
     await expect(F.send(null, 'steps/0', await F.vars(null))).rejects.toThrow(
-      'studio.start({ bot }) 가 불리지 않아 보낼 수 없습니다'
+      'studio.start({ bot })가 불리지 않아 보낼 수 없습니다'
     );
   });
 
-  it('fail: onError 가 없거나 받은 메시지가 없으면 기록만 한다', async () => {
+  it('fail: onError가 없거나 받은 메시지가 없으면 기록만 한다', async () => {
     const sent: Sent[] = [];
     const h = await one(
       base({
@@ -510,7 +510,7 @@ describe('카드', () => {
     expect(h.env.cardsMade).toEqual([]);
   });
 
-  it('IRIS_URL 이나 앱 키가 없으면 폴백', async () => {
+  it('IRIS_URL이나 앱 키가 없으면 폴백', async () => {
     const sent: Sent[] = [];
     const h = await one(cardFeature, { vars: { IRIS_URL: undefined } });
     const context = feed(sent, 4, 'x');
@@ -591,10 +591,10 @@ describe('HTTP 단계', () => {
     return { h, result: h.F.http('steps/0', vars) };
   };
 
-  it('주소가 http(s) 가 아니거나 읽을 수 없으면 거절', async () => {
+  it('주소가 http(s)가 아니거나 읽을 수 없으면 거절', async () => {
     await expect(
       (await call(http({ url: 'ftp://a.example.com/' }))).result
-    ).rejects.toThrow('http 나 https 주소만 쓸 수 있습니다');
+    ).rejects.toThrow('http나 https 주소만 사용할 수 있습니다');
     await expect(
       (await call(http({ url: '{nothing}' }))).result
     ).rejects.toThrow('주소를 읽을 수 없습니다');
@@ -644,7 +644,7 @@ describe('HTTP 단계', () => {
       return { h, result };
     };
 
-    it('적은 사설 IP 와 포트로는 요청한다. 다른 포트·적지 않은 IP 는 막는다', async () => {
+    it('적은 사설 IP와 포트로는 요청한다. 다른 포트·적지 않은 IP는 막는다', async () => {
       const options = allowed([{ host: '192.168.0.20', ports: [8080] }]);
       const ok = await run('http://192.168.0.20:8080/api', options);
       await expect(ok.result).resolves.toEqual({});
@@ -657,7 +657,7 @@ describe('HTTP 단계', () => {
       ).rejects.toThrow('사설망');
     });
 
-    it('범위로 적으면 그 안의 IP, 이름으로 적으면 그 이름 (포트를 적지 않으면 80·443 만)', async () => {
+    it('범위로 적으면 그 안의 IP, 이름으로 적으면 그 이름 (포트를 적지 않으면 80·443만)', async () => {
       const options = allowed([
         { host: '192.168.10.0/24', ports: [8080] },
         { host: 'nas.home.arpa' },
@@ -674,7 +674,7 @@ describe('HTTP 단계', () => {
       ).rejects.toThrow('사설망');
     });
 
-    it('이 컴퓨터·링크 로컬·연결한 Iris 는 적어도 열리지 않는다', async () => {
+    it('이 컴퓨터·링크 로컬·연결한 Iris는 적어도 열리지 않는다', async () => {
       const options = allowed(
         [
           { host: '127.0.0.1', ports: [3000, 5555] },
@@ -694,7 +694,7 @@ describe('HTTP 단계', () => {
       ).rejects.toThrow('Iris 주소로는 요청할 수 없습니다');
     });
 
-    it('Iris 를 이름으로 연결했으면 그 이름이 풀린 주소도 막는다. 못 풀면 허용 목록을 쓰지 않는다', async () => {
+    it('Iris를 이름으로 연결했으면 그 이름이 풀린 주소도 막는다. 못 풀면 허용 목록을 쓰지 않는다', async () => {
       const list = [{ host: '192.168.0.50', ports: [3000] }];
       const named = await run(
         'http://192.168.0.50:3000/',
@@ -731,7 +731,7 @@ describe('HTTP 단계', () => {
     });
   });
 
-  it('IRIS_URL 이 없거나 읽을 수 없어도 사설망 검사는 한다', async () => {
+  it('IRIS_URL이 없거나 읽을 수 없어도 사설망 검사는 한다', async () => {
     await expect(
       (
         await call(http({ url: 'http://10.0.0.1/' }), {
@@ -752,10 +752,10 @@ describe('HTTP 단계', () => {
     await expect(
       (await call(http({ headers: { 'x-key': { secret: 'MISSING_KEY' } } })))
         .result
-    ).rejects.toThrow('비밀값 MISSING_KEY 이 설정되어 있지 않습니다');
+    ).rejects.toThrow('비밀값 MISSING_KEY이 설정되어 있지 않습니다');
   });
 
-  it('POST 본문은 JSON 으로 보낸다 (content-type 을 정했으면 그대로)', async () => {
+  it('POST 본문은 JSON으로 보낸다 (content-type을 정했으면 그대로)', async () => {
     const { h, result } = await call(
       http({
         method: 'POST',
@@ -786,20 +786,20 @@ describe('HTTP 단계', () => {
     expect(getWithBody.h.env.requests[0]?.body).toBeUndefined();
   });
 
-  it('2xx 가 아니거나 JSON 이 아니면 던진다', async () => {
+  it('2xx가 아니거나 JSON이 아니면 던진다', async () => {
     const h = await one(http({}));
     const vars = await h.F.vars(feed([], 4, 'x'));
     h.env.respond = async () => ({ status: 500, body: '{}' });
     await expect(h.F.http('steps/0', vars)).rejects.toThrow(
-      '응답 코드가 500 입니다'
+      '응답 코드가 500입니다'
     );
     h.env.respond = async () => ({ status: 199, body: '{}' });
     await expect(h.F.http('steps/0', vars)).rejects.toThrow(
-      '응답 코드가 199 입니다'
+      '응답 코드가 199입니다'
     );
     h.env.respond = async () => ({ status: 200, body: '<html>' });
     await expect(h.F.http('steps/0', vars)).rejects.toThrow(
-      '응답이 JSON 이 아닙니다'
+      '응답이 JSON이 아닙니다'
     );
   });
 });
@@ -828,8 +828,8 @@ describe('스케줄 due', () => {
   });
 });
 
-describe('범위 list 와 그 밖의 경계', () => {
-  it('list 범위: roomIds 의 방에서만 (방별 켜짐과 무관)', async () => {
+describe('범위 list와 그 밖의 경계', () => {
+  it('list 범위: roomIds의 방에서만 (방별 켜짐과 무관)', async () => {
     const sent: Sent[] = [];
     const h = await one(
       base({
@@ -856,7 +856,7 @@ describe('범위 list 와 그 밖의 경계', () => {
     expect(noTargets.botSent).toEqual([]);
   });
 
-  it('역할을 알 수 없으면(getType 이 null) 일반 단톡방과 같게 본다', async () => {
+  it('역할을 알 수 없으면(getType이 null) 일반 단톡방과 같게 본다', async () => {
     const h = await one(
       base({
         guards: [{ type: 'role', allow: ['HOST'], allowNonOpenChat: false }],
@@ -889,7 +889,7 @@ describe('범위 list 와 그 밖의 경계', () => {
     expect(await h.F.allows(feed(sent, 4, 'x'))).toBe(true);
   });
 
-  it('샌드박스 안에서 "지금 실행"이 아닌 스케줄의 due 는 false, code 단계는 실행했다고 적는다', async () => {
+  it('샌드박스 안에서 "지금 실행"이 아닌 스케줄의 due는 false, code 단계는 실행했다고 적는다', async () => {
     const { sandboxRuns } = await import('../src/shared.ts');
     const { StateStore } = await import('../src/store.ts');
     const h = await one(
@@ -912,13 +912,13 @@ describe('범위 list 와 그 밖의 경계', () => {
     });
     expect(run.trace.at(-1)).toMatchObject({
       at: 'step:0:code',
-      note: '직접 쓴 코드를 실행했습니다',
+      note: '직접 작성한 코드를 실행했습니다',
     });
   });
 });
 
 describe('손으로 고친 코드', () => {
-  it('F.vars 로 만들지 않은 변수도 받는다 (그때의 내용으로)', async () => {
+  it('F.vars로 만들지 않은 변수도 받는다 (그때의 내용으로)', async () => {
     const sent: Sent[] = [];
     const h = await one(base({}));
     await h.F.reply(feed(sent, 4, 'x'), 'steps/0', { nickname: '직접' });

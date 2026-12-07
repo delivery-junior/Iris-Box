@@ -30,7 +30,7 @@ const RELEASES = 'https://github.com/delivery-junior/Iris-Box/releases';
 export const VM_SOURCE_URL = `${RELEASES}/tag/${QEMU_TAG}`;
 
 const QEMU_NOTICE =
-  `QEMU ${QEMU_VERSION}(GPL-2.0) 공식 소스를 고치지 않고 Iris-Box 의 CI 가 빌드한 것입니다. ` +
+  `QEMU ${QEMU_VERSION}(GPL-2.0) 공식 소스를 수정 없이 Iris-Box의 CI가 빌드한 것입니다. ` +
   `소스 묶음과 빌드 스크립트, 함께 넣은 라이브러리(glib 등)의 소스: ${VM_SOURCE_URL}`;
 const GUEST_NOTICE =
   'Alpine Linux 패키지로 만든 게스트 이미지로, GPL 패키지(linux-lts 커널 GPL-2.0, busybox GPL-2.0 등)가 들어 있습니다. ' +

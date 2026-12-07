@@ -257,7 +257,7 @@ describe('코드 만들기', () => {
     });
   });
 
-  it('코드 생성기가 CodegenError 가 아닌 오류를 내면 그대로 던진다', async () => {
+  it('코드 생성기가 CodegenError가 아닌 오류를 내면 그대로 던진다', async () => {
     const h = setup();
     const projectId = await ready(h, [hello]);
     // 손으로 쓴 원본에 결과 변수 이름 "__proto__" — 스키마는 통과하고 생성기가 CodegenError 를 낸다
@@ -280,13 +280,13 @@ describe('코드 만들기', () => {
 });
 
 describe('변경 내용 보기', () => {
-  it('손으로 고친 줄을 통합 diff 로. 같으면 빈 글자, 파일이 없으면 모두 지운 줄', async () => {
+  it('손으로 고친 줄을 통합 diff로. 같으면 빈 글자, 파일이 없으면 모두 지운 줄', async () => {
     const h = setup();
     const projectId = await ready(h);
     expect(
       (await h.service.diff({ projectId, featureId: 'hello' })).diff
     ).toMatch(
-      /^--- Studio 가 만들 내용 \(src\/studio\/generated\/hello\.ts\)\n\+\+\+ 디스크의 파일/
+      /^--- Studio가 만들 내용 \(src\/studio\/generated\/hello\.ts\)\n\+\+\+ 디스크의 파일/
     );
     await h.service.generate(projectId);
     expect(await h.service.diff({ projectId, featureId: 'hello' })).toEqual({
@@ -334,7 +334,7 @@ describe('변경 내용 보기', () => {
 });
 
 describe('Studio 버전으로 되돌리기', () => {
-  it('손으로 고친 내용은 .studio/trash/ 에 남기고 덮어쓴다', async () => {
+  it('손으로 고친 내용은 .studio/trash/에 남기고 덮어쓴다', async () => {
     const h = setup();
     const projectId = await ready(h);
     await h.service.generate(projectId);
@@ -382,7 +382,7 @@ describe('Studio 버전으로 되돌리기', () => {
 });
 
 describe('코드로 넘기기', () => {
-  it('손으로 고친 파일: 머리 네 줄만 떼어 src/features/ 로, 원본은 studio/ejected/ 로, 목록에서 뺀다', async () => {
+  it('손으로 고친 파일: 머리 네 줄만 떼어 src/features/로, 원본은 studio/ejected/로, 목록에서 뺀다', async () => {
     const h = setup();
     const projectId = await ready(h);
     await h.service.generate(projectId);
@@ -483,8 +483,8 @@ describe('코드로 넘기기', () => {
   });
 });
 
-describe('파일 이름과 ID 가 다를 때·등록 목록을 손으로 고쳤을 때', () => {
-  it('이름과 ID 가 다른 기능 파일(X002)로는 되돌리기·코드로 넘기기를 하지 않고, 지울 때 생성 파일을 건드리지 않는다', async () => {
+describe('파일 이름과 ID가 다를 때·등록 목록을 손으로 고쳤을 때', () => {
+  it('이름과 ID가 다른 기능 파일(X002)로는 되돌리기·코드로 넘기기를 하지 않고, 지울 때 생성 파일을 건드리지 않는다', async () => {
     const h = setup();
     const projectId = await ready(h);
     await h.service.generate(projectId);
@@ -558,8 +558,8 @@ describe('파일 이름과 ID 가 다를 때·등록 목록을 손으로 고쳤�
   });
 });
 
-describe('샌드박스·시험 전송', () => {
-  it('샌드박스는 봇 영역에 넘긴다 (모르는 프로젝트는 input)', async () => {
+describe('샌드박스·테스트 전송', () => {
+  it('샌드박스는 봇 영역에 넘긴다 (알 수 없는 프로젝트는 input)', async () => {
     const h = setup();
     const projectId = await ready(h, []);
     const input = {
@@ -580,7 +580,7 @@ describe('샌드박스·시험 전송', () => {
     });
   });
 
-  it('시험 전송: 시험 방이 아니면 보내지 않고 거절, 맞으면 접속 프로필·시험 방 목록과 함께 넘긴다', async () => {
+  it('테스트 전송: 테스트 방이 아니면 보내지 않고 거절, 맞으면 접속 프로필·테스트 방 목록과 함께 넘긴다', async () => {
     const h = setup();
     const projectId = await ready(h, []);
     await expect(
@@ -616,7 +616,7 @@ describe('샌드박스·시험 전송', () => {
 });
 
 describe('생성기가 예상 밖의 오류를 낼 때', () => {
-  it('CodegenError 가 아니면 삼키지 않고 그대로 던진다 (코드 만들기·변경 내용 보기)', async () => {
+  it('CodegenError가 아니면 삼키지 않고 그대로 던진다 (코드 만들기·변경 내용 보기)', async () => {
     const h = setup({
       deps: {
         generateFeature: () => {

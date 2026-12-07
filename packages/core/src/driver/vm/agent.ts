@@ -68,8 +68,7 @@ export function createChannel(socket: ControlSocket): Channel {
       if (!p) continue;
       pending.delete((message as Reply).id);
       const { error } = message as Reply;
-      if (error)
-        p.reject(new Error(error.desc || 'VM 이 오류를 돌려주었습니다'));
+      if (error) p.reject(new Error(error.desc || 'VM이 오류를 반환했습니다'));
       else p.resolve((message as Reply).return);
     }
   });
@@ -85,7 +84,7 @@ export function createChannel(socket: ControlSocket): Channel {
         const id = ++seq;
         const timer = setTimeout(() => {
           pending.delete(id);
-          reject(new Error(`VM 이 응답하지 않습니다 (${execute})`));
+          reject(new Error(`VM이 응답하지 않습니다 (${execute})`));
         }, timeoutMs);
         pending.set(id, {
           resolve: (value) => {
@@ -150,7 +149,7 @@ export async function openAgent(
     );
     if (answer !== id)
       throw new Error(
-        `게스트 에이전트가 엉뚱한 동기화 번호로 답했습니다 (${String(answer)})`
+        `게스트 에이전트가 잘못된 동기화 번호로 응답했습니다 (${String(answer)})`
       );
   } catch (e) {
     channel.close();

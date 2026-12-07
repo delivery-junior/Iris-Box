@@ -17,7 +17,7 @@ describe('parseTemplate — 맞는 문구', () => {
     expect(parseTemplate('')).toEqual({ parts: [], errors: [] });
   });
 
-  it('STUDIO.md 2.2 의 예: 변수, 점 경로, 서식, 인자', () => {
+  it('STUDIO.md 2.2의 예: 변수, 점 경로, 서식, 인자', () => {
     const text =
       '{nickname}님 점수: {result.items.0.score|number}점 ({now|date:"YYYY년 M월 D일 H시"} 기준)';
     const { parts, errors } = parseTemplate(text);
@@ -83,7 +83,7 @@ describe('parseTemplate — 맞는 문구', () => {
     });
   });
 
-  it('{{ 와 }} 는 중괄호 글자 하나', () => {
+  it('{{ 와 }}는 중괄호 글자 하나', () => {
     expect(parseTemplate('{{nickname}} {{{x}}}')).toEqual({
       parts: [
         { kind: 'text', text: '{nickname} {' },
@@ -101,7 +101,7 @@ describe('parseTemplate — 맞는 문구', () => {
     ]);
   });
 
-  it('percent 의 자릿수는 0~20, date 와 percent 는 인자가 없어도 된다', () => {
+  it('percent의 자릿수는 0~20, date와 percent는 인자가 없어도 된다', () => {
     expect(errorsOf('{x|percent:20}{x|percent:0}{x|percent}{x|date}')).toEqual(
       []
     );
@@ -127,7 +127,7 @@ describe('parseTemplate — 잘못된 문구 (오류 문구는 글자 그대로)
     ]);
   });
 
-  it('따옴표 안에서 끝나면 닫히지 않은 것이다 (\\ 뒤의 } 도 글자)', () => {
+  it('따옴표 안에서 끝나면 닫히지 않은 것이다 (\\ 뒤의 }도 글자)', () => {
     expect(messagesOf('{x|default:"}')).toEqual(['닫는 중괄호가 없습니다.']);
     expect(messagesOf('{x|default:"a\\}')).toEqual(['닫는 중괄호가 없습니다.']);
   });
@@ -146,40 +146,40 @@ describe('parseTemplate — 잘못된 문구 (오류 문구는 글자 그대로)
 
   it('변수 이름이 올바르지 않음', () => {
     expect(messagesOf('{a..b}')).toEqual([
-      '변수 `a..b` 의 이름이 올바르지 않습니다.',
+      '변수 `a..b`의 이름이 올바르지 않습니다.',
     ]);
     expect(messagesOf('{a b}')).toEqual([
-      '변수 `a b` 의 이름이 올바르지 않습니다.',
+      '변수 `a b`의 이름이 올바르지 않습니다.',
     ]);
     expect(messagesOf('{a:b}')).toEqual([
-      '변수 `a:b` 의 이름이 올바르지 않습니다.',
+      '변수 `a:b`의 이름이 올바르지 않습니다.',
     ]);
     expect(messagesOf('{.a}')).toEqual([
-      '변수 `.a` 의 이름이 올바르지 않습니다.',
+      '변수 `.a`의 이름이 올바르지 않습니다.',
     ]);
   });
 
-  it('서식 이름이 없음 / 모르는 서식', () => {
+  it('서식 이름이 없음 / 알 수 없는 서식', () => {
     expect(messagesOf('{x|}')).toEqual(['서식 이름이 없습니다.']);
-    expect(messagesOf('{x|upper}')).toEqual(['모르는 서식 `upper` 입니다.']);
+    expect(messagesOf('{x|upper}')).toEqual(['알 수 없는 서식 `upper`입니다.']);
   });
 
   it('인자를 받지 않는 서식', () => {
     for (const name of ['number', 'mask', 'ago', 'length'])
       expect(messagesOf(`{x|${name}:"1"}`)).toEqual([
-        `서식 \`${name}\` 에는 인자를 쓰지 않습니다.`,
+        `서식 \`${name}\`에는 인자를 사용하지 않습니다.`,
       ]);
   });
 
-  it('default 에는 인자가 있어야 한다 (빈 글자는 된다)', () => {
+  it('default에는 인자가 있어야 한다 (빈 글자는 된다)', () => {
     expect(messagesOf('{x|default}')).toEqual([
-      '서식 `default` 에는 인자가 있어야 합니다.',
+      '서식 `default`에는 인자가 있어야 합니다.',
     ]);
     expect(messagesOf('{x|default:""}')).toEqual([]);
   });
 
   it('인자의 모양이 틀림', () => {
-    const bad = '서식 `default` 의 인자가 올바르지 않습니다.';
+    const bad = '서식 `default`의 인자가 올바르지 않습니다.';
     expect(messagesOf('{x|default:}')).toEqual([bad]);
     expect(messagesOf('{x|default:a"b"}')).toEqual([bad]);
     expect(messagesOf('{x|default:"a"b}')).toEqual([bad]);
@@ -187,10 +187,10 @@ describe('parseTemplate — 잘못된 문구 (오류 문구는 글자 그대로)
     expect(messagesOf('{x|default:"a\\q"}')).toEqual([bad]);
   });
 
-  it('percent 의 인자는 0~20 의 정수', () => {
+  it('percent의 인자는 0~20의 정수', () => {
     for (const arg of ['x', '21', '1.5', '-1', '123'])
       expect(messagesOf(`{x|percent:${arg}}`)).toEqual([
-        '서식 `percent` 의 인자가 올바르지 않습니다.',
+        '서식 `percent`의 인자가 올바르지 않습니다.',
       ]);
   });
 

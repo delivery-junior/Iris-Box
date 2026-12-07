@@ -18,7 +18,7 @@ const ids = (host: EditorHost) =>
   findEditors(host).map(({ id, command }) => `${id}=${command}`);
 
 describe('findEditors — STUDIO.md 6장의 표', () => {
-  it('Windows: 설치 폴더의 .exe, 그다음 PATH 의 .exe (PATH 키의 대소문자는 가리지 않는다)', () => {
+  it('Windows: 설치 폴더의 .exe, 그다음 PATH의 .exe (PATH 키의 대소문자는 가리지 않는다)', () => {
     const host = fakeHost({
       platform: 'win32',
       env: {
@@ -43,7 +43,7 @@ describe('findEditors — STUDIO.md 6장의 표', () => {
     expect(findEditors(host)[0]?.name).toBe('VS Code');
   });
 
-  it('Windows: 설치 폴더 변수와 PATH 가 없으면 아무것도 없다. 배치 파일은 찾지 않는다', () => {
+  it('Windows: 설치 폴더 변수와 PATH가 없으면 아무것도 없다. 배치 파일은 찾지 않는다', () => {
     expect(
       ids(fakeHost({ platform: 'win32', files: ['C:\\x\\code.cmd'] }))
     ).toEqual([]);
@@ -70,7 +70,7 @@ describe('findEditors — STUDIO.md 6장의 표', () => {
     ).toEqual(['vscode=C:\\L\\Programs\\Microsoft VS Code\\Code.exe']);
   });
 
-  it('macOS: /Applications, ~/Applications 의 앱 묶음 안 명령줄 도구, 그다음 PATH', () => {
+  it('macOS: /Applications, ~/Applications의 앱 묶음 안 명령줄 도구, 그다음 PATH', () => {
     const host = fakeHost({
       platform: 'darwin',
       homeDir: '/Users/u',
@@ -120,7 +120,7 @@ describe('여는 방법', () => {
     expect(SYSTEM_EDITOR_NAME).toBe('파일 관리자');
   });
 
-  it('인자: 폴더만, 폴더 + --goto 파일:줄, Zed 는 폴더 + 파일:줄', () => {
+  it('인자: 폴더만, 폴더 + --goto 파일:줄, Zed는 폴더 + 파일:줄', () => {
     const code = { id: 'vscode', name: 'VS Code', command: '/c' } as const;
     const zed = { id: 'zed', name: 'Zed', command: '/z' } as const;
     expect(editorArgs(code, '/proj')).toEqual(['/proj']);
@@ -222,7 +222,7 @@ describe('nodeEditorHost — 이 컴퓨터', () => {
     expect(await host.realpath(file)).toMatch(/a$/);
   });
 
-  it('셸 없이 떼어 놓고 띄운다. 띄우지 못하면 onError 로 알린다', async () => {
+  it('셸 없이 떼어 놓고 띄운다. 띄우지 못하면 onError로 알린다', async () => {
     const host = nodeEditorHost();
     const errors: unknown[] = [];
     host.launch(process.execPath, ['-e', ''], (error) => errors.push(error));

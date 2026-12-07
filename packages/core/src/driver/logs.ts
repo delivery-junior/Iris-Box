@@ -16,7 +16,7 @@ export interface FollowOptions {
 
 export const IRIS_LOG_PATH = '/data/iris-ex/iris.log';
 export const NO_IRIS_LOG =
-  '아직 Iris-EX 로그가 없습니다 (카카오톡 설치·로그인 뒤에 Iris-EX 가 뜹니다).';
+  '아직 Iris-EX 로그가 없습니다 (카카오톡 설치·로그인 후에 Iris-EX가 시작됩니다).';
 /** 처음에 보여 주는 줄 수 (흘려 읽지 않을 때와 같다) */
 export const IRIS_LOG_TAIL = 200;
 export const LOGCAT_TAIL = 300;

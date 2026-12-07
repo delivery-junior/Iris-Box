@@ -218,7 +218,7 @@ function readIfFile(path: string): string | undefined {
     return undefined;
   }
   if (!stat.isFile()) {
-    throw new Error(`node 대리 스크립트 자리가 보통 파일이 아닙니다: ${path}`);
+    throw new Error(`node 대리 스크립트 자리가 일반 파일이 아닙니다: ${path}`);
   }
   return readFileSync(path, 'utf8');
 }

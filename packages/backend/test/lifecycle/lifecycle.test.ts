@@ -148,9 +148,9 @@ describe('Lifecycle', () => {
     await done;
     expect(ran).toEqual(['after']);
     expect(records.map((r) => r.message)).toEqual([
-      '끝내기: throws 에서 오류가 나 넘어갑니다',
-      '끝내기: hangs 이(가) 100ms 안에 끝나지 않아 넘어갑니다',
-      `끝내기: default-timeout 이(가) ${DEFAULT_SHUTDOWN_TIMEOUT_MS}ms 안에 끝나지 않아 넘어갑니다`,
+      '끝내기: throws에서 오류가 나 넘어갑니다',
+      '끝내기: hangs이(가) 100ms 안에 끝나지 않아 넘어갑니다',
+      `끝내기: default-timeout이(가) ${DEFAULT_SHUTDOWN_TIMEOUT_MS}ms 안에 끝나지 않아 넘어갑니다`,
     ]);
     expect(records[0]?.fields).toMatchObject({ error: { message: 'boom' } });
   });
@@ -175,7 +175,7 @@ describe('stopChild', () => {
     expect(child.calls).toEqual(['send:{"type":"shutdown"}']);
   });
 
-  it('메시지를 무시하면 기다린 뒤 신호, IPC 가 닫혀 있으면 기다리지 않고 바로 신호', async () => {
+  it('메시지를 무시하면 기다린 뒤 신호, IPC가 닫혀 있으면 기다리지 않고 바로 신호', async () => {
     vi.useFakeTimers();
     const ignoring = fakeChild({ onMessage: 'ignore' });
     const stopped = stopChild(ignoring.handle, {
@@ -277,7 +277,7 @@ describe('ChildSupervisor', () => {
     expect(seen).toEqual(child.lastLines());
   });
 
-  it('줄을 받지 않아도 되고, 0 으로 끝나면 info 다. 기본으로 200줄을 남긴다', async () => {
+  it('줄을 받지 않아도 되고, 0으로 끝나면 info 다. 기본으로 200줄을 남긴다', async () => {
     const { supervisor, children, records } = setup();
     expect(DEFAULT_KEPT_LINES).toBe(200);
     const child = supervisor.start(
@@ -293,7 +293,7 @@ describe('ChildSupervisor', () => {
     expect(records.at(-1)?.message).toBe('끝남: quiet');
   });
 
-  it('stop 은 한 번만 하고, 끝내기에서 순서대로 멈춘 뒤에는 새로 띄우지 않는다', async () => {
+  it('stop은 한 번만 하고, 끝내기에서 순서대로 멈춘 뒤에는 새로 띄우지 않는다', async () => {
     const { supervisor, lifecycle, children, records } = setup();
     const bot = supervisor.start(
       'bot',

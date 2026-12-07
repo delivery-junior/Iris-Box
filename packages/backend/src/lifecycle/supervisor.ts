@@ -112,7 +112,7 @@ export class ChildSupervisor {
     if (this.lifecycle.closing) {
       throw new IrisBoxError(
         'runtime',
-        '앱을 끝내는 중이라 새로 시작하지 않습니다.'
+        '앱을 종료하는 중이라 새로 시작하지 않습니다.'
       );
     }
     const plan = options.stop ?? {};

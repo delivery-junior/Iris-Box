@@ -92,7 +92,7 @@ export class AppController {
         ? undefined
         : (found.find((e) => e.id === params.editor) ?? found[0]);
     const onError = (error: unknown) =>
-      this.log.warn('편집기를 띄우지 못했습니다', { error });
+      this.log.warn('편집기를 열지 못했습니다', { error });
     if (!editor) {
       this.editors.launch(fileManager(this.editors.platform), [root], onError);
       return { opened: 'folder' };
