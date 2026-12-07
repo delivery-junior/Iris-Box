@@ -311,7 +311,7 @@ describe('처음 설정 — 흐름', () => {
     );
     await screen.findByRole('heading', { name: '시작 전 안내' });
     expect(current()).toContain('시작 전 안내');
-    expect(onOpened).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(onOpened).toHaveBeenCalledTimes(1));
     expect(screen.getByTestId('setup-restarted')).toBeTruthy();
     // "이전"은 없고, 동의가 남아 있어 "다음"으로 간다
     expect(screen.queryByRole('button', { name: '이전' })).toBeNull();
