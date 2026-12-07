@@ -16,6 +16,7 @@ import {
   TextField,
 } from '@iris-box/ui/components';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { ToneTag } from '../icons.tsx';
 import { APPLY, CREATE, LIST, STARTERS, COMMON } from './copy.ts';
 import { useStudio } from './context.ts';
 import { isFeatureId, newFeature, type Starter } from './editor/draft.ts';
@@ -336,9 +337,7 @@ export function FeatureList({ preview }: { preview: PreviewInput }) {
               render: (row) => (
                 <span className="dj-row">
                   {stateTags(row).map((tag) => (
-                    <Tag key={tag.text} tone={tag.tone}>
-                      {tag.text}
-                    </Tag>
+                    <ToneTag key={tag.text} tone={tag.tone} text={tag.text} />
                   ))}
                 </span>
               ),

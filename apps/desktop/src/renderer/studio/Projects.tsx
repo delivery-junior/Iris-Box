@@ -8,7 +8,7 @@ import {
   type MethodOutput,
   type RpcClient,
 } from '@iris-box/contract';
-import { Button, Kicker, Tag } from '@iris-box/ui';
+import { Button, Kicker } from '@iris-box/ui';
 import {
   Modal,
   SelectField,
@@ -24,6 +24,7 @@ import {
   CREATE_PROJECT,
   PROJECT,
 } from './copy.ts';
+import { ToneTag } from '../icons.tsx';
 import { useStudio } from './context.ts';
 import { useBotStatus } from './FeatureList.tsx';
 import { useAllowedHostsGate } from './hostsGate.ts';
@@ -272,7 +273,7 @@ export function CreateProjectDialog({
         ) : null}
         {failure !== null ? (
           <p className="dj-inline" role="alert">
-            <Tag tone="bad">{CREATE_PROJECT.failed}</Tag>
+            <ToneTag tone="bad" text={CREATE_PROJECT.failed} />
             <span className="dj-note">{failure}</span>
           </p>
         ) : null}
@@ -350,7 +351,7 @@ export function ProjectBar({
         <p className="dj-inline">
           <Kicker>{BOT_BAR.label}</Kicker>
           {state === undefined ? null : (
-            <Tag
+            <ToneTag
               tone={
                 state === 'running'
                   ? 'good'
@@ -358,9 +359,8 @@ export function ProjectBar({
                     ? 'bad'
                     : 'neutral'
               }
-            >
-              {BOT_STATE_LABEL[state]}
-            </Tag>
+              text={BOT_STATE_LABEL[state]}
+            />
           )}
         </p>
         {state === 'stopped' || state === 'crashed' ? (
@@ -401,7 +401,7 @@ export function ProjectBar({
       {details && state === 'crashed' ? (
         <div className="dj-stack" role="alert">
           <p className="dj-inline">
-            <Tag tone="bad">{BOT_STATE_LABEL.crashed}</Tag>
+            <ToneTag tone="bad" text={BOT_STATE_LABEL.crashed} />
             <span className="dj-note">{bot?.lastError ?? ''}</span>
           </p>
           <p className="dj-hint">{BOT_BAR.crashedHint}</p>

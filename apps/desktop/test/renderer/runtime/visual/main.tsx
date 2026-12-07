@@ -209,13 +209,19 @@ if (scenario === 'home') {
   window.localStorage.setItem(
     'iris-box.activity',
     JSON.stringify([
-      { id: 4, atMs: FIXED_NOW - 4_000, text: '안드로이드 실행 중' },
+      {
+        id: 4,
+        atMs: FIXED_NOW - 4_000,
+        text: '안드로이드 실행 중',
+        tone: 'good',
+      },
       { id: 3, atMs: FIXED_NOW - 61_000, text: '부팅 기다리는 중' },
       { id: 2, atMs: FIXED_NOW - 62_000, text: '안드로이드 부팅 중' },
       {
         id: 1,
         atMs: FIXED_NOW - 86_400_000,
         text: 'Iris-EX가 응답하지 않습니다',
+        tone: 'warn',
       },
     ])
   );

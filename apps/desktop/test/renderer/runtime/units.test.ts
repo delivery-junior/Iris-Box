@@ -344,6 +344,38 @@ describe('활동 기록 — 저장', () => {
     }
   });
 
+  it('상태 아이콘(tone): 모르는 값은 버리고, 아이콘이 생기기 전에 저장한 로그 줄은 표의 수준으로 되살린다', () => {
+    const store = memoryStore({
+      [ACTIVITY_STORAGE_KEY]: JSON.stringify([
+        { id: 1, atMs: 100, text: '경고', key: '100|warn|x|경고' },
+        { id: 2, atMs: 200, text: '오류', key: '200|error|x|오류' },
+        { id: 3, atMs: 300, text: '정보', key: '300|info|x|정보' },
+        {
+          id: 4,
+          atMs: 400,
+          text: '이미 있음',
+          key: '400|warn|x|a',
+          tone: 'bad',
+        },
+        { id: 5, atMs: 500, text: '표 없음' },
+        { id: 6, atMs: 600, text: '이상한 값', tone: 'accent' },
+        { id: 7, atMs: 700, text: '정상', tone: 'good' },
+      ]),
+    });
+    expect(
+      createActivityLog(store)
+        .entries()
+        .map((e) => [e.text, e.tone])
+    ).toEqual([
+      ['정상', 'good'],
+      ['표 없음', undefined],
+      ['이미 있음', 'bad'],
+      ['정보', undefined],
+      ['오류', 'bad'],
+      ['경고', 'warn'],
+    ]);
+  });
+
   it('정해진 줄 수까지만, 같은 표의 줄은 한 번, 바뀌면 알리고 그만 들으면 알리지 않는다', () => {
     const store = memoryStore();
     const log = createActivityLog(store, 2);

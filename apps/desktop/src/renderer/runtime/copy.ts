@@ -22,6 +22,7 @@ export interface TagText {
 export const COMMON = {
   designStage: '개발 중인 시제품입니다. 실제 운영에는 사용하지 마세요.',
   retry: '다시 시도',
+  error: '오류',
   showLog: '로그 보기',
   notImplemented: '이 버전에서는 아직 지원하지 않는 기능입니다.',
   unknownError: '알 수 없는 오류가 발생했습니다. 로그를 확인해 주세요.',
@@ -113,6 +114,8 @@ export const HOME = {
   checksEmpty: '점검 결과가 없습니다.',
   activity: '활동 기록',
   activityEmpty: '아직 기록이 없습니다.',
+  /** 활동 기록 줄 앞 아이콘의 이름 (화면 낭독기 · 툴팁) */
+  activityTone: { good: '정상', warn: '주의', bad: '오류' },
   activityKept: (lines: number) =>
     `최신 기록이 맨 위에 표시됩니다. 최근 ${lines}줄까지 이 컴퓨터에 보관합니다.`,
   openLogs: '전체 로그 보기',

@@ -2,7 +2,7 @@
 // 처음 설정의 마지막 단계(연결 확인)를 마치기 전에는 실행 상태 대신 설정이 어디까지 됐는지와 이어 할 단추를 보인다.
 // docs/STUDIO.md 7장 "화면 2".
 import type { MethodOutput, RpcClient } from '@iris-box/contract';
-import { Button, Kicker, Tag } from '@iris-box/ui';
+import { Button, Kicker } from '@iris-box/ui';
 import {
   Kpi,
   KpiGrid,
@@ -30,9 +30,17 @@ import {
   SETUP,
   type TagText,
 } from './copy.ts';
+import { StatusIcon } from '../icons.tsx';
 import { readDriverChoice, upParams } from './driver-choice.ts';
 import { formatAgo, formatClock } from './format.ts';
-import { ErrorLine, LoadError, StateTag, WaitingNote } from './parts.tsx';
+import {
+  ErrorLine,
+  LoadError,
+  StateIcon,
+  StateTag,
+  StepMark,
+  WaitingNote,
+} from './parts.tsx';
 import { useAction, useCall, useEvent, type Load } from './rpc.ts';
 import { SetupWizard, type PickApk } from './Setup.tsx';
 import {
@@ -370,13 +378,9 @@ function SetupProgress({
             className="dj-row"
             aria-current={id === next ? 'step' : undefined}
           >
+            <StepMark done={done.has(id)} now={id === next} />
             <span className="dj-num">{stepNumber(id, index)}</span>
             <span>{SETUP.steps[id]}</span>
-            {done.has(id) ? (
-              <Tag tone="good">{SETUP.stepDone}</Tag>
-            ) : id === next ? (
-              <Tag>{SETUP.stepNow}</Tag>
-            ) : null}
           </li>
         ))}
       </ol>
@@ -519,7 +523,7 @@ function ChecksBlock({
         <ul className="dj-block-list" aria-label={HOME.checks}>
           {checks.map((check) => (
             <li key={check.key} className="dj-row">
-              <StateTag value={CHECK_LEVEL[check.level]} />
+              <StateIcon value={CHECK_LEVEL[check.level]} />
               <span>
                 {load.state === 'ok' && load.data.selected === null ? (
                   <span className="dj-mono">{check.driver} · </span>
@@ -568,6 +572,14 @@ function ActivityBlock({
           >
             {items.map((item) => (
               <li key={item.id} className="dj-row">
+                {item.tone ? (
+                  <StatusIcon
+                    tone={item.tone}
+                    label={HOME.activityTone[item.tone]}
+                  />
+                ) : (
+                  <span className="dj-icon-slot" aria-hidden="true" />
+                )}
                 <span className="dj-num dj-note">
                   {formatClock(item.atMs, now)}
                 </span>

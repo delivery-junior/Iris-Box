@@ -1,8 +1,9 @@
 // 화면 3 — 화면 보기. scrcpy 는 앱 밖의 별도 창이고, 이 화면은 여는 단추와 안내만 가진다 (docs/STUDIO.md 7장 "화면 3").
 // adb 는 화면을 여는 동안만 127.0.0.1 에서 열린다 (packages/core/src/screen, docs/ARCHITECTURE.md 6장).
-import { Button, Card, Kicker, Tag } from '@iris-box/ui';
+import { Button, Card, Kicker } from '@iris-box/ui';
 import { SkelCard, TabHeader, SkelGroup } from '@iris-box/ui/components';
 import { useState } from 'react';
+import { ToneTag } from '../icons.tsx';
 import { ARTIFACT_NAME, HOME, PHASE, SCREEN, SETUP } from './copy.ts';
 import { formatBytes } from './format.ts';
 import type { RuntimeScreenProps } from './Home.tsx';
@@ -62,12 +63,12 @@ export function ScreenViewerScreen({
             <p className="dj-row" data-testid="scrcpy-state">
               {scrcpy?.installed ? (
                 <>
-                  <Tag tone="good">{ARTIFACT_NAME.scrcpy}</Tag>
+                  <ToneTag tone="good" text={ARTIFACT_NAME.scrcpy} />
                   <span>{SCREEN.scrcpyReady(scrcpy.version)}</span>
                 </>
               ) : scrcpy ? (
                 <>
-                  <Tag tone="warn">{ARTIFACT_NAME.scrcpy}</Tag>
+                  <ToneTag tone="warn" text={ARTIFACT_NAME.scrcpy} />
                   <span className="dj-note">
                     {SCREEN.scrcpyMissing(
                       formatBytes(scrcpy.bytes) ?? SETUP.download.sizeUnknown,
