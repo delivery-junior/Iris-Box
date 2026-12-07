@@ -151,7 +151,8 @@ redroid 는 속성을 컨테이너 실행 인자로 받으므로 시스템 이�
   바탕 이미지 = `image/Dockerfile` 의 고정 값, 기기 속성)와 그 뒤 내용 전체의 SHA-256 ([`direct-backup.ts`](../packages/core/src/driver/direct-backup.ts)).
   CLI 가 메타데이터를 먼저 쓴 파일(600, 실행한 사용자의 것)에 도우미 컨테이너의 tar 가 볼륨 내용을 덧붙이고, 끝나면 SHA-256 을 메타데이터 안의
   자리에 써 넣는다(크기가 같아 tar 머리는 그대로). `restore` 는 **지우기 전에** SHA-256 과 세 가지를 확인하고, 다르거나 깨졌으면 아무것도 바꾸지 않는다.
-  메타데이터가 없는 옛 형식의 백업은 확인할 것이 없어 경고만 하고 되돌린다. 512바이트도 안 되는 파일은 백업으로 보지 않는다(예전에는 데이터를 지운 뒤에야 tar 가 실패했다).
+  메타데이터가 없는 옛 형식의 백업은 확인할 것이 없어 경고만 하고 되돌린다 — 단 첫 머리가 올바른 tar 일 때만. tar 가 아니거나 비었거나 512바이트도 안 되는
+  파일은 백업으로 보지 않는다(예전에는 데이터를 먼저 지운 뒤 tar 가 실패하거나 아무것도 풀지 않았다).
 - `restore` 는 볼륨을 `docker compose create` 로 먼저 만든다. `docker run -v` 가 볼륨을 만들면 Compose 의 라벨
   (`com.docker.compose.project` 등)이 없어서 그 뒤로 켤 때마다 "volume … already exists but was not created by Docker Compose"
   경고가 난다 (Compose 는 이미 있는 볼륨의 프로젝트 라벨을 확인한다 — [`external`](https://docs.docker.com/reference/compose-file/volumes/#external)

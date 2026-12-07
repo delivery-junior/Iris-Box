@@ -22,6 +22,8 @@ import {
 import { bad, fakeSys, isCli, ok, writeConfig } from './helpers.ts';
 
 const IMAGE = 'redroid/redroid:14.0.0-latest@sha256:' + 'a'.repeat(64);
+/** 메타데이터가 없는 옛 형식의 백업 (볼륨 내용만 든 tar) */
+const LEGACY = Buffer.concat([...tarEntry('./', 0), Buffer.alloc(1024)]);
 
 function scratch() {
   const sys = fakeSys();
@@ -105,11 +107,14 @@ it(
 it('읽기: 메타데이터가 없는 옛 tar 는 null, 깨진 것은 이유와 함께 거절', async () => {
   const dir = scratch();
   const legacy = join(dir, 'legacy.tar');
-  writeFileSync(legacy, Buffer.alloc(1024));
+  writeFileSync(legacy, LEGACY);
   assert.equal(await readDirectBackup(legacy), null);
 
   const bads: [string, Buffer | string, RegExp][] = [];
   bads.push(['short', 'x', /파일이 너무 짧습니다/]);
+  // 0 으로 찬 파일·tar 가 아닌 파일은 옛 형식으로 보지 않는다 (지운 뒤 빈 것을 풀게 된다)
+  bads.push(['zeros', Buffer.alloc(4096), /빈 tar 입니다/]);
+  bads.push(['garbage', Buffer.alloc(4096, 0x41), /tar 파일이 아닙니다/]);
   const header = (size: number) =>
     (tarEntry('iris-box-backup.json', size) as [Buffer])[0];
   bads.push(['zero', header(0), /메타데이터 크기가 이상합니다/]);
@@ -267,7 +272,7 @@ it('direct backup: 이미지가 없으면 끄기 전에, 묶다 실패하면 만
 
   const legacy = directSys(() => 'amd64');
   const old = join(legacy.base, 'old.tar');
-  writeFileSync(old, Buffer.alloc(1024));
+  writeFileSync(old, LEGACY);
   await createDirectDriver(legacy, legacy.home).restore({}, old, true);
   assert.deepEqual(legacy.lines.err, [
     '주의: 메타데이터가 없는 옛 형식의 백업이라 CPU 구조·안드로이드 이미지가 같은지 확인하지 못했습니다.',

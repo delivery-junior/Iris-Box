@@ -16,7 +16,13 @@ import {
 } from 'node:fs';
 import { DEVICE_PROFILE } from '../api/driver.ts';
 import { fail } from './config.ts';
-import { META_NAME, padding, tarEntry } from './vm/backup.ts';
+import {
+  META_NAME,
+  padding,
+  readHeader,
+  tarEntry,
+  type TarHeader,
+} from './vm/backup.ts';
 
 export const DIRECT_BACKUP_FORMAT = 'iris-box-direct-backup';
 export const DIRECT_BACKUP_VERSION = 1;
@@ -108,7 +114,7 @@ export async function sealDirectBackup(
 const BAD = '이 파일은 Iris-Box direct 드라이버의 백업이 아닙니다';
 
 /**
- * 백업 파일의 메타데이터를 읽고 SHA-256 을 확인한다. 메타데이터가 없는(이 형식 전의) tar 면 null.
+ * 백업 파일의 메타데이터를 읽고 SHA-256 을 확인한다. 메타데이터가 없는(이 형식 전의) tar 면 null (첫 머리가 올바른 tar 일 때만).
  * 모양이 다르거나 깨졌으면 IrisBoxError('input') — 이때는 아무것도 지우지 않는다.
  */
 export async function readDirectBackup(
@@ -121,9 +127,16 @@ export async function readDirectBackup(
     const head = Buffer.alloc(BLOCK);
     if (readSync(fd, head, 0, BLOCK, 0) !== BLOCK)
       fail(`${BAD}: 파일이 너무 짧습니다`, 'input');
-    const name = head.subarray(0, 100).toString('utf8').replace(/\0.*$/s, '');
-    if (name !== META_NAME) return null;
-    const size = parseInt(head.subarray(124, 136).toString('ascii'), 8);
+    // 옛 형식도 tar 여야 한다 — 아무 파일(0 으로 찬 파일 등)이나 받아 지금 데이터를 지운 뒤 빈 것을 풀지 않게
+    let header: TarHeader | null;
+    try {
+      header = readHeader(head);
+    } catch {
+      return fail(`${BAD}: tar 파일이 아닙니다`, 'input');
+    }
+    if (!header) fail(`${BAD}: 빈 tar 입니다`, 'input');
+    if (header.name !== META_NAME) return null;
+    const { size } = header;
     if (!(size > 0 && size <= META_MAX))
       fail(`${BAD}: 메타데이터 크기가 이상합니다`, 'input');
     const json = Buffer.alloc(size);

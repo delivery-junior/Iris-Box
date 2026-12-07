@@ -6,7 +6,7 @@ import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
 import type { ArtifactSpec } from '@iris-box/core';
-import { HELPER_IMAGE } from '@iris-box/core/driver';
+import { HELPER_IMAGE, tarEntry } from '@iris-box/core/driver';
 import { irisEndpoint as endpoint, resolveHome } from '@iris-box/core/host';
 import { HELP, main } from '../src/main.ts';
 import { printFollow } from '../src/commands.ts';
@@ -30,8 +30,8 @@ const SPEC: ArtifactSpec = {
 
 type Cap = (cmd: string, args: readonly string[]) => CaptureResult | null;
 const lastErr = (sys: FakeSystem) => sys.lines.err.at(-1) as string;
-/** 메타데이터가 없는 옛 형식의 백업 (첫 머리가 빈 tar 끝 블록) */
-const LEGACY_TAR = Buffer.alloc(1024);
+/** 메타데이터가 없는 옛 형식의 백업 (볼륨 내용만 든 tar) */
+const LEGACY_TAR = Buffer.concat([...tarEntry('./', 0), Buffer.alloc(1024)]);
 const shellOf = (args: readonly string[]) => args.at(-1) as string;
 /** 컨테이너가 꺼진 것처럼 답하는 capture */
 const stopped: Cap = (_cmd, args) =>

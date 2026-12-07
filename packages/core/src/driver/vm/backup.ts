@@ -184,13 +184,13 @@ export async function writeBackup(
   }
 }
 
-interface TarHeader {
+export interface TarHeader {
   name: string;
   size: number;
   type: string;
 }
 
-function readHeader(block: Buffer): TarHeader | null {
+export function readHeader(block: Buffer): TarHeader | null {
   if (block.every((b) => b === 0)) return null;
   const text = (from: number, len: number) =>
     block
