@@ -2,6 +2,7 @@
 //
 // adb 를 어떻게 여는지(어느 포트를 어떻게 넘기는지)는 드라이버의 openAdb() 가 정한다 — 이 파일은 그 결과가 정말
 // 127.0.0.1 인지 확인하고, scrcpy 가 끝나면(정상·비정상·시작 실패 모두) 그 adb 를 닫는 것만 맡는다.
+// scrcpy 가 쓰는 adb 서버는 이 화면 전용 포트에 띄우고, 끝나면 adb disconnect → kill-server 로 함께 끝낸다.
 // docs/ARCHITECTURE.md 6장 "앱이 말없이 하지 않는 일": adb 는 scrcpy 를 보는 동안만 127.0.0.1.
 import { join } from 'node:path';
 import type { RuntimeDriver } from '../api/driver.ts';
@@ -9,6 +10,7 @@ import { IrisBoxError } from '../api/errors.ts';
 import type { ScreenSession, ScreenViewer } from '../api/screen.ts';
 import type { ChildHandle, ProcessHost, System } from '../api/system.ts';
 import type { LocalArtifactStore } from '../artifacts/store.ts';
+import { freeLoopbackPort } from '../driver/loopback.ts';
 
 export interface ScreenViewerOptions {
   system: System;
@@ -19,6 +21,8 @@ export interface ScreenViewerOptions {
   title?: string;
   /** close() 가 scrcpy 에 정상 종료를 요청한 뒤 강제로 끝내기까지 기다리는 시간 */
   graceMs?: number;
+  /** 이 화면만 쓰는 adb 서버의 포트를 고른다 (기본: 127.0.0.1 의 빈 포트) */
+  freePort?: () => Promise<number>;
 }
 
 interface Scrcpy {
@@ -82,6 +86,30 @@ export function createScreenViewer(options: ScreenViewerOptions): ScreenViewer {
       );
     }
 
+    // scrcpy 가 띄우는 adb 서버를 이 화면만 쓰는 포트에 둔다. 사용자가 따로 쓰는 adb 서버(기본 5037)를 건드리지 않고,
+    // 끝나면 그 서버까지 끝내서 화면을 닫은 뒤에 adb 가 아무 포트도 듣고 있지 않게 한다.
+    let serverPort: number;
+    try {
+      serverPort = await (options.freePort ?? freeLoopbackPort)();
+    } catch (error) {
+      await release();
+      throw new IrisBoxError('runtime', 'adb 서버 포트를 고르지 못했습니다', {
+        cause: error,
+      });
+    }
+    const adb = scrcpy.adb ?? `adb${exe}`;
+    const env = {
+      ...system.env,
+      ...(scrcpy.adb ? { ADB: scrcpy.adb } : {}),
+      ANDROID_ADB_SERVER_PORT: String(serverPort),
+    };
+    // 연결을 끊고(adb disconnect) 이 화면의 adb 서버를 끝낸 뒤 드라이버의 adb 를 닫는다. 앞의 둘은 실패해도 넘어간다
+    const finish = async (): Promise<void> => {
+      system.capture(adb, ['disconnect', `127.0.0.1:${port}`], { env });
+      system.capture(adb, ['kill-server'], { env });
+      await release();
+    };
+
     let child: ChildHandle;
     try {
       child = processes.spawn({
@@ -93,7 +121,7 @@ export function createScreenViewer(options: ScreenViewerOptions): ScreenViewer {
           // 로그인에는 소리가 필요 없다. 소리를 가져오지 않으면 안드로이드 쪽 오디오 캡처도 시도하지 않는다
           '--no-audio',
         ],
-        env: scrcpy.adb ? { ...system.env, ADB: scrcpy.adb } : undefined,
+        env,
       });
     } catch (error) {
       await release();
@@ -103,7 +131,7 @@ export function createScreenViewer(options: ScreenViewerOptions): ScreenViewer {
     }
 
     // 어떻게 끝나든 adb 를 닫는다. 시작하지 못한 경우도 exited 로 온다 (api/system.ts)
-    const closed = child.exited.then(release);
+    const closed = child.exited.then(finish);
     // adb 를 닫다가 난 오류는 closed 를 기다리는 쪽이 받는다. 아무도 기다리지 않아도 프로세스를 죽이지 않게 표시만 해 둔다
     closed.catch(() => undefined);
     const running = child;

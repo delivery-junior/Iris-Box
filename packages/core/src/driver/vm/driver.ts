@@ -11,12 +11,14 @@ import {
   createReadStream,
   existsSync,
   mkdirSync,
+  mkdtempSync,
   readFileSync,
+  renameSync,
   rmSync,
   statSync,
   writeFileSync,
 } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import type { ArtifactSpec } from '../../api/artifacts.ts';
 import type { ConnectTarget, HostSystem } from '../../api/system.ts';
 import type { Check } from '../../host/doctor.ts';
@@ -41,16 +43,31 @@ import {
 import {
   ARCHES,
   DEFAULTS,
+  GUEST_ADB_PORT,
   GUEST_ANDROID_EXEC,
   GUEST_FILES,
   HOSTS,
   type ArchSpec,
   type HostSpec,
 } from './platform.ts';
-import { qemuArgs, type QemuControl } from './qemu.ts';
+import { NETDEV_ID, qemuArgs, type QemuControl } from './qemu.ts';
+import { freeLoopbackPort, LOOPBACK } from '../loopback.ts';
 import { tarArchive } from './tar.ts';
+import {
+  backupMeta,
+  backupMismatches,
+  DATA_NAME,
+  extractData,
+  hashFile,
+  readBackup,
+  writeBackup,
+} from './backup.ts';
+import { IrisBoxError } from '../../api/errors.ts';
 
 const R_OK_W_OK = 6;
+/** `info usernet` 에서 127.0.0.1 → 게스트 adbd(5555) 로 가는 전달 줄의 호스트 포트 */
+const STALE_ADB_FORWARD =
+  /TCP\[HOST_FORWARD\]\s+\d+\s+127\.0\.0\.1\s+(\d+)\s+\S+\s+5555\b/g;
 // 게스트 에이전트는 QEMU 가 뜨자마자 소켓은 받지만, 게스트가 부팅을 마치기 전에는 ping 에 답하지 않는다.
 // 한 번 물을 때 최대 (ping 1초 + 쉬기 0.5초)이므로 넉넉히 3분까지 기다린다.
 const BOOT_WAIT = { tries: 120, intervalMs: 500 };
@@ -61,30 +78,19 @@ const UPLOAD_CHUNK = 256 * 1024;
 const IMAGE_REF =
   /^([a-z0-9][a-z0-9.-]*(:[0-9]+)?\/)?[a-z0-9][a-z0-9._/-]*(:[A-Za-z0-9._-]+)?(@sha256:[a-f0-9]{64})?$/;
 
-/** vm 드라이버 시제품에 아직 없는 것의 안내 (CLI 와 데스크톱이 같은 글을 쓴다) */
-export const VM_UNSUPPORTED = {
-  backup: [
-    '백업 명령',
-    'VM 을 끈 뒤(`iris-box down`) ~/.iris-box/vm/data.qcow2 파일을 복사해 두세요.',
-  ],
-  restore: [
-    '복원 명령',
-    'VM 을 끈 뒤 복사해 둔 data.qcow2 를 ~/.iris-box/vm/ 에 되돌려 놓으세요.',
-  ],
-} as const;
-
-export function vmUnsupported(what: keyof typeof VM_UNSUPPORTED): never {
-  const [name, instead] = VM_UNSUPPORTED[what];
-  return fail(
-    `vm 드라이버 시제품에는 아직 ${name} 이(가) 없습니다. ${instead}`
-  );
-}
-
 export interface VmDriverOptions {
   /** QMP·게스트 에이전트에 물을 때 기다리는 시간 (테스트에서 줄인다) */
   pingTimeoutMs?: number;
   /** 내려받을 Iris-EX APK (기본: artifacts 목록의 고정 값) */
   irisApk?: ArtifactSpec;
+  /** openAdb 가 고르는 127.0.0.1 빈 포트 (테스트에서 바꾼다) */
+  freePort?: () => Promise<number>;
+}
+
+/** 화면 보기 동안만 열린 adb 포트 */
+export interface VmAdbForward {
+  readonly port: number;
+  close(): Promise<void>;
 }
 
 export interface VmStatus {
@@ -108,6 +114,7 @@ export function createVmDriver(
   {
     pingTimeoutMs = PING_TIMEOUT_MS,
     irisApk: apkSpec = irisApkSpec(),
+    freePort = freeLoopbackPort,
   }: VmDriverOptions = {}
 ) {
   const dir = join(home, 'vm');
@@ -126,6 +133,8 @@ export function createVmDriver(
     pid: join(dir, 'qemu.pid'),
     qmp: join(dir, 'qmp.sock'),
     agent: join(dir, 'agent.sock'),
+    /** 이 데이터 디스크로 마지막에 켠 안드로이드 바탕 이미지 (백업 메타데이터에 적는다) */
+    image: join(dir, 'android-image'),
     apk: join(home, 'Iris-EX.apk'),
   };
 
@@ -290,6 +299,77 @@ export function createVmDriver(
     const r = sys.capture(tool.path, args);
     if (!r.ok) fail(`디스크 이미지를 만들지 못했습니다: ${r.err || r.out}`);
   }
+
+  /** 이 데이터를 쓰는 안드로이드 바탕 이미지. 설정 값, 없으면 image/Dockerfile 의 고정 값 (게스트의 android-up 과 같은 규칙) */
+  function baseImage(config: Readonly<EnvValues>): string {
+    if (config.IRIS_BOX_VM_ANDROID_IMAGE)
+      return config.IRIS_BOX_VM_ANDROID_IMAGE;
+    const dockerfile = readFileSync(
+      join(sys.root, 'image', 'Dockerfile'),
+      'utf8'
+    );
+    return /^ARG REDROID_IMAGE=(\S+)/m.exec(dockerfile)?.[1] ?? '';
+  }
+
+  /** 이 데이터 디스크로 마지막에 켠 이미지. 기록이 없으면(이 기능 전에 만든 디스크) 지금 설정 */
+  const usedImage = (config: Readonly<EnvValues>): string =>
+    existsSync(paths.image)
+      ? readFileSync(paths.image, 'utf8')
+      : baseImage(config);
+
+  /** 꺼진 VM 으로 만든다. 켜져 있었으면 true. 끄지 못하면 IrisBoxError */
+  async function stopFor(
+    config: Readonly<EnvValues>,
+    what: string
+  ): Promise<boolean> {
+    const pid = await runningPid(config);
+    if (!pid) return false;
+    sys.out('데이터가 바뀌지 않게 VM 을 잠시 끕니다.');
+    await driver.stop(config);
+    // 켜진 VM 의 디스크를 묶거나 바꾸면 깨진다. 그 QEMU 가 끝나지 않았으면 아무것도 하지 않고 멈춘다
+    if (sys.isAlive(pid))
+      fail(
+        `VM 을 끄지 못해 ${what}하지 않았습니다. \`iris-box down\` 으로 끈 뒤 다시 시도하세요.`
+      );
+    return true;
+  }
+
+  /** 되돌릴 디스크가 qcow2 이고 다른 파일(backing file, 외부 data file)을 가리키지 않으며 깨지지 않았는가 */
+  function checkRestoredDisk(tool: { path: string }, file: string): void {
+    const bad = (why: string): never =>
+      fail(`백업의 데이터 디스크를 쓸 수 없습니다: ${why}`, 'input');
+    const info = sys.capture(tool.path, [
+      'info',
+      '--output=json',
+      '-f',
+      'qcow2',
+      file,
+    ]);
+    if (!info.ok) bad(info.err || info.out);
+    let parsed: {
+      format?: string;
+      'backing-filename'?: string;
+      'format-specific'?: { data?: { 'data-file'?: string } };
+    };
+    try {
+      parsed = JSON.parse(info.out) as typeof parsed;
+    } catch {
+      return bad('qemu-img info 의 답을 읽지 못했습니다');
+    }
+    // 다른 파일을 가리키는 디스크는 게스트에 이 컴퓨터의 파일을 보여 줄 수 있다. 우리 백업은 그런 디스크를 만들지 않는다
+    if (parsed.format !== 'qcow2') bad(`형식이 qcow2 가 아닙니다`);
+    if (parsed['backing-filename'] !== undefined)
+      bad('다른 디스크 파일(backing file)을 가리킵니다');
+    if (parsed['format-specific']?.data?.['data-file'] !== undefined)
+      bad('바깥 데이터 파일(data-file)을 가리킵니다');
+    const check = sys.capture(tool.path, ['check', '-q', '-f', 'qcow2', file]);
+    if (!check.ok) bad(check.err || check.out || '깨진 디스크입니다');
+  }
+
+  const failedWith = (prefix: string, e: unknown): never => {
+    if (e instanceof IrisBoxError) throw e;
+    return fail(`${prefix}: ${(e as Error).message}`);
+  };
 
   function requireTools(): {
     qemu: { path: string };
@@ -469,6 +549,7 @@ export function createVmDriver(
       ]);
       // 토큰이 들어 있으므로 나만 읽을 수 있게 둔다.
       writeFileSync(paths.payload, payload, { mode: 0o600 });
+      writeFileSync(paths.image, baseImage(config));
     },
 
     /** 우리 VM 이 켜져 있는가 (게스트가 부팅을 마쳤는지는 status 로 본다) */
@@ -637,6 +718,145 @@ export function createVmDriver(
       androidStatus(driver, config),
 
     forward: (config: Readonly<EnvValues>) => irisEndpoint(config),
+
+    /**
+     * 로그인 상태를 포함한 데이터 디스크 전체를 파일 하나로 (tar: 메타데이터 + data.qcow2). 만든 파일의 절대 경로.
+     * 켜져 있으면 게스트 안에서 정상 종료한 뒤 묶고 다시 켠다. 백업에는 로그인 정보가 들어 있어 600 으로 만든다.
+     */
+    async backup(
+      config: Readonly<EnvValues>,
+      file: string | undefined
+    ): Promise<string> {
+      if (!file)
+        fail(
+          '백업 파일 이름을 지정하세요. 예: iris-box backup iris-box-backup.tar',
+          'input'
+        );
+      const out = resolve(file);
+      if (existsSync(out)) fail(`이미 있는 파일입니다: ${out}`, 'input');
+      if (!existsSync(paths.data))
+        fail(
+          '백업할 데이터 디스크(data.qcow2)가 없습니다. `iris-box up` 으로 한 번 켠 뒤에 백업하세요.'
+        );
+      const { img, arch: archSpec } = requireTools();
+      const wasRunning = await stopFor(config, '백업');
+      // 복사본에도 로그인 정보가 들어 있다. 나만 들어갈 수 있는(700) 새 폴더 안에 만들고, 끝나면 그 폴더째 지운다
+      const work = mkdtempSync(join(dirname(out), '.iris-box-backup-'));
+      const copy = join(work, DATA_NAME);
+      try {
+        sys.out(
+          '데이터 디스크를 복사하는 중입니다 (크기에 따라 몇 분 걸립니다).'
+        );
+        // 쓰고 있는 디스크면 qemu-img 가 잠금 때문에 거절한다 — 켜진 VM 의 디스크를 묶지 않는 두 번째 안전장치.
+        // 그대로 복사하지 않고 변환하는 것은 쓰지 않는 영역을 빼고 다른 파일을 가리키지 않는 디스크 하나로 만들려는 것
+        qemuImg(img, ['convert', '-O', 'qcow2', paths.data, copy]);
+        const data = await hashFile(copy);
+        await writeBackup(
+          out,
+          // 지금 설정이 아니라 이 디스크로 마지막에 켰던 이미지를 적는다 (그 사이 설정을 바꿨을 수 있다)
+          backupMeta(archSpec.guest, usedImage(config), {
+            name: DATA_NAME,
+            ...data,
+          }),
+          copy
+        );
+      } catch (e) {
+        failedWith('백업에 실패했습니다', e);
+      } finally {
+        rmSync(work, { recursive: true, force: true });
+        if (wasRunning) await driver.up(config);
+      }
+      return out;
+    },
+
+    /**
+     * 지금 데이터 디스크를 백업의 것으로 바꾸고 켠다. yes 가 아니면 아무것도 하지 않고 멈춘다.
+     * 백업의 CPU 구조·안드로이드 이미지·기기 속성이 지금과 다르면 아무것도 바꾸지 않고 IrisBoxError('input').
+     */
+    async restore(
+      config: Readonly<EnvValues>,
+      file: string | undefined,
+      yes: boolean
+    ): Promise<void> {
+      if (!file || !existsSync(file))
+        fail('되돌릴 백업 파일을 지정하세요.', 'input');
+      if (!yes)
+        fail(
+          '지금 있는 안드로이드 데이터(로그인 포함)를 모두 지우고 백업으로 바꿉니다. 계속하려면 --yes 를 붙이세요.',
+          'input'
+        );
+      const { img, arch: archSpec } = requireTools();
+      const contents = readBackup(file);
+      const problems = backupMismatches(
+        contents.meta,
+        archSpec.guest,
+        baseImage(config)
+      );
+      if (problems.length > 0)
+        fail(
+          `이 백업은 지금 환경과 맞지 않아 되돌리지 않습니다 — ${problems.join('; ')}. 데이터는 그대로입니다.`,
+          'input'
+        );
+      const wasRunning = await stopFor(config, '되돌리기를 ');
+      mkdirSync(dir, { recursive: true, mode: 0o700 });
+      const incoming = `${paths.data}.restore`;
+      rmSync(incoming, { force: true });
+      try {
+        sys.out('백업에서 데이터 디스크를 꺼내는 중입니다.');
+        await extractData(resolve(file), contents, incoming);
+        checkRestoredDisk(img, incoming);
+        // 같은 폴더 안의 이름 바꾸기라 한 번에 바뀐다. 여기 오기 전에 실패하면 지금 데이터는 그대로다
+        renameSync(incoming, paths.data);
+      } catch (e) {
+        rmSync(incoming, { force: true });
+        // 바꾸지 않았으므로 켜져 있던 VM 은 그대로 다시 켠다
+        if (wasRunning) await driver.up(config);
+        failedWith('되돌리지 못했습니다 (데이터는 그대로입니다)', e);
+      }
+      await driver.up(config);
+    },
+
+    /**
+     * 게스트의 adbd 로 가는 포트 전달을 127.0.0.1 의 빈 포트에 잠시 더한다 (QEMU 사용자 모드 네트워크의 hostfwd).
+     * close 하면 뺀다. VM 을 끄면 전달도 함께 사라진다. 꺼져 있으면 IrisBoxError('runtime').
+     */
+    async openAdb(config: Readonly<EnvValues>): Promise<VmAdbForward> {
+      if (!(await runningPid(config)))
+        fail('VM 이 꺼져 있습니다. `iris-box up` 으로 켜세요.');
+      const port = await freePort();
+      const rule = `tcp:${LOOPBACK}:${port}`;
+      // QMP 에는 포트 전달 명령이 없어 사람용 모니터 명령(HMP)을 QMP 로 넘긴다. 성공하면 hostfwd_add 는 아무것도 찍지 않는다.
+      const monitor = async (line: string) =>
+        String(
+          (await withQmp(config, (qmp) =>
+            qmp.call('human-monitor-command', { 'command-line': line })
+          ).catch((e: Error) =>
+            fail(`VM 에 adb 포트를 열지 못했습니다: ${e.message}`)
+          )) ?? ''
+        ).trim();
+      // 지난 화면 보기가 닫지 못하고 끝난 전달(그 프로세스가 죽은 경우)이 남아 있으면 먼저 뺀다. 화면은 한 번에 하나만 연다
+      const usernet = await monitor('info usernet');
+      for (const [, stale] of usernet.matchAll(STALE_ADB_FORWARD))
+        await monitor(`hostfwd_remove ${NETDEV_ID} tcp:${LOOPBACK}:${stale}`);
+      const added = await monitor(
+        `hostfwd_add ${NETDEV_ID} ${rule}-:${GUEST_ADB_PORT}`
+      );
+      if (added) fail(`VM 에 adb 포트를 열지 못했습니다: ${added}`);
+      let closed: Promise<void> | undefined;
+      return {
+        port,
+        close: () =>
+          (closed ??= (async () => {
+            // 그 사이 VM 을 껐으면 전달도 이미 없다
+            if (!(await runningPid(config))) return;
+            const removed = await monitor(
+              `hostfwd_remove ${NETDEV_ID} ${rule}`
+            );
+            if (!/removed/.test(removed))
+              fail(`VM 의 adb 포트를 닫지 못했습니다: ${removed}`);
+          })()),
+      };
+    },
   };
   return driver;
 }

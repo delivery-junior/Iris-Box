@@ -4,6 +4,9 @@
 // 디스크는 virtio-blk, 네트워크는 사용자 모드(slirp) + 포트 전달, 조작은 QMP 와 게스트 에이전트.
 import { GUEST_IRIS_PORT, type ArchSpec, type HostSpec } from './platform.ts';
 
+/** 사용자 모드 네트워크의 id. 켜진 뒤 포트 전달을 더하고 뺄 때(hostfwd_add/remove) 이 이름으로 가리킨다 */
+export const NETDEV_ID = 'net0';
+
 export type QemuControl =
   | { kind: 'unix'; qmp: string; agent: string }
   | { kind: 'tcp'; qmp: number; agent: number };
@@ -76,9 +79,9 @@ export function qemuArgs(spec: QemuSpec): string[] {
     ...blockDevice('data', esc(files.data), 'qcow2', ',discard=unmap'),
     ...blockDevice('payload', esc(files.payload), 'raw', ',readonly=on'),
     '-netdev',
-    `user,id=net0,hostfwd=tcp:${forward.bind}:${forward.port}-:${GUEST_IRIS_PORT}`,
+    `user,id=${NETDEV_ID},hostfwd=tcp:${forward.bind}:${forward.port}-:${GUEST_IRIS_PORT}`,
     '-device',
-    'virtio-net-pci,netdev=net0',
+    `virtio-net-pci,netdev=${NETDEV_ID}`,
     '-device',
     'virtio-rng-pci',
     '-serial',

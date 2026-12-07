@@ -9,6 +9,7 @@ import type { ArtifactSpec } from '@iris-box/core';
 import { HELPER_IMAGE } from '@iris-box/core/driver';
 import { irisEndpoint as endpoint, resolveHome } from '@iris-box/core/host';
 import { HELP, main } from '../src/main.ts';
+import { printFollow } from '../src/commands.ts';
 import type { CaptureResult } from '@iris-box/core';
 import type { FakeSystem, FakeSystemOptions } from '@iris-box/testkit';
 import { bad, dockerArgs, fakeSys, ok, writeConfig } from './helpers.ts';
@@ -748,6 +749,54 @@ it('logs, shell: 컨테이너가 켜져 있어야 하고 종료 코드를 그대
     assert.match(lastErr(off), /컨테이너가 꺼져 있습니다/);
     assert.deepEqual(dockerArgs(off, 'run'), []);
   }
+});
+
+it('logs -f: 켜진 컨테이너에서 새 줄을 이어서 보여 준다 (꺼져 있으면 시작하지 않는다)', async () => {
+  // 두 번째 물음에서 docker 가 끊긴 것처럼 던져 끝없는 흘려 읽기를 멈춘다
+  let polls = 0;
+  const sys = fakeSys({
+    capture: (_cmd, args) => {
+      if (args[0] === 'inspect') return ok('true');
+      if (args[0] !== 'exec') return null;
+      if (polls++ > 0) throw new Error('docker 끊김');
+      return ok(
+        String(args.at(-1)).startsWith('logcat')
+          ? '2026-12-07 10:00:00.001 1 1 I t: x'
+          : '5 1\nhello'
+      );
+    },
+  });
+  writeConfig(sys);
+  await assert.rejects(main(['logs', '-f'], sys), /docker 끊김/);
+  assert.deepEqual(sys.lines.out, ['hello']);
+  polls = 0;
+  await assert.rejects(
+    main(['logs', '--follow', '--android'], sys),
+    /docker 끊김/
+  );
+  assert.deepEqual(sys.lines.out.at(-1), '2026-12-07 10:00:00.001 1 1 I t: x');
+  assert.deepEqual(dockerArgs(sys, 'run'), []);
+
+  const off = fakeSys({ capture: stopped });
+  writeConfig(off);
+  assert.equal(await main(['logs', '-f'], off), 1);
+  assert.match(lastErr(off), /컨테이너가 꺼져 있습니다/);
+});
+
+it('printFollow: signal 이 멈추면 0 으로 돌아온다', async () => {
+  const sys = fakeSys();
+  const stop = new AbortController();
+  const code = await printFollow(
+    sys,
+    false,
+    async () => {
+      stop.abort();
+      return '1 1\nonly';
+    },
+    stop.signal
+  );
+  assert.equal(code, 0);
+  assert.deepEqual(sys.lines.out, []);
 });
 
 it('iris-restart', async () => {
