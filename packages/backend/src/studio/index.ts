@@ -4,15 +4,16 @@
 //   createBackend(environment, {
 //     projects, // app.openInEditor 도 같은 표로 폴더를 찾는다
 //     areas: {
-//       bot: BotAreaModule.register({ runner, connections }),
+//       bot: BotAreaModule.register({ runner, connections: { useExisting: IrisService } }),
 //       studio: StudioAreaModule.register({
 //         registry: projects,
-//         resolveDirGrant: (grant) => services.resolveGrant(grant, 'directory'),
+//         resolveDirGrant: (grant) => services.resolveGrant(grant, 'project-dir'),
 //         testSender: { useExisting: IrisService }, // iris 영역(WP-08)의 시험 전송
 //         runtimeVersion,
 //       }),
 //     },
 //   });
+// 데스크톱의 조립: apps/desktop/src/backend-host/assemble.ts
 import {
   Module,
   type DynamicModule,

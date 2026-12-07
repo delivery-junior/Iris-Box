@@ -1,18 +1,29 @@
 // 백엔드에 꽂을 진짜 구현을 모은다: core 의 드라이버·내려받기·화면 보기·Iris-EX 클라이언트, main 으로 가는 비밀값 통로,
 // main 이 알려 준 고른 경로(grant). 이 파일은 조립만 한다 — 각 구현의 동작은 그 패키지의 시험이 확인한다.
 //
+// studio · bot 영역도 여기서 꽂는다: 프로젝트 표(ProjectRegistry), 폴더 고르기 표, 시험 전송·봇 접속 정보(iris 영역의 IrisService),
+// 봇을 실행할 Node(앱에 든 Electron 을 Node 로). 허용 주소 확인은 bot 영역이 <설정 폴더>/studio-allowed-hosts.json 에 남긴다.
+//
 // 비밀값은 channelSecretStore 로만 main(safeStorage)에 간다. 고른 경로는 main → 이 프로세스의 제어 통로로만 오고,
 // 화면은 표(grant)만 안다 (docs/ARCHITECTURE.md "preload 가 내놓는 것", "비밀값이 사는 곳").
 import { randomBytes } from 'node:crypto';
 import { existsSync } from 'node:fs';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import {
   channelSecretStore,
+  nodeFiles,
   type BackendEnvironment,
   type BackendOptions,
 } from '@iris-box/backend';
 import {
+  BotAreaModule,
+  bundledNode,
+  systemNode,
+  type NodeRunner,
+} from '@iris-box/backend/bot';
+import {
   IrisModule,
+  IrisService,
   LOCAL_PROFILE_ID,
   tlsFingerprintProbe,
   tokenSecretOf,
@@ -22,6 +33,7 @@ import {
   type ApkGrants,
   type LocalInstance,
 } from '@iris-box/backend/runtime';
+import { ProjectRegistry, StudioAreaModule } from '@iris-box/backend/studio';
 import { createArtifactStore } from '@iris-box/core/artifacts';
 import {
   createRuntimeDrivers,
@@ -108,11 +120,57 @@ export function localInstance(
   };
 }
 
+/**
+ * 새 Studio 프로젝트의 package.json 에 적는 @iris-box/studio-runtime 의 판. packages/studio-runtime 의 판과 같아야 한다
+ * (테스트가 확인한다). 런타임 패키지를 앱에 묶지 않으려고 값만 둔다.
+ */
+export const STUDIO_RUNTIME_VERSION = '0.0.1';
+
+/** 포장한 앱에 함께 넣는 npm 의 자리 (resources/npm/bin/npm-cli.js) */
+export function bundledNpmCli(resourcesDir: string): string {
+  return join(resourcesDir, 'npm', 'bin', 'npm-cli.js');
+}
+
+/**
+ * 봇을 실행할 Node. 기본은 앱에 든 Electron 을 Node 로(ELECTRON_RUN_AS_NODE=1, process.execPath).
+ * nodePath 를 주면 이 컴퓨터의 Node.js 를 쓴다 (같은 NodeRunner 모양 — 어느 쪽을 기본으로 할지는 소유자 결정).
+ *
+ * npm 은 포장한 앱의 resources/npm 에서 찾는다. 없으면(포장 전 실행) `npm start` 가 알려 준 npm(npm_execpath)이
+ * npm-cli.js 이면 그것을, 그것도 없으면 resources 의 자리를 그대로 쓴다 — 그때 설치 단계가 실패하고 그 줄이 봇 로그에 남는다.
+ */
+export function botRunner(options: {
+  execPath: string;
+  resourcesDir: string;
+  platform: NodeJS.Platform;
+  env: Readonly<Record<string, string | undefined>>;
+  nodePath?: string;
+  exists?: (path: string) => boolean;
+}): NodeRunner {
+  if (options.nodePath !== undefined) {
+    return systemNode({
+      nodePath: options.nodePath,
+      platform: options.platform,
+    });
+  }
+  const exists = options.exists ?? existsSync;
+  const packaged = bundledNpmCli(options.resourcesDir);
+  const fromNpm = options.env.npm_execpath;
+  const npmCli =
+    !exists(packaged) &&
+    fromNpm !== undefined &&
+    basename(fromNpm) === 'npm-cli.js'
+      ? fromNpm
+      : packaged;
+  return bundledNode({ execPath: options.execPath, npmCli });
+}
+
 export interface HostProcess {
   /** 보통 utilityProcess 의 `process` */
   proc: ProcessLike;
   /** systemRoot() 의 결과 */
   root: string;
+  /** 봇을 실행할 Node. 보통 botRunner({ execPath: process.execPath, … }) */
+  runner: NodeRunner;
 }
 
 /** createBackend(environment, backendOptions(...)) 로 쓴다 */
@@ -132,6 +190,8 @@ export function backendOptions(
   });
   const secrets = channelSecretStore(services.requestSecret);
   const instance = localInstance(home, secrets);
+  const files = nodeFiles(home);
+  const projects = new ProjectRegistry(files, home);
   const { selector } = createRuntimeDrivers(system, home, {
     processes: processHost,
     // ensure 는 this 를 쓰지 않는다
@@ -141,6 +201,9 @@ export function backendOptions(
     secrets,
     system,
     processHost,
+    files,
+    // app.openInEditor 도 같은 표로 프로젝트 폴더를 찾는다
+    projects,
     areas: {
       runtime: RuntimeModule.register({
         selector,
@@ -156,6 +219,17 @@ export function backendOptions(
       iris: IrisModule.register({
         clients: createIrisExClientFactory(),
         fingerprint: tlsFingerprintProbe(),
+      }),
+      bot: BotAreaModule.register({
+        runner: host.runner,
+        // 프로젝트의 connection.profile → iris 영역에 저장한 접속 정보 (토큰은 SecretStore 에서)
+        connections: { useExisting: IrisService },
+      }),
+      studio: StudioAreaModule.register({
+        registry: projects,
+        resolveDirGrant: (grant) => services.resolveGrant(grant, 'project-dir'),
+        testSender: { useExisting: IrisService },
+        runtimeVersion: STUDIO_RUNTIME_VERSION,
       }),
     },
   };

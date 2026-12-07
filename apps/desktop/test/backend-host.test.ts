@@ -304,9 +304,12 @@ describe('진입 파일 (backend-host/main.ts)', () => {
     ];
     expect(given).toBe(environment);
     expect(Object.keys(options.areas ?? {}).sort()).toEqual([
+      'bot',
       'iris',
       'runtime',
+      'studio',
     ]);
+    expect(options.projects).toBeDefined();
     expect(options.secrets).toBeDefined();
     expect(options.system?.root).toBe(
       fileURLToPath(new URL('../../../', import.meta.url))
