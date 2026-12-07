@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import type { Feature, Project, Rooms } from '@iris-box/studio-core';
 import {
   MESSAGES,
+  REASONS,
   featureFileIssue,
   validator,
 } from '@iris-box/studio-core/validate';
@@ -546,7 +547,10 @@ describe('F012 — http 주소', () => {
       ],
     ]);
     expect(only('F012', at('http://192.168.0.2/x'))).toEqual([
-      ['/steps/0/url', '이 주소로는 요청할 수 없습니다: 사설망 주소입니다.'],
+      [
+        '/steps/0/url',
+        '이 주소로는 요청할 수 없습니다: 사설망 주소입니다. 설정 → 프로젝트 → 허용 주소에 넣어야 쓸 수 있습니다.',
+      ],
     ]);
     expect(only('F012', at('file:///etc/passwd'))).toEqual([
       [
@@ -559,6 +563,60 @@ describe('F012 — http 주소', () => {
   it('걸리지 않는 가장 가까운 예: 공인 주소, 경로 자리의 변수', () => {
     expect(only('F012', at('http://8.8.8.8/x'))).toEqual([]);
     expect(only('F012', at('https://api.example.com/{args}'))).toEqual([]);
+  });
+
+  it('허용 주소에 있는 사설 IP 는 통과, 포트가 다르면 그 이유', () => {
+    const context = withProject((p) => {
+      p.network = {
+        allowedHosts: [
+          { host: '192.168.0.0/24', ports: [8080] },
+          { host: 'fd00::10' },
+        ],
+      };
+    });
+    expect(only('F012', at('http://192.168.0.2:8080/x'), context)).toEqual([]);
+    expect(only('F012', at('http://[fd00::10]/x'), context)).toEqual([]);
+    expect(only('F012', at('http://192.168.0.2/x'), context)).toEqual([
+      [
+        '/steps/0/url',
+        '이 주소로는 요청할 수 없습니다: 허용 주소에 이 포트(80)가 없습니다.',
+      ],
+    ]);
+    // 걸리지 않는 가장 가까운 예의 반대: 범위 밖
+    expect(only('F012', at('http://192.168.1.2:8080/x'), context)).toEqual([
+      ['/steps/0/url', MESSAGES.F012(REASONS.urlPrivate)],
+    ]);
+  });
+
+  it('이 컴퓨터와 Iris 주소는 허용 주소에 있어도 막는다', () => {
+    const context = {
+      ...withProject((p) => {
+        p.network = {
+          allowedHosts: [
+            { host: '127.0.0.1', ports: [3000] },
+            { host: 'phone.home.arpa', ports: [3000] },
+            { host: '192.168.0.5', ports: [3000] },
+          ],
+        };
+      }),
+      irisHosts: ['phone.home.arpa', '192.168.0.5'],
+    };
+    expect(only('F012', at('http://127.0.0.1:3000/aot'), context)).toEqual([
+      ['/steps/0/url', MESSAGES.F012(REASONS.urlLocal)],
+    ]);
+    expect(only('F012', at('http://PHONE.home.arpa.:3000/'), context)).toEqual([
+      ['/steps/0/url', MESSAGES.F012(REASONS.urlIris)],
+    ]);
+    expect(only('F012', at('http://192.168.0.5:3000/aot'), context)).toEqual([
+      ['/steps/0/url', MESSAGES.F012(REASONS.urlIris)],
+    ]);
+    // Iris 를 모르면(백엔드가 넘기지 않으면) 허용 목록대로 — 실행 중인 봇이 IRIS_URL 로 한 번 더 막는다
+    expect(
+      only('F012', at('http://192.168.0.5:3000/aot'), {
+        ...context,
+        irisHosts: undefined,
+      })
+    ).toEqual([]);
   });
 
   it('프로젝트에 상수가 없으면 {config.…} 는 변수다', () => {
@@ -876,6 +934,84 @@ describe('P001 — 프로젝트 값', () => {
         '시간대: 시간대 `Asia/Seol` 를 찾을 수 없습니다.',
       ],
     ]);
+  });
+
+  it('허용 주소: 줄마다 읽을 수 없음 · 넓음 · 시작 아님 · 이 컴퓨터 · 공개(경고) · 두 번', () => {
+    const p = structuredClone(project);
+    p.network = {
+      allowedHosts: [
+        { host: 'nas.home.arpa', ports: [5000] },
+        { host: '1.2.3' },
+        { host: '10.0.0.0/16' },
+        { host: '192.168.0.10/24' },
+        { host: '127.0.0.1' },
+        { host: '8.8.8.8' },
+        { host: 'nas.home.arpa', ports: [80] },
+        { host: '192.168.0.0/24' },
+        { host: '192.168.0.0/24', ports: [8080] },
+      ],
+    };
+    expect(p001(p)).toEqual([
+      [
+        'P001',
+        'error',
+        '/network/allowedHosts/1/host',
+        '허용 주소: 호스트 `1.2.3` 를 읽을 수 없습니다. 이름, IP, 또는 `192.168.0.0/24` 모양으로 적어 주세요.',
+      ],
+      [
+        'P001',
+        'error',
+        '/network/allowedHosts/2/host',
+        '허용 주소: `10.0.0.0/16` 는 범위가 너무 넓습니다. IPv4 는 /24, IPv6 는 /64 보다 좁게 적어 주세요.',
+      ],
+      [
+        'P001',
+        'error',
+        '/network/allowedHosts/3/host',
+        '허용 주소: `192.168.0.10/24` 는 범위의 시작 주소가 아닙니다. `192.168.0.0/24` 으로 적어 주세요.',
+      ],
+      [
+        'P001',
+        'error',
+        '/network/allowedHosts/4/host',
+        '허용 주소: `127.0.0.1` 는 이 컴퓨터나 특수 용도 주소라 허용할 수 없습니다.',
+      ],
+      [
+        'P001',
+        'warning',
+        '/network/allowedHosts/5/host',
+        '허용 주소: `8.8.8.8` 는 공개 주소라 적지 않아도 요청할 수 있습니다.',
+      ],
+      [
+        'P001',
+        'error',
+        '/network/allowedHosts/6/host',
+        '허용 주소: `nas.home.arpa` 가 두 번 있습니다. 포트는 한 줄에 모아 적어 주세요.',
+      ],
+      [
+        'P001',
+        'error',
+        '/network/allowedHosts/8/host',
+        '허용 주소: `192.168.0.0/24` 가 두 번 있습니다. 포트는 한 줄에 모아 적어 주세요.',
+      ],
+    ]);
+    // 경고만 있으면 ok
+    p.network.allowedHosts = [{ host: '8.8.8.8' }];
+    expect(validator.project(p).ok).toBe(true);
+  });
+
+  it('걸리지 않는 가장 가까운 예: 사설 IP · 범위 · 이름 · IPv6', () => {
+    const p = structuredClone(project);
+    p.network = {
+      allowedHosts: [
+        { host: 'nas.home.arpa', ports: [5000], note: '집 NAS' },
+        { host: '192.168.0.10' },
+        { host: '192.168.1.0/24' },
+        { host: '100.64.0.7' },
+        { host: 'fd00:1::/64' },
+      ],
+    };
+    expect(validator.project(p)).toEqual({ ok: true, issues: [] });
   });
 
   it('카카오링크: 앱 키 비밀값이 목록에 없음, 도메인 모양', () => {
