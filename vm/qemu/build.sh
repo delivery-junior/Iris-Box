@@ -65,9 +65,9 @@ if [ "$GOT" != "$QEMU_SHA256" ]; then
 fi
 rm -rf "$WORK/src" "$WORK/build" "$WORK/destdir" "$WORK/pkg" "$WORK/py"
 mkdir -p "$WORK/src"
-# roms/(펌웨어 소스 — 미리 빌드한 pc-bios/ 를 쓴다)와 tests/lcitool 은 빌드에 쓰지 않는다. 그 안의 심볼릭 링크를
+# roms/(펌웨어 소스 — 미리 빌드한 pc-bios/ 를 쓴다)와 tests/lcitool/libvirt-ci 는 빌드에 쓰지 않는다. 그 안의 심볼릭 링크를
 # MSYS2 의 tar 가 만들지 못해 Windows 에서 실패하므로 풀지 않는다. 배포하는 소스 묶음은 이 파일 그대로다.
-tar -xJf "$TARBALL" -C "$WORK/src" --exclude="qemu-$QEMU_VERSION/roms" --exclude="qemu-$QEMU_VERSION/tests/lcitool"
+tar -xJf "$TARBALL" -C "$WORK/src" --exclude="qemu-$QEMU_VERSION/roms" --exclude="qemu-$QEMU_VERSION/tests/lcitool/libvirt-ci"
 SRC="$WORK/src/qemu-$QEMU_VERSION"
 
 # ── 설정과 빌드 ───────────────────────────────────────────────────────────────
