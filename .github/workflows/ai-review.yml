@@ -80,7 +80,8 @@ jobs:
           range="origin/$BASE_REF...HEAD"
           mkdir .ai-review/diff
           git diff --stat=200 --stat-count=1000 "$range" > .ai-review/diffstat.txt
-          git diff --name-only -z "$range" \
+          # --no-renames: 영역을 넘는 이동(lib/x → packages/cli/x)도 옛 경로의 영역이 빠지지 않게 양쪽 경로를 모두 센다
+          git diff --no-renames --name-only -z "$range" \
             | while IFS= read -r -d '' f; do
                 case "$f" in
                   packages/*/* | apps/*/*) printf '%s\0' "$(printf '%s' "$f" | cut -d/ -f1-2)" ;;
@@ -95,7 +96,8 @@ jobs:
                 else
                   name=$(printf '%s' "$area" | tr -c 'A-Za-z0-9_-' '_'); spec=":(top,literal)$area"
                 fi
-                git diff "$range" -- "$spec" > ".ai-review/diff/$name.diff"
+                # 다른 영역이 같은 저장 이름이 되어도(a b / a_b) 덮어쓰지 않고 이어 붙인다
+                git diff --no-renames "$range" -- "$spec" >> ".ai-review/diff/$name.diff"
               done
           wc -l .ai-review/diff/*.diff 2>/dev/null | sort -rn | head -n 40 || true
 
