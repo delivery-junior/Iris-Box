@@ -12,7 +12,12 @@ import { fakeStudio } from '../fixtures.ts';
 const shot = window.location.hash.slice(1) || 'features';
 const route: StudioRoute =
   shot === 'sandbox' ? 'sandbox' : shot === 'logs' ? 'logs' : 'features';
-const rpc = fakeStudio();
+const empty = shot === 'projects-empty' || shot === 'project-create';
+const rpc = fakeStudio(
+  empty ? { 'studio.projects': () => ({ projects: [] }) } : {}
+);
+/** 고르기 창 대신 (화면 모음에서는 누르지 않는다 — 단추를 켜 두려고만) */
+const pick = async () => ({ canceled: true }) as const;
 
 createRoot(document.getElementById('root') as HTMLElement).render(
   <div className="dj-shell">
@@ -44,6 +49,7 @@ createRoot(document.getElementById('root') as HTMLElement).render(
           client={rpc}
           onNavigate={() => {}}
           onOpenAllowedHosts={() => {}}
+          pick={pick}
         />
       </main>
     </div>
@@ -80,6 +86,25 @@ async function prepare() {
   } else if (shot === 'hand-edited') {
     (await button('아침 공지 편집')).click();
     await until(() => document.querySelector('.dj-handedit'));
+  } else if (shot === 'projects-empty') {
+    await button('기존 폴더 열기');
+  } else if (shot === 'project-create') {
+    (await button('새 봇 만들기')).click();
+    const name = await until(() =>
+      document.querySelector<HTMLInputElement>('[role="dialog"] input')
+    );
+    // React 가 보는 값으로 넣는다 (value 만 바꾸면 onChange 가 오지 않는다)
+    const setValue = Object.getOwnPropertyDescriptor(
+      HTMLInputElement.prototype,
+      'value'
+    )?.set as (this: HTMLInputElement, value: string) => void;
+    setValue.call(name, '핑 봇');
+    name.dispatchEvent(new Event('input', { bubbles: true }));
+    await until(
+      () =>
+        document.querySelectorAll<HTMLInputElement>('[role="dialog"] input')[1]
+          ?.value === '핑 봇'
+    );
   } else if (shot === 'sandbox') {
     (await button('시험')).click();
     await until(() => document.querySelector('table'));
