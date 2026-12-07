@@ -321,41 +321,9 @@ export const BODY = {
   preview: '보낼 본문 미리보기',
 } as const;
 
-/** 허용 주소 (docs/STUDIO.md 2.6 "화면에 보일 설명" · 화면 9) */
+/** HTTP 블록의 허용 주소 안내. 목록을 고치는 화면은 설정 → 허용 주소(WP-12)다 */
 export const HOSTS = {
-  title: '사설망 주소 허용',
-  explain: [
-    'HTTP 단계는 기본으로 인터넷의 공개 주소로만 요청합니다. 여기에 적은 주소는 집이나 회사 안의 기기라도 요청할 수 있게 됩니다.',
-    '대화방의 글이 요청에 들어갈 수 있으므로, 대화방 사람 누구나 봇을 통해 이 기기에 요청을 보낼 수 있다는 뜻입니다.',
-    '꼭 필요한 기기 하나와 포트 하나만 적어 주세요. 공유기 관리 화면은 적지 마세요.',
-    '이 컴퓨터(127.0.0.1)와 Iris 주소는 적어도 열리지 않습니다.',
-  ],
-  caption: '허용 주소',
-  colHost: '호스트',
-  colPorts: '포트',
-  colNote: '메모',
-  colRemove: '지우기',
-  host: '호스트',
-  hostPlaceholder: '예: 192.168.0.20 또는 nas.home.arpa',
-  hostHint: '이름, IP, 또는 192.168.0.0/24 모양. 별표(*)는 쓸 수 없습니다.',
-  ports: '포트',
-  portsPlaceholder: '예: 5000, 8080',
-  portsHint: '쉼표로 나눕니다. 비워 두면 80 과 443 만 허용합니다.',
-  portsInvalid: '포트는 1부터 65535 까지의 숫자를 쉼표로 나눠 적어 주세요.',
-  portsDefault: '80, 443',
-  note: '메모',
-  notePlaceholder: '예: 집 NAS',
-  add: '추가',
-  remove: (host: string) => `${host} 지우기`,
-  empty: '허용한 주소가 없습니다. HTTP 단계는 공개 주소로만 요청합니다.',
-  save: '저장',
-  saved: '허용 주소를 저장했습니다',
-  saveFailed: '허용 주소를 저장하지 못했습니다',
-  confirmTitle: '이 주소들을 허용합니다',
-  confirmBody:
-    '대화방 사람 누구나 봇을 통해 아래 주소에 요청을 보낼 수 있게 됩니다. 꼭 필요한 주소인지 확인해 주세요.',
-  confirm: '허용하기',
-  open: '허용 주소 고치기',
+  open: '설정 → 허용 주소',
   summary: (n: number) =>
     n === 0
       ? '사설망 주소는 허용하지 않았습니다.'

@@ -14,8 +14,8 @@ export interface StudioContextValue {
   rooms: Rooms;
   /** 방별 설정을 저장한 뒤 새 값으로 바꾼다 */
   setRooms: (rooms: Rooms) => void;
-  /** 프로젝트를 저장한 뒤 새 값으로 바꾼다 (허용 주소 등) */
-  setProject: (project: Project) => void;
+  /** 설정 → 허용 주소로 간다 (그 화면은 WP-12 의 설정이 맡는다) */
+  openAllowedHosts: () => void;
   notify: (toast: ToastInput) => void;
   navigate: (route: StudioRoute) => void;
 }

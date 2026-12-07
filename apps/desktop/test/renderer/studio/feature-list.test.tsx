@@ -27,7 +27,12 @@ const rowOf = (name: string) =>
 describe('프로젝트 읽기', () => {
   it('백엔드와 연결되지 않았으면 알려 준다', () => {
     render(
-      <StudioScreen route="features" client={null} onNavigate={vi.fn()} />
+      <StudioScreen
+        route="features"
+        client={null}
+        onNavigate={vi.fn()}
+        onOpenAllowedHosts={vi.fn()}
+      />
     );
     expect(screen.getByText('백엔드와 연결되면 보여 드립니다.')).toBeTruthy();
   });

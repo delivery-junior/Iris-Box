@@ -25,13 +25,11 @@ import {
   useUnsavedCloseGuard,
   type SaveState,
 } from '@iris-box/ui/components';
-import { useEffect, useMemo, useState } from 'react';
-import { AllowedHosts } from '../AllowedHosts.tsx';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { ConfirmDialog } from '../ConfirmDialog.tsx';
 import {
   COMMON,
   EDITOR,
-  HOSTS,
   SECTION,
   STATE_TAG,
   type SectionKey,
@@ -208,7 +206,6 @@ function EditorBody({
   const [footerError, setFooterError] = useState<string | null>(null);
   const [tab, setTab] = useState<SectionKey>('when');
   const [deleting, setDeleting] = useState(false);
-  const [editingHosts, setEditingHosts] = useState(false);
 
   const readOnly = managed === 'unsupported';
   const locked = HAND_EDITED.includes(managed);
@@ -287,7 +284,20 @@ function EditorBody({
       );
   };
 
-  const guard = useUnsavedCloseGuard(dirty && !readOnly, onClose);
+  // "설정 → 허용 주소" 로 갈 때도 저장 전이면 먼저 묻는다 (닫힌 뒤에 간다)
+  const toHosts = useRef(false);
+  const guard = useUnsavedCloseGuard(dirty && !readOnly, () => {
+    onClose();
+    if (toHosts.current) studio.openAllowedHosts();
+  });
+  const close = () => {
+    toHosts.current = false;
+    guard.requestClose();
+  };
+  const leaveForHosts = () => {
+    toHosts.current = true;
+    guard.requestClose();
+  };
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -320,14 +330,14 @@ function EditorBody({
         title={draft.name || EDITOR.general}
         subtitle={original === null ? EDITOR.newSubtitle : undefined}
         meta={<SaveStateTag state={tagState} />}
-        onClose={guard.requestClose}
+        onClose={close}
         footer={
           <ModalSaveFooter
             dirty={dirty}
             saving={saveState === 'saving'}
             disabled={readOnly}
             onSave={save}
-            onCancel={guard.requestClose}
+            onCancel={close}
             error={footerError !== null}
             status={
               footerError ??
@@ -465,7 +475,7 @@ function EditorBody({
                       locked,
                       onOpenFile: openInEditor,
                       allowedHosts: project.network?.allowedHosts.length ?? 0,
-                      onEditHosts: () => setEditingHosts(true),
+                      onEditHosts: leaveForHosts,
                     }}
                   />
                 ) : null}
@@ -495,22 +505,6 @@ function EditorBody({
         </div>
       </Drawer>
       {guard.confirmNode}
-      {editingHosts ? (
-        <Drawer
-          open
-          size="lg"
-          title={HOSTS.title}
-          onClose={() => setEditingHosts(false)}
-        >
-          <AllowedHosts
-            client={client}
-            projectId={projectId}
-            project={project}
-            notify={notify}
-            onSaved={studio.setProject}
-          />
-        </Drawer>
-      ) : null}
       {deleting ? (
         <DeleteDialog
           name={draft.name}

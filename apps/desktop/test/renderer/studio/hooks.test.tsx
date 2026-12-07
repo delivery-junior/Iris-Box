@@ -1,10 +1,6 @@
-// 불러오기 도우미와 Iris 방 목록 — 늦게 온 옛 응답을 버리는지, 허용 주소 도우미.
+// 불러오기 도우미와 Iris 방 목록 — 늦게 온 옛 응답을 버리는지.
 import { act, cleanup, renderHook } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
-import {
-  parsePorts,
-  widens,
-} from '../../../src/renderer/studio/AllowedHosts.tsx';
 import { useIrisRooms } from '../../../src/renderer/studio/iris.ts';
 import { useLoad } from '../../../src/renderer/studio/load.ts';
 import { fakeStudio, project } from './fixtures.ts';
@@ -100,29 +96,5 @@ describe('useIrisRooms', () => {
     second.unmount();
     await act(async () => connections.reject(new Error('끊김')));
     expect(second.result.current.state).toBe('loading');
-  });
-});
-
-describe('허용 주소 도우미', () => {
-  it('포트 읽기', () => {
-    expect(parsePorts('')).toBeUndefined();
-    expect(parsePorts(' , ')).toBeUndefined();
-    expect(parsePorts('80, 8080, 80')).toEqual([80, 8080]);
-    expect(parsePorts('0')).toBeNull();
-    expect(parsePorts('65536')).toBeNull();
-    expect(parsePorts('1.5')).toBeNull();
-    expect(parsePorts('1,2,3,4,5,6,7,8,9,10,11')).toBeNull();
-  });
-
-  it('넓어졌는지: 새 호스트, 새 포트. 기본(80 · 443)끼리는 같다', () => {
-    const saved = [{ host: 'a' }, { host: 'b', ports: [5000] }];
-    expect(widens(saved, [{ host: 'a', note: '메모' }])).toEqual([]);
-    expect(widens(saved, [{ host: 'a', ports: [443] }])).toEqual([]);
-    expect(widens(saved, [{ host: 'a', ports: [8080] }])).toEqual([
-      { host: 'a', ports: [8080] },
-    ]);
-    expect(widens(saved, [{ host: 'b' }])).toEqual([{ host: 'b' }]);
-    expect(widens(saved, [{ host: 'b', ports: [5000] }])).toEqual([]);
-    expect(widens(saved, [{ host: 'c' }])).toEqual([{ host: 'c' }]);
   });
 });

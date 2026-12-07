@@ -1,7 +1,7 @@
 // Studio 화면의 입구. 화면 틀(shell)이 Studio 쪽 길(features · rooms · sandbox · logs)일 때 이것 하나를 그린다.
 // 프로젝트를 읽고(studio.projects → studio.project), 화면들이 함께 쓰는 것(호출 객체 · 프로젝트 · 알림)을 StudioContext 로 준다.
 import type { RpcClient } from '@iris-box/contract';
-import type { Project, Rooms } from '@iris-box/studio-core';
+import type { Rooms } from '@iris-box/studio-core';
 import {
   SelectField,
   SettingEmpty,
@@ -35,9 +35,16 @@ export interface StudioScreenProps {
   client: RpcClient | null;
   /** 다른 화면으로 (샌드박스 → 로그 등) */
   onNavigate: (route: StudioRoute) => void;
+  /** 설정 → 허용 주소로 (HTTP 블록의 링크) */
+  onOpenAllowedHosts: () => void;
 }
 
-export function StudioScreen({ route, client, onNavigate }: StudioScreenProps) {
+export function StudioScreen({
+  route,
+  client,
+  onNavigate,
+  onOpenAllowedHosts,
+}: StudioScreenProps) {
   const { toasts, push, dismiss } = useToasts();
   const projects = useLoad(
     client === null ? null : () => client.call('studio.projects', {}),
@@ -56,9 +63,7 @@ export function StudioScreen({ route, client, onNavigate }: StudioScreenProps) {
     COMMON.loadFailed
   );
   // 방별 설정을 저장하면 다시 읽지 않고 새 값으로 바꾼다 (그 프로젝트일 때만)
-  const [overrides, setOverrides] = useState<
-    Record<string, { rooms?: Rooms; project?: Project }>
-  >({});
+  const [overrides, setOverrides] = useState<Record<string, Rooms>>({});
   const [preview, setPreview] = useState<PreviewInput>(DEFAULT_PREVIEW);
 
   const context = useMemo<StudioContextValue | null>(
@@ -68,23 +73,23 @@ export function StudioScreen({ route, client, onNavigate }: StudioScreenProps) {
         : {
             client,
             projectId,
-            project:
-              overrides[projectId]?.project ?? project.loaded.data.project,
-            rooms: overrides[projectId]?.rooms ?? project.loaded.data.rooms,
+            project: project.loaded.data.project,
+            rooms: overrides[projectId] ?? project.loaded.data.rooms,
             setRooms: (rooms: Rooms) =>
-              setOverrides((all) => ({
-                ...all,
-                [projectId]: { ...all[projectId], rooms },
-              })),
-            setProject: (next: Project) =>
-              setOverrides((all) => ({
-                ...all,
-                [projectId]: { ...all[projectId], project: next },
-              })),
+              setOverrides((all) => ({ ...all, [projectId]: rooms })),
+            openAllowedHosts: onOpenAllowedHosts,
             notify: push,
             navigate: onNavigate,
           },
-    [client, projectId, project.loaded, overrides, push, onNavigate]
+    [
+      client,
+      projectId,
+      project.loaded,
+      overrides,
+      push,
+      onNavigate,
+      onOpenAllowedHosts,
+    ]
   );
 
   let body: ReactNode;

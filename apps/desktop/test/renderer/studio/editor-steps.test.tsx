@@ -1,7 +1,6 @@
 // 화면 5 — 동작 구획: 일곱 종류의 블록마다 입력 → 저장되는 JSON 이 스키마에 맞는다. 카드의 폴백이 비면 저장할 수 없다.
 // HTTP 본문의 {{ }} 도우미, 허용 주소.
 import {
-  act,
   cleanup,
   fireEvent,
   screen,
@@ -11,7 +10,7 @@ import {
 import { afterEach, describe, expect, it } from 'vitest';
 import { openEditor, saveAndGet, segment, tab } from './editor-helpers.tsx';
 import { fakeStudio, project, ROOM_ADMIN, rooms, score } from './fixtures.ts';
-import { toast } from './render.tsx';
+import { renderStudio } from './render.tsx';
 
 afterEach(() => {
   cleanup();
@@ -478,145 +477,61 @@ describe('동작 — 블록 줄', () => {
   });
 });
 
-describe('허용 주소 (HTTP 단계에서 연다)', () => {
-  it('위험 설명 · 더하면 확인 창(취소가 기본 포커스) · 저장 · 빼기는 묻지 않는다', async () => {
-    const rpc = fakeStudio();
-    const { d } = await openEditor('인사', rpc);
-    addStep(tab('동작'), 'http');
-    fireEvent.click(d.getByRole('button', { name: '허용 주소 고치기' }));
-    const drawer = within(
-      screen.getByRole('dialog', { name: '사설망 주소 허용' })
-    );
-    expect(
-      drawer.getByText(
-        /대화방 사람 누구나 봇을 통해 이 기기에 요청을 보낼 수 있다는 뜻입니다/
-      )
-    ).toBeTruthy();
-    expect(drawer.getByText(/공유기 관리 화면은 적지 마세요/)).toBeTruthy();
-    expect(
-      drawer.getByText(/HTTP 단계는 공개 주소로만 요청합니다/)
-    ).toBeTruthy();
-    fireEvent.change(drawer.getByLabelText('호스트'), {
-      target: { value: 'NAS*' },
+describe('허용 주소 (HTTP 블록 → 설정 → 허용 주소)', () => {
+  it('허용 수를 보여 주고, 바뀐 것이 없으면 닫고 설정으로 간다', async () => {
+    const rpc = fakeStudio({
+      'studio.project': () => ({
+        project: {
+          ...project,
+          network: { allowedHosts: [{ host: '192.168.0.20' }] },
+        },
+        rooms,
+        issues: [],
+      }),
     });
-    expect(
-      (drawer.getByRole('button', { name: '추가' }) as HTMLButtonElement)
-        .disabled
-    ).toBe(true);
-    fireEvent.change(drawer.getByLabelText('호스트'), {
-      target: { value: ' 192.168.0.20 ' },
-    });
-    fireEvent.change(drawer.getByLabelText('포트'), {
-      target: { value: '80, x' },
-    });
-    expect(drawer.getByText(/포트는 1부터 65535/)).toBeTruthy();
-    fireEvent.change(drawer.getByLabelText('포트'), {
-      target: { value: '5000, 5000, 8080' },
-    });
-    fireEvent.change(drawer.getByLabelText('메모'), {
-      target: { value: ' 집 NAS ' },
-    });
-    fireEvent.click(drawer.getByRole('button', { name: '추가' }));
-    fireEvent.change(drawer.getByLabelText('호스트'), {
-      target: { value: 'nas.home.arpa' },
-    });
-    fireEvent.click(drawer.getByRole('button', { name: '추가' }));
-    expect(drawer.getByText('5000, 8080')).toBeTruthy();
-    expect(drawer.getByText('80, 443').className).toBe('dj-muted');
-    fireEvent.click(drawer.getByRole('button', { name: '저장' }));
-    const confirm = screen.getByRole('dialog', {
-      name: '이 주소들을 허용합니다',
-    });
-    expect(document.activeElement?.textContent).toBe('취소');
-    expect(within(confirm).getByText('192.168.0.20 : 5000, 8080')).toBeTruthy();
-    expect(within(confirm).getByText('nas.home.arpa : 80, 443')).toBeTruthy();
-    fireEvent.click(within(confirm).getByRole('button', { name: '취소' }));
-    expect(rpc.paramsOf('studio.saveProject')).toEqual([]);
-    fireEvent.click(drawer.getByRole('button', { name: '저장' }));
+    renderStudio('features', rpc);
     fireEvent.click(
-      within(
-        screen.getByRole('dialog', { name: '이 주소들을 허용합니다' })
-      ).getByRole('button', { name: '허용하기' })
+      await screen.findByRole('button', { name: '점수 조회 편집' })
     );
-    await toast('허용 주소를 저장했습니다');
-    expect(rpc.paramsOf('studio.saveProject')[0]?.project.network).toEqual({
-      allowedHosts: [
-        { host: '192.168.0.20', ports: [5000, 8080], note: '집 NAS' },
-        { host: 'nas.home.arpa' },
-      ],
-    });
-    // 빼기만 하면 묻지 않고 저장한다
-    fireEvent.click(
-      drawer.getByRole('button', { name: 'nas.home.arpa 지우기' })
-    );
-    fireEvent.click(drawer.getByRole('button', { name: '저장' }));
-    expect(
-      screen.queryByRole('dialog', { name: '이 주소들을 허용합니다' })
-    ).toBeNull();
-    await waitFor(() =>
-      expect(rpc.paramsOf('studio.saveProject')).toHaveLength(2)
-    );
-    fireEvent.click(
-      within(
-        screen.getByRole('dialog', { name: '사설망 주소 허용' })
-      ).getByRole('button', { name: '닫기' })
-    );
-    expect(d.getByText('사설망 주소 1개를 허용했습니다.')).toBeTruthy();
+    await screen.findByRole('dialog', { name: '점수 조회' });
+    const p = tab('동작');
+    expect(p.getByText('사설망 주소 1개를 허용했습니다.')).toBeTruthy();
+    fireEvent.click(p.getByRole('button', { name: '설정 → 허용 주소' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 
-  it('저장 실패 · 검증 결과 · 포트를 넓히는 것도 묻는다', async () => {
-    const withHosts = {
-      ...project,
-      network: { allowedHosts: [{ host: '192.168.0.20', ports: [5000] }] },
-    };
-    let fail = true;
-    const rpc = fakeStudio({
-      'studio.project': () => ({ project: withHosts, rooms, issues: [] }),
-      'studio.saveProject': () => {
-        if (fail) throw new Error('쓰지 못했습니다.');
-        return {
-          issues: [
-            {
-              code: 'P001',
-              severity: 'warning',
-              path: '/network/allowedHosts/0/host',
-              message: '공개 주소라 적지 않아도 됩니다.',
-            },
-          ],
-        };
-      },
-    });
-    const { d } = await openEditor('인사', rpc);
+  it('저장 전이면 먼저 묻는다 — 계속 고치면 가지 않고, 버리고 닫으면 간다', async () => {
+    const { openHosts } = renderStudio('features');
+    fireEvent.click(await screen.findByRole('button', { name: '인사 편집' }));
+    await screen.findByRole('dialog', { name: '인사' });
     addStep(tab('동작'), 'http');
-    fireEvent.click(d.getByRole('button', { name: '허용 주소 고치기' }));
-    const drawer = within(
-      screen.getByRole('dialog', { name: '사설망 주소 허용' })
-    );
-    fireEvent.change(drawer.getByLabelText('호스트'), {
-      target: { value: '192.168.0.20' },
-    });
-    fireEvent.change(drawer.getByLabelText('포트'), {
-      target: { value: '5000, 6000' },
-    });
-    fireEvent.click(drawer.getByRole('button', { name: '추가' }));
-    fireEvent.click(drawer.getByRole('button', { name: '저장' }));
+    const http = block(within(screen.getByRole('tabpanel')), 2);
+    fireEvent.click(http.getByRole('button', { name: '설정 → 허용 주소' }));
     fireEvent.click(
       within(
-        screen.getByRole('dialog', { name: '이 주소들을 허용합니다' })
-      ).getByRole('button', { name: '허용하기' })
+        screen.getByRole('dialog', { name: '저장하지 않은 변경이 있습니다' })
+      ).getByRole('button', {
+        name: '계속 고치기',
+      })
     );
-    await toast('허용 주소를 저장하지 못했습니다');
-    fail = false;
-    fireEvent.click(drawer.getByRole('button', { name: '저장' }));
+    expect(openHosts).not.toHaveBeenCalled();
+    fireEvent.click(http.getByRole('button', { name: '설정 → 허용 주소' }));
     fireEvent.click(
       within(
-        screen.getByRole('dialog', { name: '이 주소들을 허용합니다' })
-      ).getByRole('button', { name: '허용하기' })
+        screen.getByRole('dialog', { name: '저장하지 않은 변경이 있습니다' })
+      ).getByRole('button', {
+        name: '저장하지 않고 닫기',
+      })
     );
-    expect(
-      await drawer.findByText('공개 주소라 적지 않아도 됩니다.')
-    ).toBeTruthy();
-    // 같은 포트 그대로면 넓힌 것이 아니다 → 메모만 바꾸면 묻지 않는다
-    await act(async () => {});
+    expect(openHosts).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('보통으로 닫으면 설정으로 가지 않는다', async () => {
+    const { openHosts } = renderStudio('features');
+    fireEvent.click(await screen.findByRole('button', { name: '인사 편집' }));
+    await screen.findByRole('dialog', { name: '인사' });
+    fireEvent.click(screen.getByRole('button', { name: '취소' }));
+    expect(openHosts).not.toHaveBeenCalled();
   });
 });

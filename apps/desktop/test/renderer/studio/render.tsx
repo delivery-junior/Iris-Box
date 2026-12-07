@@ -13,10 +13,16 @@ import { fakeStudio, project, rooms } from './fixtures.ts';
 
 export function renderStudio(route: StudioRoute, rpc: FakeRpc = fakeStudio()) {
   const navigate = vi.fn();
+  const openHosts = vi.fn();
   const view = render(
-    <StudioScreen route={route} client={rpc} onNavigate={navigate} />
+    <StudioScreen
+      route={route}
+      client={rpc}
+      onNavigate={navigate}
+      onOpenAllowedHosts={openHosts}
+    />
   );
-  return { rpc, navigate, ...view };
+  return { rpc, navigate, openHosts, ...view };
 }
 
 /** 부품 하나를 StudioContext 안에서 그린다 */
@@ -31,7 +37,7 @@ export function renderInStudio(
     project,
     rooms,
     setRooms: vi.fn(),
-    setProject: vi.fn(),
+    openAllowedHosts: vi.fn(),
     notify: vi.fn(),
     navigate: vi.fn(),
     ...overrides,

@@ -39,7 +39,12 @@ createRoot(document.getElementById('root') as HTMLElement).render(
         <span className="dj-topbar-status">봇 실행 중 · 막내봇</span>
       </header>
       <main className="dj-main dj-stack">
-        <StudioScreen route={route} client={rpc} onNavigate={() => {}} />
+        <StudioScreen
+          route={route}
+          client={rpc}
+          onNavigate={() => {}}
+          onOpenAllowedHosts={() => {}}
+        />
       </main>
     </div>
   </div>
