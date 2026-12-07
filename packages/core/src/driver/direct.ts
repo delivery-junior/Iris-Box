@@ -52,9 +52,21 @@ const IPV4 = /^\d{1,3}(\.\d{1,3}){3}$/;
 const NO_TOKEN =
   '설정에 접속 토큰(IRIS_TOKEN)이 없습니다. `iris-box init` 을 다시 실행하세요.';
 
+/**
+ * 오래 걸리는 docker 명령(이미지 만들기, compose up·stop)을 실행하고 종료 코드를 돌려준다. onLine 은 출력 한 줄마다.
+ * 기본은 sys.run (끝날 때까지 기다리며 화면에 그대로 — CLI). 데스크톱은 이벤트 루프를 막지 않는 것(processRunner)을 넣는다.
+ */
+export type LongRunner = (
+  cmd: string,
+  args: readonly string[],
+  onLine?: (line: string) => void
+) => Promise<number>;
+
 export interface DirectDriverOptions {
   /** 내려받을 Iris-EX APK (기본: artifacts 목록의 고정 값) */
   irisApk?: ArtifactSpec;
+  /** 기본: sys.run */
+  runLong?: LongRunner;
   /** openAdb 의 127.0.0.1 중계 (테스트에서 바꾼다) */
   forward?: typeof forwardLoopback;
 }
@@ -80,15 +92,22 @@ export function createDirectDriver(
   const composeFile = join(sys.root, 'compose.yaml');
   const imageDir = join(sys.root, 'image');
 
+  const runLong: LongRunner =
+    options.runLong ?? (async (cmd, args) => sys.run(cmd, args));
+  const composeArgs = (args: readonly string[]) => [
+    'compose',
+    '-f',
+    composeFile,
+    '--env-file',
+    envFile,
+    ...args,
+  ];
   const compose = (args: readonly string[]) =>
-    sys.run('docker', [
-      'compose',
-      '-f',
-      composeFile,
-      '--env-file',
-      envFile,
-      ...args,
-    ]);
+    sys.run('docker', composeArgs(args));
+  const composeLong = (
+    args: readonly string[],
+    onLine?: (line: string) => void
+  ) => runLong('docker', composeArgs(args), onLine);
   const containerName = (config: Readonly<EnvValues>) =>
     config.IRIS_BOX_NAME || 'iris-box';
   const android = (
@@ -121,7 +140,17 @@ export function createDirectDriver(
    * 켜져 있지 않으면 compose stop 만 한다 (없는 컨테이너도 오류가 아님).
    */
   function stopCleanly(config: Readonly<EnvValues>): number {
-    if (!isRunning(config)) return compose(['stop']);
+    return compose(stopPlan(config));
+  }
+
+  /** stopCleanly 와 같은 일. 기다리는 동안 이벤트 루프를 막지 않는다 (runLong) */
+  function stopCleanlyLong(config: Readonly<EnvValues>): Promise<number> {
+    return composeLong(stopPlan(config));
+  }
+
+  /** 끄기 전에 안드로이드에 종료를 요청하고, compose 에 넘길 인자를 돌려준다 */
+  function stopPlan(config: Readonly<EnvValues>): string[] {
+    if (!isRunning(config)) return ['stop'];
     const req = sys.capture('docker', [
       'exec',
       '-d',
@@ -132,10 +161,10 @@ export function createDirectDriver(
     ]);
     if (!req.ok) {
       sys.err('안드로이드에 종료를 요청하지 못해 docker 로 끕니다 (약 10초).');
-      return compose(['stop']);
+      return ['stop'];
     }
     sys.out(`안드로이드를 정상 종료합니다 (최대 ${SHUTDOWN_TIMEOUT_S}초).`);
-    return compose(['stop', '-t', SHUTDOWN_TIMEOUT_S]);
+    return ['stop', '-t', SHUTDOWN_TIMEOUT_S];
   }
 
   /** 안드로이드 이미지의 CPU 구조 (amd64 · arm64). 이미지가 없으면 백업·되돌리기를 시작하지 않는다 */
@@ -171,6 +200,7 @@ export function createDirectDriver(
     isRunning,
     requireRunning,
     stopCleanly,
+    stopCleanlyLong,
 
     /** 이 컴퓨터에서 쓸 수 있는가. 설정은 바깥으로 열린 주소 경고에만 쓴다 */
     detect(config: Readonly<EnvValues>): Check[] {
@@ -182,7 +212,11 @@ export function createDirectDriver(
     },
 
     /** Iris-EX 를 얹은 이미지를 만든다. APK 를 주지 않으면 고정 해시로 확인하며 받는다. docker build 의 종료 코드 */
-    async build(config: Readonly<EnvValues>, apkArg?: string): Promise<number> {
+    async build(
+      config: Readonly<EnvValues>,
+      apkArg?: string,
+      onLine?: (line: string) => void
+    ): Promise<number> {
       const target = join(imageDir, 'Iris-EX.apk');
       if (apkArg) {
         if (!existsSync(apkArg)) fail(`파일이 없습니다: ${apkArg}`, 'input');
@@ -190,16 +224,18 @@ export function createDirectDriver(
       } else {
         await fetchIrisApk(sys, options.irisApk ?? irisApkSpec(), target);
       }
-      return sys.run('docker', [
-        'build',
-        '-t',
-        config.IRIS_BOX_IMAGE || 'iris-box:local',
-        imageDir,
-      ]);
+      return runLong(
+        'docker',
+        ['build', '-t', config.IRIS_BOX_IMAGE || 'iris-box:local', imageDir],
+        onLine
+      );
     },
 
     /** 켜고 토큰을 넣는다. compose 가 실패하면 1 */
-    async up(config: Readonly<EnvValues>): Promise<number> {
+    async up(
+      config: Readonly<EnvValues>,
+      onLine?: (line: string) => void
+    ): Promise<number> {
       if (!config.IRIS_TOKEN) fail(NO_TOKEN, 'config');
       const checks = checkHost(sys);
       if (checks.some((c) => c.level === 'fail')) {
@@ -211,7 +247,7 @@ export function createDirectDriver(
       }
       const warning = bindWarning(config);
       if (warning) sys.err(`주의: ${warning}`);
-      if (compose(['up', '-d']) !== 0) return 1;
+      if ((await composeLong(['up', '-d'], onLine)) !== 0) return 1;
       // Iris-EX 가 읽을 환경 파일을 넣는다 (토큰). 컨테이너 안의 /data 는 볼륨이라 남는다.
       // 컨테이너가 막 켜진 직후에는 안드로이드가 /system/bin/sh 를 실행할 준비(apex 마운트)를 마치지 않아
       // `exec … no such file or directory` 로 실패한다 (redroid 14 에서 약 0.3초). 될 때까지 잠깐씩 다시 해 본다.
