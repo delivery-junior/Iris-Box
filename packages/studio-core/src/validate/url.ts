@@ -7,55 +7,13 @@ import { REASONS } from './messages.ts';
 import {
   allowsAddress,
   allowsAddressOnOtherPort,
-  isAllowablePrivate,
+  classifyAddress,
   isIrisHost,
+  parseIp,
   urlHost,
   urlPort,
   type AllowRule,
 } from './network.ts';
-
-/** 이 컴퓨터 */
-const LOCAL_V4 = [[127, 0, 0, 0, 8] as const, [0, 0, 0, 0, 8] as const];
-/** 허용 목록으로도 열 수 없는 대역: 링크 로컬·벤치마크·멀티캐스트·예약(브로드캐스트 포함) */
-const RESERVED_V4 = [
-  [169, 254, 0, 0, 16],
-  [198, 18, 0, 0, 15],
-  [224, 0, 0, 0, 4],
-  [240, 0, 0, 0, 4],
-] as const;
-
-function inRange(
-  address: readonly number[],
-  range: readonly number[]
-): boolean {
-  const toInt = (parts: readonly number[]) =>
-    parts.slice(0, 4).reduce((sum, part) => sum * 256 + part, 0);
-  const bits = range[4] as number;
-  const size = 2 ** (32 - bits);
-  return Math.floor(toInt(address) / size) === Math.floor(toInt(range) / size);
-}
-
-/** URL 이 정규화한 IPv4 (예: http://2130706433/ → 127.0.0.1) */
-function ipv4(host: string): number[] | null {
-  const match = /^([0-9]+)\.([0-9]+)\.([0-9]+)\.([0-9]+)$/.exec(host);
-  return match === null ? null : match.slice(1).map(Number);
-}
-
-/**
- * IPv6 → 그 안의 IPv4. URL 은 ::ffff:a.b.c.d 를 ::ffff:xxxx:xxxx 로 쓴다.
- * IPv4 매핑(::ffff:0:0/96)과 NAT64(64:ff9b::/96) 둘 다.
- */
-function mappedV4(host: string): number[] | null {
-  const match = /^(?:::ffff|64:ff9b:):([0-9a-f]{1,4}):([0-9a-f]{1,4})$/.exec(
-    host
-  );
-  if (match === null) return null;
-  const [high, low] = [
-    parseInt(match[1] as string, 16),
-    parseInt(match[2] as string, 16),
-  ];
-  return [high >> 8, high & 255, low >> 8, low & 255];
-}
 
 /** 허용 목록 · Iris 주소 (검증할 때 프로젝트와 백엔드에서 받는다) */
 export interface UrlPolicy {
@@ -75,42 +33,23 @@ function privateProblem(url: URL, policy: UrlPolicy): string | null {
 }
 
 function hostProblem(url: URL, policy: UrlPolicy): string | null {
-  const host = url.hostname.toLowerCase().replace(/\.$/, '');
+  const host = urlHost(url);
   if (isIrisHost(policy.irisHosts, host)) return REASONS.urlIris;
   if (host === 'localhost' || host.endsWith('.localhost'))
     return REASONS.urlLocal;
-  if (host.startsWith('[')) {
-    const v6 = host.slice(1, -1);
-    if (v6 === '::1' || v6 === '::') return REASONS.urlLocal;
-    // fc00::/7 고유 로컬(허용 목록으로 열 수 있음)
-    if (/^f[cd]/.test(v6)) return privateProblem(url, policy);
-    // fe80::/10 링크 로컬, ff00::/8 멀티캐스트
-    if (/^(ff|fe[89ab])/.test(v6)) return REASONS.urlReserved;
-    const v4 = mappedV4(v6);
-    if (v4 === null) return null;
-    // IPv6 안에 넣은 IPv4 는 허용 목록으로 열지 않는다 (IPv4 로 적어야 한다)
-    const problem = v4Problem(v4);
-    return problem === null || problem === REASONS.urlLocal
-      ? problem
-      : REASONS.urlReserved;
+  // URL 은 IPv4 를 점 넷의 10진수로 바꿔 둔다 (예: http://2130706433/ → 127.0.0.1)
+  const address = parseIp(host);
+  if (address === null) return null;
+  switch (classifyAddress(address)) {
+    case 'local':
+      return REASONS.urlLocal;
+    case 'private':
+      return privateProblem(url, policy);
+    case 'reserved':
+      return REASONS.urlReserved;
+    case 'public':
+      return null;
   }
-  const v4 = ipv4(host);
-  if (v4 === null) return null;
-  const problem = v4Problem(v4);
-  return problem === REASONS.urlPrivate ? privateProblem(url, policy) : problem;
-}
-
-function v4Problem(address: number[]): string | null {
-  if (LOCAL_V4.some((range) => inRange(address, range)))
-    return REASONS.urlLocal;
-  if (RESERVED_V4.some((range) => inRange(address, range)))
-    return REASONS.urlReserved;
-  return isAllowablePrivate({
-    family: 4,
-    value: address.reduce((n, part) => n * 256 + part, 0),
-  })
-    ? REASONS.urlPrivate
-    : null;
 }
 
 /**

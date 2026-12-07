@@ -145,7 +145,8 @@ describe('urlProblem (F012)', () => {
     'https://8.8.8.8/',
     'http://172.32.0.1/',
     'http://100.128.0.1/',
-    'http://[2001:db8::1]/',
+    'http://[2606:4700::1111]/',
+    'http://[2002:808:808::1]/',
     'http://[::ffff:8.8.8.8]/',
     'https://localhost.example.com/',
     'http://198.20.0.1/',
@@ -196,6 +197,14 @@ describe('urlProblem (F012)', () => {
     ['http://224.0.0.1/', REASONS.urlReserved],
     ['http://255.255.255.255/', REASONS.urlReserved],
     ['{config.local}/x', REASONS.urlPrivate],
+    // 런타임(address.ts)과 같은 대역표: 문서용·Teredo·6to4·IPv4 호환
+    ['http://[2001:db8::1]/', REASONS.urlReserved],
+    ['http://[2001:0:4136:e378::1]/', REASONS.urlReserved],
+    ['http://[2002:c0a8:1::1]/', REASONS.urlReserved],
+    ['http://[2002:7f00:1::1]/', REASONS.urlLocal],
+    ['http://[::2]/', REASONS.urlLocal],
+    ['http://192.0.2.1/', REASONS.urlReserved],
+    ['http://203.0.113.9/', REASONS.urlReserved],
   ])('%s → 막는다', (url, reason) => {
     expect(urlProblem(url, config)).toBe(reason);
   });

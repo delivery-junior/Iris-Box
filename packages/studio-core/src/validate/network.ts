@@ -21,14 +21,19 @@ export const DEFAULT_ALLOWED_PORTS: readonly number[] = [80, 443];
 /** 범위로 적을 수 있는 가장 넓은 크기 */
 export const WIDEST_RANGE = { 4: 24, 6: 64 } as const;
 
-const V4_PART = '(25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])';
-const V4_TEXT = new RegExp(`^${V4_PART}(\\.${V4_PART}){3}$`);
-const NAME_LABEL = /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/;
+const NAME_LABEL = /^[a-z0-9-]{1,63}$/;
 
 /** 점 넷의 10진수 IPv4 만 (URL 이 받아 주는 `0x7f.1` · `2130706433` 같은 모양은 받지 않는다) */
 export function parseIPv4(text: string): number | null {
-  if (!V4_TEXT.test(text)) return null;
-  return text.split('.').reduce((n, part) => n * 256 + Number(part), 0);
+  const parts = text.split('.');
+  if (
+    parts.length !== 4 ||
+    !parts.every((part) => /^(0|[1-9][0-9]{0,2})$/.test(part))
+  )
+    return null;
+  const numbers = parts.map(Number);
+  if (numbers.some((n) => n > 255)) return null;
+  return numbers.reduce((n, part) => n * 256 + part, 0);
 }
 
 /** 대괄호 없는 IPv6. 영역 표시(`%eth0`)는 받지 않는다 */
@@ -84,55 +89,79 @@ function inRange(address: IpAddress, base: IpAddress, bits: number): boolean {
   });
 }
 
-const v4 = (a: number, b: number, c: number, d: number): IpAddress => ({
-  family: 4,
-  value: ((a * 256 + b) * 256 + c) * 256 + d,
-});
-
-/** 허용 목록으로 열 수 있는 대역: 사설(RFC 1918) · 통신사 NAT(RFC 6598) · IPv6 고유 로컬(RFC 4193) */
-const ALLOWABLE: readonly (readonly [IpAddress, number])[] = [
-  [v4(10, 0, 0, 0), 8],
-  [v4(172, 16, 0, 0), 12],
-  [v4(192, 168, 0, 0), 16],
-  [v4(100, 64, 0, 0), 10],
-  [{ family: 6, groups: [0xfc00, 0, 0, 0, 0, 0, 0, 0] }, 7],
-];
+const v4 = (a: number, b: number, c: number, d: number) =>
+  ((a * 256 + b) * 256 + c) * 256 + d;
 
 /**
- * 공개 주소로 보지 않는 대역(이 컴퓨터, 링크 로컬, 멀티캐스트, 예약, 문서용, 벤치마크, IPv4 를 넣은 IPv6 모양 등).
- * 허용 목록에 적은 주소가 "공개 주소라 적지 않아도 됨"인지 가리는 데만 쓴다 — 실제로 막는 판정은 런타임의 몫이다.
+ * 주소의 종류. 런타임(studio-runtime 의 address.ts)이 막는 것과 같은 대역표다.
+ * - `local`: 이 컴퓨터 (127/8, 0/8, ::1, ::, 그리고 그것을 IPv6 안에 넣은 모양)
+ * - `private`: 허용 목록으로 열 수 있는 사설 대역 — 사설(RFC 1918) · 통신사 NAT(RFC 6598) · IPv6 고유 로컬(RFC 4193)
+ * - `reserved`: 허용 목록으로도 열 수 없는 특수 용도 — 링크 로컬(169.254 메타데이터 포함), 멀티캐스트, 예약, 문서용,
+ *   벤치마크, Teredo, 그리고 사설 주소를 IPv6 안에 넣은 모양(IPv4 로 적어야 한다)
+ * - `public`: 그 밖의 공개 주소
  */
-const NOT_PUBLIC: readonly (readonly [IpAddress, number])[] = [
-  [v4(0, 0, 0, 0), 8],
-  [v4(127, 0, 0, 0), 8],
-  [v4(169, 254, 0, 0), 16],
-  [v4(192, 0, 0, 0), 24],
-  [v4(192, 0, 2, 0), 24],
-  [v4(198, 18, 0, 0), 15],
-  [v4(198, 51, 100, 0), 24],
-  [v4(203, 0, 113, 0), 24],
-  [v4(224, 0, 0, 0), 4],
-  [v4(240, 0, 0, 0), 4],
-  [{ family: 6, groups: [0, 0, 0, 0, 0, 0, 0, 0] }, 80],
-  [{ family: 6, groups: [0, 0, 0, 0, 0, 0xffff, 0, 0] }, 96],
-  [{ family: 6, groups: [0x64, 0xff9b, 0, 0, 0, 0, 0, 0] }, 96],
-  [{ family: 6, groups: [0x2001, 0, 0, 0, 0, 0, 0, 0] }, 32],
-  [{ family: 6, groups: [0x2001, 0xdb8, 0, 0, 0, 0, 0, 0] }, 32],
-  [{ family: 6, groups: [0x2002, 0, 0, 0, 0, 0, 0, 0] }, 16],
-  [{ family: 6, groups: [0xfe80, 0, 0, 0, 0, 0, 0, 0] }, 10],
-  [{ family: 6, groups: [0xff00, 0, 0, 0, 0, 0, 0, 0] }, 8],
+export type AddressKind = 'local' | 'private' | 'reserved' | 'public';
+
+const V4_KINDS: readonly (readonly [number, number, AddressKind])[] = [
+  [v4(0, 0, 0, 0), 8, 'local'],
+  [v4(127, 0, 0, 0), 8, 'local'],
+  [v4(10, 0, 0, 0), 8, 'private'],
+  [v4(172, 16, 0, 0), 12, 'private'],
+  [v4(192, 168, 0, 0), 16, 'private'],
+  [v4(100, 64, 0, 0), 10, 'private'],
+  [v4(169, 254, 0, 0), 16, 'reserved'],
+  [v4(192, 0, 0, 0), 24, 'reserved'],
+  [v4(192, 0, 2, 0), 24, 'reserved'],
+  [v4(198, 18, 0, 0), 15, 'reserved'],
+  [v4(198, 51, 100, 0), 24, 'reserved'],
+  [v4(203, 0, 113, 0), 24, 'reserved'],
+  [v4(224, 0, 0, 0), 4, 'reserved'],
+  [v4(240, 0, 0, 0), 4, 'reserved'],
 ];
+
+function v4Kind(value: number): AddressKind {
+  const found = V4_KINDS.find(
+    ([base, bits]) =>
+      Math.floor(value / 2 ** (32 - bits)) ===
+      Math.floor(base / 2 ** (32 - bits))
+  );
+  return found === undefined ? 'public' : found[2];
+}
+
+/** IPv6 안에 넣은 IPv4 의 종류: 공개·이 컴퓨터는 그대로, 사설은 특수 용도(IPv6 모양으로는 열지 않는다) */
+function embeddedKind(value: number): AddressKind {
+  const kind = v4Kind(value);
+  return kind === 'private' ? 'reserved' : kind;
+}
+
+export function classifyAddress(address: IpAddress): AddressKind {
+  if (address.family === 4) return v4Kind(address.value);
+  const g = address.groups;
+  const low = (g[6] as number) * 0x10000 + (g[7] as number);
+  const zeros = (from: number, to: number) =>
+    g.slice(from, to).every((n) => n === 0);
+  // ::/96 (IPv4 호환, ::1 · :: 포함)와 ::ffff:0:0/96 (IPv4 대응)
+  if (zeros(0, 5) && (g[5] === 0 || g[5] === 0xffff))
+    return g[5] === 0 && low <= 1 ? 'local' : embeddedKind(low);
+  // 64:ff9b::/96 (NAT64)
+  if (g[0] === 0x64 && g[1] === 0xff9b && zeros(2, 6)) return embeddedKind(low);
+  // 2002::/16 (6to4) — 둘째·셋째 칸이 IPv4
+  if (g[0] === 0x2002)
+    return embeddedKind((g[1] as number) * 0x10000 + (g[2] as number));
+  const first = g[0] as number;
+  if ((first & 0xfe00) === 0xfc00) return 'private'; // fc00::/7
+  if (
+    (first === 0x2001 && (g[1] === 0 || g[1] === 0xdb8)) || // Teredo, 문서용
+    (first & 0xffc0) === 0xfe80 || // fe80::/10 링크 로컬
+    (first & 0xff00) === 0xff00 // ff00::/8 멀티캐스트
+  )
+    return 'reserved';
+  return 'public';
+}
 
 /** 허용 목록으로 열 수 있는 사설 주소인지 (그 밖의 막힌 주소는 어떻게 적어도 열리지 않는다) */
 export function isAllowablePrivate(address: IpAddress): boolean {
-  return ALLOWABLE.some(([base, bits]) => inRange(address, base, bits));
-}
-
-function isPublic(address: IpAddress): boolean {
-  return (
-    !isAllowablePrivate(address) &&
-    !NOT_PUBLIC.some(([base, bits]) => inRange(address, base, bits))
-  );
+  return classifyAddress(address) === 'private';
 }
 
 function ipText(address: IpAddress): string {
@@ -193,7 +222,12 @@ export function parseAllowedHost(
     const labels = text.split('.');
     if (
       text.length > 253 ||
-      !labels.every((label) => NAME_LABEL.test(label)) ||
+      !labels.every(
+        (label) =>
+          NAME_LABEL.test(label) &&
+          !label.startsWith('-') &&
+          !label.endsWith('-')
+      ) ||
       // 끝 칸이 숫자면 URL 이 IPv4 로 읽는다(`1.2.3` → 1.2.0.3)
       /^(0x[0-9a-f]*|[0-9]+)$/.test(labels[labels.length - 1] as string)
     )
@@ -215,8 +249,9 @@ export function parseAllowedHost(
   const rule: HostRule = { kind: 'range', base: start, bits };
   // 범위는 /24 · /64 보다 좁고, 위의 대역 표는 모두 그보다 넓거나(IPv4) 자기 /64 의 시작에 있어(IPv6)
   // 범위 하나가 두 종류에 걸치지 않는다 — 시작 주소만 보면 된다
-  if (isAllowablePrivate(start)) return { rule, problem: null };
-  if (isPublic(start)) return { rule, problem: { kind: 'public' } };
+  const kind = classifyAddress(start);
+  if (kind === 'private') return { rule, problem: null };
+  if (kind === 'public') return { rule, problem: { kind: 'public' } };
   return { problem: { kind: 'notAllowable' } };
 }
 

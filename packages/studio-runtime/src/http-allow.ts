@@ -26,12 +26,26 @@ export interface HttpTargetPolicy {
   irisHosts: readonly string[];
 }
 
-/** 프로젝트 설정과 Iris 호스트로 판정 기준을 만든다. 프로젝트가 바뀌면 다시 만든다 */
+/** 연결한 Iris 의 이름과 그 이름이 풀린 주소 (`resolveIrisHosts`) */
+export interface IrisHosts {
+  hosts: string[];
+  /** 이름을 풀지 못했으면 false — 이때 허용 목록은 아무것도 열지 않는다 */
+  resolved: boolean;
+}
+
+/**
+ * 프로젝트 설정과 Iris 호스트로 판정 기준을 만든다. 요청할 때마다 새로 만든다(Iris 주소가 바뀌어도 따라가도록).
+ * Iris 의 주소를 알아내지 못했으면 허용 목록을 쓰지 않는다 — 허용한 이름이 Iris 기기로 풀려도 알 수 없으므로
+ * 사설 주소는 모두 막힌다(공개 주소는 그대로 된다).
+ */
 export function httpTargetPolicy(
   network: ProjectNetwork | undefined,
-  irisHosts: readonly string[]
+  iris: IrisHosts
 ): HttpTargetPolicy {
-  return { rules: allowRules(network), irisHosts };
+  return {
+    rules: iris.resolved ? allowRules(network) : [],
+    irisHosts: iris.hosts,
+  };
 }
 
 /**
@@ -61,17 +75,18 @@ export const nodeResolveAll: ResolveAll = async (hostname) =>
 
 /**
  * 연결한 Iris 의 호스트(이름 또는 IP)와 그 이름이 풀린 주소. 허용 목록의 다른 이름이 같은 기기로 풀려도 막으려는 것이다.
- * 이름을 풀지 못하면 이름만 둔다(그때도 주소가 사설·이 컴퓨터면 허용 목록에 없는 한 막힌다).
+ * 요청할 때마다 부른다(운영체제의 이름 풀이 캐시를 따른다). Iris 를 모르면(`IRIS_URL` 없음) 지킬 것이 없다.
  */
 export async function resolveIrisHosts(
   irisHost: string | null,
   resolve: ResolveAll = nodeResolveAll
-): Promise<string[]> {
-  if (irisHost === null || irisHost === '') return [];
+): Promise<IrisHosts> {
+  if (irisHost === null || irisHost === '')
+    return { hosts: [], resolved: true };
   const host = irisHost.replace(/^\[(.*)\]$/, '$1');
   try {
-    return [host, ...(await resolve(host))];
+    return { hosts: [host, ...(await resolve(host))], resolved: true };
   } catch {
-    return [host];
+    return { hosts: [host], resolved: false };
   }
 }
