@@ -138,6 +138,14 @@ describe('처음 설정 — 흐름', () => {
     );
     await screen.findByRole('heading', { name: '안드로이드 켜기' });
     expect(screen.getByText('이미지 만드는 중')).toBeTruthy();
+    // 얼마나 남았는지 모르는 단계는 0% 가 아니라 숫자 없는 막대
+    expect(screen.queryByText(/%$/)).toBeNull();
+    expect(screen.getByRole('progressbar').hasAttribute('aria-valuenow')).toBe(
+      false
+    );
+    expect(
+      screen.getByRole('progressbar').hasAttribute('data-indeterminate')
+    ).toBe(true);
     act(() =>
       client.emit('runtime.progress', {
         step: 'up',

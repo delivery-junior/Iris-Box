@@ -46,7 +46,10 @@ export function Kpi({
 
 export type MeterLevel = 'normal' | 'warn' | 'bad';
 
-/** 진행 막대 (6px). 평소는 잉크, 주의·위험이면 상태색 */
+/**
+ * 진행 막대 (6px). 평소는 잉크, 주의·위험이면 상태색.
+ * value 를 주지 않으면 얼마나 남았는지 모르는 막대 — 숫자 없이 짧은 띠가 오가며 일하고 있음만 보인다 (0% 로 그리지 않는다)
+ */
 export function Meter({
   value,
   max = 100,
@@ -54,7 +57,7 @@ export function Meter({
   level = 'normal',
   className,
 }: {
-  value: number;
+  value?: number;
   max?: number;
   /** 화면 낭독기 이름 */
   label: string;
@@ -62,6 +65,19 @@ export function Meter({
   className?: string;
 }) {
   const safeMax = Math.max(1, max);
+  const dataLevel = level === 'normal' ? undefined : level;
+  if (value === undefined)
+    return (
+      <div
+        className={cx('dj-meter', className)}
+        role="progressbar"
+        aria-label={label}
+        data-level={dataLevel}
+        data-indeterminate=""
+      >
+        <span />
+      </div>
+    );
   const clamped = Math.min(Math.max(value, 0), safeMax);
   const percent = Math.round((clamped / safeMax) * 100);
   return (
@@ -72,7 +88,7 @@ export function Meter({
       aria-valuemin={0}
       aria-valuemax={safeMax}
       aria-valuenow={clamped}
-      data-level={level === 'normal' ? undefined : level}
+      data-level={dataLevel}
     >
       <span style={{ width: `${percent}%` }} />
     </div>
