@@ -281,6 +281,8 @@ scrcpy 가 `127.0.0.1:<빈 포트>` 로 붙어 `[redroid] Samsung SM-T970 (Andro
 - `down` 9초, 종료 코드 0. 뒤의 `status` "VM: 꺼짐", 남은 QEMU 프로세스 없음.
 
 macOS·Windows 에서 같은 받기는 아직 아무도 돌려 보지 않았습니다. 데스크톱 앱으로 확인하는 절차: [MACOS-TEST.md](MACOS-TEST.md), [WINDOWS-TEST.md](WINDOWS-TEST.md).
+그 절차에 든 두 가지도 아직 아무도 실제로 돌려 보지 않았습니다: Windows 에서 앱의 "제어 채널" 체크 칸([#116](https://github.com/delivery-junior/Iris-Box/pull/116))으로 켠
+통로로 VM 을 켜는 것, Studio 에서 새 봇을 만들어([#117](https://github.com/delivery-junior/Iris-Box/pull/117)·[#118](https://github.com/delivery-junior/Iris-Box/pull/118)) 앱에 든 Node 로 켜고 샌드박스로 확인하는 것.
 
 ## 내 환경에서 확인해 주기
 
