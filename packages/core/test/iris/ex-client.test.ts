@@ -344,7 +344,11 @@ test('wrapIrisClient: 낮은 층을 바꿔 끼울 수 있다', async () => {
     post: async () => ({}),
     waitFor: async () => null,
     health: async () => false,
-    subscribe: () => ({ closed: Promise.resolve(), close() {} }),
+    subscribe: () => ({
+      opened: Promise.resolve(),
+      closed: Promise.resolve(),
+      close() {},
+    }),
   });
   assert.equal(await c.health(), false);
   await c.rooms();
