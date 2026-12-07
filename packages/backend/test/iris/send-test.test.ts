@@ -71,7 +71,7 @@ async function setup(
       void records.push({ timeMs: 0, level: 'warn', source: 'iris', message }),
     error: () => {},
   };
-  const service = new IrisService({
+  const options = {
     deps: {
       clients: createIrisExClientFactory(),
       fingerprint: tlsFingerprintProbe(),
@@ -83,8 +83,9 @@ async function setup(
     clock: () => Date.UTC(2026, 11, 7),
     redactor: new Redactor(),
     log,
-  });
-  return { server, service, written, records, files };
+  };
+  const service = new IrisService(options);
+  return { server, service, written, records, files, options };
 }
 
 const request = (over: Partial<TestSendRequest> = {}): TestSendRequest => ({
@@ -96,18 +97,27 @@ const request = (over: Partial<TestSendRequest> = {}): TestSendRequest => ({
   ...over,
 });
 
-/** /reply 를 받으면 /ws 로 봇 자신의 메아리를 돌려주는 경로 */
+/**
+ * /reply 를 받으면 바로 /ws 로 봇 자신의 메아리를 돌려주는 경로. 시간을 두지 않는다 — sendTest 는 /ws 가 열린 뒤에만 보내므로
+ * 이때 이미 붙어 있다 (예전에는 열리기 전에 보낼 수 있어, 메아리를 놓치고 5초를 넘기는 일이 가끔 있었다).
+ */
 function echoing(server: () => FakeIrisServer, user = BOT_ID): RouteHandler {
   return ({ body }) => {
     const { room, data } = JSON.parse(body) as { room: string; data: string };
-    setTimeout(() => {
-      // 다른 사람의 같은 글, 다른 방의 글은 메아리가 아니다
-      server().broadcast(frame({ room, user: '1', msg: data, id: '97' }));
-      server().broadcast(frame({ room: ROOM2, user, msg: data, id: '98' }));
-      server().broadcast(frame({ room, user, msg: data, id: '99' }));
-    }, 10);
+    expect(server().wsClients).toBe(1);
+    // 다른 사람의 같은 글, 다른 방의 글은 메아리가 아니다
+    server().broadcast(frame({ room, user: '1', msg: data, id: '97' }));
+    server().broadcast(frame({ room: ROOM2, user, msg: data, id: '98' }));
+    server().broadcast(frame({ room, user, msg: data, id: '99' }));
     return { json: { success: true } };
   };
+}
+
+/** 서버 쪽 /ws 소켓이 닫히면 resolve (시간을 재지 않고 기다린다) */
+function wsClosedOnServer(server: FakeIrisServer): Promise<void> {
+  return new Promise((resolve) => {
+    server.state.onWsOpen = (socket) => socket.once('close', () => resolve());
+  });
 }
 
 describe('시험 전송 — 거절', () => {
@@ -149,6 +159,7 @@ describe('시험 전송 — 보내기', () => {
       'POST /reply': echoing(() => ref.server as FakeIrisServer),
     });
     const server = (ref.server = s.server);
+    const wsClosed = wsClosedOnServer(server);
     expect(await s.service.sendTest(request())).toEqual({ delivered: true });
     const reply = server.requests.find((r) => r.path === '/reply');
     expect(JSON.parse(reply?.body as string)).toEqual({
@@ -168,8 +179,57 @@ describe('시험 전송 — 보내기', () => {
       delivered: true,
     });
     expect(line).not.toContain(TEXT);
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    // 끝나면 /ws 를 닫는다
+    await wsClosed;
     expect(server.wsClients).toBe(0);
+  });
+
+  it('/ws 핸드셰이크가 confirmMs 안에 끝나지 않으면 기다리지 않고 보내고, 최근 메시지로 확인한다', async () => {
+    const s = await setup(
+      {
+        'POST /reply': () => ({ json: { success: true } }),
+        [`GET /chat/${ROOM}/messages`]: afterSend([
+          frame({ id: '100', room: ROOM, user: BOT_ID, msg: TEXT }),
+        ]),
+      },
+      30
+    );
+    s.server.state.holdWs = true;
+    expect(await s.service.sendTest(request())).toEqual({ delivered: true });
+    const order = s.server.requests.map((r) => `${r.method} ${r.path}`);
+    expect(order.indexOf('WS /ws')).toBeLessThan(order.indexOf('POST /reply'));
+  });
+
+  it('열렸는지 알리지 않는 클라이언트(opened 없음)여도 보낸다', async () => {
+    const s = await setup(
+      {
+        'POST /reply': () => ({ json: { success: true } }),
+        [`GET /chat/${ROOM}/messages`]: afterSend([
+          frame({ id: '100', room: ROOM, user: BOT_ID, msg: TEXT }),
+        ]),
+      },
+      30
+    );
+    const real = createIrisExClientFactory();
+    const service = new IrisService({
+      ...s.options,
+      deps: {
+        ...s.options.deps,
+        clients: {
+          create: (connection, policy) => {
+            const client = real.create(connection, policy);
+            return {
+              ...client,
+              subscribe: (onFrame, signal) => {
+                const { closed, close } = client.subscribe(onFrame, signal);
+                return { closed, close };
+              },
+            };
+          },
+        },
+      },
+    });
+    expect(await service.sendTest(request())).toEqual({ delivered: true });
   });
 
   it('메아리를 못 봤으면 최근 메시지에서 찾는다', async () => {
