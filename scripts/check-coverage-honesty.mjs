@@ -1,7 +1,7 @@
 // 커버리지를 숨기는 수단이 들어오지 않았는지 확인한다: `npm run check:coverage-honesty`
 // 1. 소스에 커버리지 무시 주석이 없다.
 // 2. vitest.config.ts 의 coverage.exclude 가 형 선언 파일(*.d.ts) 하나뿐이다.
-// 3. 옛 CLI 의 커버리지 명령에 --test-coverage-exclude 가 없다.
+// 3. package.json 의 스크립트가 커버리지 대상을 바꾸는 옵션을 쓰지 않는다.
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -33,7 +33,7 @@ export function findIgnoreComments(
 }
 
 const problems = [];
-for (const dir of ['packages', 'apps', 'lib', 'bin']) {
+for (const dir of ['packages', 'apps', 'bin']) {
   problems.push(
     ...findIgnoreComments(join(root, dir)).map(
       (at) => `커버리지 무시 주석: ${at}`

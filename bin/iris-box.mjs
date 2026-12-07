@@ -1,7 +1,30 @@
 #!/usr/bin/env node
-// iris-box — 진입점. 명령 로직은 lib/cli.mjs, 실제 실행 환경은 lib/system.mjs.
-import { fileURLToPath } from 'node:url';
-import { main } from '../lib/cli.mjs';
-import { createSystem } from '../lib/system.mjs';
+// iris-box — 진입점. 명령은 packages/cli 에 있고, TypeScript 원본을 빌드·설치 없이 실행한다.
+// - Node 22.18+ 의 공식 배포판은 TypeScript 의 형을 지우고 바로 실행한다 (저장소는 지울 수 있는 문법만 쓴다).
+// - 저장소 안의 패키지(@iris-box/*)는 package.json 의 exports 가운데 원본을 가리키는 조건(@iris-box/source)으로 찾는다.
+//   npm ci 를 하지 않은 새 clone 에서도 돌게, node_modules 를 거치지 않고 packages/ 에서 바로 찾는다.
+// - 배포판에 따라(예: Ubuntu 의 nodejs 패키지) TypeScript 지원을 빼고 빌드한 Node 가 있다. 그때는 빌드한 것(npm run build)을 쓴다.
+import { existsSync } from 'node:fs';
+import { registerHooks } from 'node:module';
+import { sourceOf } from './source.mjs';
 
-process.exitCode = await main(process.argv.slice(2), createSystem(process, fileURLToPath(new URL('..', import.meta.url))));
+const root = new URL('../', import.meta.url);
+const built = new URL('packages/cli/dist/bin.js', root);
+
+if (process.features.typescript) {
+  registerHooks({
+    resolve(specifier, context, next) {
+      const url = sourceOf(specifier, root);
+      return url ? { url, shortCircuit: true } : next(specifier, context);
+    },
+  });
+  await import('../packages/cli/src/bin.ts');
+} else if (existsSync(built)) {
+  await import(built.href);
+} else {
+  process.stderr.write(
+    '오류: 이 Node 는 TypeScript 원본을 바로 실행하지 못합니다 (배포판이 TypeScript 지원을 빼고 빌드함).\n' +
+      'nodejs.org 의 Node 22.18 이상을 쓰거나, 저장소에서 `npm ci && npm run build` 를 한 번 실행하세요.\n'
+  );
+  process.exitCode = 1;
+}
