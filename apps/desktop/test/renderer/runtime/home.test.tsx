@@ -810,6 +810,45 @@ describe('홈 — 처음 설정 진행', () => {
     expect(screen.queryByTestId('setup-restarted')).toBeNull();
   });
 
+  it('설정 중에 안드로이드가 실행 중이면 진행 카드에서 중지할 수 있다 (첫 부팅 도중 닫은 뒤 등)', async () => {
+    window.localStorage.setItem(
+      'iris-box.setup',
+      JSON.stringify({ path: 'local', done: ['notice', 'check'] })
+    );
+    const client = fakeClient(
+      happyHandlers({
+        'runtime.status': () =>
+          status({
+            phase: 'booting',
+            android: { booted: false },
+            kakaoTalk: { installed: false, loggedIn: false },
+          }),
+        'runtime.down': () =>
+          status({
+            phase: 'stopped',
+            android: { booted: false },
+            kakaoTalk: { installed: false, loggedIn: false },
+          }),
+      })
+    );
+    render(<Home client={client} setupRun={deferredRun()} />);
+    const region = await progress();
+    fireEvent.click(
+      within(region).getByRole('button', { name: '안드로이드 중지' })
+    );
+    await waitFor(() => expect(client.count('runtime.down')).toBe(1));
+    await waitFor(() =>
+      expect(
+        within(region).queryByRole('button', { name: '안드로이드 중지' })
+      ).toBeNull()
+    );
+    expect(
+      within(region).getByRole('button', {
+        name: '04 안드로이드 시작부터 계속',
+      })
+    ).toBeTruthy();
+  });
+
   it('기존 Iris에 연결하는 길이면 그 세 단계', async () => {
     window.localStorage.setItem(
       'iris-box.setup',

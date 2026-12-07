@@ -298,7 +298,18 @@ function HomeView({
         </SkelGroup>
       ) : null}
       {showProgress ? (
-        <SetupProgress status={current} saved={saved} onSetup={onSetup} />
+        <SetupProgress
+          status={current}
+          saved={saved}
+          onSetup={onSetup}
+          // 설정 중에 켜 둔(예: 첫 부팅 도중 앱을 닫아 남은) 안드로이드를 설정을 마치지 않고도 중지할 수 있게
+          onStop={
+            current && RUNNING_PHASES.has(current.phase)
+              ? () => runtimeCall('runtime.down')
+              : undefined
+          }
+          stopping={action.busy}
+        />
       ) : null}
       {empty ? (
         <section className="dj-card" aria-label={HOME.emptyTitle}>
@@ -378,15 +389,27 @@ function HomeView({
 }
 
 /** 처음 설정 진행: 끝난 단계 · 지금 단계 · 이어 할 단추 하나 */
+/** 진행 카드에서 "안드로이드 중지"를 보일 상태 (실행 중이거나 시작·부팅 중) */
+const RUNNING_PHASES: ReadonlySet<Status['phase']> = new Set([
+  'starting',
+  'booting',
+  'ready',
+]);
+
 function SetupProgress({
   status,
   saved,
   onSetup,
+  onStop,
+  stopping,
 }: {
   /** 상태를 읽지 못했으면 undefined — 저장한 것만 보이고 단추는 끈다 */
   status: Status | undefined;
   saved: SavedSetup;
   onSetup: () => void;
+  /** 안드로이드가 실행 중일 때만 — "안드로이드 중지" */
+  onStop?: () => void;
+  stopping: boolean;
 }) {
   const steps = stepsFor(saved.path);
   const done = mergeDone(status, saved);
@@ -423,6 +446,11 @@ function SetupProgress({
                 SETUP.steps[next]
               )}
         </Button>
+        {onStop ? (
+          <Button disabled={stopping} onClick={onStop}>
+            {HOME.down}
+          </Button>
+        ) : null}
       </div>
     </section>
   );
