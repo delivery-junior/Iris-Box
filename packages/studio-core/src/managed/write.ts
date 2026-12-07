@@ -7,6 +7,12 @@
 // - 프로젝트 폴더에서 파일까지 가는 길에 심볼릭 링크가 있으면 쓰지 않는다 (프로젝트 밖으로 새지 않게).
 // - 생성 파일은 쓰기 직전에 디스크에서 다시 읽어 상태를 다시 판정한다. managed · stale · missing 이 아니면 쓰지 않는다.
 // - 임시 파일에 다 쓰고 이름을 바꾼다. 도중에 실패하면 원래 파일은 그대로이고 임시 파일은 지운다.
+//
+// 남는 한계: 마지막 다시 읽기와 이름 바꾸기(rename 은 대상을 덮어쓴다) 사이의 아주 짧은 틈에 사람이 저장하면 그 저장은
+// 덮어써진다. 이미 있는 파일을 고쳐 쓰는 경우라 "있으면 실패하는 이름 바꾸기"(Linux renameat2 RENAME_NOREPLACE 등)로는
+// 막을 수 없다 — 대상이 늘 있기 때문이다. 막으려면 "마지막에 읽은 내용과 같을 때만 바꾸기"(조건부 바꿔치기) 나
+// 편집기와의 잠금 같은 조율이 필요한데, ManagedFs 와 운영체제 어디에도 그런 원자적 수단이 없다. 같은 컴퓨터에서
+// Studio 의 "코드 만들기"와 편집기 저장이 같은 순간에 겹칠 때만 생긴다.
 import type { GeneratedFile, WriteDecision } from '../api/codegen.ts';
 import { generatedFile } from '../api/layout.ts';
 import { planWriteBytes } from './inspect.ts';
