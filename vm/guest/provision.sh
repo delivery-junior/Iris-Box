@@ -63,6 +63,8 @@ printf 'LABEL=irisbox-root\t/\text4\tnoatime\t0 1\n' > "$R/etc/fstab"
 sed -i -e 's/^tty[0-9]/#&/' -e 's/^ttyS0/#&/' "$R/etc/inittab"
 
 apk info --root "$R" -v 2>/dev/null | sort > /out/manifest.txt
+# 패키지마다 origin·aports 커밋·파일이 든 설치 기록 — GPL 소스 모으기(vm/qemu/guest-srclist.py)에 쓴다. 묶음에는 넣지 않는다
+cp "$R/lib/apk/db/installed" /out/apk-installed
 echo "kernel $KVER" >> /out/manifest.txt
 cp "$R/boot/vmlinuz-lts" /out/vmlinuz
 cp "$R/boot/initramfs-lts" /out/initramfs
