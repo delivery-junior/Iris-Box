@@ -4,9 +4,12 @@
 //   const result = createValidator().feature(JSON.parse(text), snapshot);
 //
 // 순서: 모양(schemaVersion → 스키마) → 뜻. 모양이 틀리면 뜻 규칙은 보지 않는다(값을 믿을 수 없으므로).
+import { upgradeProject } from '../api/migrate.ts';
 import {
   Feature,
+  PROJECT_SCHEMA_VERSION,
   Project,
+  ProjectV1,
   Rooms,
   SCHEMA_VERSION,
   type Feature as FeatureValue,
@@ -48,7 +51,8 @@ function result(issues: ValidationIssue[]): ValidationResult {
 function shapeIssues(
   kind: FileKind,
   schema: object,
-  input: unknown
+  input: unknown,
+  current: number = SCHEMA_VERSION
 ): ValidationIssue[] | null {
   const version =
     typeof input === 'object' && input !== null
@@ -57,7 +61,7 @@ function shapeIssues(
   if (
     typeof version === 'number' &&
     Number.isInteger(version) &&
-    version > SCHEMA_VERSION
+    version > current
   )
     return [
       {
@@ -186,9 +190,14 @@ export function createValidator(): Validator {
       return result(featureIssues(input as FeatureValue, context));
     },
     project(input) {
-      const shape = shapeIssues('project', Project, input);
+      // 옛 버전(v1)은 v1 스키마로 먼저 본다(v1 에 없는 network 를 적은 v1 파일은 S001), 맞으면 올려서 본다
+      const upgraded = upgradeProject(input);
+      const shape =
+        upgraded === input
+          ? shapeIssues('project', Project, input, PROJECT_SCHEMA_VERSION)
+          : shapeIssues('project', ProjectV1, input);
       if (shape !== null) return result(shape);
-      return result(projectIssues(input as ProjectValue));
+      return result(projectIssues(upgraded as ProjectValue));
     },
     rooms(input, context) {
       const shape = shapeIssues('rooms', Rooms, input);
