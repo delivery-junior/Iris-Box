@@ -4,7 +4,10 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import {
   copyFileSync,
+  existsSync,
   mkdirSync,
+  readdirSync,
+  writeFileSync,
   mkdtempSync,
   readFileSync,
   rmSync,
@@ -65,6 +68,7 @@ it('진입점: TypeScript 를 못 읽는 Node 이고 빌드한 것도 없으면 
   onTestFinished(() => rmSync(dir, { recursive: true, force: true }));
   mkdirSync(join(dir, 'bin'));
   copyFileSync(bin, join(dir, 'bin', 'iris-box.mjs'));
+  copyFileSync(join(bin, '..', 'source.mjs'), join(dir, 'bin', 'source.mjs'));
   const r = spawnSync(
     process.execPath,
     ['--no-experimental-strip-types', join(dir, 'bin', 'iris-box.mjs'), 'help'],
@@ -77,4 +81,74 @@ it('진입점: TypeScript 를 못 읽는 Node 이고 빌드한 것도 없으면 
     /^오류: 이 Node 는 TypeScript 원본을 바로 실행하지 못합니다/
   );
   assert.match(r.stderr, /npm ci && npm run build/);
+});
+
+it('진입점: TypeScript 를 못 읽는 Node 라도 빌드한 것(packages/cli/dist/bin.js)이 있으면 그것을 실행한다', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'iris-box-bin-built-'));
+  onTestFinished(() => rmSync(dir, { recursive: true, force: true }));
+  mkdirSync(join(dir, 'bin'));
+  copyFileSync(bin, join(dir, 'bin', 'iris-box.mjs'));
+  copyFileSync(join(bin, '..', 'source.mjs'), join(dir, 'bin', 'source.mjs'));
+  mkdirSync(join(dir, 'packages', 'cli', 'dist'), { recursive: true });
+  writeFileSync(
+    join(dir, 'packages', 'cli', 'dist', 'bin.js'),
+    "process.stdout.write('built ' + process.argv.slice(2).join(' '));"
+  );
+  writeFileSync(
+    join(dir, 'packages', 'cli', 'package.json'),
+    '{"type":"module"}'
+  );
+  const r = spawnSync(
+    process.execPath,
+    ['--no-experimental-strip-types', join(dir, 'bin', 'iris-box.mjs'), 'help'],
+    { encoding: 'utf8', env: { PATH: '' } }
+  );
+  assert.equal(r.stderr, '');
+  assert.equal(r.stdout, 'built help');
+  assert.equal(r.status, 0);
+});
+
+it('bin/source.mjs: 저장소 모든 패키지의 내보낸 경로(하위 경로 포함)를 node_modules 없이 원본 파일로 찾는다', async () => {
+  const root = new URL('../../../', import.meta.url);
+  const { sourceOf } = (await import(new URL('bin/source.mjs', root).href)) as {
+    sourceOf(specifier: string, root: URL): string | null;
+  };
+  let seen = 0;
+  for (const dir of ['packages', 'apps']) {
+    for (const name of readdirSync(new URL(`${dir}/`, root))) {
+      const manifest = new URL(`${dir}/${name}/package.json`, root);
+      if (!existsSync(manifest)) continue;
+      const pkg = JSON.parse(readFileSync(manifest, 'utf8')) as {
+        name: string;
+        exports?: Record<string, Record<string, string> | string>;
+      };
+      for (const [sub, entry] of Object.entries(pkg.exports ?? {})) {
+        const specifier = `${pkg.name}${sub.slice(1)}`;
+        const want =
+          typeof entry === 'object' ? entry['@iris-box/source'] : undefined;
+        const got = sourceOf(specifier, root);
+        if (!want || !pkg.name.startsWith('@iris-box/')) continue;
+        assert.equal(
+          got,
+          new URL(want, new URL(`${dir}/${name}/`, root)).href,
+          specifier
+        );
+        assert.ok(existsSync(new URL(got!)), specifier);
+        seen++;
+      }
+    }
+  }
+  assert.ok(seen >= 10, `찾은 경로 ${seen}개`);
+  assert.equal(sourceOf('@iris-box/core/no-such', root), null);
+  assert.equal(sourceOf('@iris-box/no-such', root), null);
+  assert.equal(sourceOf('vitest', root), null);
+});
+
+it('커버리지 정직성 검사는 lib/ 가 없어도 돈다', () => {
+  const script = fileURLToPath(
+    new URL('../../../scripts/check-coverage-honesty.mjs', import.meta.url)
+  );
+  const r = spawnSync(process.execPath, [script], { encoding: 'utf8' });
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /숨기는 설정·주석이 없습니다/);
 });
