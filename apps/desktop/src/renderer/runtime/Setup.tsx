@@ -1,5 +1,6 @@
 // 화면 1 — 처음 실행(설정 마법사). 왼쪽에 단계, 오른쪽에 지금 단계 (docs/STUDIO.md 7장 "화면 1",
 // docs/ARCHITECTURE.md "처음 실행 흐름"). 단계는 건너뛸 수 없고, 끝난 단계는 다시 하지 않는다.
+// 앱을 연 뒤 처음 열면(fromStart) 끝난 단계가 있어도 1단계부터 보인다 — "완료" 표시를 보며 "다음"으로 넘어간다.
 // 이미 다른 곳에서 Iris(-EX) 를 돌리는 사람은 2단계에서 "이미 있는 Iris 에 연결"을 골라 3~6단계 없이 끝낸다.
 import type { MethodOutput, RpcClient } from '@iris-box/contract';
 import { Button, Card, Kicker } from '@iris-box/ui';
@@ -10,8 +11,8 @@ import { readDriverChoice, upParams } from './driver-choice.ts';
 import { LoadError, StepMark, WaitingNote } from './parts.tsx';
 import { useCall } from './rpc.ts';
 import {
-  firstOpenStep,
   mergeDone,
+  openingStep,
   readSetup,
   stepNumber,
   stepsFor,
@@ -40,11 +41,20 @@ export type PickApk = (
 
 export function SetupWizard({
   client,
+  unavailable,
   pick,
+  fromStart = false,
+  onOpened,
   onExit,
 }: {
   client: RpcClient | undefined;
+  /** 앱 밖(브라우저)에서 열려 백엔드가 없을 때 */
+  unavailable?: boolean;
   pick?: PickApk;
+  /** 끝난 단계가 있어도 1단계부터 보인다 (앱을 연 뒤 처음 열 때). 아니면 다음에 할 단계부터 */
+  fromStart?: boolean;
+  /** 상태를 읽어 단계를 그리기 시작했을 때 한 번 */
+  onOpened?: () => void;
   /** 끝났거나 "나중에 하기" */
   onExit: () => void;
 }) {
@@ -58,7 +68,7 @@ export function SetupWizard({
           {SETUP.exit}
         </Button>
       </div>
-      {!client ? <WaitingNote /> : null}
+      {!client ? <WaitingNote unavailable={unavailable} /> : null}
       {status.load.state === 'error' ? (
         <LoadError load={status.load} onRetry={status.reload} />
       ) : null}
@@ -72,6 +82,8 @@ export function SetupWizard({
           client={client as RpcClient}
           pick={pick}
           initial={status.load.data}
+          fromStart={fromStart}
+          onOpened={onOpened}
           onExit={onExit}
         />
       ) : null}
@@ -83,20 +95,28 @@ function Wizard({
   client,
   pick,
   initial,
+  fromStart,
+  onOpened,
   onExit,
 }: {
   client: RpcClient;
   pick?: PickApk;
   initial: Status;
+  fromStart: boolean;
+  onOpened?: () => void;
   onExit: () => void;
 }) {
-  // 저장해 둔 진행(1·2·7단계와 고른 길)과 상태로 아는 것을 합쳐, 앱을 다시 열어도 같은 단계에서 이어 한다
+  // 저장해 둔 진행(1·2·7단계와 고른 길)과 상태로 아는 것을 합쳐 끝난 단계를 안다. 끝난 단계는 다시 하지 않는다
   const [saved] = useState(() => readSetup());
   const [path, setPath] = useState<SetupPath>(saved.path);
   const [done, setDone] = useState<Set<StepId>>(() =>
     mergeDone(initial, saved)
   );
-  const [step, setStep] = useState<StepId>(() => firstOpenStep(done, path));
+  const [step, setStep] = useState<StepId>(() =>
+    openingStep(done, path, fromStart)
+  );
+  // 끝난 단계가 있는데 1단계부터 다시 보이는 것이면, 왜 그런지와 다시 하지 않아도 된다는 것을 1단계에 알린다
+  const [restarted] = useState(() => fromStart && done.size > 0);
   const [up, setUp] = useState<UpRun>({ state: 'idle' });
   const headingRef = useRef<HTMLHeadingElement>(null);
   const firstRender = useRef(true);
@@ -104,10 +124,15 @@ function Wizard({
   const steps = stepsFor(path);
   const index = steps.indexOf(step);
 
-  // 단계를 끝내거나 길을 바꿀 때마다 남긴다 ("나중에 하기"나 앱 종료 뒤에도 이어 하도록)
+  // 단계를 끝내거나 길을 바꿀 때마다 남긴다 ("나중에 하기"나 앱 종료 뒤에도 끝낸 단계를 다시 하지 않게)
   useEffect(() => {
     writeSetup({ path, done: [...done] });
   }, [path, done]);
+
+  // 이번 실행에서 마법사를 열었다고 알린다 — 같은 실행에서 다시 열면 다음에 할 단계부터
+  useEffect(() => {
+    onOpened?.();
+  }, [onOpened]);
 
   // 단계가 바뀌면 포커스를 그 단계의 제목으로 (화면 낭독기가 새 단계를 읽는다). 처음 그릴 때는 옮기지 않는다
   useEffect(() => {
@@ -210,6 +235,11 @@ function Wizard({
         <h2 className="dj-title" tabIndex={-1} ref={headingRef}>
           {SETUP.steps[step]}
         </h2>
+        {restarted && index === 0 ? (
+          <p className="dj-note" role="note" data-testid="setup-restarted">
+            {SETUP.restarted}
+          </p>
+        ) : null}
         {step === 'notice' ? (
           <NoticeStep done={stepDone} onDone={(v) => mark('notice', v)} />
         ) : null}

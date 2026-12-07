@@ -35,8 +35,8 @@ const actualDir = join(baselineDir, '.actual');
 const update = process.argv.includes('--update');
 
 /**
- * 실행 화면(WP-12): 홈(정상·빈), 처음 설정 3단계(받을 것), 화면 보기, 설정. ready 는 그릴 것이 다 왔는지 기다리고,
- * 처음 설정은 홈의 "초기 설정 시작"에서 3단계까지 눌러 간다.
+ * 실행 화면(WP-12): 홈(정상·빈), 처음 설정 3단계(받을 것), 화면 보기, 설정. ready 는 그릴 것이 다 왔는지 기다린다.
+ * 처음 실행이면 홈 대신 마법사 1단계가 먼저 보인다: 빈 홈은 "나중에 하기"를 눌러 진행 카드를, 처음 설정은 1단계에서 3단계까지 눌러 간다.
  */
 const RUNTIME_SHOTS = [
   {
@@ -48,15 +48,18 @@ const RUNTIME_SHOTS = [
   {
     name: 'home-empty',
     hash: '#home-empty',
-    ready: (page) =>
-      page.getByText('초기 설정이 아직 완료되지 않았습니다').waitFor(),
+    ready: async (page) => {
+      await page.getByRole('heading', { name: '시작 전 안내' }).waitFor();
+      await page.getByRole('button', { name: '나중에 하기' }).click();
+      await page.getByText('초기 설정이 아직 완료되지 않았습니다').waitFor();
+    },
   },
   {
     name: 'setup-download',
     hash: '#setup',
     fullPage: true,
     ready: async (page) => {
-      await page.getByRole('button', { name: '초기 설정 시작' }).click();
+      await page.getByRole('heading', { name: '시작 전 안내' }).waitFor();
       // 진짜 체크 상자는 모양 상자 아래에 있다 — 이름표를 누른다 (사람이 누르는 곳)
       await page
         .getByText('위 내용을 읽었으며, 잃어도 되는 계정으로 시작합니다.')

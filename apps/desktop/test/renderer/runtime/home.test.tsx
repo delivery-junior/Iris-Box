@@ -18,7 +18,7 @@ import {
   status,
 } from './fake-client.ts';
 import { a11yText } from '../a11y-text.ts';
-import { completeSetup, Home } from './home-harness.tsx';
+import { completeSetup, deferredRun, Home } from './home-harness.tsx';
 
 // 아래 묶음은 처음 설정을 마친 홈을 본다. 설정 전의 홈은 "홈 — 처음 설정 진행" 묶음이 본다
 beforeEach(completeSetup);
@@ -512,7 +512,7 @@ describe('홈 — 빈 · 불러오는 중 · 오류', () => {
       'iris-box.setup',
       JSON.stringify({ path: 'local', done: ['notice', 'check'] })
     );
-    render(<Home client={undefined} />);
+    render(<Home client={undefined} setupRun={deferredRun()} />);
     const region = screen.getByRole('region', {
       name: '초기 설정이 아직 완료되지 않았습니다',
     });
@@ -686,7 +686,7 @@ describe('홈 — 처음 설정 진행', () => {
       .getAllByRole('listitem')
       .map((li) => a11yText(li));
 
-  it('아무것도 하지 않았으면 7단계와 "초기 설정 시작" 하나, "나중에 하기" 뒤에도 그대로', async () => {
+  it('처음 열면 홈 대신 마법사 1단계, "나중에 하기"를 누르면 7단계와 "초기 설정 시작" 하나', async () => {
     render(
       <Home
         client={fakeClient(
@@ -697,6 +697,12 @@ describe('홈 — 처음 설정 진행', () => {
         )}
       />
     );
+    // 홈(실행 상태·진행 카드)은 먼저 보이지 않는다
+    await screen.findByRole('heading', { name: '시작 전 안내' });
+    expect(screen.queryByRole('heading', { name: '홈' })).toBeNull();
+    // 끝낸 단계가 없으면 "다시 표시합니다" 안내도 없다
+    expect(screen.queryByTestId('setup-restarted')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: '나중에 하기' }));
     const region = await progress();
     expect(stepRows(region)).toEqual([
       '진행 중01시작 전 안내',
@@ -747,7 +753,9 @@ describe('홈 — 처음 설정 진행', () => {
 
   it('안드로이드·카카오톡·로그인까지 되어 있어도 연결 확인 전이면 홈은 설정이 끝났다고 보지 않는다', async () => {
     // 예전에는 연결이 하나 있거나 안드로이드가 준비 전(absent)이 아니면 곧바로 실행 상태 홈을 보였다
-    render(<Home client={fakeClient(happyHandlers())} />);
+    render(
+      <Home client={fakeClient(happyHandlers())} setupRun={deferredRun()} />
+    );
     const region = await progress();
     expect(stepRows(region).at(-1)).toBe('진행 중07연결 확인');
     expect(within(region).getAllByRole('img', { name: '완료' })).toHaveLength(
@@ -775,7 +783,7 @@ describe('홈 — 처음 설정 진행', () => {
     ).toBeNull();
   });
 
-  it('앱을 다시 열면 저장해 둔 단계에서 이어 한다 (파일 다운로드부터)', async () => {
+  it('앱을 다시 열면 저장해 둔 단계가 있어도 1단계부터, 같은 실행에서 진행 카드로 다시 열면 다음 단계부터', async () => {
     window.localStorage.setItem(
       'iris-box.setup',
       JSON.stringify({ path: 'local', done: ['notice', 'check'] })
@@ -787,12 +795,73 @@ describe('홈 — 처음 설정 진행', () => {
         )}
       />
     );
+    // 1단계부터 보이지만 끝낸 단계의 "완료"는 그대로, 다시 하지 않아도 된다는 안내
+    await screen.findByRole('heading', { name: '시작 전 안내' });
+    const steps = within(screen.getByRole('list', { name: '설정 단계' }))
+      .getAllByRole('listitem')
+      .map((li) => a11yText(li));
+    expect(steps.slice(0, 3)).toEqual([
+      '완료01시작 전 안내',
+      '완료02시스템 점검',
+      '03파일 다운로드',
+    ]);
+    expect(screen.getByTestId('setup-restarted').textContent).toContain(
+      '1단계부터 다시 표시합니다'
+    );
+    expect(
+      (
+        screen.getByRole('checkbox', {
+          name: /잃어도 되는 계정으로 시작합니다/,
+        }) as HTMLInputElement
+      ).checked
+    ).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: '나중에 하기' }));
     const region = await progress();
     fireEvent.click(
       within(region).getByRole('button', { name: '03 파일 다운로드부터 계속' })
     );
     expect(
       await screen.findByRole('heading', { name: '파일 다운로드' })
+    ).toBeTruthy();
+    expect(screen.queryByTestId('setup-restarted')).toBeNull();
+  });
+
+  it('설정 중에 안드로이드가 실행 중이면 진행 카드에서 중지할 수 있다 (첫 부팅 도중 닫은 뒤 등)', async () => {
+    window.localStorage.setItem(
+      'iris-box.setup',
+      JSON.stringify({ path: 'local', done: ['notice', 'check'] })
+    );
+    const client = fakeClient(
+      happyHandlers({
+        'runtime.status': () =>
+          status({
+            phase: 'booting',
+            android: { booted: false },
+            kakaoTalk: { installed: false, loggedIn: false },
+          }),
+        'runtime.down': () =>
+          status({
+            phase: 'stopped',
+            android: { booted: false },
+            kakaoTalk: { installed: false, loggedIn: false },
+          }),
+      })
+    );
+    render(<Home client={client} setupRun={deferredRun()} />);
+    const region = await progress();
+    fireEvent.click(
+      within(region).getByRole('button', { name: '안드로이드 중지' })
+    );
+    await waitFor(() => expect(client.count('runtime.down')).toBe(1));
+    await waitFor(() =>
+      expect(
+        within(region).queryByRole('button', { name: '안드로이드 중지' })
+      ).toBeNull()
+    );
+    expect(
+      within(region).getByRole('button', {
+        name: '04 안드로이드 시작부터 계속',
+      })
     ).toBeTruthy();
   });
 
@@ -806,6 +875,7 @@ describe('홈 — 처음 설정 진행', () => {
         client={fakeClient(
           happyHandlers({ 'runtime.status': () => absentStatus() })
         )}
+        setupRun={deferredRun()}
       />
     );
     const region = await progress();
@@ -823,6 +893,7 @@ describe('홈 — 처음 설정 진행', () => {
         client={fakeClient(
           happyHandlers({ 'runtime.status': () => slow.promise })
         )}
+        setupRun={deferredRun()}
       />
     );
     await screen.findAllByRole('status', { name: '' });
@@ -849,6 +920,7 @@ describe('홈 — 처음 설정 진행', () => {
             },
           })
         )}
+        setupRun={deferredRun()}
       />
     );
     const region = await progress();
