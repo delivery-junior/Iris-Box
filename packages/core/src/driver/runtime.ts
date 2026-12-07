@@ -354,14 +354,18 @@ export function createVmRuntime(
         });
         await v.prepare(await load(), onProgress);
       }),
-    up: (onProgress?: ProgressListener) =>
-      withDriverLock(home, 'up', async () => {
-        // 단계: 게스트 부팅(게스트 에이전트가 답할 때까지) → 안드로이드 이미지 받기(처음 한 번) → 안드로이드 켜기
+    async up(onProgress?: ProgressListener) {
+      // 단계: 게스트 부팅(게스트 에이전트가 답할 때까지) → 안드로이드 이미지 받기(처음 한 번) → 안드로이드 켜기
+      const config = await withDriverLock(home, 'up', async () => {
         onProgress?.({ step: 'boot-guest', message: '게스트 부팅 중' });
-        const config = await load();
-        await v.up(config);
-        await untilAndroid(config, onProgress);
-      }),
+        const loaded = await load();
+        await v.up(loaded);
+        return loaded;
+      });
+      // 안드로이드를 기다리는 동안(처음에는 수십 분일 수 있다)은 작업 잠금을 풀어 둔다 — 그사이 `iris-box down` 등으로 끌 수 있고,
+      // 끄면 기다리기는 "VM 이 꺼졌습니다" 로 바로 끝난다. 기다리기는 상태를 읽기만 한다
+      await untilAndroid(config, onProgress);
+    },
     down: () =>
       withDriverLock(home, 'down', async () => {
         // 끄기에는 토큰이 필요 없다 (위와 같은 이유)

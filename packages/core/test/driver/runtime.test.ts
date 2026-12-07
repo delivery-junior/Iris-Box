@@ -19,6 +19,7 @@ import {
   irisInfo,
   toProbe,
   tarEntry,
+  acquireDriverLock,
   vmBootProgress,
   vmPhase,
 } from '../../src/driver/index.ts';
@@ -381,8 +382,20 @@ it('vm: prepare · up · down 은 드라이버의 같은 흐름을 쓴다', asyn
     'building',
     'starting',
   ];
+  // 안드로이드를 기다리는 동안에는 작업 잠금을 풀어 둔다 (그사이 다른 작업 — 예: 끄기 — 이 잠금을 잡을 수 있다)
+  const lockFree: boolean[] = [];
   const sys = vmSys({
-    agent: execAgent(() => ({ out: states.shift() ?? 'running' })),
+    agent: execAgent(() => {
+      if (states.length > 0) {
+        try {
+          acquireDriverLock(sys.home, 'down').release();
+          lockFree.push(true);
+        } catch {
+          lockFree.push(false);
+        }
+      }
+      return { out: states.shift() ?? 'running' };
+    }),
     qmp: ourQmp({ quit: () => ({}) }),
   });
   writeConfig(sys, 'IRIS_TOKEN=t\nIRIS_BOX_BIND=0.0.0.0\n');
@@ -398,6 +411,7 @@ it('vm: prepare · up · down 은 드라이버의 같은 흐름을 쓴다', asyn
   // 이미 켜져 있고 안드로이드도 떠 있으면 바로 끝난다
   await v.up();
   // 같은 글은 다시 알리지 않는다 (받는 중을 두 번 읽어도 한 번)
+  assert.deepEqual(lockFree, [true, true, true, true]);
   assert.deepEqual(steps, [
     'prepare-vm',
     'boot-guest',
