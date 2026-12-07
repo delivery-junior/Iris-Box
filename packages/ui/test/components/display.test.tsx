@@ -319,6 +319,17 @@ describe('Meter', () => {
   });
 });
 
+describe('Meter (모를 때)', () => {
+  it('value 가 없으면 숫자(aria-valuenow) 없이 움직이는 막대, 상태색은 그대로', () => {
+    render(<Meter label="켜는 중" level="warn" />);
+    const bar = screen.getByRole('progressbar', { name: '켜는 중' });
+    expect(bar.hasAttribute('aria-valuenow')).toBe(false);
+    expect(bar.hasAttribute('data-indeterminate')).toBe(true);
+    expect(bar.getAttribute('data-level')).toBe('warn');
+    expect((bar.firstElementChild as HTMLElement).style.width).toBe('');
+  });
+});
+
 describe('LongJobProgress', () => {
   it('단계 이름 · 숫자(모노) · 막대 · 지금 것 · 안내 · 취소', () => {
     const onCancel = vi.fn();
