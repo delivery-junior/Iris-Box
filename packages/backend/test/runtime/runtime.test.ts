@@ -137,11 +137,12 @@ describe('runtime.up — 방식 고르기 (driver)', () => {
     );
     expect(t.vm.calls).toContain('up');
     expect(t.direct.calls).not.toContain('up');
-    expect(t.prefers).toEqual(['vm']);
+    // 다른 방식(direct)이 켜져 있지 않은지 먼저 본 뒤 vm 을 고른다
+    expect(t.prefers).toEqual(['direct', 'vm']);
     // 같은 방식이면 다시 고르지 않는다
     await h.call('runtime.up', { driver: 'vm' });
     await h.call('runtime.up', {});
-    expect(t.prefers).toEqual(['vm']);
+    expect(t.prefers).toEqual(['direct', 'vm']);
     await h.backend.close();
   });
 
@@ -170,6 +171,39 @@ describe('runtime.up — 방식 고르기 (driver)', () => {
       message: RUNTIME_MESSAGES.driverUnusable('direct'),
     });
     expect(t.vm.calls).not.toContain('up');
+    await h.backend.close();
+  });
+
+  it('백엔드가 다시 떠 기억이 없어도, 다른 방식이 켜져 있으면 바꾸지 않는다', async () => {
+    const t = twoDrivers();
+    t.vm.current = READY;
+    const h = await start(null, { selector: t.selector });
+    const refused = errorOf(await h.call('runtime.up', { driver: 'direct' }));
+    expect(refused.message).toBe(RUNTIME_MESSAGES.switchBusy('vm'));
+    expect(t.direct.calls).not.toContain('up');
+    await h.backend.close();
+  });
+
+  it('다른 방식을 쓸 수 없으면(없으면) 그것은 볼 것이 없다', async () => {
+    const t = twoDrivers(['vm']);
+    const h = await start(null, { selector: t.selector });
+    expect(resultOf(await h.call('runtime.up', { driver: 'direct' }))).toEqual(
+      READY
+    );
+    await h.backend.close();
+  });
+
+  it('상태 읽기(자동 고르기)와 방식을 고른 켜기가 겹쳐도 고른 방식이 남는다', async () => {
+    const t = twoDrivers();
+    const h = await start(null, { selector: t.selector });
+    const [, up] = await Promise.all([
+      h.call('runtime.status'),
+      h.call('runtime.up', { driver: 'vm' }),
+    ]);
+    expect(resultOf(up)).toEqual(READY);
+    await h.call('runtime.down');
+    expect(t.vm.calls).toContain('down');
+    expect(t.direct.calls).not.toContain('down');
     await h.backend.close();
   });
 

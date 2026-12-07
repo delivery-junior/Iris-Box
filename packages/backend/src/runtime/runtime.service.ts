@@ -10,6 +10,7 @@
 // - android 셸·adb 포트는 화면으로 가지 않는다.
 import type { EventPayload, MethodOutput } from '@iris-box/contract';
 import {
+  DRIVER_IDS,
   IrisBoxError,
   isIrisBoxError,
   type ArtifactStore,
@@ -85,6 +86,8 @@ export class RuntimeService {
   private readonly redactor: Redactor;
   private readonly lifecycle: Lifecycle;
   private chosen: RuntimeDriver | undefined;
+  /** 드라이버 고르기를 줄 세운다 */
+  private selecting: Promise<void> = Promise.resolve();
   private last: RuntimeStatus | undefined;
   /** 진행 중인 켜기·끄기·설치. 끝낼 때 이것이 끝나기를 기다린 뒤 끈다 */
   private running: Promise<void> | undefined;
@@ -124,22 +127,24 @@ export class RuntimeService {
   }
 
   /**
-   * 쓸 드라이버. prefer(runtime.up 의 driver)를 주면 그것으로 — 다른 드라이버가 이미 켜져 있으면 끈 뒤에만 바꾼다.
+   * 쓸 드라이버. prefer(runtime.up 의 driver)를 주면 그것으로 — 다른 드라이버가 켜져 있으면(백엔드가 다시 떠서 기억이 없어도)
+   * 끈 뒤에만 바꾼다. 고르기는 한 번에 하나씩 한다(status 의 자동 고르기와 up 의 고르기가 엇갈려 덮어쓰지 않게).
    * 고른 것은 이 백엔드가 떠 있는 동안만 기억한다 (다시 뜨면 자동 고르기)
    */
-  private async driver(prefer?: DriverId): Promise<RuntimeDriver> {
+  private driver(prefer?: DriverId): Promise<RuntimeDriver> {
+    const next = this.selecting.then(() => this.pick(prefer));
+    this.selecting = next.then(
+      () => {},
+      () => {}
+    );
+    return next;
+  }
+
+  private async pick(prefer?: DriverId): Promise<RuntimeDriver> {
     if (this.chosen && (!prefer || this.chosen.id === prefer)) {
       return this.chosen;
     }
-    if (this.chosen) {
-      const now = await this.chosen.status();
-      if (!SWITCHABLE.has(now.phase)) {
-        throw new IrisBoxError(
-          'runtime',
-          RUNTIME_MESSAGES.switchBusy(this.chosen.id)
-        );
-      }
-    }
+    if (prefer) await this.ensureOthersStopped(prefer);
     const { driver } = await this.deps.selector.select(prefer);
     if (!driver) {
       throw new IrisBoxError(
@@ -151,6 +156,22 @@ export class RuntimeService {
     }
     this.chosen = driver;
     return driver;
+  }
+
+  /** prefer 가 아닌 드라이버가 켜져 있거나 켜고 끄는 중이면 거절한다 */
+  private async ensureOthersStopped(prefer: DriverId): Promise<void> {
+    for (const id of DRIVER_IDS) {
+      if (id === prefer) continue;
+      const other =
+        this.chosen?.id === id
+          ? this.chosen
+          : (await this.deps.selector.select(id)).driver;
+      if (!other) continue;
+      const now = await other.status();
+      if (!SWITCHABLE.has(now.phase)) {
+        throw new IrisBoxError('runtime', RUNTIME_MESSAGES.switchBusy(id));
+      }
+    }
   }
 
   /** 상태를 기억하고, 바뀌었으면 runtime.statusChanged 로 알린다 */
