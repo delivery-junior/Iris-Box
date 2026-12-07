@@ -143,6 +143,7 @@ export class BotAreaModule {
                     ),
                     probe
                   )),
+              inspect: (path) => findSystemNode([path], probe),
               trusted: probe.isFile,
               files,
               homeDir: environment.homeDir,

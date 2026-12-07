@@ -4,6 +4,7 @@ import {
   mkdirSync,
   mkdtempSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -52,17 +53,25 @@ const OLD: SystemNodeInfo = {
  * 진짜로 실행해 볼 가짜 node: 0755 임시 폴더의 sh 스크립트(-v 에 v22.12.0). 지금 도는 node 를 쓰지 않는 까닭 —
  * CI 의 node(/opt/hostedtoolcache)는 폴더가 아무나 쓸 수 있게 되어 있어 찾기에서 일부러 건너뛴다.
  */
-const fakeNodeDir = mkdtempSync(join(tmpdir(), 'iris-box-fake-node-'));
-chmodSync(fakeNodeDir, 0o755);
+const fakeRoot = mkdtempSync(join(tmpdir(), 'iris-box-fake-node-'));
+chmodSync(fakeRoot, 0o755);
+const fakeNodeDir = join(fakeRoot, 'bin');
+mkdirSync(fakeNodeDir, { mode: 0o755 });
 const fakeNode = join(fakeNodeDir, 'node');
 writeFileSync(fakeNode, '#!/bin/sh\necho v22.12.0\n', { mode: 0o755 });
-afterAll(() => rmSync(fakeNodeDir, { recursive: true, force: true }));
+// 공식 설치 파일의 배치: <root>/bin/node 옆의 <root>/lib/node_modules/npm/bin/npm-cli.js
+const fakeNpmBin = join(fakeRoot, 'lib', 'node_modules', 'npm', 'bin');
+mkdirSync(fakeNpmBin, { recursive: true, mode: 0o755 });
+writeFileSync(join(fakeNpmBin, 'npm-cli.js'), '', { mode: 0o644 });
+afterAll(() => rmSync(fakeRoot, { recursive: true, force: true }));
 const posixOnly = process.platform === 'win32' ? it.skip : it;
 
 function choice(
   found: SystemNodeInfo | undefined,
   files = memoryFiles(),
-  trusted: (path: string) => boolean = () => true
+  trusted: (path: string) => boolean = () => true,
+  inspect: (path: string) => Promise<SystemNodeInfo | undefined> = async () =>
+    undefined
 ): { runner: RunnerChoice; written: Map<string, string>; logs: LogRecord[] } {
   const logs: LogRecord[] = [];
   const redactor = new Redactor();
@@ -72,6 +81,7 @@ function choice(
     bundled,
     find: async () => found,
     trusted,
+    inspect,
     files: files.files,
     homeDir: HOME,
     redactor,
@@ -95,7 +105,10 @@ describe('판 확인', () => {
 describe('찾을 자리', () => {
   it('POSIX: PATH 의 폴더 뒤에 Homebrew·공식 설치 자리, 같은 것은 한 번', () => {
     expect(
-      nodeCandidates({ PATH: '/a:/usr/local/bin::/b', Path: '/x' }, 'darwin')
+      nodeCandidates(
+        { PATH: '/a:/usr/local/bin::.:bin:/b', Path: '/x' },
+        'darwin'
+      )
     ).toEqual([
       '/a/node',
       '/usr/local/bin/node',
@@ -114,7 +127,7 @@ describe('찾을 자리', () => {
     expect(
       nodeCandidates(
         {
-          Path: 'C:\\Tools;C:\\Program Files\\nodejs',
+          Path: 'C:\\Tools;.;tools;C:\\Program Files\\nodejs',
           ProgramFiles: 'C:\\Program Files',
           LOCALAPPDATA: 'C:\\Users\\me\\AppData\\Local',
         },
@@ -177,6 +190,23 @@ describe('찾기', () => {
         expect(real.isFile(join(open, 'node'))).toBe(false);
         expect(real.isFile(loose)).toBe(false);
         expect(nodeProbe('win32').isFile(loose)).toBe(true);
+
+        // 링크는 풀어서 본다: 믿을 만한 폴더의 링크가 아무나 쓸 수 있는 자리의 파일을 가리키면 안 된다
+        const inner = join(open, 'inner');
+        mkdirSync(inner, { mode: 0o755 });
+        writeFileSync(join(inner, 'node'), '', { mode: 0o755 });
+        expect(real.isFile(join(inner, 'node'))).toBe(false);
+        symlinkSync(join(inner, 'node'), join(safe, 'linked'));
+        expect(real.isFile(join(safe, 'linked'))).toBe(false);
+        // 찾은 자리(PATH 의 폴더)가 아무나 쓸 수 있으면 링크가 믿을 만한 파일을 가리켜도 안 된다
+        symlinkSync(join(safe, 'node'), join(open, 'to-safe'));
+        expect(real.isFile(join(open, 'to-safe'))).toBe(false);
+        // sticky 폴더(/tmp 처럼)는 남의 것을 바꿀 수 없으므로 괜찮다
+        const sticky = join(base, 'sticky');
+        mkdirSync(sticky);
+        chmodSync(sticky, 0o1777);
+        writeFileSync(join(sticky, 'node'), '', { mode: 0o755 });
+        expect(real.isFile(join(sticky, 'node'))).toBe(true);
       } finally {
         rmSync(base, { recursive: true, force: true });
       }
@@ -236,6 +266,10 @@ describe('고르기', () => {
     });
     const expected = systemNode({ nodePath: NEW.path, platform: 'linux' });
     expect(first.runner.kind).toBe('system');
+    // 시작할 때 붙잡는 실행기는 지금 고른 것 그대로 (그 뒤에 바꿔도 이미 붙잡은 것은 그대로)
+    const snapshot = first.runner.current();
+    expect(snapshot.kind).toBe('system');
+    expect(snapshot.node(['x'])).toEqual(expected.node(['x']));
     expect(first.runner.node(['-v'])).toEqual(expected.node(['-v']));
     expect(first.runner.npm(['ci'])).toEqual(expected.npm(['ci']));
     expect(first.runner.nodeDir(HOME)).toBe('/usr/local/bin');
@@ -289,6 +323,46 @@ describe('고르기', () => {
       }).runner.kind
     ).toBe('bundled');
     expect(unused).toEqual([]);
+  });
+
+  it('이 컴퓨터의 Node.js 를 쓰는 동안에는 새로 찾은 것이 아니라 쓰고 있는 실행 파일을 알려 준다', async () => {
+    const files = memoryFiles();
+    files.written.set(
+      join(HOME, RUNNER_FILE),
+      JSON.stringify({ runner: 'system', nodePath: OLD.path })
+    );
+    const asked: string[] = [];
+    const { runner } = choice(
+      NEW,
+      files,
+      () => true,
+      async (path) => {
+        asked.push(path);
+        return { path, version: 'v22.12.0', usable: true };
+      }
+    );
+    expect(await runner.info()).toEqual({
+      selected: 'system',
+      system: { path: OLD.path, version: 'v22.12.0', usable: true },
+    });
+    expect(asked).toEqual([OLD.path]);
+  });
+
+  it('찾은 Node.js 옆에 npm 이 없으면 system 을 거절한다', async () => {
+    const seen: string[] = [];
+    const { runner, written } = choice(NEW, memoryFiles(), (path) => {
+      seen.push(path);
+      return false;
+    });
+    await expect(runner.select('system')).rejects.toMatchObject({
+      code: 'config',
+      message: RUNNER_MESSAGES.noNpm(
+        '/usr/local/lib/node_modules/npm/bin/npm-cli.js'
+      ),
+    });
+    expect(seen).toEqual(['/usr/local/lib/node_modules/npm/bin/npm-cli.js']);
+    expect(written.size).toBe(0);
+    expect(runner.kind).toBe('bundled');
   });
 
   it('경로가 빠진 system 기록은 앱에 든 Node 로 읽는다', () => {
@@ -351,7 +425,15 @@ describe('bot 영역의 처리기', () => {
           version: 'v22.12.0',
           usable: true,
         });
-        expect(info.system?.usable).toBe(true);
+        // 고르면(옆에 npm 이 있다) 그 뒤로는 쓰고 있는 실행 파일을 다시 재서 알려 준다
+        expect(await a.ok('bot.setRunner', { runner: 'system' })).toEqual({
+          selected: 'system',
+          system: info.system,
+        });
+        expect(await a.ok('bot.runner', {})).toEqual({
+          selected: 'system',
+          system: info.system,
+        });
       } finally {
         await a.backend.close();
       }
