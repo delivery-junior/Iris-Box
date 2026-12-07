@@ -11,6 +11,7 @@ import { readDriverChoice, upParams } from './driver-choice.ts';
 import { LoadError, StepMark, WaitingNote } from './parts.tsx';
 import { useCall } from './rpc.ts';
 import {
+  doneFromStatus,
   mergeDone,
   openingStep,
   readSetup,
@@ -59,7 +60,13 @@ export function SetupWizard({
   onExit: () => void;
 }) {
   const status = useCall(client, 'runtime.status', {});
-  const slow = status.load.state === 'loading';
+  const answered = status.load.state === 'ok' || status.load.state === 'error';
+  // 한 번 그린 마법사는 상태를 다시 읽는 동안에도 그대로 둔다 (진행 중인 다운로드·시작을 잃지 않게)
+  const [shown, setShown] = useState(false);
+  useEffect(() => {
+    if (answered) setShown(true);
+  }, [answered]);
+  const slow = status.load.state === 'loading' && !shown;
   return (
     <section className="dj-stack" aria-label={SETUP.title}>
       <div className="dj-row">
@@ -77,11 +84,13 @@ export function SetupWizard({
           <SkelCard lines={4} />
         </SkelGroup>
       ) : null}
-      {status.load.state === 'ok' ? (
+      {/* 상태를 읽지 못해도(예: 이 컴퓨터에서 쓸 수 있는 실행 방식이 없음) 단계는 보인다 — 2단계 점검이 해결 방법을 알려 준다.
+          그때는 저장한 진행만 믿고, 다시 시도해 읽으면 읽은 상태로 끝난 단계를 더한다 (지금 단계·진행 중인 일은 그대로) */}
+      {client && (answered || shown) ? (
         <Wizard
-          client={client as RpcClient}
+          client={client}
           pick={pick}
-          initial={status.load.data}
+          status={status.load.state === 'ok' ? status.load.data : undefined}
           fromStart={fromStart}
           onOpened={onOpened}
           onExit={onExit}
@@ -94,14 +103,15 @@ export function SetupWizard({
 function Wizard({
   client,
   pick,
-  initial,
+  status,
   fromStart,
   onOpened,
   onExit,
 }: {
   client: RpcClient;
   pick?: PickApk;
-  initial: Status;
+  /** 읽은 상태. 읽지 못했으면(또는 다시 읽는 중이면) undefined — 저장한 진행만으로 끝난 단계를 정한다 */
+  status: Status | undefined;
   fromStart: boolean;
   onOpened?: () => void;
   onExit: () => void;
@@ -109,9 +119,16 @@ function Wizard({
   // 저장해 둔 진행(1·2·7단계와 고른 길)과 상태로 아는 것을 합쳐 끝난 단계를 안다. 끝난 단계는 다시 하지 않는다
   const [saved] = useState(() => readSetup());
   const [path, setPath] = useState<SetupPath>(saved.path);
-  const [done, setDone] = useState<Set<StepId>>(() =>
-    mergeDone(initial, saved)
-  );
+  const [done, setDone] = useState<Set<StepId>>(() => mergeDone(status, saved));
+  // 나중에 읽은 상태(다시 시도)로 아는 끝난 단계를 더한다. 끝냈다고 한 것을 빼지는 않는다
+  useEffect(() => {
+    if (!status) return;
+    setDone((old) => {
+      const known = doneFromStatus(status);
+      if ([...known].every((id) => old.has(id))) return old;
+      return new Set([...old, ...known]);
+    });
+  }, [status]);
   const [step, setStep] = useState<StepId>(() =>
     openingStep(done, path, fromStart)
   );
@@ -191,11 +208,11 @@ function Wizard({
         setUp({
           state: 'error',
           message: (error as Error).message || COMMON.unknownError,
-          driver: initial.driver,
+          driver: status?.driver,
         });
       }
     );
-  }, [client, initial.driver, mark]);
+  }, [client, status?.driver, mark]);
 
   const goRemote = () => {
     mark('check');
