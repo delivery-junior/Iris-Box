@@ -118,6 +118,35 @@ const refused = (frame: ServerFrame) =>
   frame.t === 'res' && !frame.ok ? frame.error.code : 'ok';
 
 describe('studio 영역 (createBackend)', () => {
+  it('studio.openProject · createProject 의 folder 는 처리기가 채워지기 전까지 not-implemented — 아무것도 쓰지 않는다', async () => {
+    const { area, dir } = await start();
+    expect(refused(await area.call('studio.openProject', { dir: 'g1' }))).toBe(
+      'not-implemented'
+    );
+    expect(
+      refused(
+        await area.call('studio.createProject', {
+          dir: 'g1',
+          name: '내 봇',
+          connectionProfile: 'local',
+          folder: '내 봇',
+        })
+      )
+    ).toBe('not-implemented');
+    expect(snapshot(dir).size).toBe(0);
+    // 폴더 이름이 아닌 것(경로)은 계약 단계에서 거절
+    expect(
+      refused(
+        await area.call('studio.createProject', {
+          dir: 'g1',
+          name: '내 봇',
+          connectionProfile: 'local',
+          folder: '../밖',
+        })
+      )
+    ).toBe('invalid');
+  });
+
   it('모든 이름에 처리기가 있고, confirm: true 가 없는 revert · eject · testSend 는 계약 단계에서 거절된다', async () => {
     const { area, sent } = await start();
     expect(area.backend.placeholders).toEqual(['runtime', 'iris']);
