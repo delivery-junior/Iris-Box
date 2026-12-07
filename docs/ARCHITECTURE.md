@@ -612,8 +612,9 @@ Studio 로 간다. 이 경우 3~6번은 없다.
 3. **화면 비교로**: Playwright 로 주요 화면(홈, 기능 목록, 기능 편집, 샌드박스, "직접 수정됨" 카드, 빈·오류·불러오는 중 상태)을
    밝은·어두운 테마로 찍어 저장소의 기준 그림과 비교한다. 글꼴 렌더링이 운영체제마다 달라 **Linux CI 에서만** 찍고 비교한다.
    화면은 가짜 `RpcClient` 로 고정된 데이터를 받는다. 기준 그림을 바꾸는 PR 은 그림이 diff 에 보이므로 검토에서 걸린다.
-   **지금 있는 것**: 부품 모음(`packages/ui/test/gallery`)을 Electron 의 Chromium 으로 찍는 6장(모음 전체·서랍·모달 × 밝은·어두운)과
-   `desktop (ubuntu-latest)` 작업의 비교([`apps/desktop/e2e/visual.mjs`](../apps/desktop/e2e/visual.mjs)). 실제 화면(WP-12·13)의 그림은 그 화면이
+   **지금 있는 것**: 부품 모음(`packages/ui/test/gallery`)을 Electron 의 Chromium 으로 찍는 6장(모음 전체·서랍·모달 × 밝은·어두운),
+   실행 화면(WP-12: 홈 정상·빈, 처음 설정 3단계, 화면 보기, 설정 × 밝은·어두운) 10장과
+   `desktop (ubuntu-latest)` 작업의 비교([`apps/desktop/e2e/visual.mjs`](../apps/desktop/e2e/visual.mjs)). Studio 화면(WP-13)의 그림은 그 화면이
    생길 때 더한다. 기준 그림을 고치는 법: [`apps/desktop/e2e/visual/README.md`](../apps/desktop/e2e/visual/README.md).
 
 주기적으로 [status.jr.delivery](https://status.jr.delivery) (같은 규칙으로 만든 공개 화면)와 나란히 놓고 눈으로 비교한다 —
@@ -703,8 +704,9 @@ Node 는 22 · 24 · 26 (지금과 같음). 데스크톱 빌드는 Electron 이 
 | Iris-EX 클라이언트·MCP 서버 핵심의 TypeScript 구현 | 있음 (`packages/core/src/{iris,mcp}`, [WP-01](WORK-BREAKDOWN.md#wp-01)). 단위 테스트 100%, MCP 는 옛 `lib/mcp` 로 기록한 세션과 글자 단위로 같음을 테스트가 확인. `iris-box mcp` 명령도 이것을 쓴다(WP-02). 실제 Iris-EX 에 대고 확인한 것은 없음 |
 | 드라이버·CLI 의 TypeScript 구현 | 있음 (`packages/core/src/{host,driver}`, `packages/cli`, [WP-02](WORK-BREAKDOWN.md#wp-02)). `bin/iris-box.mjs` 가 이것을 빌드 없이 부르고, 옛 `lib/` `test/` 는 지웠다. direct·vm 드라이버를 `RuntimeDriver` 로도 감쌌다(데스크톱용, `openAdb` 와 vm 의 `backup`/`restore` 는 아직 없음). 단위 테스트 100%, 새 CLI 가 옛 `lib/cli.mjs` 로 기록한 82개 시나리오와 같은 종료 코드·출력·docker/QEMU 인자를 내는지 테스트가 비교한다(일부러 바꾼 것: Iris-EX APK 고정 해시, 바깥으로 열린 주소 경고) |
 | 최소 실행 틀: Electron 창 하나 + preload + utilityProcess 의 NestJS 백엔드 + 둘을 잇는 MessagePort 전송, 자리 표시 홈("설계 단계"), `app.ping` 왕복 | 있음. 단위 테스트 100% + CI 의 e2e(세 운영체제의 GitHub 실행기에서 포장 전 앱을 띄움). **포장한 앱으로는 확인하지 않았다** |
-| 화면 틀: 사이드바(STUDIO.md 7장의 순서), 위 막대(백엔드 상태 점, 테마), 백엔드 상태 띠(다시 시작 중·멈춤, 비밀값 보호가 약함), 상태 하나로 길 찾기 | 있음 (jsdom 테스트, e2e 에서 화면 옮기기). 홈 밖의 화면은 자리 표시 — WP-12·13 |
-| 검증·문구 엔진·코드 생성·손수정 감지·런타임·`app.ping` 밖의 백엔드 처리기·실제 화면들 | **없음** |
+| 화면 틀: 사이드바(STUDIO.md 7장의 순서), 위 막대(백엔드 상태 점, 테마), 백엔드 상태 띠(다시 시작 중·멈춤, 비밀값 보호가 약함), 상태 하나로 길 찾기 | 있음 (jsdom 테스트, e2e 에서 화면 옮기기). Studio 화면은 자리 표시 — WP-13 |
+| 실행 화면(WP-12): 처음 설정 7단계, 홈, 화면 보기, 설정(테마·실행 방식·연결과 지문 확인·허용 주소·비밀값 보호·편집기·오픈 소스 라이선스) | 있음. 가짜 `RpcClient`(계약의 스키마로 입출력 검사)로 jsdom 테스트 100%, 화면 비교 그림. **실제 백엔드 처리기(WP-08·09)와 붙여 본 적은 없다** — 지금 main 의 백엔드는 `app.ping` 밖을 "아직 없음"으로 답하고 화면은 그 안내를 보여 준다 |
+| 검증·문구 엔진·코드 생성·손수정 감지·런타임·`app.ping` 밖의 백엔드 처리기·Studio 화면(WP-13) | **없음** |
 | main 의 나머지: 백엔드 다시 띄우기(60초 안 3번, 1·2·4초 뒤)와 상태 채널, 앱 하나만, 창 위치 기억, 트레이(창 열기·끝내기), 비밀값(safeStorage, `secrets.json`)과 main ↔ 백엔드 제어 통로, 파일 고르기 창과 표(grant), 보낸 쪽 확인, 끝낼 때 백엔드를 기다림 | 있음. 단위 테스트 100% + e2e(포장 전 앱). `safeStorage` 는 가짜로만 확인했다 — 실제 키체인(macOS Keychain, Windows DPAPI, Linux libsecret)에 쓰고 읽어 본 적은 없다(CI 의 Linux 실행기는 암호화를 쓸 수 없는 환경). **비밀값 통로를 백엔드의 저장소 자리에 잇는 한 줄**은 `@iris-box/backend` 가 `channelSecretStore` 를 main 에 내놓은 뒤에 한다. 봇·안드로이드가 돌 때 트레이에 남기는 판단은 백엔드가 그 상태를 알려 줄 때(WP-08·09) |
 | 갱신 | **없음** (WP-14) |
 | 설치 파일, 서명, 자동 갱신 | **없음** |

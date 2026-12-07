@@ -1,5 +1,6 @@
-// 화면 비교: 부품 모음(packages/ui/test/gallery)을 Electron 의 Chromium 으로 밝은·어두운 테마에서 찍어
-// 저장소의 기준 그림(e2e/visual/*.png)과 비교한다. 글꼴 렌더링이 운영체제마다 달라 CI 는 ubuntu 에서만 돌린다.
+// 화면 비교: 부품 모음(packages/ui/test/gallery)과 실행 화면(apps/desktop/test/renderer/runtime/visual — 진짜 화면 틀에
+// 고정된 가짜 백엔드 응답)을 Electron 의 Chromium 으로 밝은·어두운 테마에서 찍어 저장소의 기준 그림(e2e/visual/*.png)과
+// 비교한다. 글꼴 렌더링이 운영체제마다 달라 CI 는 ubuntu 에서만 돌린다.
 //
 //   xvfb-run -a -s '-screen 0 1920x1080x24' node apps/desktop/e2e/visual.mjs   (부품 모음은 이 스크립트가 직접 묶는다)
 //   … visual.mjs --update   기준 그림을 새로 쓴다
@@ -32,11 +33,69 @@ const baselineDir = join(here, 'visual');
 const actualDir = join(baselineDir, '.actual');
 const update = process.argv.includes('--update');
 
-/** 찍을 화면: 부품 모음 전체, 서랍을 연 것, 모달을 연 것 — 각각 밝은·어두운 테마 */
+const SCREENS = 'screens/index.html';
+
+/**
+ * 찍을 화면 — 각각 밝은·어두운 테마.
+ * 부품 모음: 전체, 서랍을 연 것, 모달을 연 것.
+ * 실행 화면(WP-12): 홈(정상·빈), 처음 설정 3단계(받을 것), 화면 보기, 설정. ready 는 그릴 것이 다 왔는지 기다리고,
+ * 처음 설정은 홈의 "처음 설정 시작"에서 3단계까지 눌러 간다.
+ */
 const SHOTS = [
-  { name: 'gallery', hash: '' },
-  { name: 'drawer', hash: '#drawer' },
-  { name: 'modal', hash: '#modal' },
+  { name: 'gallery', page: 'index.html', hash: '', fullPage: true },
+  { name: 'drawer', page: 'index.html', hash: '#drawer' },
+  { name: 'modal', page: 'index.html', hash: '#modal' },
+  {
+    name: 'home',
+    page: SCREENS,
+    hash: '#home',
+    fullPage: true,
+    ready: (page) => page.getByTestId('kpi-bot').waitFor(),
+  },
+  {
+    name: 'home-empty',
+    page: SCREENS,
+    hash: '#home-empty',
+    ready: (page) =>
+      page.getByText('아직 안드로이드가 준비되지 않았습니다').waitFor(),
+  },
+  {
+    name: 'setup-download',
+    page: SCREENS,
+    hash: '#setup',
+    fullPage: true,
+    ready: async (page) => {
+      await page
+        .getByRole('button', { name: '처음 설정 시작' })
+        .first()
+        .click();
+      // 진짜 체크 상자는 모양 상자 아래에 있다 — 이름표를 누른다 (사람이 누르는 곳)
+      await page
+        .getByText('위 내용을 읽었고, 잃어도 되는 계정으로 시작합니다.')
+        .click();
+      const next = page.getByRole('button', { name: '다음' });
+      await next.click();
+      await page.getByText('이 컴퓨터는 vm 방식으로 실행합니다.').waitFor();
+      await next.click();
+      await page.getByRole('table', { name: '받을 것' }).waitFor();
+      // 단계가 바뀌면 포커스가 제목으로 간다 — 포커스 테두리 없이 찍는다
+      await page.evaluate(() => document.activeElement?.blur());
+    },
+  },
+  {
+    name: 'screen',
+    page: SCREENS,
+    hash: '#screen',
+    ready: (page) => page.getByTestId('scrcpy-state').waitFor(),
+  },
+  {
+    name: 'settings',
+    page: SCREENS,
+    hash: '#settings',
+    fullPage: true,
+    ready: (page) =>
+      page.getByRole('radiogroup', { name: '편집기 고르기' }).waitFor(),
+  },
 ];
 const THEMES = ['light', 'dark'];
 
@@ -46,6 +105,14 @@ const userData = join(work, 'user-data');
 execFileSync(
   process.execPath,
   [join(repo, 'packages/ui/test/gallery/build.mjs'), galleryDir],
+  { stdio: 'inherit' }
+);
+execFileSync(
+  process.execPath,
+  [
+    join(repo, 'apps/desktop/test/renderer/runtime/visual/build.mjs'),
+    join(galleryDir, 'screens'),
+  ],
   { stdio: 'inherit' }
 );
 
@@ -74,14 +141,15 @@ try {
       await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' });
       // 주소의 # 만 바뀌면 다시 읽지 않으므로 빈 화면을 거친다
       await page.goto('about:blank');
-      await page.goto(`gallery://gallery/index.html${shot.hash}`);
+      await page.goto(`gallery://gallery/${shot.page}${shot.hash}`);
       await page.evaluate((value) => {
         document.documentElement.dataset.theme = value;
       }, theme);
       await page.locator('.dj-shell').first().waitFor({ timeout: 15_000 });
+      await shot.ready?.(page);
       await page.evaluate(() => document.fonts.ready);
       const png = await page.screenshot({
-        fullPage: shot.hash === '',
+        fullPage: shot.fullPage === true,
         animations: 'disabled',
         caret: 'hide',
       });

@@ -1,7 +1,10 @@
 # 화면 비교 기준 그림
 
-`@iris-box/ui` 의 부품 모음(`packages/ui/test/gallery`)을 Electron 의 Chromium 으로 찍은 그림입니다.
-밝은·어두운 테마 × (모음 전체, 서랍을 연 것, 모달을 연 것) = 6장. 비교 스크립트는 [`../visual.mjs`](../visual.mjs) 입니다.
+Electron 의 Chromium 으로 찍은 그림입니다. 비교 스크립트는 [`../visual.mjs`](../visual.mjs) 입니다. 밝은·어두운 테마로 한 장씩:
+
+- `@iris-box/ui` 의 부품 모음(`packages/ui/test/gallery`): 모음 전체, 서랍을 연 것, 모달을 연 것
+- 실행 화면(WP-12, [`test/renderer/runtime/visual`](../../test/renderer/runtime/visual)): 진짜 화면 틀에 고정된 가짜 백엔드 응답을 넣은 것 —
+  홈(정상 `home`·빈 `home-empty`), 처음 설정 3단계(`setup-download`), 화면 보기(`screen`), 설정(`settings`)
 
 - **CI**: `desktop (ubuntu-latest)` 작업이 찍어 이 그림들과 비교합니다. 글꼴 렌더링이 운영체제마다 달라 Windows·macOS 에서는 비교하지 않습니다.
 - **고정한 것**: 창 1280×900, 배율 1, GPU 끔(소프트웨어로 그림), 가상 화면 24비트, 글꼴은 `packages/ui/src/fonts` 의 것만(CSP 가 다른 글꼴을 막습니다), 움직임 끔, 입력 커서 숨김.

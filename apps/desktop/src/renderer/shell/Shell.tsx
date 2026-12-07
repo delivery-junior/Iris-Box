@@ -1,5 +1,7 @@
 // 화면 틀: 왼쪽 사이드바 + 위 막대 + 백엔드 상태 띠 + 본문 (docs/STUDIO.md 7장의 그림).
-// 길 찾기는 상태 하나(route)로 한다. 실행 화면(WP-12)·Studio 화면(WP-13)이 생기면 SCREENS 의 자리 표시를 바꾼다.
+// 길 찾기는 상태 하나(route)로 한다. 실행 화면(홈·화면 보기·설정)은 renderer/runtime(WP-12),
+// Studio 화면은 WP-13 — 아직 없는 화면은 자리 표시.
+import type { RpcClient } from '@iris-box/contract';
 import { Kicker, Tag } from '@iris-box/ui';
 import {
   LiveDot,
@@ -10,7 +12,12 @@ import {
 } from '@iris-box/ui/components';
 import { Fragment, useEffect, useState } from 'react';
 import type { BackendStatus } from '../rpc/connect.ts';
-import { App, type Connection } from './App.tsx';
+import {
+  HomeScreen,
+  ScreenViewerScreen,
+  SettingsScreen,
+  type PickApk,
+} from '../runtime/index.ts';
 import {
   BACKEND_STATE,
   BAND,
@@ -21,7 +28,10 @@ import {
   type Route,
 } from './copy.ts';
 
-export type { Connection } from './App.tsx';
+export type Connection =
+  | { state: 'waiting' }
+  | { state: 'unavailable' }
+  | { state: 'connected'; client: RpcClient };
 
 export interface ShellProps {
   connection: Connection;
@@ -29,6 +39,8 @@ export interface ShellProps {
   status: BackendStatus | undefined;
   /** 테마를 main 에도 알린다 — 처음 그릴 때와 바꿀 때. 같은 함수를 계속 넘겨야 한 번씩만 불린다. 앱 밖이면 없음 */
   onTheme?: (theme: Theme) => void;
+  /** 파일 고르기 창 (preload 의 irisBox.pick). 앱 밖이면 없음 */
+  pick?: PickApk;
   /** 처음 화면 (테스트용). 기본은 홈 */
   initialRoute?: Route;
 }
@@ -83,11 +95,15 @@ export function Shell({
   connection,
   status,
   onTheme,
+  pick,
   initialRoute = 'home',
 }: ShellProps) {
   const [route, setRoute] = useState<Route>(initialRoute);
   const [theme, setTheme] = useTheme();
   const state = BACKEND_STATE[status?.state ?? 'starting'];
+  const client =
+    connection.state === 'connected' ? connection.client : undefined;
+  const unavailable = connection.state === 'unavailable';
   // 저장해 둔 테마도 처음 그릴 때 main 에 알린다 (창 테두리·고르기 창이 따라오게)
   useEffect(() => {
     onTheme?.(theme);
@@ -135,7 +151,17 @@ export function Shell({
         <main className="dj-main dj-stack" aria-label={ROUTE_LABEL[route]}>
           <BackendBand status={status} />
           {route === 'home' ? (
-            <App connection={connection} />
+            <HomeScreen client={client} unavailable={unavailable} pick={pick} />
+          ) : route === 'screen' ? (
+            <ScreenViewerScreen client={client} unavailable={unavailable} />
+          ) : route === 'settings' ? (
+            <SettingsScreen
+              client={client}
+              unavailable={unavailable}
+              theme={theme}
+              onTheme={setTheme}
+              secretProtection={status?.secretProtection}
+            />
           ) : (
             <Placeholder route={route} />
           )}
