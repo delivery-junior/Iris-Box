@@ -44,6 +44,12 @@ interface FakeDriver {
     opts?: ExecOpts
   ): Promise<ExecResult>;
   upload(env: EnvValues, file: string, to: string): Promise<void>;
+  backup?(env: EnvValues, file: string | undefined): Promise<string>;
+  restore?(
+    env: EnvValues,
+    file: string | undefined,
+    yes: boolean
+  ): Promise<void>;
 }
 type Over = Partial<Omit<FakeDriver, 'log'>> & ThisType<FakeDriver>;
 /** 옛 테스트처럼 아무 모양의 문맥으로 부른다 (가짜 드라이버·가짜 sys) */
@@ -528,9 +534,60 @@ it('shell: 터미널이면 아직 없다고, 파이프면 표준 입력을 안�
   assert.deepEqual([quiet.sys.lines.out, quiet.sys.lines.err], [[], []]);
 });
 
-it('아직 없는 명령은 대신 할 수 있는 일을 알려 준다', () => {
-  assert.throws(() => vmCommands.backup(), isCli(/data\.qcow2/));
-  assert.throws(() => vmCommands.restore(), isCli(/data\.qcow2/));
+it('backup · restore: 드라이버에 넘기고 끝난 뒤 안내한다 (restore 는 --yes 를 그대로 넘긴다)', async () => {
+  const calls: unknown[] = [];
+  const c = {
+    ...ctx({
+      backup: async (env: EnvValues, file: string | undefined) => {
+        calls.push(['backup', env, file]);
+        return `/abs/${file}`;
+      },
+      restore: async (env: EnvValues, file: string | undefined, yes: boolean) =>
+        void calls.push(['restore', env, file, yes]),
+    } as Over),
+    yes: true,
+  };
+  assert.equal(await vmCommands.backup(c, 'b.tar'), 0);
+  assert.equal(await vmCommands.restore(c, 'b.tar'), 0);
+  assert.deepEqual(calls, [
+    ['backup', ENV, 'b.tar'],
+    ['restore', ENV, 'b.tar', true],
+  ]);
+  assert.deepEqual(c.sys.lines.out, [
+    '백업: /abs/b.tar',
+    '이 파일에는 카카오톡 로그인 정보가 그대로 들어 있습니다. 안전한 곳에 두세요.',
+    '되돌렸습니다. `iris-box status` 로 확인하세요.',
+  ]);
+});
+
+it('logs -f: 새 줄을 이어서 보여 준다 (iris.log 와 logcat 모두, 멈출 때까지)', async () => {
+  // 세 번째 물음에서 VM 이 끊긴 것처럼 던져 끝없는 흘려 읽기를 멈춘다
+  const gone = new Error('끊김');
+  const answers: (string | Error)[] = [
+    '77 2\na\nb',
+    '77 3\nc',
+    gone,
+    '2026-12-07 10:00:00.001 1 1 I t: x\n2026-12-07 10:00:00.002 1 1 I t: y',
+    gone,
+  ];
+  const scripts: string[] = [];
+  const c = ctx({
+    async exec(env, argv) {
+      scripts.push(argv[2] as string);
+      const answer = answers[scripts.length - 1] as string | Error;
+      if (answer instanceof Error) throw answer;
+      return { ok: true, code: 0, out: answer, err: '' };
+    },
+  });
+  await assert.rejects(vmCommands.logs(c, '-f'), /끊김/);
+  assert.deepEqual(c.sys.lines.out, ['a', 'b', 'c']);
+  assert.match(scripts[0]!, /^f=\/data\/iris-ex\/iris\.log;/);
+  await assert.rejects(vmCommands.logs(c, '--android', '--follow'), /끊김/);
+  assert.deepEqual(c.sys.lines.out.slice(3), [
+    '2026-12-07 10:00:00.001 1 1 I t: x',
+    '2026-12-07 10:00:00.002 1 1 I t: y',
+  ]);
+  assert.equal(scripts[3], 'logcat -d -v year -t 300');
 });
 
 // ── main() 을 거쳐: 드라이버 고르기 ─────────────────────────────────────────────

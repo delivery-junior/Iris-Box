@@ -18,16 +18,16 @@ export const HELP = `Iris-Box — 카카오톡 봇 환경(안드로이드 + Iris
 
   iris-box doctor                이 컴퓨터에서 돌릴 수 있는지 확인
   iris-box init                  설정과 접속 토큰 만들기 (~/.iris-box)
-  iris-box build [Iris-EX.apk]   이미지 만들기 (APK 를 주지 않으면 고정한 판을 받음 — 아직 없으면 APK 를 직접 지정)
+  iris-box build [Iris-EX.apk]   이미지 만들기 (APK 를 주지 않으면 고정한 판을 받아 SHA-256 확인)
   iris-box up | down | restart   안드로이드 컨테이너 켜기 / 끄기 / 다시 켜기
   iris-box status                부팅·카카오톡·Iris-EX 상태
   iris-box install-kakao <apk…>  카카오톡 APK 설치 (여러 파일이면 분할 APK 로 설치)
   iris-box open                  대시보드 주소 보기
   iris-box token                 접속 토큰 보기
-  iris-box logs [--android]      Iris-EX 로그 (--android 는 logcat)
+  iris-box logs [--android] [-f] Iris-EX 로그 (--android 는 logcat, -f 는 새 줄을 이어서 — Ctrl+C 로 끝)
   iris-box shell                 안드로이드 root 셸
   iris-box iris-restart          Iris-EX 만 다시 시작
-  iris-box backup <파일.tar>     로그인 상태 포함 전체 백업 (컨테이너를 잠시 끕니다)
+  iris-box backup <파일.tar>     로그인 상태 포함 전체 백업 (컨테이너·VM 을 잠시 끕니다)
   iris-box restore <파일.tar>    백업 되돌리기 (지금 데이터는 지워집니다)
   iris-box bot <폴더>            이 환경에 연결된 봇 프로젝트 만들기 (create-node-iris-app)
   iris-box mcp [옵션]            AI 도구용 MCP 서버 (stdio, 기본 읽기 전용 — iris-box mcp --help)
@@ -85,6 +85,7 @@ export async function main(
           home: ctx.home,
           driver: createVmDriver(sys, ctx.home, deps),
           loadEnv: () => loadConfig(ctx.home),
+          yes,
         },
         ...args
       );

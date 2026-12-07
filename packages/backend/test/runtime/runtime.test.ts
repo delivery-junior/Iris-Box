@@ -108,6 +108,114 @@ describe('runtime.probe · runtime.status', () => {
   });
 });
 
+describe('runtime.up — 방식 고르기 (driver)', () => {
+  /** direct · vm 둘 다 있는 선택기: prefer 를 그대로 따르고, unusable 에 든 것은 쓸 수 없다 */
+  function twoDrivers(unusable: string[] = []) {
+    const direct = fakeDriver();
+    const vm = fakeDriver();
+    (vm as { id: string }).id = 'vm';
+    const prefers: (string | undefined)[] = [];
+    const selector = {
+      async select(prefer?: 'direct' | 'vm') {
+        prefers.push(prefer);
+        const id = prefer ?? 'direct';
+        const driver = id === 'direct' ? direct : vm;
+        return {
+          driver: unusable.includes(id) ? null : driver,
+          probes: [],
+        };
+      },
+    };
+    return { direct, vm, selector, prefers };
+  }
+
+  it('주지 않으면 자동, 주면 그 방식으로 켠다', async () => {
+    const t = twoDrivers();
+    const h = await start(null, { selector: t.selector });
+    expect(resultOf(await h.call('runtime.up', { driver: 'vm' }))).toEqual(
+      READY
+    );
+    expect(t.vm.calls).toContain('up');
+    expect(t.direct.calls).not.toContain('up');
+    // 다른 방식(direct)이 켜져 있지 않은지 먼저 본 뒤 vm 을 고른다
+    expect(t.prefers).toEqual(['direct', 'vm']);
+    // 같은 방식이면 다시 고르지 않는다
+    await h.call('runtime.up', { driver: 'vm' });
+    await h.call('runtime.up', {});
+    expect(t.prefers).toEqual(['direct', 'vm']);
+    await h.backend.close();
+  });
+
+  it('켜져 있는 동안 다른 방식으로는 바꾸지 않는다, 끈 뒤에는 바꾼다', async () => {
+    const t = twoDrivers();
+    const h = await start(null, { selector: t.selector });
+    await h.call('runtime.up', { driver: 'vm' });
+    const refused = errorOf(await h.call('runtime.up', { driver: 'direct' }));
+    expect(refused.code).toBe('runtime');
+    expect(refused.message).toBe(RUNTIME_MESSAGES.switchBusy('vm'));
+    expect(t.direct.calls).not.toContain('up');
+    await h.call('runtime.down');
+    expect(resultOf(await h.call('runtime.up', { driver: 'direct' }))).toEqual(
+      READY
+    );
+    expect(t.direct.calls).toContain('up');
+    await h.backend.close();
+  });
+
+  it('고른 방식을 쓸 수 없으면 host 오류 (다른 방식으로 바꾸지 않는다)', async () => {
+    const t = twoDrivers(['direct']);
+    const h = await start(null, { selector: t.selector });
+    const refused = errorOf(await h.call('runtime.up', { driver: 'direct' }));
+    expect(refused).toEqual({
+      code: 'host',
+      message: RUNTIME_MESSAGES.driverUnusable('direct'),
+    });
+    expect(t.vm.calls).not.toContain('up');
+    await h.backend.close();
+  });
+
+  it('백엔드가 다시 떠 기억이 없어도, 다른 방식이 켜져 있으면 바꾸지 않는다', async () => {
+    const t = twoDrivers();
+    t.vm.current = READY;
+    const h = await start(null, { selector: t.selector });
+    const refused = errorOf(await h.call('runtime.up', { driver: 'direct' }));
+    expect(refused.message).toBe(RUNTIME_MESSAGES.switchBusy('vm'));
+    expect(t.direct.calls).not.toContain('up');
+    await h.backend.close();
+  });
+
+  it('다른 방식을 쓸 수 없으면(없으면) 그것은 볼 것이 없다', async () => {
+    const t = twoDrivers(['vm']);
+    const h = await start(null, { selector: t.selector });
+    expect(resultOf(await h.call('runtime.up', { driver: 'direct' }))).toEqual(
+      READY
+    );
+    await h.backend.close();
+  });
+
+  it('상태 읽기(자동 고르기)와 방식을 고른 켜기가 겹쳐도 고른 방식이 남는다', async () => {
+    const t = twoDrivers();
+    const h = await start(null, { selector: t.selector });
+    const [, up] = await Promise.all([
+      h.call('runtime.status'),
+      h.call('runtime.up', { driver: 'vm' }),
+    ]);
+    expect(resultOf(up)).toEqual(READY);
+    await h.call('runtime.down');
+    expect(t.vm.calls).toContain('down');
+    expect(t.direct.calls).not.toContain('down');
+    await h.backend.close();
+  });
+
+  it('계약에 없는 방식 이름은 들어오지 못한다', async () => {
+    const h = await start(fakeDriver());
+    expect(errorOf(await h.call('runtime.up', { driver: 'docker' })).code).toBe(
+      'invalid'
+    );
+    await h.backend.close();
+  });
+});
+
 describe('runtime.up', () => {
   it('받기 → 준비 → 켜기 순서로 진행을 내고, 상태는 stopped → starting → ready', async () => {
     const driver = fakeDriver();

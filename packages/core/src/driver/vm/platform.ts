@@ -157,3 +157,9 @@ export const DEFAULTS = { memory: '3G', cpus: '4', dataSize: '32G' } as const;
 
 /** 게스트 안에서 Iris-EX 가 듣는 포트 (컨테이너의 3000 을 게스트의 3000 으로 연다) */
 export const GUEST_IRIS_PORT = 3000;
+
+/**
+ * 게스트 안에서 adbd 가 듣는 포트 (컨테이너가 --network host 라 곧 게스트의 5555). 늘 넘기지 않고,
+ * 화면 보기 동안만 QEMU 에 127.0.0.1 포트 전달을 더했다가 뺀다 (driver.ts 의 openAdb).
+ */
+export const GUEST_ADB_PORT = 5555;

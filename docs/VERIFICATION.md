@@ -12,7 +12,7 @@
 | 운영체제 | 실행 방식 | 상태 | 확인한 날 · 환경 | 비고 |
 |---|---|---|---|---|
 | Linux (x86_64) | direct — 호스트 커널의 binder 로 안드로이드 컨테이너를 바로 실행 | **일부** (1~5 통과, 6~8 남음) | 2026-12-07 · Ubuntu 26.04, 커널 7.0.0-44-generic, Docker 29.1.3, redroid 14 `sha256:a3e654caad74faed03cd5ead057a989e06f507778cda678e5d3b9772e0092f1c` | 32 vCPU Hyper-V 게스트(KVM 없음). 같은 날 #10 의 정상 종료·볼륨 라벨·로그 회전·busybox digest 도 확인. 자세한 결과는 [아래](#linux-x86_64--direct-2026-12-07) |
-| Linux (x86_64) | vm — CLI 가 띄운 작은 Linux VM(QEMU + KVM) 안에서 실행 | **일부** (1~4 통과, 5 는 `down`→`up` 만, 6~8 남음) | 2026-12-07 · Ubuntu 24.04.5, 커널 7.0.0-1021-gcp (GCP, 중첩 KVM), QEMU 8.2.2, 게스트 Alpine 3.23.8 / linux-lts 6.18.66 / podman 5.7.0, redroid 14 `sha256:a3e654ca…0092f1c` | vm 에는 아직 `backup`·`restore` 명령이 없음. 자세한 결과는 [아래](#linux-x86_64--vm-2026-12-07) |
+| Linux (x86_64) | vm — CLI 가 띄운 작은 Linux VM(QEMU + KVM) 안에서 실행 | **일부** (1~5 통과, 6~8 남음) | 2026-12-07 · Ubuntu 24.04.5, 커널 7.0.0-1021-gcp (GCP, 중첩 KVM), QEMU 8.2.2, 게스트 Alpine 3.23.8 / linux-lts 6.18.66 / podman 5.7.0, redroid 14 `sha256:a3e654ca…0092f1c` | 5 의 `backup`→`restore` 는 같은 날 새 CLI 로 확인([아래](#새-cli-로-처음-돌려-본-명령-2026-12-07-core-남은-것)). 자세한 결과는 [아래](#linux-x86_64--vm-2026-12-07) |
 | Linux (ARM64) | direct | 미검증 | — | 카카오톡이 번역기 없이 도는 환경 |
 | macOS (Apple Silicon) | vm — QEMU + Hypervisor.framework | 미검증 | — | 확인 절차: [MACOS-TEST.md](MACOS-TEST.md). 같은 aarch64 게스트 이미지를 x86_64 호스트에서 **가속 없이(TCG)** 띄워 안드로이드 부팅·태블릿 속성까지 본 적은 있음(약 16분) ([아래](#linux-x86_64--vm-2026-12-07)) — HVF 로는 아무도 돌려 보지 않음 |
 | macOS (Intel) | vm — QEMU + Hypervisor.framework | 미검증 | — | 확인 절차: [MACOS-TEST.md](MACOS-TEST.md) |
@@ -33,7 +33,7 @@
 | 2 | 안드로이드가 부팅된다 | `iris-box status` 의 "안드로이드 부팅: 완료" |
 | 3 | 태블릿으로 보인다 | `echo '…' \| iris-box shell` 로 `getprop ro.product.model` = `SM-T970`, `ro.product.brand` = `Samsung`, `wm size` = `1200x1920`, `wm density` = `240` |
 | 4 | Iris-EX 가 부팅 때 자동으로 뜨고 죽으면 다시 뜬다 | `getprop init.svc.iris-ex`, 호스트에서 `/healthz` |
-| 5 | 껐다 켜도 데이터가 남는다 | `down` → `up` 뒤 설치한 앱과 데이터 확인, `backup` → `restore` (vm 드라이버에는 아직 `backup`·`restore` 가 없음) |
+| 5 | 껐다 켜도 데이터가 남는다 | `down` → `up` 뒤 설치한 앱과 데이터 확인, `backup` → `restore` |
 | 6 | 카카오톡을 설치하고 보조 기기("서브로 사용하기")로 로그인할 수 있다 | 화면에서 직접 |
 | 7 | 메시지를 받는다 | Iris-EX `/ws` 로 실제 메시지 수신 |
 | 8 | 메시지를 보낸다 | `/reply` 뒤 방에 실제로 표시 |
@@ -131,7 +131,7 @@ CLI 는 #12 와 [#13](https://github.com/delivery-junior/Iris-Box/pull/13) 을 �
 | 2 | 통과 | 첫 `up` 은 5.8초에 돌아오고(게스트 에이전트 응답까지), `status` 가 준비 중 → 이미지 받는 중(7초~) → 이미지 만드는 중(40초) → 안드로이드 부팅 중(41초) → **실행 중(51초)**, "안드로이드 부팅: 완료". 두 번째부터 `up`→실행 중 11.8~12.5초, `restart` 24초, `down` 9.1~9.6초 |
 | 3 | 통과 (속성만) | `echo '…' \| iris-box shell` 로 `SM-T970` · `Samsung` · `tablet` · `wm size` 1200x1920 · `wm density` 240. `ro.product.manufacturer` 는 direct 와 같이 `redroid` 그대로 |
 | 4 | 통과 | `init.svc.iris-firstboot=stopped`, Iris-EX 저장소의 픽스처로 카카오톡 DB 폴더를 만들자 약 5초 뒤 호스트의 `127.0.0.1:3100/healthz` 200, `init.svc.iris-ex=running`, `status` 에 "Iris-EX 0.1.0 · 감지 방식 inotify". 데몬을 `kill -9` 하면 약 2초 뒤 다시 200(로그의 시작 줄 2번), `iris-restart` 뒤에도 200 |
-| 5 | 일부 | `down` → `up` 두 번 모두 표시 파일·`android_id`·설치한 앱 목록이 같고, 끌 때마다 `qemu-img check` 깨끗함, 콘솔에 "Unmounting Iris-Box data disk … ok". **vm 에는 `backup`·`restore` 가 없어** 그 부분은 하지 않았습니다 (안내는 `data.qcow2` 를 끈 상태에서 복사 — 시험하지 않음) |
+| 5 | 통과 (카카오톡 제외) | `down` → `up` 두 번 모두 표시 파일·`android_id`·설치한 앱 목록이 같고, 끌 때마다 `qemu-img check` 깨끗함, 콘솔에 "Unmounting Iris-Box data disk … ok". 이 기록 때는 vm 에 `backup`·`restore` 가 없었고, 같은 날 뒤에 새 CLI 로 `backup` → `restore --yes` 를 확인했습니다([아래](#새-cli-로-처음-돌려-본-명령-2026-12-07-core-남은-것)) |
 | 6~8 | 미확인 | 카카오톡 계정 필요 |
 
 함께 확인한 것:
@@ -174,8 +174,56 @@ CLI 는 #12 와 [#13](https://github.com/delivery-junior/Iris-Box/pull/13) 을 �
 | vm (위 GCP 중첩 KVM 호스트, 새 설정 폴더, 기존 게스트 이미지·Iris-EX APK 를 직접 지정) | `doctor`: 두 드라이버 모두 "실행할 수 있습니다", "권장: direct", 종료 코드 0. 첫 `up` 6.1초(게스트 에이전트 응답까지) → 약 50초 안에 "상태: 안드로이드 실행 중", "안드로이드 부팅: 완료". 열린 포트는 `127.0.0.1:3100` 하나. `down` 10.1초, 뒤의 `status` "VM: 꺼짐", QEMU 프로세스 없음 |
 
 확인하지 않은 것: `restart`·`logs`·`shell`·`install-kakao`·`backup`·`restore`·`mcp` 를 새 CLI 로 실기에서 돌려 보지 않았습니다
-(단위 테스트와, 옛 CLI 로 기록한 82개 시나리오와의 비교로만 봤습니다). Iris-EX APK 를 고정 해시로 내려받는 경로는 고정 값이 아직 없어
-돌려 볼 수 없습니다.
+(단위 테스트와, 옛 CLI 로 기록한 82개 시나리오와의 비교로만 봤습니다) → 같은 날 [아래](#새-cli-로-처음-돌려-본-명령-2026-12-07-core-남은-것)에서 돌렸습니다. Iris-EX APK 를 고정 해시로 내려받는 경로는 2026-12-07 에 `fetchIrisApk`(목록의 0.1.0 값)를 진짜
+GitHub 에 대고 한 번 돌려, 넘겨주기를 거쳐 20,336,713 바이트를 받고 SHA-256 이 맞는 것까지만 봤습니다. `build`·`vm up` 명령 전체로는
+돌려 보지 않았습니다.
+
+### 새 CLI 로 처음 돌려 본 명령 (2026-12-07, core 남은 것)
+
+위 WP-02 기록에서 "확인하지 않은 것"으로 남은 명령과, 이번에 더한 것(두 드라이버의 `openAdb` · vm 의 `backup`/`restore` · `logs -f`)을
+같은 두 호스트에서 새 CLI(`bin/iris-box.mjs`, Node 26.14)로 돌렸습니다. 코드는 이 기록을 더한 PR 의 것이고, 그 PR 에서 실기 뒤에 고친 것
+(vm 복원이 실패하면 켜져 있던 VM 을 다시 켬, 메타데이터의 키 순서와 이미지 기록, `logs -f` 가 안드로이드에 묻지 못하면 멈춤, logcat 의 같은 줄 세기)은
+아래에 따로 적은 것 말고는 단위 테스트로만 봤습니다. 카카오톡은 쓰지 않았습니다 —
+`install-kakao` 에는 F-Droid 클라이언트 APK(12.8 MB, `sha256:dac55a0d…c47959`)를, Iris-EX 를 띄우는 데는 Iris-EX 저장소의
+`tools/fixture`(가짜 카카오톡 DB)를 썼습니다.
+
+| 명령 | direct (Ubuntu 26.04 · Docker 29.1.3) | vm (GCP 중첩 KVM · QEMU 8.2.2, 기존 설정 폴더와 데이터 디스크) |
+|---|---|---|
+| `restart` | 3.1초, "정상 종료합니다" 뒤 다시 켜짐, `RestartCount=0`, 12초 뒤 "부팅: 완료" | 14.4초("VM 을 다시 켰습니다"), 뒤의 `status` "안드로이드 실행 중" |
+| `install-kakao <F-Droid.apk>` | 1.3초에 `pm` 이 Success, 종료 코드 1 과 "APK 는 설치됐지만 카카오톡(com.kakao.talk)이 아닙니다" — 의도한 동작. `pm list packages` 에 `org.fdroid.fdroid` | 2.3초, 같은 오류 문구와 종료 코드 1, 패키지 설치됨 |
+| `shell` (파이프) | `getprop ro.product.model` = `SM-T970`, 표시 파일 쓰기·읽기, `settings get secure android_id` | 같음 |
+| `logs` · `logs --android` | 종료 코드 0, iris.log 46줄 · logcat 396줄 | 종료 코드 0 |
+| `logs -f` | 따라 읽는 동안 `iris.log` 에 덧붙인 줄과 `iris-restart` 뒤의 새 시작 줄이 1~2초 안에 나옴 (46줄 → 70줄) | 같음 (80줄 → 104줄) |
+| `logs --android -f` | `log -t VERIFY …` 로 쓴 줄이 한 번 나옴, 겹친 줄 0 (`sort \| uniq -d`) | 같음, 5초 동안 416줄 |
+| `backup` | 켜진 채로 4.2초 (끄고 → 묶고 → 다시 켬), 240 MB, 600. 소켓 파일 2개는 tar 가 건너뜀(`socket ignored`) | 켜진 채로 25초 (게스트 정상 종료 → `qemu-img convert` → 다시 켬), `data.qcow2` 3.2 GB → 백업 2.56 GB, 600. `tar -tvf` 에 `iris-box-backup.json` 과 `data.qcow2`, 메타데이터에 `x86_64` · redroid digest · 기기 속성 · SHA-256 |
+| `restore` (`--yes` 없이) | 종료 코드 1, "계속하려면 --yes" — 아무것도 바뀌지 않음 | 같음 |
+| `restore --yes` | 12초. 백업 뒤에 지운 표시 파일과 F-Droid 가 돌아오고, 백업 뒤에 만든 파일은 사라짐, `android_id` 같음 | 23초. 같은 세 가지 확인. 되돌린 뒤 켜진 VM 의 `data.qcow2` 는 QEMU 가 잠가 `qemu-img info` 가 "Failed to get shared "write" lock" — 켜진 VM 의 디스크를 묶거나 바꾸지 못하게 하는 두 번째 안전장치가 실제로 동작 |
+| `restore` 거절 | — | 설정에 `IRIS_BOX_VM_ANDROID_IMAGE` 를 다른 값으로 두면 "안드로이드 이미지가 다릅니다 (백업 …, 지금 …). 데이터는 그대로입니다", VM 은 켜진 그대로. 백업 파일 중간 3바이트를 바꾸면 VM 을 끈 뒤 꺼내다가 "SHA-256 이 메타데이터와 다릅니다", `data.qcow2` 그대로(이때 VM 이 꺼진 채 남아 다시 켜도록 고쳤음 — 위 단위 테스트로만 확인) |
+| `mcp` | `initialize`(2025-11-25) → `tools/list` 8개(전송 꺼짐) → `get_status`: Iris-EX 0.1.0, `reachable`, `realtime.mode=inotify`, `send_enabled=false`. 표준 출력·오류에 접속 토큰 없음 | 같음 (`http://127.0.0.1:3100`) |
+
+**화면 보기의 adb** (`openAdb` + `ScreenViewer`): 저장소에 넣지 않은 작은 스크립트로 새 core 의 `createScreenViewer` 에 드라이버를 넘기고,
+목록에 고정한 scrcpy v5.0.1(linux-x86_64, SHA-256 확인)을 화면 없이(`SDL_VIDEODRIVER=offscreen`) 띄웠습니다. 두 드라이버 모두
+scrcpy 가 `127.0.0.1:<빈 포트>` 로 붙어 `[redroid] Samsung SM-T970 (Android 14)`, `Texture: 1200x1920` 까지 갔고, 같은 adb 서버로
+`adb shell getprop ro.product.model` 이 `SM-T970`. `ss -ltnp` 로 본 열린 포트:
+
+- 도는 동안: direct 는 `127.0.0.1:<포트>`(이 프로세스의 중계 — node), vm 은 `127.0.0.1:<포트>`(QEMU 의 hostfwd), 그리고 이 화면만 쓰는 adb 서버
+  `127.0.0.1:47123`. 0.0.0.0·`::` 에 열린 것은 없고 5555 는 호스트에 열리지 않음.
+- 끝난 뒤(`session.close()`): 세 포트 모두 사라지고 adb·scrcpy 프로세스가 남지 않음 (`adb disconnect` → `adb kill-server` → lease close).
+- vm: 닫지 못하고 끝난 지난 화면 보기의 전달을 흉내 내어 QMP 로 `127.0.0.1:45555 → 5555` 를 미리 더해 두면, 다음 화면 보기가
+  `info usernet` 에서 찾아 빼고(도는 동안 45555 없음) 새 포트로 엶.
+
+리뷰 반영 뒤 vm 에서 `backup` 을 한 번 더 돌려, 디스크 복사본이 백업 옆의 새 폴더(`.iris-box-backup-*`, 700) 안에 만들어지고 끝나면 폴더째
+사라지는 것을 봤습니다.
+
+알게 된 것:
+
+- direct 의 중계는 그 프로세스의 이벤트 루프에서 돕니다. 같은 프로세스가 동기 호출(`spawnSync` 등 — 지금 `HostSystem.capture`)로 오래 멈추면
+  그동안 화면이 멈춥니다. 확인 스크립트가 처음에 `execSync` 로 `adb shell` 을 불렀다가 10초 시간 초과로 실패했고, 비동기로 바꾸자 됐습니다.
+- 컨테이너 안의 adbd 는 컨테이너 네트워크의 `[::]:5555` 에서 늘 듣고 있습니다(`ro.adb.secure=0`). 호스트에 내보내지는 않지만 같은 Docker 네트워크의
+  다른 컨테이너와 이 호스트의 프로세스는 컨테이너 주소(예: `172.18.0.2:5555`)로 닿을 수 있습니다 — 이번 변경 전부터 그랬습니다.
+- 파이프로 받는 쪽이 먼저 끝나면(`iris-box status | head -2`) CLI 가 EPIPE 로 죽으며 스택을 찍습니다 (이번 변경과 무관, 고치지 않음).
+
+끝난 뒤 vm 은 `down`(8.8초), direct 는 `down` 뒤 호스트를 재부팅했습니다(남은 열린 포트·컨테이너 없음 확인).
 
 ## 내 환경에서 확인해 주기
 

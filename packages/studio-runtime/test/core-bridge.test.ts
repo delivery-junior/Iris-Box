@@ -7,6 +7,7 @@ import {
   validatorFrom,
 } from '../src/core-bridge.ts';
 import { fakeEngine, fakeValidator } from './fakes.ts';
+import { hello, project, rooms } from '../../studio-core/test/fixtures.ts';
 
 describe('studio-core 와의 연결 (인터페이스만 안다)', () => {
   it('createTemplateEngine({ timeZone }) 으로 시간대마다 엔진을 만든다', () => {
@@ -50,12 +51,18 @@ describe('studio-core 와의 연결 (인터페이스만 안다)', () => {
     );
   });
 
-  // 검증기는 WP-04 의 두 번째 PR 로 들어온다. 그 전에는 하위 경로가 비어 있고, 들어온 뒤에는 만드는 함수가 있다.
-  it('실제 검증기: 찾거나, 정해진 문구로 실패한다', async () => {
-    const validator = await loadValidator().then(
-      (found) => typeof found.feature === 'function',
-      (error: Error) => error.message === BRIDGE_MESSAGES.missing('검증기')
-    );
-    expect(validator).toBe(true);
+  it('실제 검증기(WP-04)를 찾는다: 예제는 통과, 틀린 기능은 문제 코드와 함께 막는다', async () => {
+    const validator = await loadValidator();
+    expect(validator.project(project)).toMatchObject({ ok: true });
+    const snapshot = {
+      project,
+      rooms,
+      features: [hello],
+      codeCommandNames: [],
+    };
+    expect(validator.feature(hello, snapshot)).toMatchObject({ ok: true });
+    const broken = validator.feature({ ...hello, name: 3 }, snapshot);
+    expect(broken.ok).toBe(false);
+    expect(broken.issues.map((issue) => issue.code)).toContain('S001');
   });
 });

@@ -1,0 +1,115 @@
+// Studio 화면 모음 — 화면 비교용. 주소 끝(#features · #editor · #sandbox · #hand-edited · #logs)의 화면을
+// 가짜 RpcClient 로 그리고, 그 상태가 될 때까지 눌러 본 뒤 body 에 data-gallery-ready 를 단다.
+import '@iris-box/ui/base.css';
+import { Kicker } from '@iris-box/ui';
+import { createRoot } from 'react-dom/client';
+import {
+  StudioScreen,
+  type StudioRoute,
+} from '../../../../src/renderer/studio/StudioScreen.tsx';
+import { fakeStudio } from '../fixtures.ts';
+
+const shot = window.location.hash.slice(1) || 'features';
+const route: StudioRoute =
+  shot === 'sandbox' ? 'sandbox' : shot === 'logs' ? 'logs' : 'features';
+const rpc = fakeStudio();
+
+createRoot(document.getElementById('root') as HTMLElement).render(
+  <div className="dj-shell">
+    <aside className="dj-sidebar" aria-label="메뉴">
+      <div className="dj-sidebar-head">IRIS-BOX</div>
+      <nav className="dj-nav" aria-label="화면">
+        <span className="dj-nav-group">
+          <Kicker>Studio</Kicker>
+        </span>
+        {(['features', 'sandbox', 'logs'] as const).map((item) => (
+          <button
+            key={item}
+            type="button"
+            className="dj-nav-item"
+            aria-current={item === route ? 'page' : undefined}
+          >
+            {{ features: '기능', sandbox: '샌드박스', logs: '로그' }[item]}
+          </button>
+        ))}
+      </nav>
+    </aside>
+    <div>
+      <header className="dj-topbar">
+        <span className="dj-topbar-status">봇 실행 중 · 막내봇</span>
+      </header>
+      <main className="dj-main dj-stack">
+        <StudioScreen
+          route={route}
+          client={rpc}
+          onNavigate={() => {}}
+          onOpenAllowedHosts={() => {}}
+        />
+      </main>
+    </div>
+  </div>
+);
+
+/** 조건이 맞을 때까지 기다린다 (화면 모음 안에서만 — 테스트 코드가 아니다) */
+async function until<T>(find: () => T | null | undefined): Promise<T> {
+  for (;;) {
+    const found = find();
+    if (found) return found;
+    await new Promise((r) => setTimeout(r, 20));
+  }
+}
+const button = (name: string) =>
+  until(() =>
+    [...document.querySelectorAll<HTMLButtonElement>('button')].find(
+      (b) =>
+        (b.getAttribute('aria-label') ?? b.textContent) === name && !b.disabled
+    )
+  );
+
+async function prepare() {
+  if (shot === 'features') {
+    await until(() => document.querySelector('table'));
+  } else if (shot === 'editor') {
+    (await button('점수 조회 편집')).click();
+    (
+      await until(() =>
+        document.querySelector<HTMLButtonElement>('[role="tab"]:nth-child(3)')
+      )
+    ).click();
+    await until(() => document.querySelector('.dj-block'));
+  } else if (shot === 'hand-edited') {
+    (await button('아침 공지 편집')).click();
+    await until(() => document.querySelector('.dj-handedit'));
+  } else if (shot === 'sandbox') {
+    (await button('시험')).click();
+    await until(() => document.querySelector('table'));
+  } else {
+    await until(() => document.querySelector('[role="log"]'));
+    // 화면이 구독을 마친 뒤에 보낸다
+    await until(() => rpc.listeners('bot.log') === 1);
+    const at = (h: number, m: number, s: number) =>
+      new Date(2026, 11, 7, h, m, s).getTime();
+    rpc.emit('bot.log', {
+      timeMs: at(13, 2, 11),
+      stream: 'stdout',
+      line: 'Bot Connected',
+    });
+    rpc.emit('bot.log', {
+      timeMs: at(13, 2, 15),
+      stream: 'stdout',
+      line: 'hello 트리거 맞음 → 통과 → 답장 1',
+    });
+    rpc.emit('bot.log', {
+      timeMs: at(13, 2, 40),
+      stream: 'stderr',
+      line: 'KakaoLink 카드를 보내지 못해 글로 대신 보냈습니다',
+    });
+    await until(
+      () => document.querySelectorAll('[role="log"] li').length === 3
+    );
+  }
+  // 토스트 · 입력 커서가 그림을 흔들지 않게 포커스를 뺀다
+  (document.activeElement as HTMLElement | null)?.blur();
+  document.body.dataset.galleryReady = '1';
+}
+void prepare();
