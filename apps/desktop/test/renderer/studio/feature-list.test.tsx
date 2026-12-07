@@ -287,6 +287,7 @@ describe('적용 띠 — 구조 변경은 코드 만들기 + 봇 다시 시작',
     renderStudio('features', rpc);
     await table();
     expect(screen.queryByTestId('apply-band')).toBeNull();
+    await waitFor(() => expect(rpc.listeners('bot.statusChanged')).toBe(1));
     act(() =>
       rpc.emit('bot.statusChanged', { state: 'running', restartPending: true })
     );
@@ -333,7 +334,7 @@ describe('적용 띠 — 구조 변경은 코드 만들기 + 봇 다시 시작',
 });
 
 describe('기능 만들기', () => {
-  it('이름 · ID 를 검사하고, 만들면 새 기능 편집이 열리고 저장하면 그 기능으로 바뀐다', async () => {
+  it('이름 · ID 를 검사하고, 만들면 새 기능 편집이 열리고 저장한 뒤에도 그 창에서 이어 고친다', async () => {
     const rpc = fakeStudio();
     renderStudio('features', rpc);
     await table();
@@ -377,12 +378,6 @@ describe('기능 만들기', () => {
     expect(within(editor).getByText('저장 전').className).toContain(
       'dj-tag-dirty'
     );
-    const created = deferred<{
-      feature: unknown;
-      managed: 'missing';
-      issues: never[];
-    }>();
-    rpc.handlers['studio.feature'] = () => created.promise as never;
     fireEvent.click(within(editor).getByRole('button', { name: '저장' }));
     await waitFor(() =>
       expect(rpc.paramsOf('studio.saveFeature')).toHaveLength(1)
@@ -394,15 +389,23 @@ describe('기능 만들기', () => {
       name: '인사 둘',
       trigger: { type: 'command', names: ['인사둘'] },
     });
+    // 같은 편집 창에서 이어 고친다 — 다시 불러오지 않고, 이제 지울 수 있다
     await waitFor(() =>
-      expect(rpc.paramsOf('studio.feature')).toEqual([
-        { projectId: 'p1', featureId: 'greet' },
-      ])
+      expect(within(editor).getByText('저장됨').className).toContain(
+        'dj-tag-good'
+      )
     );
-    await act(async () =>
-      created.resolve({ feature: saved, managed: 'missing', issues: [] })
+    expect(rpc.paramsOf('studio.feature')).toEqual([]);
+    expect(
+      within(editor).getByRole('button', { name: '기능 지우기' })
+    ).toBeTruthy();
+    fireEvent.change(within(editor).getByLabelText('이름'), {
+      target: { value: '인사 셋' },
+    });
+    fireEvent.click(within(editor).getByRole('button', { name: '저장' }));
+    await waitFor(() =>
+      expect(rpc.paramsOf('studio.saveFeature')).toHaveLength(2)
     );
-    await screen.findByRole('dialog', { name: '인사 둘' });
   });
 
   it('취소하면 아무것도 만들지 않는다', async () => {

@@ -38,6 +38,7 @@ export function renderInStudio(
     rooms,
     setRooms: vi.fn(),
     openAllowedHosts: vi.fn(),
+    logs: { lines: [], traces: [], clear: vi.fn() },
     notify: vi.fn(),
     navigate: vi.fn(),
     ...overrides,

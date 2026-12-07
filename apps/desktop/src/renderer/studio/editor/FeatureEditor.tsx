@@ -299,16 +299,19 @@ function EditorBody({
     guard.requestClose();
   };
 
+  // Ctrl/⌘+S (듣기는 한 번만 걸고, 늘 지금의 save 를 부른다)
+  const saveRef = useRef(save);
+  saveRef.current = save;
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {
         event.preventDefault();
-        save();
+        saveRef.current();
       }
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
-  });
+  }, []);
 
   const tagState: SaveState =
     saveState === 'saving'
@@ -354,6 +357,7 @@ function EditorBody({
           {locked ? (
             <HandEdited
               featureId={draft.id}
+              unsaved={dirty}
               onChanged={(action) => {
                 onSaved({ restartRequired: action === 'ejected' });
                 if (action === 'ejected') onClose();

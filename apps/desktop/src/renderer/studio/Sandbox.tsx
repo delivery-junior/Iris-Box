@@ -18,7 +18,7 @@ import {
   TextAreaField,
   TextField,
 } from '@iris-box/ui/components';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   COMMON,
   KIND_LABEL,
@@ -102,17 +102,19 @@ export function Sandbox({ onRan }: { onRan: (input: PreviewInput) => void }) {
     );
   };
 
-  // Ctrl/⌘+Enter: 시험
+  // Ctrl/⌘+Enter: 시험 (듣기는 한 번만 걸고, 늘 지금의 execute 를 부른다)
+  const executeRef = useRef(execute);
+  executeRef.current = execute;
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if ((event.ctrlKey || event.metaKey) && event.key === 'Enter') {
         event.preventDefault();
-        execute();
+        executeRef.current();
       }
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
-  });
+  }, []);
 
   const header = (
     <TabHeader
@@ -596,7 +598,7 @@ function ResultView({
               {send.kind === 'kakaolink' ? (
                 <p className="dj-mono">
                   {Object.entries(card.args)
-                    .map(([name, value]) => `${name} ${value}`)
+                    .map(([name, value]) => `${name} ${String(value)}`)
                     .join(' · ')}
                 </p>
               ) : null}

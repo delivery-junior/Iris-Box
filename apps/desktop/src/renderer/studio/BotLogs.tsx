@@ -1,6 +1,6 @@
 // 화면 8 — 봇 로그. 두 보기: 로그(표준 출력 · 오류를 줄 단위로, 최근 5,000줄) / 실행 기록(기능별 트리거 → 조건 → 단계).
 // 로그에는 대화 내용이 들어 있다 — 글자로만 그리고, 이 컴퓨터 밖으로 보내지 않는다.
-import type { EventPayload } from '@iris-box/contract';
+import type { EventPayload, RpcClient } from '@iris-box/contract';
 import { Button, Tag } from '@iris-box/ui';
 import {
   SegmentedTabs,
@@ -13,7 +13,7 @@ import {
   Table,
   ToggleSwitch,
 } from '@iris-box/ui/components';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { LOGS, OUTCOME } from './copy.ts';
 import { useStudio } from './context.ts';
 import { useBotStatus } from './FeatureList.tsx';
@@ -24,31 +24,34 @@ import { traceLabel } from './trace.ts';
 /** 화면에 남기는 줄 수 (docs/STUDIO.md 5.5) */
 export const MAX_LINES = 5000;
 
-type LogLine = EventPayload<'bot.log'> & { seq: number };
+export type LogLine = EventPayload<'bot.log'> & { seq: number };
 /** 실행 기록에는 시각이 없어 받은 시각을 붙인다 */
-type TraceRow = EventPayload<'bot.trace'> & { seq: number; receivedMs: number };
+export type TraceRow = EventPayload<'bot.trace'> & {
+  seq: number;
+  receivedMs: number;
+};
 
-function clock(ms: number): string {
-  const d = new Date(ms);
-  return [d.getHours(), d.getMinutes(), d.getSeconds()]
-    .map((n) => String(n).padStart(2, '0'))
-    .join(':');
+export interface LogBuffer {
+  lines: LogLine[];
+  traces: TraceRow[];
+  clear: (view: 'log' | 'trace') => void;
 }
 
-export function BotLogs() {
-  const { client, projectId, notify } = useStudio();
-  const { bot, setBot } = useBotStatus();
-  const [view, setView] = useState<'log' | 'trace'>('log');
+/**
+ * 봇 로그 · 실행 기록을 프로젝트 단위로 모은다 (Studio 화면 입구가 쥔다).
+ * 로그 화면을 열기 전이나 다른 Studio 화면에 있는 동안 온 줄도 남는다. 최근 MAX_LINES 줄까지.
+ */
+export function useLogBuffer(
+  client: RpcClient | null,
+  projectId: string | null
+): LogBuffer {
   const [lines, setLines] = useState<LogLine[]>([]);
   const [traces, setTraces] = useState<TraceRow[]>([]);
-  const [filter, setFilter] = useState<'all' | 'errors'>('all');
-  const [query, setQuery] = useState('');
-  const [follow, setFollow] = useState(true);
-  const [busy, setBusy] = useState(false);
-  const listRef = useRef<HTMLOListElement>(null);
   const seq = useRef(0);
-
   useEffect(() => {
+    setLines([]);
+    setTraces([]);
+    if (client === null || projectId === null) return;
     const stopLog = client.subscribe('bot.log', { projectId }, (line) => {
       seq.current += 1;
       const next = { ...line, seq: seq.current };
@@ -64,6 +67,30 @@ export function BotLogs() {
       stopTrace();
     };
   }, [client, projectId]);
+  const clear = useCallback(
+    (view: 'log' | 'trace') => (view === 'log' ? setLines([]) : setTraces([])),
+    []
+  );
+  return { lines, traces, clear };
+}
+
+function clock(ms: number): string {
+  const d = new Date(ms);
+  return [d.getHours(), d.getMinutes(), d.getSeconds()]
+    .map((n) => String(n).padStart(2, '0'))
+    .join(':');
+}
+
+export function BotLogs() {
+  const { client, projectId, notify, logs } = useStudio();
+  const { lines, traces } = logs;
+  const { bot, setBot } = useBotStatus();
+  const [view, setView] = useState<'log' | 'trace'>('log');
+  const [filter, setFilter] = useState<'all' | 'errors'>('all');
+  const [query, setQuery] = useState('');
+  const [follow, setFollow] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const listRef = useRef<HTMLOListElement>(null);
 
   // 따라가기: 새 줄이 오면 맨 아래로
   useEffect(() => {
@@ -120,12 +147,7 @@ export function BotLogs() {
                 },
               ]}
             />
-            <Button
-              onClick={() => {
-                if (view === 'log') setLines([]);
-                else setTraces([]);
-              }}
-            >
+            <Button onClick={() => logs.clear(view)}>
               <span>{LOGS.clear}</span>
             </Button>
           </>

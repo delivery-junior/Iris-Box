@@ -9,6 +9,7 @@ import {
 } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { MAX_LINES } from '../../../src/renderer/studio/BotLogs.tsx';
+import type { FakeRpc } from './fake-rpc.ts';
 import { fakeStudio } from './fixtures.ts';
 import { deferred, renderStudio, toast } from './render.tsx';
 
@@ -16,6 +17,13 @@ afterEach(() => {
   cleanup();
   document.body.replaceChildren();
 });
+
+/** 화면이 구독을 마친 뒤에 보낸다 (그 전에 보낸 줄은 받을 사람이 없다) */
+const subscribed = (rpc: FakeRpc) =>
+  waitFor(() => {
+    expect(rpc.listeners('bot.log')).toBe(1);
+    expect(rpc.listeners('bot.trace')).toBe(1);
+  });
 
 const at = (h: number, m: number, s: number) =>
   new Date(2026, 11, 7, h, m, s).getTime();
@@ -27,6 +35,7 @@ describe('봇 로그', () => {
     expect(
       screen.getByText(/이 로그에는 대화 내용이 들어 있습니다/)
     ).toBeTruthy();
+    await subscribed(rpc);
     act(() => {
       rpc.emit('bot.log', {
         timeMs: at(13, 2, 11),
@@ -80,10 +89,12 @@ describe('봇 로그', () => {
       value: 500,
       configurable: true,
     });
+    await subscribed(rpc);
     act(() => rpc.emit('bot.log', { timeMs: 0, stream: 'stdout', line: 'a' }));
     expect(log.scrollTop).toBe(500);
     fireEvent.click(screen.getByRole('switch', { name: '따라가기' }));
     log.scrollTop = 10;
+    await subscribed(rpc);
     act(() => rpc.emit('bot.log', { timeMs: 0, stream: 'stdout', line: 'b' }));
     expect(log.scrollTop).toBe(10);
   });
@@ -91,6 +102,7 @@ describe('봇 로그', () => {
   it(`최근 ${MAX_LINES}줄까지만 남긴다`, async () => {
     const { rpc } = renderStudio('logs');
     await screen.findByText('아직 로그가 없습니다.');
+    await subscribed(rpc);
     act(() => {
       for (let i = 0; i < MAX_LINES + 3; i++)
         rpc.emit('bot.log', { timeMs: 0, stream: 'stdout', line: `줄 ${i}` });
@@ -107,6 +119,7 @@ describe('봇 로그', () => {
     fireEvent.click(screen.getByRole('tab', { name: '실행 기록' }));
     expect(screen.getByText(/아직 실행 기록이 없습니다/)).toBeTruthy();
     expect(screen.queryByRole('searchbox')).toBeNull();
+    await subscribed(rpc);
     act(() => {
       rpc.emit('bot.trace', {
         featureId: 'score',
@@ -188,6 +201,7 @@ describe('봇 상태', () => {
     });
     renderStudio('logs', rpc);
     await screen.findByText('봇이 꺼져 있습니다');
+    await subscribed(rpc);
     act(() =>
       rpc.emit('bot.log', { timeMs: 0, stream: 'stdout', line: '끝냈습니다' })
     );

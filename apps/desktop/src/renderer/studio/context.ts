@@ -3,6 +3,7 @@ import type { RpcClient } from '@iris-box/contract';
 import type { Project, Rooms } from '@iris-box/studio-core';
 import type { ToastInput } from '@iris-box/ui/components';
 import { createContext, useContext } from 'react';
+import type { LogBuffer } from './BotLogs.tsx';
 
 /** Studio 가 맡는 화면 (화면 틀의 Route 가운데 Studio 쪽) */
 export type StudioRoute = 'features' | 'sandbox' | 'logs';
@@ -17,6 +18,8 @@ export interface StudioContextValue {
   /** 설정 → 허용 주소로 간다 (그 화면은 WP-12 의 설정이 맡는다) */
   openAllowedHosts: () => void;
   notify: (toast: ToastInput) => void;
+  /** 봇 로그 · 실행 기록 (프로젝트 단위로 모은 것) */
+  logs: LogBuffer;
   navigate: (route: StudioRoute) => void;
 }
 

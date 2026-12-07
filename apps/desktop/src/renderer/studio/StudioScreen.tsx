@@ -11,7 +11,7 @@ import {
   useToasts,
 } from '@iris-box/ui/components';
 import { useMemo, useState, type ReactNode } from 'react';
-import { BotLogs } from './BotLogs.tsx';
+import { BotLogs, useLogBuffer } from './BotLogs.tsx';
 import { COMMON, PROJECT } from './copy.ts';
 import {
   StudioContext,
@@ -66,6 +66,10 @@ export function StudioScreen({
   const [overrides, setOverrides] = useState<Record<string, Rooms>>({});
   const [preview, setPreview] = useState<PreviewInput>(DEFAULT_PREVIEW);
 
+  const logs = useLogBuffer(
+    client,
+    project.loaded.state === 'ok' ? projectId : null
+  );
   const context = useMemo<StudioContextValue | null>(
     () =>
       client === null || projectId === null || project.loaded.state !== 'ok'
@@ -79,6 +83,7 @@ export function StudioScreen({
               setOverrides((all) => ({ ...all, [projectId]: rooms })),
             openAllowedHosts: onOpenAllowedHosts,
             notify: push,
+            logs,
             navigate: onNavigate,
           },
     [
@@ -89,6 +94,7 @@ export function StudioScreen({
       push,
       onNavigate,
       onOpenAllowedHosts,
+      logs,
     ]
   );
 

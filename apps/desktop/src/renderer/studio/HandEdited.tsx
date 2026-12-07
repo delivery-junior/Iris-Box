@@ -38,8 +38,11 @@ export function useOpenInEditor(): (file: string) => void {
 export function HandEdited({
   featureId,
   onChanged,
+  unsaved = false,
 }: {
   featureId: string;
+  /** 편집 중인 기능에 저장하지 않은 변경이 있으면 되돌리기 · 넘기기를 막는다 (그 변경이 사라지므로) */
+  unsaved?: boolean;
   /** 되돌리거나 넘긴 뒤 (목록 · 편집을 새로 고친다) */
   onChanged: (action: 'reverted' | 'ejected') => void;
 }) {
@@ -90,12 +93,13 @@ export function HandEdited({
             <Button onClick={() => setDialog('diff')}>
               <span>{HAND.viewDiff}</span>
             </Button>
-            <Button onClick={() => setDialog('revert')}>
+            <Button disabled={unsaved} onClick={() => setDialog('revert')}>
               <span>{HAND.revert}</span>
             </Button>
-            <Button onClick={() => setDialog('eject')}>
+            <Button disabled={unsaved} onClick={() => setDialog('eject')}>
               <span>{HAND.eject}</span>
             </Button>
+            {unsaved ? <span className="dj-hint">{HAND.saveFirst}</span> : null}
           </>
         }
       />

@@ -19,7 +19,7 @@ import {
   TextField,
 } from '@iris-box/ui/components';
 import { useState } from 'react';
-import { HOSTS, OP_LABEL, SECTION, STEP, STEP_LABEL } from '../copy.ts';
+import { HOSTS, OP_LABEL, ROOMS, SECTION, STEP, STEP_LABEL } from '../copy.ts';
 import { issuesUnder, moveItem, newStep, type Issue, omit } from './draft.ts';
 import { HttpBodyField } from './HttpBody.tsx';
 import {
@@ -613,14 +613,26 @@ function RoomSelect({
   if (!rooms.some((room) => room.id === value))
     options.unshift({ value, label: value === '' ? '—' : value });
   return (
-    <SelectField
-      label={STEP.targetRoomId}
-      mono
-      value={value}
-      options={options}
-      error={error}
-      onChange={(event) => onChange(event.target.value)}
-    />
+    <div className="dj-row">
+      <SelectField
+        label={STEP.targetRoomId}
+        mono
+        value={value}
+        options={options}
+        error={error}
+        onChange={(event) => onChange(event.target.value)}
+      />
+      <TextField
+        label={STEP.targetRoomManual}
+        mono
+        inputMode="numeric"
+        value={value}
+        hint={ROOMS.manualHint}
+        onChange={(event) =>
+          onChange(event.target.value.replace(/[^0-9-]/g, ''))
+        }
+      />
+    </div>
   );
 }
 

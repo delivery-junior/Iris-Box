@@ -249,6 +249,7 @@ export const STEP = {
   targetAdmin: '운영진 방',
   targetRoom: '고른 방',
   targetRoomId: '방',
+  targetRoomManual: '방 ID 직접 넣기',
   templateId: '카드 템플릿 ID',
   templateIdHint: '카카오 개발자 콘솔의 메시지 템플릿 번호입니다.',
   cardArgs: '카드 인자',
@@ -400,6 +401,7 @@ export const HAND = {
   ejectConfirm: '넘기기',
   ejected: (to: string) => `코드로 넘겼습니다: ${to}`,
   actionFailed: '하지 못했습니다',
+  saveFirst: '저장한 뒤에 되돌리거나 넘길 수 있습니다.',
   openedFolder:
     '편집기를 찾지 못해 폴더를 열었습니다. VS Code 를 설치하면 여기서 바로 열 수 있습니다.',
   openFailed: '편집기로 열지 못했습니다',

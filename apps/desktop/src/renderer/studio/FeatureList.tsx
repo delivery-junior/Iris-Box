@@ -47,9 +47,26 @@ export function useBotStatus(): {
   const { client, projectId } = useStudio();
   const [bot, setBot] = useState<Bot | null>(null);
   useEffect(() => {
-    // 늦게 온 응답이 지난 화면에 쓰여도 React 가 버린다 (구독은 끊는다)
-    client.call('bot.status', { projectId }).then(setBot, () => {});
-    return client.subscribe('bot.statusChanged', { projectId }, setBot);
+    // 바뀜 알림을 먼저 받았으면 처음 물은 것의 (더 옛) 응답은 버린다. 화면을 떠난 뒤 온 것도
+    let fresh = true;
+    client.call('bot.status', { projectId }).then(
+      (status) => {
+        if (fresh) setBot(status);
+      },
+      () => {}
+    );
+    const stop = client.subscribe(
+      'bot.statusChanged',
+      { projectId },
+      (status) => {
+        fresh = false;
+        setBot(status);
+      }
+    );
+    return () => {
+      fresh = false;
+      stop();
+    };
   }, [client, projectId]);
   return { bot, setBot };
 }
@@ -105,14 +122,20 @@ export function FeatureList({ preview }: { preview: PreviewInput }) {
           message: APPLY.unchanged(count('unchanged')),
         });
         if (!restart) {
-          setRestartPending(result.restartRequired);
+          // 이미 다시 시작이 필요했으면 그대로 둔다
+          setRestartPending((pending) => pending || result.restartRequired);
           return;
         }
         const running = bot?.state === 'running';
-        if (result.restartRequired && running) {
+        // 이번에 만든 것뿐 아니라 이미 기다리던 다시 시작도 함께 반영한다
+        const needed =
+          result.restartRequired ||
+          restartPending ||
+          bot?.restartPending === true;
+        if (needed && running) {
           setBot(await client.call('bot.restart', { projectId }));
           notify({ tone: 'good', title: APPLY.restarted });
-        } else if (result.restartRequired) {
+        } else if (needed) {
           notify({ tone: 'neutral', title: APPLY.notRunning });
         }
         setRestartPending(false);
@@ -167,7 +190,11 @@ export function FeatureList({ preview }: { preview: PreviewInput }) {
             >
               <span>{LIST.generate}</span>
             </Button>
-            <Button variant="accent" onClick={() => setCreating('keyword')}>
+            <Button
+              variant="accent"
+              disabled={loaded.state !== 'ok'}
+              onClick={() => setCreating('keyword')}
+            >
               <span>{LIST.create}</span>
             </Button>
           </>
@@ -306,8 +333,7 @@ export function FeatureList({ preview }: { preview: PreviewInput }) {
           onClose={() => setEditing(null)}
           onSaved={(outcome) => {
             if (outcome.restartRequired) setRestartPending(true);
-            if (editing.kind === 'new')
-              setEditing({ kind: 'existing', featureId: editing.feature.id });
+            // 새 기능도 같은 편집 창에서 이어 고친다 (다시 불러오면 저장 중에 고친 것이 사라진다)
             reload();
           }}
         />

@@ -85,6 +85,8 @@ async function prepare() {
     await until(() => document.querySelector('table'));
   } else {
     await until(() => document.querySelector('[role="log"]'));
+    // 화면이 구독을 마친 뒤에 보낸다
+    await until(() => rpc.listeners('bot.log') === 1);
     const at = (h: number, m: number, s: number) =>
       new Date(2026, 11, 7, h, m, s).getTime();
     rpc.emit('bot.log', {
