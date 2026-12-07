@@ -304,7 +304,7 @@ export function Gallery({
                 />
               </SettingRow>
               <SettingRow
-                title="봇 관리자만"
+                title="봇 관리자만 (시험)"
                 description="관리자만 쓸 수 있게 합니다."
                 more="봇 관리자는 설정의 프로젝트 구획에서 정합니다."
               >
