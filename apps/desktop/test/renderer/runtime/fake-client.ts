@@ -225,6 +225,10 @@ export function happyHandlers(over: Handlers = {}): Handlers {
       projects: [{ id: 'p1', name: '막내봇', dir: '/home/me/bot' }],
     }),
     'bot.status': () => ({ state: 'running', restartPending: false, pid: 42 }),
+    'bot.runner': () => ({
+      selected: 'bundled',
+      system: { path: '/usr/local/bin/node', version: 'v24.1.0', usable: true },
+    }),
     'app.editors': () => ({
       editors: [
         { id: 'vscode', name: 'Visual Studio Code' },

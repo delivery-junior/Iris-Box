@@ -13,7 +13,6 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { startFakeIris } from '@iris-box/testkit';
 import {
   BOT_MESSAGES,
-  BOT_RUNNER_NOT_YET,
   BotAreaModule,
   systemNode,
   type BotAreaOptions,
@@ -107,21 +106,6 @@ async function waitFor(area: AreaClient, state: BotStatus['state']) {
 }
 
 describe('bot 영역 (node 로 만든 가짜 봇)', () => {
-  it('봇 실행기: 지금은 앱에 든 Node 만 — system 을 고르면 config 오류', async () => {
-    const area = await start(project({ installed: true }));
-    expect(await area.ok('bot.runner', {})).toEqual({ selected: 'bundled' });
-    expect(await area.ok('bot.setRunner', { runner: 'bundled' })).toEqual({
-      selected: 'bundled',
-    });
-    expect(
-      await area.call('bot.setRunner', { runner: 'system' })
-    ).toMatchObject({
-      t: 'res',
-      ok: false,
-      error: { code: 'config', message: BOT_RUNNER_NOT_YET },
-    });
-  });
-
   it('설치 → 빌드 → 실행 → running, 로그의 토큰은 가려지고, 정지는 shutdown 메시지로 깔끔하게', async () => {
     const dir = project();
     const area = await start(dir);

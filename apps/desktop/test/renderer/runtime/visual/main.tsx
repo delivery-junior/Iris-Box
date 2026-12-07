@@ -121,6 +121,10 @@ const COMMON: Partial<Record<MethodName, unknown>> = {
     // 허용 주소 목록은 이미 확인한 것으로 (처음 연 프로젝트의 확인 카드는 단위 테스트가 본다)
     allowedHostsAcknowledged: true,
   },
+  'bot.runner': {
+    selected: 'bundled',
+    system: { path: '/usr/local/bin/node', version: 'v24.1.0', usable: true },
+  },
   'app.editors': {
     editors: [
       { id: 'vscode', name: 'Visual Studio Code' },
