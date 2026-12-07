@@ -21,6 +21,7 @@ import {
   renameSync,
   rmdirSync,
 } from 'node:fs';
+import { hostname } from 'node:os';
 import { dirname, join } from 'node:path';
 
 /** 설정 폴더 이름 (<appData> 아래) */
@@ -42,12 +43,15 @@ export interface UserDataFs {
   rmdir(path: string): void;
   append(path: string, text: string): void;
   isAlive(pid: number): boolean;
+  /** 이 컴퓨터의 호스트 이름 (Chromium 이 SingletonLock 에 적는 것과 같은 gethostname) */
+  hostname(): string;
 }
 
 /** 그 pid 의 프로세스가 살아 있는지. 권한이 없어 신호를 못 보내도(EPERM) 살아 있는 것이다 */
 export function processAlive(
   pid: number,
-  kill: (pid: number, signal: 0) => void = process.kill
+  kill: (pid: number, signal: 0) => void = (target, signal) =>
+    process.kill(target, signal)
 ): boolean {
   try {
     kill(pid, 0);
@@ -76,6 +80,7 @@ export const nodeUserDataFs: UserDataFs = {
     appendFileSync(path, text, { mode: 0o600 });
   },
   isAlive: (pid) => processAlive(pid),
+  hostname,
 };
 
 export interface UserDataChoice {
@@ -91,8 +96,13 @@ function busyReason(old: string, fs: UserDataFs): string | undefined {
   // Windows 에는 이 링크가 없고, 떠 있는 앱이 폴더 안 파일을 열고 있어 이름 바꾸기가 실패한다.
   const lock = fs.readlink(join(old, 'SingletonLock'));
   if (lock !== undefined) {
-    const pid = /-(\d+)$/.exec(lock)?.[1];
-    if (pid === undefined || fs.isAlive(Number(pid))) {
+    // 다른 컴퓨터가 적은 잠금(공유 홈 폴더)은 그 pid 를 여기서 확인할 수 없으므로 쓰고 있다고 본다
+    const [, host, pid] = /^(.*)-(\d+)$/.exec(lock) ?? [];
+    if (
+      pid === undefined ||
+      host !== fs.hostname() ||
+      fs.isAlive(Number(pid))
+    ) {
       return '다른 Iris-Box 가 그 폴더로 떠 있어서';
     }
   }
@@ -139,6 +149,8 @@ export function chooseUserData(
   try {
     fs.rename(old, next);
   } catch (error) {
+    // 동시에 뜬 다른 실행이 방금 옮겼다 — 옮겨진 새 폴더를 쓴다 (그쪽과 앱 하나만 잠금으로 겨루게)
+    if (!fs.exists(old) && fs.exists(next)) return { dir: next };
     const code = (error as NodeJS.ErrnoException).code ?? 'unknown';
     return {
       dir: old,

@@ -7,7 +7,7 @@ import {
   rmSync,
   writeFileSync,
 } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { hostname, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import {
@@ -42,6 +42,7 @@ const dead = 'dead';
 const withAlive = (...alive: number[]): UserDataFs => ({
   ...nodeUserDataFs,
   isAlive: (pid) => alive.includes(pid),
+  hostname: () => 'host',
 });
 
 describe('설정 폴더 고르기·옮기기 (main/user-data.ts)', () => {
@@ -76,6 +77,12 @@ describe('설정 폴더 고르기·옮기기 (main/user-data.ts)', () => {
   it.each([
     ['떠 있는 rc.2 의 앱 하나만 잠금', 'host-4242', [4242], '다른 Iris-Box'],
     ['pid 를 읽을 수 없는 잠금', 'weird', [], '다른 Iris-Box'],
+    [
+      '다른 컴퓨터가 적은 잠금 (공유 홈 폴더)',
+      'elsewhere-4242',
+      [],
+      '다른 Iris-Box',
+    ],
   ])('%s → 옮기지 않고 이번에는 옛 폴더를 쓴다', (_, link, alive, reason) => {
     const { dir, old, next } = appData();
     legacy(old);
@@ -133,6 +140,22 @@ describe('설정 폴더 고르기·옮기기 (main/user-data.ts)', () => {
       expect(existsSync(next)).toBe(false);
     }
   );
+
+  it('동시에 뜬 다른 실행이 먼저 옮겼으면(이름 바꾸기가 ENOENT) 옮겨진 새 폴더를 쓴다', () => {
+    const { dir, old, next } = appData();
+    legacy(old);
+    const fs: UserDataFs = {
+      ...withAlive(),
+      rename: (from, to) => {
+        nodeUserDataFs.rename(from, to);
+        throw Object.assign(new Error('gone'), { code: 'ENOENT' });
+      },
+    };
+    expect(chooseUserData(dir, fs)).toEqual({ dir: next });
+    expect(readFileSync(join(next, '.env'), 'utf8')).toBe(
+      'IRIS_BOX_DRIVER=vm\n'
+    );
+  });
 
   it('둘 다 있으면 새 폴더를 쓰고 옛 폴더는 건드리지 않는다', () => {
     const { dir, old, next } = appData();
@@ -195,6 +218,7 @@ describe('settleUserData', () => {
 describe('processAlive', () => {
   it('신호를 보낼 수 있거나 권한만 없으면(EPERM) 살아 있다', () => {
     expect(nodeUserDataFs.isAlive(process.pid)).toBe(true);
+    expect(nodeUserDataFs.hostname()).toBe(hostname());
     const fail = (code: string) => () => {
       throw Object.assign(new Error(code), { code });
     };
