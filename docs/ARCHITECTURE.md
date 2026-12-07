@@ -240,6 +240,10 @@ Electron main ── 창·메뉴·트레이, 파일 고르기 창, safeStorage(�
   - **npm**: 설치 파일의 `resources/npm` 에 npm 을 넣고(`apps/desktop/package.json` 에 판을 고정, lockfile 의 무결성 값으로 받은
     그대로 — 고지문은 그 안의 `LICENSE` 와 각 의존성의 것, 설정 > 오픈 소스 라이선스 목록에도 나온다) `npm-cli.js` 를 앱에 든
     Electron 으로 직접 실행한다. 포장 전 실행(`npm start`)에서는 그 npm(`npm_execpath`)을 쓴다.
+    이 npm 은 tar 7.5.22 를 묶어 두고(npm 12.2.3 도 tar 7), Dependabot 의 tar alert(#3–#23, #29)가 그대로 열려 있다.
+    tar 8 로 바꿔 넣으면 npm 이 깨져서 받아들이고 적어 둔 위험이다 — 근거와 줄이는 것(pacote 가 링크 항목을 버림, 무결성 확인,
+    설치 스크립트가 이미 사용자 권한으로 돎, 이 컴퓨터의 npm 도 같음)은 [SECURITY.md](SECURITY.md#앱에-든-npm-의-tar-받아들인-위험).
+    npm 이 tar 8 을 쓰는 판을 내면([npm/cli#10404](https://github.com/npm/cli/issues/10404)) 바로 그 판으로 올린다.
   - **스크립트가 찾는 `node`**: `npm run build` 가 부르는 `node_modules/.bin/tsc`(`#!/usr/bin/env node`, Windows 는 `tsc.cmd`)나
     의존성의 설치 스크립트는 PATH 에서 `node` 를 찾는다. 그래서 설정 폴더의 `node-shim/<실행 파일 경로의 해시>/` 에 Electron 을
     `ELECTRON_RUN_AS_NODE=1` 로 실행하는 작은 대리 스크립트(POSIX `node`, Windows `node.cmd`, 권한 0700, 실행 파일 경로만

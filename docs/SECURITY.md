@@ -52,6 +52,32 @@ adb 는 안드로이드 root 셸로 가는 가장 쉬운 길입니다. redroid �
   적용되지만, adbd 가 부팅부터 첫 화면 보기를 닫을 때까지 켜져 있습니다. `iris-box build` 를 다시 하세요.
 - adbd 는 mDNS 로 `_adb._tcp` 를 알립니다(컨테이너 네트워크 안). 듣지 않는 동안에는 의미가 없습니다.
 
+## 앱에 든 npm 의 tar (받아들인 위험)
+
+봇 의존성을 설치하려고 앱에 넣은 npm 11.21.3([ARCHITECTURE.md 4장](ARCHITECTURE.md#4-프로세스-구성))은 자기 안에 tar 7.5.22 를 묶어 둡니다.
+pacote, node-gyp, libnpmdiff 가 이것을 쓰고, 사용자의 컴퓨터에서 npm 저장소의 패키지 묶음(tarball)을 풉니다.
+Dependabot alert #3–#23, #29(tar, 대부분 high)가 여기에 해당하고, **열어 둔 채로 둡니다**(해제하지 않습니다).
+
+- **고칠 수 있는 판이 없습니다**: 대부분은 tar 8.0.0 에서만 고쳐졌습니다(#29 만 7.5.24). npm 12.2.3(latest)도 `tar@^7.5.22` 를
+  쓰고 7.5.22 를 묶어 둡니다(2026-12-07 확인). npm 의 묶은 의존성(bundleDependencies)은 `package.json` 의 overrides 가 닿지 않습니다.
+- **tar 8 을 바꿔 넣으면 npm 이 깨집니다**: tar 8 은 API 가 다릅니다(Node 스트림·콜백이 없고 `create` 가 웹 ReadableStream 을
+  돌려줍니다). npm 11.21.3 의 `node_modules/tar` 를 8.1.4 로 바꾸면 `npm pack` 은 `tar.c(...).on is not a function` 으로 실패하고
+  `npm install semver@7.6.3` 은 exit 1 에 빈 폴더를 남깁니다(같은 결과가 [npm/cli#10404](https://github.com/npm/cli/issues/10404)
+  에도 있습니다). 그래서 바꿔 넣지 않습니다. 같은 7 판 안의 7.5.24 로 바꾸는 것도 하지 않습니다(#29 하나만 닫히고 잠금 파일
+  밖의 교체입니다).
+- **위험을 줄이는 것**
+  - 패키지를 풀 때 pacote 는 링크 항목(`SymbolicLink`, `Link`)을 모두 버립니다(`pacote/lib/fetcher.js` 의 `filter`).
+    심볼릭 링크로 푸는 폴더 밖에 쓰는 종류(#5–#11, #14 등)는 패키지 설치에서 이 길로 닿지 않습니다.
+    남는 것은 메모리·CPU 고갈, 멈춤, PAX 머리글 해석 차이 같은 종류입니다.
+  - 받는 묶음은 잠금 파일과 npm 저장소의 무결성 값(integrity)으로 확인합니다. 묶음을 바꿔치려면 그 패키지를 내는 쪽이어야 합니다.
+  - 봇 설치는 의존성의 설치 스크립트(lifecycle scripts)를 실행합니다. 악성 패키지는 tar 와 상관없이 이미 사용자 권한으로
+    코드를 실행할 수 있으므로, tar 의 결함이 더하는 위험은 작습니다. 봇 코드와 의존성은 사용자의 것입니다.
+  - 이 컴퓨터의 npm(설정 > 봇 실행 > 이 컴퓨터의 Node.js)도 npm 11·12 라면 같은 tar 7.5.22 를 들고 있습니다. 앱에 든 npm 만의 문제가
+    아닙니다.
+- **다시 볼 때**: npm 이 tar 8 을 쓰는 판을 내면([npm/cli#10404](https://github.com/npm/cli/issues/10404),
+  [npm/pacote#549](https://github.com/npm/pacote/pull/549), [nodejs/node-gyp#3396](https://github.com/nodejs/node-gyp/pull/3396))
+  바로 `apps/desktop/package.json` 의 `npm` 판을 올리고 "Bot without system Node" 확인을 통과시킨 뒤 이 절을 고칩니다.
+
 ## 그 밖의 경계
 
 - **Iris-EX 포트**: 기본은 `127.0.0.1` 에만 엽니다. 토큰이 필요합니다. `IRIS_BOX_BIND` 를 바깥 주소로 바꾸면 `doctor`·`up` 이 경고합니다.
