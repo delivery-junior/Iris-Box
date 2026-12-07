@@ -60,6 +60,12 @@ export class IrisController {
     return this.iris.members(params.profileId, params.roomId);
   }
 
+  /** Iris-EX 데몬 로그 — 처리기는 다음 PR 에서 채운다 (계약의 이름마다 처리기가 하나여야 백엔드가 뜬다) */
+  @MessagePattern('iris.daemonLogs')
+  daemonLogs(): Promise<MethodOutput<'iris.daemonLogs'>> {
+    return Promise.reject(notImplemented('iris.daemonLogs'));
+  }
+
   @MessagePattern('iris.recentMessages')
   recentMessages(
     params: MethodInput<'iris.recentMessages'>

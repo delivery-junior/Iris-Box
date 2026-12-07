@@ -104,6 +104,7 @@ test('버전 판단: get_status 에 features, 0.1 은 없음·0.3 은 전부. /e
     'allRooms',
     'memberRoles',
     'memberEvents',
+    'daemonLogs',
   ]);
   // get_status 가 읽은 것을 기억한다
   await now.call('list_all_rooms');

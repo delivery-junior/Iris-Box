@@ -662,7 +662,7 @@ describe('iris.rooms · iris.members', () => {
   });
 });
 
-describe('iris.allRooms · iris.setMemberEvents — 자리 표시', () => {
+describe('iris.allRooms · iris.setMemberEvents · iris.daemonLogs — 자리 표시', () => {
   it('처리기는 있지만 아직 not-implemented 이고 Iris-EX를 부르지 않는다', async () => {
     const { h, server } = await connected();
     const before = server.requests.length;
@@ -673,6 +673,9 @@ describe('iris.allRooms · iris.setMemberEvents — 자리 표시', () => {
       errorOf(
         await h.call('iris.setMemberEvents', { profileId: 'p1', enable: true })
       ).code
+    ).toBe('not-implemented');
+    expect(
+      errorOf(await h.call('iris.daemonLogs', { profileId: 'p1' })).code
     ).toBe('not-implemented');
     expect(server.requests.length).toBe(before);
   });

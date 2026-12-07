@@ -8,7 +8,7 @@ const Id = Type.String({ pattern: '^-?[0-9]{1,20}$' });
 
 /**
  * 연결한 Iris-EX 의 버전으로 판단한 기능 (core 의 IRIS_EX_FEATURES 와 같은 목록).
- * replyStatus·sendHealth 는 0.2.0, allRooms·memberRoles·memberEvents 는 0.3.0 부터. upstream Iris 는 없음.
+ * replyStatus·sendHealth·daemonLogs 는 0.2.0, allRooms·memberRoles·memberEvents 는 0.3.0 부터. upstream Iris 는 없음.
  */
 export const IRIS_EX_FEATURE_NAMES = [
   'replyStatus',
@@ -16,6 +16,7 @@ export const IRIS_EX_FEATURE_NAMES = [
   'allRooms',
   'memberRoles',
   'memberEvents',
+  'daemonLogs',
 ] as const;
 
 /** 오픈채팅 역할: 방장 · 부방장 · 일반 · 오픈채팅 봇 · 그 밖 */
@@ -68,6 +69,16 @@ export const MemberSummary = Type.Object({
   nickname: Type.String(),
   /** roles 를 요청했고 오픈채팅일 때만 */
   role: Type.Optional(Type.Enum(MEMBER_ROLES)),
+});
+
+/** Iris-EX 데몬 로그 한 줄 */
+export const DaemonLogLine = Type.Object({
+  seq: Type.Integer({ minimum: 0 }),
+  atMs: Type.Integer({ minimum: 0 }),
+  /** INFO(표준 출력) · ERROR(표준 오류) · 그 밖의 값은 그대로 */
+  level: Type.String({ maxLength: 20 }),
+  /** 2,000자까지 (더 긴 줄은 백엔드가 자른다) */
+  message: Type.String({ maxLength: 2000 }),
 });
 
 export const MessageSummary = Type.Object({
@@ -141,7 +152,8 @@ export const irisMethods = {
         roomId: Id,
         /**
          * 오픈채팅 역할을 함께 (memberRoles 기능, Iris-EX 0.3.0 이상). 기능이 없는데 true 면 'input' 오류 —
-         * 역할 없는 답을 역할을 물은 답으로 착각하지 않게. 처리기가 들어오기 전까지는 true 면 'not-implemented'.
+         * 역할 없는 답을 역할을 물은 답으로 착각하지 않게. 오픈채팅이 아니거나 역할을 읽지 못한 멤버는 role 이 없다.
+         * 처리기가 들어오기 전까지는 true 면 'not-implemented'.
          */
         roles: Type.Optional(Type.Boolean()),
       },
@@ -160,6 +172,30 @@ export const irisMethods = {
       { additionalProperties: false }
     ),
     Type.Object({ enabled: Type.Boolean(), saved: Type.Boolean() })
+  ),
+  /**
+   * Iris-EX 데몬 로그 (GET /ex/logs, 0.2.0 이상). 오래된 것부터, since 보다 뒤의 줄만. 비밀 값·메시지 본문은 데몬이 가린 그대로다.
+   * daemonLogs 기능이 없으면 'input' 오류.
+   */
+  'iris.daemonLogs': method(
+    Type.Object(
+      {
+        profileId: Type.String(),
+        /** 앞 응답의 next. 처음에는 뺀다 */
+        since: Type.Optional(Type.Integer({ minimum: 0 })),
+        limit: Type.Optional(Type.Integer({ minimum: 1, maximum: 500 })),
+      },
+      { additionalProperties: false }
+    ),
+    Type.Object({
+      entries: Type.Array(DaemonLogLine),
+      /** 다음 요청의 since */
+      next: Type.Integer({ minimum: 0 }),
+      /** limit 때문에 남은 줄이 있다 */
+      more: Type.Boolean(),
+      /** since 이후의 줄 일부가 이미 밀려나 볼 수 없다 */
+      gap: Type.Boolean(),
+    })
   ),
   'iris.recentMessages': method(
     Type.Object(

@@ -34,6 +34,7 @@ export const IRIS_EX_FEATURES = [
   'allRooms', // 0.3.0: GET /rooms?all=true — 조용한 방까지 전체 방 목록(페이지), type·member_count
   'memberRoles', // 0.3.0: GET /room/{id}/members?roles=true — 오픈채팅 역할
   'memberEvents', // 0.3.0: POST /config/memberevents, /ws 의 member_profile_changed — 닉네임 변경 이벤트
+  'daemonLogs', // 0.2.0: GET /ex/logs — 데몬 로그 (비밀 값·본문은 데몬이 가림)
 ] as const;
 export type IrisExFeature = (typeof IRIS_EX_FEATURES)[number];
 
@@ -44,6 +45,7 @@ export const IRIS_EX_FEATURE_SINCE: Readonly<Record<IrisExFeature, string>> = {
   allRooms: '0.3.0',
   memberRoles: '0.3.0',
   memberEvents: '0.3.0',
+  daemonLogs: '0.2.0',
 };
 
 export interface IrisConnection {
@@ -232,6 +234,33 @@ export interface IrisDaemonLog {
   message: string;
 }
 
+/** GET /ex/logs 의 한 줄 (Iris-EX 0.2.0 이상). 비밀 값·메시지 본문은 데몬이 가린 그대로다 */
+export interface IrisExLogEntry {
+  seq: number;
+  timeMs: number;
+  /** INFO(stdout) · ERROR(stderr) · 그 밖의 값은 그대로 */
+  level: string;
+  message: string;
+}
+
+/** GET /ex/logs?since=&limit= 의 응답 */
+export interface IrisExLogsPage {
+  entries: IrisExLogEntry[];
+  /** 다음 요청의 since */
+  next: number;
+  /** limit 때문에 남은 줄이 있다 */
+  more: boolean;
+  /** since 이후의 줄 일부가 이미 버퍼에서 밀려났다 */
+  gap: boolean;
+}
+
+export interface IrisExLogsQuery {
+  /** 이 seq 보다 뒤의 줄만. 없으면 버퍼의 처음부터 */
+  since?: number;
+  /** 1~500 (Iris-EX 기본 200) */
+  limit?: number;
+}
+
 export interface IrisProcessStatus {
   serverRunning: boolean;
   dbObserving: boolean;
@@ -315,6 +344,11 @@ export interface IrisExClient {
     enable: boolean,
     signal?: AbortSignal
   ): Promise<{ saved: boolean }>;
+  /** 데몬 로그 (GET /ex/logs, Iris-EX 0.2.0 이상) */
+  exLogs?(
+    query?: IrisExLogsQuery,
+    signal?: AbortSignal
+  ): Promise<IrisExLogsPage>;
   /** /ws 의 닉네임 변경 프레임만 듣는다 (채팅 프레임은 subscribe 로) */
   subscribeMemberEvents?(
     onEvent: (event: IrisMemberProfileChanged) => void,
