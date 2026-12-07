@@ -67,6 +67,9 @@ export interface TestSendRequest {
 }
 
 export const DEFAULT_CONFIRM_MS = 5000;
+/** 이 앱이 띄운 인스턴스의 접속 정보 (runtime.up 이 켠 뒤 등록한다) */
+export const LOCAL_PROFILE_ID = 'local';
+export const LOCAL_PROFILE_NAME = '이 컴퓨터';
 export const ROOMS_LIMIT = 100;
 export const DEFAULT_MESSAGES_LIMIT = 30;
 export const MAX_TEST_ROOMS = 5;
@@ -284,6 +287,47 @@ export class IrisService {
       origin: url.host,
     });
     return { saved: true, connection: await this.summarize(profile) };
+  }
+
+  /**
+   * 이 앱이 띄운 인스턴스를 'local' 접속 정보로 둔다 (runtime 영역이 켠 뒤 부른다). 토큰은 SecretStore 로만 간다.
+   * 바뀐 것이 없으면 아무것도 쓰지 않는다. 사용자가 바꾼 이름은 그대로 둔다.
+   */
+  registerLocal(url: string, token: string): Promise<void> {
+    return this.mutate(() => this.putLocal(url, token));
+  }
+
+  private async putLocal(url: string, token: string): Promise<void> {
+    const href = urlText(normalizeUrl(url));
+    const all = this.profiles();
+    const existing = all.find((p) => p.id === LOCAL_PROFILE_ID);
+    const profile: ConnectionProfile = {
+      id: LOCAL_PROFILE_ID,
+      name: existing?.name ?? LOCAL_PROFILE_NAME,
+      kind: 'local',
+      url: href,
+      tokenSecret: tokenSecretOf(LOCAL_PROFILE_ID),
+    };
+    if (JSON.stringify(existing) !== JSON.stringify(profile)) {
+      if (!existing && all.length >= MAX_PROFILES) {
+        throw new IrisBoxError('input', IRIS_MESSAGES.tooMany);
+      }
+      // saveConnection 과 같은 순서: 프로필 먼저, 토큰은 그 뒤
+      this.store.write({
+        profiles: existing
+          ? all.map((p) => (p.id === LOCAL_PROFILE_ID ? profile : p))
+          : [...all, profile],
+      });
+      this.botIds.delete(LOCAL_PROFILE_ID);
+    }
+    if ((await this.secrets.get(profile.tokenSecret)) !== token) {
+      await this.secrets.set(profile.tokenSecret, token);
+      this.botIds.delete(LOCAL_PROFILE_ID);
+    }
+    this.log.info('이 컴퓨터의 Iris-EX 를 접속 정보로 두었습니다', {
+      profileId: LOCAL_PROFILE_ID,
+      origin: new URL(href).host,
+    });
   }
 
   private newId(): string {
