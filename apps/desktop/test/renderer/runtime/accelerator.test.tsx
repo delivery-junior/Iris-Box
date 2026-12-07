@@ -80,6 +80,9 @@ describe('가속 칸 — Windows', () => {
     const notice = await screen.findByTestId('accel-reboot');
     expect(notice.textContent).toContain(ACCEL.rebootTitle);
     expect(notice.textContent).toContain('시작 → 전원 → 다시 시작');
+    // 켜기 전의 "쓸 수 없음" 과 "꺼져 있습니다" 까닭은 더 보이지 않는다
+    expect(tag()).toBe('다시 시작 필요');
+    expect(screen.queryByText(OFF.detail)).toBeNull();
     expect(screen.queryByRole('button', { name: ACCEL.enable })).toBeNull();
     expect(screen.queryByTestId('accel-manual')).toBeNull();
     expect(client.count('runtime.enableAccelerator')).toBe(1);
@@ -245,6 +248,20 @@ describe('가속 칸 — macOS · Linux · 설정', () => {
     cleanup();
     render(<AcceleratorPanel client={undefined} />);
     expect(screen.queryByTestId('accelerator')).toBeNull();
+  });
+
+  it('처음 설정에서 다시 시작 없이 켜지면 드라이버 점검도 다시 한다', async () => {
+    const client = fakeClient({
+      'runtime.probe': () => PROBE,
+      'runtime.accelerator': () => OFF,
+      'runtime.enableAccelerator': () => ({ rebootRequired: false }),
+    });
+    render(
+      <CheckStep client={client} onUsable={() => {}} onRemote={() => {}} />
+    );
+    fireEvent.click(await screen.findByRole('button', { name: ACCEL.enable }));
+    await screen.findByText(ACCEL.already);
+    await waitFor(() => expect(client.count('runtime.probe')).toBe(2));
   });
 
   it('처음 설정의 점검 단계에 가속 칸이 있다', async () => {

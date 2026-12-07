@@ -83,10 +83,13 @@ export function ManualSteps({
 export function AcceleratorPanel({
   client,
   copy,
+  onChanged,
 }: {
   client: RpcClient | undefined;
   /** 클립보드 (테스트용) */
   copy?: (text: string) => Promise<boolean>;
+  /** 다시 시작 없이 바로 쓸 수 있게 됐을 때 — 처음 설정의 점검(드라이버 고르기)도 다시 하게 */
+  onChanged?: () => void;
 }) {
   const status = useCall(client, 'runtime.accelerator', {});
   const enable = useAction();
@@ -102,7 +105,11 @@ export function AcceleratorPanel({
   if (status.load.state === 'error')
     return <LoadError load={status.load} onRetry={status.reload} />;
 
-  const s = status.load.data;
+  // 방금 켜서 다시 시작을 기다리면, 켜기 전의 "꺼짐" 표시와 까닭 대신 다시 시작 필요만 보인다
+  const s: Status =
+    enabled === 'reboot'
+      ? { ...status.load.data, reason: 'reboot' }
+      : status.load.data;
   const rebootPending = enabled === 'reboot' || s.reason === 'reboot';
   const failed = enable.error !== null;
   const turnOn = async () => {
@@ -117,6 +124,7 @@ export function AcceleratorPanel({
     else {
       setEnabled('already');
       status.reload();
+      onChanged?.();
     }
   };
   // 앱이 켤 수 없는 일(예: Linux 의 kvm 그룹)은 처음부터, 앱이 켤 수 있는 일은 단추가 실패한 뒤에 손으로 하는 방법을 보인다
@@ -131,7 +139,7 @@ export function AcceleratorPanel({
           <StateTag value={ACCEL.tag(s)} data-testid="accel-state" />
           <span className="dj-note">{s.label}</span>
         </p>
-        <p className="dj-note">{s.detail}</p>
+        {enabled === 'reboot' ? null : <p className="dj-note">{s.detail}</p>}
         {s.slow ? <p className="dj-note">{ACCEL.slow}</p> : null}
         {s.resign ? <p className="dj-note">{ACCEL.resign}</p> : null}
         {rebootPending ? (
