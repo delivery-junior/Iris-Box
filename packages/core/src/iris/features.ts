@@ -13,13 +13,32 @@ export const IRIS_EX_NAME = 'Iris-EX';
 
 type Version = readonly [number, number, number];
 
-/** "0.3.0" · "v0.3.0-rc.1" → [0,3,0]. 읽지 못하면 null */
+/** 버전 문자열은 이보다 길면 읽지 않는다 (Iris-EX 가 주는 값은 수십 자를 넘지 않는다) */
+const MAX_VERSION_LENGTH = 64;
+const NUMBER_PART = /^\d{1,6}$/;
+const SUFFIX_PART = /^[0-9A-Za-z.+-]{0,57}$/;
+
+/**
+ * "0.3.0" · "v0.3.0-rc.1" → [0,3,0]. 읽지 못하면 null.
+ * 정규식 하나로 통째로 읽지 않고 길이를 먼저 자른 다음 나눠 읽는다 — 어떤 입력에도 일이 길이에 비례해 끝난다.
+ */
 export function parseIrisExVersion(version: string): Version | null {
-  const m = /^v?(\d{1,6})\.(\d{1,6})\.(\d{1,6})(?:[-+][0-9A-Za-z.+-]*)?$/.exec(
-    version.trim()
+  if (version.length > MAX_VERSION_LENGTH) return null;
+  let rest = version.trim();
+  if (rest.startsWith('v')) rest = rest.slice(1);
+  const dash = rest.indexOf('-');
+  const plus = rest.indexOf('+');
+  const cut = Math.min(
+    dash === -1 ? rest.length : dash,
+    plus === -1 ? rest.length : plus
   );
-  if (m === null) return null;
-  return [Number(m[1]), Number(m[2]), Number(m[3])];
+  const core = rest.slice(0, cut);
+  const suffix = rest.slice(cut + 1);
+  if (cut < rest.length && !SUFFIX_PART.test(suffix)) return null;
+  const parts = core.split('.');
+  if (parts.length !== 3 || !parts.every((part) => NUMBER_PART.test(part)))
+    return null;
+  return [Number(parts[0]), Number(parts[1]), Number(parts[2])];
 }
 
 /** version 이 since 이상인가. 둘 중 하나라도 읽지 못하면 false */

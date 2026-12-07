@@ -19,6 +19,24 @@ test('버전 읽기: 주.부.수만 보고, 앞의 v 와 뒤에 붙은 것은 �
   }
 });
 
+test('버전 읽기: 아주 긴·잘못된 입력도 곧바로 null (정규식 되돌아가기로 오래 걸리지 않는다)', () => {
+  const crafted = [
+    '0.3.0-' + 'a.'.repeat(50_000) + '!',
+    '0.3.0+' + '-'.repeat(100_000) + ' ',
+    '1'.repeat(100_000) + '.0.0',
+    '0.'.repeat(50_000) + '0',
+    'v'.repeat(100_000),
+  ];
+  const started = performance.now();
+  for (const bad of crafted) assert.equal(parseIrisExVersion(bad), null);
+  assert.ok(performance.now() - started < 200);
+  // 64자 넘는 값은 모양이 맞아도 읽지 않는다
+  assert.equal(parseIrisExVersion('0.3.0-' + 'a'.repeat(60)), null);
+  assert.deepEqual(parseIrisExVersion('0.3.0-' + 'a'.repeat(50)), [0, 3, 0]);
+  // 숫자 자리는 6자리까지
+  assert.equal(parseIrisExVersion('1234567.0.0'), null);
+});
+
 test('이상인가: 앞자리부터 비교하고, 읽지 못하면 false', () => {
   assert.equal(irisExAtLeast('0.3.0', '0.3.0'), true);
   assert.equal(irisExAtLeast('0.3.1', '0.3.0'), true);

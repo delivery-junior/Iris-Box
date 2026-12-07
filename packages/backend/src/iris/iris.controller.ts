@@ -54,6 +54,9 @@ export class IrisController {
   members(
     params: MethodInput<'iris.members'>
   ): Promise<MethodOutput<'iris.members'>> {
+    // 역할은 처리기가 들어오기 전까지 거절한다 — 조용히 빼고 돌려주면 "역할 없음"과 구별되지 않는다
+    if (params.roles === true)
+      return Promise.reject(notImplemented('iris.members 의 roles'));
     return this.iris.members(params.profileId, params.roomId);
   }
 
