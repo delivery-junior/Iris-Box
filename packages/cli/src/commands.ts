@@ -239,14 +239,32 @@ export function createCommands(deps: CommandDeps = {}): CliCommands {
         processes: deps.processes ?? createProcessHost(),
       });
       if (!(await viewer.available())) fail(NO_SCRCPY);
-      const session = await viewer.open(driver);
-      sys.out('화면을 열었습니다. 창을 닫거나 Ctrl+C 로 끝냅니다.');
-      // Ctrl+C: 바로 끝나지 않고 scrcpy 를 닫은 뒤 adb 까지 닫고 끝난다 (그래야 adbd 가 꺼진다)
+      // Ctrl+C: 바로 끝나지 않고 scrcpy 를 닫은 뒤 adb 까지 닫고 끝난다 (그래야 adbd 가 꺼진다).
+      // 여는 중에 받아도 열린 뒤 바로 닫는다. 닫다 실패하면 기다리지 않고 알린다 (멈춘 채 남지 않게).
+      let session: Awaited<ReturnType<typeof viewer.open>> | undefined;
+      let interrupted = false;
+      let closeFailed!: (error: unknown) => void;
+      const closeError = new Promise<never>((_, reject) => {
+        closeFailed = reject;
+      }).catch((error: unknown) =>
+        fail(
+          `화면 보기를 닫지 못했습니다: ${(error as Error).message} — adb 가 켜진 채 남았을 수 있습니다. 화면을 한 번 더 열었다 닫으면 꺼집니다.`
+        )
+      );
+      // 화면이 먼저 닫힌 뒤의 실패는 기다리는 쪽이 없다
+      closeError.catch(() => undefined);
+      const closeNow = (open: NonNullable<typeof session>) => {
+        open.close().catch(closeFailed);
+      };
       const stop = (deps.interrupts ?? processInterrupts)(() => {
-        void session.close().catch(() => undefined);
+        interrupted = true;
+        if (session) closeNow(session);
       });
       try {
-        await session.closed;
+        session = await viewer.open(driver);
+        if (interrupted) closeNow(session);
+        else sys.out('화면을 열었습니다. 창을 닫거나 Ctrl+C 로 끝냅니다.');
+        await Promise.race([session.closed, closeError]);
       } finally {
         stop();
       }

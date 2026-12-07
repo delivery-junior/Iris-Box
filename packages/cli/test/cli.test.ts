@@ -1095,7 +1095,7 @@ describe('screen', () => {
     }
   });
 
-  it('Ctrl+C 를 받으면 scrcpy 와 adb 를 닫고 끝난다 (닫기 실패도 삼키고 기다린다)', async () => {
+  it('Ctrl+C 를 받으면 scrcpy 와 adb 를 닫고 끝난다. 끝난 뒤의 신호는 아무 일도 하지 않는다', async () => {
     const sys = fakeSys();
     writeConfig(sys);
     const v = fakeViewer();
@@ -1107,13 +1107,68 @@ describe('screen', () => {
         return () => {};
       },
     });
-    await vi.waitFor(() => assert.ok(interrupt));
+    await vi.waitFor(() => assert.ok(v.seen.driver));
     interrupt();
     assert.equal(await running, 0);
     assert.equal(v.close.mock.calls.length, 1);
+    // 이미 끝난 뒤 다시 와서 닫기가 실패해도 처리되지 않은 reject 로 남지 않는다
     v.close.mockRejectedValueOnce(new Error('gone'));
     interrupt();
     await Promise.resolve();
+  });
+
+  it('여는 중에 Ctrl+C 를 받으면 열리자마자 닫는다', async () => {
+    const sys = fakeSys();
+    writeConfig(sys);
+    const v = fakeViewer();
+    let interrupt!: () => void;
+    let opening!: () => void;
+    const gate = new Promise<void>((r) => (opening = r));
+    const viewer = (options: Parameters<typeof v.screenViewer>[0]) => {
+      const inner = v.screenViewer(options);
+      return {
+        ...inner,
+        open: async (driver: RuntimeDriver) => {
+          await gate;
+          return inner.open(driver);
+        },
+      };
+    };
+    const running = main(['screen'], sys, {
+      screenViewer: viewer,
+      interrupts: (handler) => {
+        interrupt = handler;
+        return () => {};
+      },
+    });
+    await vi.waitFor(() => assert.ok(interrupt));
+    interrupt();
+    opening();
+    assert.equal(await running, 0);
+    assert.equal(v.close.mock.calls.length, 1);
+    assert.deepEqual(sys.lines.out, ['화면 보기를 닫았습니다.']);
+  });
+
+  it('닫다 실패하면 기다리지 않고 알린다', async () => {
+    const sys = fakeSys();
+    writeConfig(sys);
+    const v = fakeViewer();
+    v.close.mockRejectedValueOnce(new Error('adb gone'));
+    let interrupt!: () => void;
+    const running = main(['screen'], sys, {
+      screenViewer: v.screenViewer,
+      interrupts: (handler) => {
+        interrupt = handler;
+        return () => {};
+      },
+    });
+    await vi.waitFor(() => assert.ok(v.seen.driver));
+    interrupt();
+    assert.equal(await running, 1);
+    assert.match(
+      lastErr(sys),
+      /화면 보기를 닫지 못했습니다: adb gone — adb 가 켜진 채 남았을 수 있습니다/
+    );
   });
 
   it('기본 부품: 진짜 화면 보기는 PATH 의 scrcpy 를 찾고, 진짜 신호 듣기는 끝나면 그만 듣는다', async () => {
