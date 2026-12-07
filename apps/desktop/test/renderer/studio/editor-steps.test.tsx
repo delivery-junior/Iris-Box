@@ -59,6 +59,9 @@ describe('동작 — 블록 줄', () => {
     });
     const send = block(p, 2);
     segment(send, '보낼 곳', '고른 방');
+    // Iris 방 목록은 따로 늦게 온다 — 그 방이 목록에 나타난 뒤에 고른다
+    // (없는 값을 고르면 select 는 '' 이 되어 roomId 가 빈 채로 저장된다)
+    await send.findByRole('option', { name: `운영진 (${ROOM_ADMIN})` });
     fireEvent.change(send.getByLabelText('방'), {
       target: { value: ROOM_ADMIN },
     });
@@ -106,12 +109,13 @@ describe('동작 — 블록 줄', () => {
         issues: [],
       }),
     });
-    const { d } = await openEditor('인사', rpc);
+    await openEditor('인사', rpc);
+    // 연결이 없어 Iris 방 목록은 끝내 오지 않는다 — 화면이 그 실패를 그린 뒤에 본다
+    expect(
+      await tab('방').findByText(/Iris 에서 방 목록을 불러오지 못했습니다/)
+    ).toBeTruthy();
     const p = tab('동작');
     addStep(p, 'send');
-    await d
-      .findByText(/Iris 에서 방 목록을|방 ID/, { selector: 'p' })
-      .catch(() => null);
     const send = block(within(screen.getByRole('tabpanel')), 2);
     segment(send, '보낼 곳', '고른 방');
     expect((send.getByLabelText('방') as HTMLSelectElement).value).toBe('');

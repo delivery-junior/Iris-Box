@@ -1,7 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { fileURLToPath } from 'node:url';
 import type {
   Backend,
   BackendEnvironment,
+  BackendOptions,
   BackendPort,
 } from '@iris-box/backend';
 import {
@@ -109,6 +111,7 @@ describe('startBackendHost', () => {
     expect(create).toHaveBeenCalledWith(environment, {
       requestSecret: expect.any(Function),
       resolveGrant: expect.any(Function),
+      consumeGrant: expect.any(Function),
     });
     expect(host.posted).toEqual([{ type: 'ready' }]);
 
@@ -189,7 +192,10 @@ describe('startBackendHost', () => {
     host.send({ type: 'secret-answer', id: 1, answer: { value: 'v' } });
     host.send({ type: 'secret-answer', id: 9, answer: {} }); // 모르는 번호는 버린다
     await expect(first).resolves.toEqual({ value: 'v' });
-    await expect(second).rejects.toThrow('암호화할 수 없습니다.');
+    await expect(second).rejects.toMatchObject({
+      code: 'config',
+      message: '암호화할 수 없습니다.',
+    });
   });
 
   it('고른 경로는 main 이 알려 준 표와 종류가 맞을 때만 돌려준다', async () => {
@@ -209,6 +215,10 @@ describe('startBackendHost', () => {
     expect(services.resolveGrant('g-1', 'apk')).toBe('/x/a.apk');
     expect(services.resolveGrant('g-1', 'project-dir')).toBeUndefined();
     expect(services.resolveGrant('g-2', 'apk')).toBeUndefined();
+    // 쓴 표는 잊는다. 모르는 표를 잊으라고 해도 아무 일도 없다
+    services.consumeGrant('g-1');
+    services.consumeGrant('g-2');
+    expect(services.resolveGrant('g-1', 'apk')).toBeUndefined();
   });
 
   it('고른 경로는 main 과 같은 한도까지만 기억하고 오래된 것부터 잊는다', async () => {
@@ -270,13 +280,16 @@ describe('진입 파일 (backend-host/main.ts)', () => {
     delete (process as { parentPort?: unknown }).parentPort;
   });
 
-  it('process.parentPort 에 붙어 진짜 createBackend 로 시작하고, 끝낼 때 process.exit 를 부른다', async () => {
+  it('process.parentPort 에 붙어 진짜 구현을 꽂은 createBackend 로 시작하고, 끝낼 때 process.exit 를 부른다', async () => {
     const host = fakeParent();
     (process as unknown as { parentPort: ParentPortLike }).parentPort =
       host.parent;
     const { backend } = fakeBackend();
     const createBackend = vi.fn(async () => backend);
-    vi.doMock('@iris-box/backend', () => ({ createBackend }));
+    vi.doMock('@iris-box/backend', async (importOriginal) => ({
+      ...(await importOriginal<object>()),
+      createBackend,
+    }));
     const exit = vi
       .spyOn(process, 'exit')
       .mockImplementation((() => {}) as never);
@@ -284,8 +297,21 @@ describe('진입 파일 (backend-host/main.ts)', () => {
     await import('../src/backend-host/main.ts');
     host.send({ type: 'init', environment });
     await settle();
-    expect(createBackend).toHaveBeenCalledWith(environment);
-    expect(createBackend.mock.calls[0]).toHaveLength(1);
+    expect(createBackend).toHaveBeenCalledTimes(1);
+    const [given, options] = createBackend.mock.calls[0] as unknown as [
+      BackendEnvironment,
+      BackendOptions,
+    ];
+    expect(given).toBe(environment);
+    expect(Object.keys(options.areas ?? {}).sort()).toEqual([
+      'iris',
+      'runtime',
+    ]);
+    expect(options.secrets).toBeDefined();
+    expect(options.system?.root).toBe(
+      fileURLToPath(new URL('../../../', import.meta.url))
+    );
+    expect(options.processHost).toBeDefined();
     expect(host.posted).toEqual([{ type: 'ready' }]);
     host.send({ type: 'shutdown' });
     await settle();
