@@ -2,11 +2,19 @@ import { describe, it, vi } from 'vitest';
 // test/cli.test.mjs 를 옮겼다 (단언 그대로).
 // lib/cli.mjs: 모든 명령을 가짜 sys 로 실행한다 (docker·네트워크·진짜 홈 폴더 없음).
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  realpathSync,
+  statSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
 import type { ArtifactSpec } from '@iris-box/core';
-import { HELPER_IMAGE } from '@iris-box/core/driver';
+import { HELPER_IMAGE, tarEntry } from '@iris-box/core/driver';
 import { irisEndpoint as endpoint, resolveHome } from '@iris-box/core/host';
 import { HELP, main } from '../src/main.ts';
 import {
@@ -34,6 +42,8 @@ const SPEC: ArtifactSpec = {
 
 type Cap = (cmd: string, args: readonly string[]) => CaptureResult | null;
 const lastErr = (sys: FakeSystem) => sys.lines.err.at(-1) as string;
+/** 메타데이터가 없는 옛 형식의 백업 (볼륨 내용만 든 tar) */
+const LEGACY_TAR = Buffer.concat([...tarEntry('./', 0), Buffer.alloc(1024)]);
 const shellOf = (args: readonly string[]) => args.at(-1) as string;
 /** 컨테이너가 꺼진 것처럼 답하는 capture */
 const stopped: Cap = (_cmd, args) =>
@@ -838,7 +848,7 @@ it('backup: 끄고 → 볼륨을 tar 로 → 다시 켠다', async () => {
   assert.equal(await main(['backup', out], sys), 0);
   const [stop, tar, start] = dockerArgs(sys, 'run');
   assert.deepEqual(stop!.slice(-3), ['stop', '-t', '30']);
-  // 만든 사람만 읽는 파일(umask 077)로, 실행한 사용자의 것으로(chown) 남긴다. 이름과 소유자는 인자로 넘긴다.
+  // 메타데이터를 쓴 이 사용자의 파일(600)에 볼륨 내용을 덧붙이기만 한다. 이름은 인자로 넘긴다.
   assert.deepEqual(tar, [
     'run',
     '--rm',
@@ -849,11 +859,11 @@ it('backup: 끄고 → 볼륨을 tar 로 → 다시 켠다', async () => {
     HELPER_IMAGE,
     'sh',
     '-c',
-    'umask 077 && tar -cpf "/backup/$1" --numeric-owner -C /data . && chown "$2" "/backup/$1"',
+    'tar -cpf - --numeric-owner -C /data . >> "/backup/$1"',
     'sh',
     'new backup.tar',
-    '1000:1000',
   ]);
+  assert.equal(statSync(out).mode & 0o777, 0o600);
   assert.equal(start!.at(-1), 'start');
   assert.match(sys.lines.out[0]!, /잠시 끕니다/);
   assert.match(sys.lines.out.at(-1)!, /로그인 정보가 그대로/);
@@ -903,6 +913,20 @@ it('backup: 끈 뒤에도 켜져 있으면 묶지 않고 멈춘다', async () =>
   assert.equal(existsSync(join(sys.base, 'b.tar')), false);
 });
 
+it('backup: 백업 파일을 만들 수 없는 자리면 컨테이너를 끄지 않고 멈춘다', async () => {
+  const sys = stoppableSys();
+  writeConfig(sys);
+  assert.equal(
+    await main(['backup', join(sys.base, 'no-such-dir', 'b.tar')], sys),
+    1
+  );
+  assert.match(
+    lastErr(sys),
+    /백업 파일을 만들지 못했습니다 \(ENOENT.*b\.tar'\)\./
+  );
+  assert.deepEqual(dockerArgs(sys, 'run'), []);
+});
+
 it('restore: --yes 없이는 지우지 않는다', async () => {
   const sys = fakeSys();
   writeConfig(sys);
@@ -917,11 +941,11 @@ it('restore: --yes 없이는 지우지 않는다', async () => {
 });
 
 it('restore: 파일 이름을 셸 문자열에 끼워 넣지 않는다', async () => {
-  const sys = fakeSys();
+  const sys = fakeSys({ capture: stopped });
   writeConfig(sys);
   const name = 'a"; rm -rf $(x) #.tar';
   const file = join(sys.base, name);
-  writeFileSync(file, '');
+  writeFileSync(file, LEGACY_TAR);
   for (const argv of [
     ['restore', file, '--yes'],
     ['--yes', 'restore', file],
@@ -942,6 +966,7 @@ it('restore: 파일 이름을 셸 문자열에 끼워 넣지 않는다', async (
       HELPER_IMAGE,
       'sh',
       '-c',
+      // 옛 형식에는 메타데이터 항목이 없으니 /data 의 같은 이름 파일을 지우지 않는다
       'find /data -mindepth 1 -delete && tar -xpf "/backup/$1" --numeric-owner -C /data',
       'sh',
       name,
@@ -953,34 +978,102 @@ it('restore: 파일 이름을 셸 문자열에 끼워 넣지 않는다', async (
 
 it('restore: 컨테이너·볼륨을 만들지 못하면 데이터를 지우기 전에 멈춘다', async () => {
   const sys = fakeSys({
+    capture: stopped,
     run: (cmd, args) => (args.at(-1) === 'create' ? 1 : 0),
   });
   writeConfig(sys);
   const file = join(sys.base, 'b.tar');
-  writeFileSync(file, '');
+  writeFileSync(file, LEGACY_TAR);
   assert.equal(await main(['restore', file, '--yes'], sys), 1);
   assert.match(lastErr(sys), /iris-box build.*데이터는 그대로/);
-  assert.ok(!dockerArgs(sys, 'run').some((a) => a![0] === 'run'));
+  assert.ok(
+    !dockerArgs(sys, 'run').some((a) => String(a!.at(-3)).startsWith('find '))
+  );
 });
 
 it('restore: 데이터는 되돌렸는데 컨테이너를 켜지 못하면 알린다', async () => {
-  const sys = fakeSys({ run: (cmd, args) => (args.at(-1) === '-d' ? 1 : 0) });
+  const sys = fakeSys({
+    capture: stopped,
+    run: (cmd, args) => (args.at(-1) === '-d' ? 1 : 0),
+  });
   writeConfig(sys);
   const file = join(sys.base, 'b.tar');
-  writeFileSync(file, '');
+  writeFileSync(file, LEGACY_TAR);
   assert.equal(await main(['restore', file, '--yes'], sys), 1);
   assert.match(lastErr(sys), /데이터는 되돌렸지만 컨테이너를 켜지 못했습니다/);
   assert.deepEqual(sys.lines.out, []);
 });
 
 it('restore: 실패하면 컨테이너를 켜지 않는다', async () => {
-  const sys = fakeSys({ run: (cmd, args) => (args[0] === 'run' ? 2 : 0) });
+  const sys = fakeSys({
+    capture: stopped,
+    run: (cmd, args) => (String(args.at(-3)).startsWith('find ') ? 2 : 0),
+  });
   writeConfig(sys);
   const file = join(sys.base, 'b.tar');
-  writeFileSync(file, '');
+  writeFileSync(file, LEGACY_TAR);
   assert.equal(await main(['restore', file, '--yes'], sys), 1);
   assert.match(lastErr(sys), /되돌리지 못했습니다/);
   assert.ok(!dockerArgs(sys, 'run').some((a) => a!.at(-1) === '-d'));
+});
+
+it('restore: 옛 형식이 끝까지 읽히지 않거나 컨테이너가 꺼지지 않으면 아무것도 지우지 않는다', async () => {
+  const deleted = (sys: ReturnType<typeof fakeSys>) =>
+    dockerArgs(sys, 'run').some((a) => String(a!.at(-3)).startsWith('find '));
+  // 첫 머리만 tar 이고 뒤가 잘린 파일 (끝 표시가 없음)
+  const cut = fakeSys({ capture: stopped });
+  writeConfig(cut);
+  const file = join(cut.base, 'b.tar');
+  writeFileSync(file, LEGACY_TAR.subarray(0, 512));
+  assert.equal(await main(['restore', file, '--yes'], cut), 1);
+  assert.match(lastErr(cut), /끝 표시 전에 끝납니다/);
+  assert.deepEqual(dockerArgs(cut, 'run'), []);
+  // compose stop 이 실패하거나, 성공했다면서 아직 켜져 있으면
+  for (const [run, capture] of [
+    [
+      (_c: string, args: readonly string[]) => (args.at(-1) === 'stop' ? 1 : 0),
+      stopped,
+    ],
+    [() => 0, undefined],
+  ] as const) {
+    const sys = fakeSys({ run, capture });
+    writeConfig(sys);
+    const f = join(sys.base, 'b.tar');
+    writeFileSync(f, LEGACY_TAR);
+    assert.equal(await main(['restore', f, '--yes'], sys), 1);
+    assert.match(
+      lastErr(sys),
+      /컨테이너를 끄지 못해 되돌리지 않았습니다.*데이터는 그대로/
+    );
+    assert.equal(deleted(sys), false);
+  }
+});
+
+it('restore: 심볼릭 링크는 실제 파일의 폴더를 넘기고, 보통 파일이 아니면 거절한다', async () => {
+  const sys = fakeSys({ capture: stopped });
+  writeConfig(sys);
+  const real = join(sys.base, 'real');
+  mkdirSync(real);
+  writeFileSync(join(real, 'b.tar'), LEGACY_TAR);
+  symlinkSync(join(real, 'b.tar'), join(sys.base, 'link.tar'));
+  assert.equal(
+    await main(['restore', join(sys.base, 'link.tar'), '--yes'], sys),
+    0
+  );
+  const untar = dockerArgs(sys, 'run').find((a) =>
+    String(a!.at(-3)).startsWith('find ')
+  );
+  assert.equal(untar![5], `${realpathSync(real)}:/backup:ro`);
+  assert.equal(untar!.at(-1), 'b.tar');
+  const dir = fakeSys({ capture: stopped });
+  writeConfig(dir);
+  mkdirSync(join(dir.base, 'd.tar'));
+  assert.equal(
+    await main(['restore', join(dir.base, 'd.tar'), '--yes'], dir),
+    1
+  );
+  assert.match(lastErr(dir), /보통 파일이 아닙니다/);
+  assert.deepEqual(dockerArgs(dir, 'run'), []);
 });
 
 it('bot: create-node-iris-app 을 실행하고 접속 주소를 알려 준다', async () => {
@@ -1027,6 +1120,48 @@ it('오류 글에 접속 토큰이 섞여 있으면 가린다 (설정 파일·�
   Object.assign(fromEnv.env, { IRIS_TOKEN: 'env-token-1234' });
   assert.equal(await main(['up'], fromEnv), 1);
   assert.doesNotMatch(lastErr(fromEnv), /env-token-1234/);
+});
+
+it('상태를 바꾸는 명령은 한 번에 하나 — 다른 작업이 잠금을 가지면 아무것도 하지 않고 거절, 끝나면 잠금을 푼다', async () => {
+  const { acquireDriverLock, LOCK_FILE } =
+    await import('@iris-box/core/driver');
+  const { LOCKED_COMMANDS } = await import('../src/main.ts');
+  assert.deepEqual([...LOCKED_COMMANDS].sort(), [
+    'backup',
+    'build',
+    'down',
+    'install-kakao',
+    'iris-restart',
+    'restart',
+    'restore',
+    'up',
+  ]);
+  for (const driver of ['direct', 'vm']) {
+    for (const name of LOCKED_COMMANDS) {
+      const sys = fakeSys();
+      writeConfig(sys);
+      const home = resolveHome(sys.env);
+      const lock = acquireDriverLock(home, 'backup');
+      assert.equal(await main([name, '--driver', driver], sys), 1, name);
+      assert.match(lastErr(sys), /^오류: 다른 작업\(백업, pid \d+, /);
+      assert.deepEqual(
+        sys.calls.filter((c) => c.kind === 'run'),
+        [],
+        name
+      );
+      lock.release();
+    }
+  }
+  // 잠금이 필요 없는 명령은 그대로 돈다
+  const sys = fakeSys({ capture: stopped });
+  writeConfig(sys);
+  const lock = acquireDriverLock(resolveHome(sys.env), 'backup');
+  assert.equal(await main(['status'], sys), 0);
+  lock.release();
+  // 끝난 명령은 잠금을 남기지 않는다 (실패해도)
+  assert.equal(await main(['down'], sys), 0);
+  assert.equal(await main(['restore'], sys), 1);
+  assert.equal(existsSync(join(resolveHome(sys.env), LOCK_FILE)), false);
 });
 
 describe('screen', () => {
