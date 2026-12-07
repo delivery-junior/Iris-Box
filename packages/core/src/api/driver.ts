@@ -80,8 +80,8 @@ export interface RuntimeEndpoints {
 /**
  * adb 를 127.0.0.1 의 포트 하나에만, close 할 때까지 연다 (scrcpy 용).
  * close 하면 그 포트가 닫히고 이어져 있던 연결도 끊긴다. 여러 번 불러도 된다.
- * 안드로이드의 adbd 는 하나라 화면 보기는 한 번에 하나다: lease 가 둘 열려 있으면 adbd 는 나중에 연 lease 의 것이다.
- * 먼저 연 lease 를 닫아도 나중 lease 는 그대로지만, 나중 lease 를 닫으면 adbd 가 꺼져 먼저 연 lease 의 연결도 끊긴다.
+ * 안드로이드의 adbd 는 하나라 화면 보기는 한 번에 하나다: 새 lease 를 열면 먼저 연 lease 는 끊길 수 있다(새 lease 를 닫을 때,
+ * vm 은 열 때 남은 포트 전달을 정리하므로 바로). 먼저 연 lease 를 닫아도 나중 lease 는 끊기지 않는다.
  */
 export interface AdbLease {
   host: '127.0.0.1';
