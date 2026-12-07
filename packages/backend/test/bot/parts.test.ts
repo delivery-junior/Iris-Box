@@ -9,6 +9,7 @@ import {
   traceStepOf,
 } from '../../src/bot/bot-messages.ts';
 import { bundledNode, npmCliBeside, systemNode } from '../../src/bot/index.ts';
+import { harness } from './harness.ts';
 
 describe('실행기', () => {
   it('앱에 든 Electron 을 Node 로: ELECTRON_RUN_AS_NODE=1, npm 은 함께 넣은 npm-cli.js', () => {
@@ -193,5 +194,27 @@ describe('봇이 보낸 값', () => {
       botMessageOf({ type: 'log', level: 'loud', message: 'a' })
     ).toBeNull();
     expect(botMessageOf({ type: 'log', level: 'info' })).toBeNull();
+  });
+});
+
+describe('Iris 호스트 (검증의 irisHosts)', () => {
+  it('접속 주소의 호스트, 모르는 프로필·읽을 수 없는 주소는 undefined', async () => {
+    const h = harness({
+      connections: {
+        connection: async (profile) =>
+          profile === 'local'
+            ? { url: 'https://iris.home.arpa:3000' }
+            : profile === 'bad'
+              ? { url: 'not a url' }
+              : undefined,
+      },
+    });
+    try {
+      expect(await h.manager.irisHosts('local')).toEqual(['iris.home.arpa']);
+      expect(await h.manager.irisHosts('bad')).toBeUndefined();
+      expect(await h.manager.irisHosts('none')).toBeUndefined();
+    } finally {
+      h.cleanup();
+    }
   });
 });

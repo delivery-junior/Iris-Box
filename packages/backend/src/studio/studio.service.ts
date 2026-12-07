@@ -1,0 +1,860 @@
+// studio.* 의 일: 프로젝트 만들기·열기, 원본 JSON 읽기·검증·저장, 코드 만들기(손수정 보호), 되돌리기, 코드로 넘기기,
+// 샌드박스·시험 전송 중계. docs/STUDIO.md 3·4·5장.
+//
+// 약속 (docs/WORK-BREAKDOWN.md WP-09):
+// - Studio 가 쓰는 곳은 studio/ 와 src/studio/generated/ 뿐이다. 예외는 명세가 정한 것만:
+//   프로젝트 만들기(틀 한 번), src/hooks/ 의 새 함수 틀(파일이 없을 때만), 되돌리기 전 내용의 .studio/trash/,
+//   코드로 넘기기의 src/features/<id>.ts.
+// - 손으로 고친 생성 파일은 덮어쓰지 않는다 (studio-core 의 writeManagedFile — 쓰기 직전 다시 판정).
+// - 사람의 파일은 글자로만 읽는다 (해석하지 않는다).
+import { basename } from 'node:path';
+import { IrisBoxError } from '@iris-box/core';
+import type { MethodInput, MethodOutput } from '@iris-box/contract';
+import {
+  EJECTED_DIR,
+  FEATURES_DIR,
+  Feature as FeatureSchema,
+  GENERATOR_VERSION,
+  MANIFEST_FILE,
+  PROJECT_FILE,
+  PROJECT_SCHEMA_ID,
+  PROJECT_SCHEMA_VERSION,
+  ROOMS_FILE,
+  SCHEMA_VERSION,
+  STATE_DIR,
+  USER_FEATURES_DIR,
+  featureFile,
+  generatedFile,
+  isFeatureId,
+  type Feature,
+  type GeneratedFile,
+  type ManagedState,
+  type Manifest,
+  type Project,
+  type ProjectSnapshot,
+  type Rooms,
+  type SandboxInput,
+  type SandboxResult,
+  type ValidationIssue,
+  type WriteDecision,
+} from '@iris-box/studio-core';
+import {
+  CodegenError,
+  INDEX_ID,
+  generateFeature,
+  generateIndex,
+  hookStub,
+  scaffoldProject,
+  sourceHash,
+} from '@iris-box/studio-core/codegen';
+import {
+  inspectBytes,
+  isWritable,
+  stripHeader,
+} from '@iris-box/studio-core/managed';
+import { Value } from 'typebox/value';
+import { featureFileIssue, validator } from '@iris-box/studio-core/validate';
+import type { BotLink } from '../bot/bot-manager.ts';
+import type { SourceLogger } from '../logging/logger.ts';
+import { unifiedDiff } from './diff.ts';
+import { triggerLabel } from './labels.ts';
+import { nodeProjectFs, type ProjectFs } from './project-fs.ts';
+import { FILE_MESSAGES, ProjectFiles } from './project-files.ts';
+import {
+  fileIssue,
+  loadProject,
+  loadRooms,
+  parseJson,
+  type Loaded,
+} from './project-model.ts';
+import { slugOf, type ProjectRegistry } from './registry.ts';
+
+/** 시험 전송 요청 (iris 영역의 IrisService.sendTest 가 받는 모양 — WP-08) */
+export interface TestSendRequest {
+  profileId: string;
+  roomId: string;
+  text: string;
+  confirm: boolean;
+  testRoomIds: readonly string[];
+}
+
+export interface TestSender {
+  sendTest(request: TestSendRequest): Promise<{ delivered: boolean }>;
+}
+
+/** studio 영역이 bot 영역에 바라는 것 + 접속 정보의 호스트 (검증의 irisHosts) */
+export interface StudioBots extends BotLink {
+  irisHosts(profile: string): Promise<string[] | undefined>;
+}
+
+export interface StudioDeps {
+  registry: ProjectRegistry;
+  bots: StudioBots;
+  testSender: TestSender;
+  /** main 의 폴더 고르기 창이 준 표(grant) → 경로. 모르면 undefined */
+  resolveDirGrant(grant: string): string | undefined;
+  clock: () => number;
+  log: SourceLogger;
+  /** 새 프로젝트의 package.json 에 적을 @iris-box/studio-runtime 의 판 */
+  runtimeVersion: string;
+  fs?: ProjectFs;
+  /** 기능 하나의 코드. 기본은 studio-core 의 생성기 (시험에서 바꾼다) */
+  generateFeature?: (feature: Feature, project: Project) => GeneratedFile;
+}
+
+export const STUDIO_MESSAGES = {
+  noProject: '프로젝트를 찾을 수 없습니다.',
+  noGrant: '고른 폴더를 찾을 수 없습니다. 폴더를 다시 골라 주세요.',
+  badProject: (detail: string) =>
+    `프로젝트 설정(studio/project.json)을 읽을 수 없습니다. ${detail}`,
+  badFeatureId: '기능 ID 로 쓸 수 없는 값입니다.',
+  noFeature: '기능을 찾을 수 없습니다.',
+  badFeature: (detail: string) => `기능 파일을 읽을 수 없습니다. ${detail}`,
+  indexId:
+    '기능 ID "index" 는 생성 파일 목록(index.ts)과 이름이 같아 쓸 수 없습니다. 다른 ID 를 골라 주세요.',
+  ejectedId: '이 ID 의 기능은 코드로 넘겼습니다. 다른 ID 를 골라 주세요.',
+  readOnly:
+    '이 기능은 더 새로운 Studio 로 만들어져 읽기 전용입니다. Studio 를 갱신해 주세요.',
+  structureLocked:
+    '이 기능의 코드는 직접 고친 상태라 구조(트리거 종류·단계·명령 이름 …)는 바꿀 수 없습니다. 문구·방·한도 같은 내용만 바꿀 수 있습니다.',
+  cannotGenerate: (detail: string) =>
+    `이 기능의 코드를 만들 수 없습니다. ${detail}`,
+  hasErrors: '고칠 곳이 남아 있어 코드를 만들 수 없습니다.',
+  ejectTargetExists: (path: string) =>
+    `${path} 가 이미 있어 코드로 넘기지 않았습니다.`,
+  notTestRoom: '시험 방으로 정한 방에만 보낼 수 있습니다.',
+} as const;
+
+type Issue =
+  MethodOutput<'studio.features'>['features'][number]['issues'][number];
+type FeatureRow = MethodOutput<'studio.features'>['features'][number];
+
+interface FeatureEntry {
+  /** studio/features/ 의 파일 이름 */
+  fileName: string;
+  /** 원본의 id (모양이 맞을 때) 또는 파일 이름에서 .json 을 뗀 것 */
+  id: string;
+  raw: unknown;
+  /** 모양이 맞으면 */
+  feature: Feature | null;
+  /** schemaVersion 이 이 Studio 보다 높다 */
+  unsupported: boolean;
+  issues: ValidationIssue[];
+}
+
+interface Context {
+  files: ProjectFiles;
+  project: Loaded<Project>;
+  rooms: Loaded<Rooms>;
+  features: FeatureEntry[];
+}
+
+const EMPTY_ROOMS: Rooms = { schemaVersion: SCHEMA_VERSION, rooms: {} };
+/** 모양이 틀린 값만 넣는다 — 검증기는 모양에서 멈추고 이 값(프로젝트 등)을 보지 않는다 */
+const SHAPE_ONLY = {
+  rooms: EMPTY_ROOMS,
+  features: [],
+  codeCommandNames: [],
+} as unknown as ProjectSnapshot;
+
+function hasError(issues: readonly ValidationIssue[]): boolean {
+  return issues.some((issue) => issue.severity === 'error');
+}
+
+/** 오류가 하나 이상 있을 때만 부른다 */
+function firstMessage(issues: readonly ValidationIssue[]): string {
+  return (issues.find((issue) => issue.severity === 'error') as ValidationIssue)
+    .message;
+}
+
+function json(value: unknown): string {
+  return `${JSON.stringify(value, null, 2)}\n`;
+}
+
+/** code 단계의 ref 를 모두 (분기 안 포함) */
+function codeRefs(feature: Feature): string[] {
+  const refs: string[] = [];
+  const visit = (steps: readonly Feature['steps'][number][]) => {
+    for (const step of steps) {
+      if (step.type === 'code') refs.push(step.ref);
+      if (step.type === 'branch') {
+        for (const branch of step.cases) visit(branch.do);
+        visit(step.otherwise ?? []);
+      }
+    }
+  };
+  visit(feature.steps);
+  return refs;
+}
+
+function emptyManifest(): Manifest {
+  return { schemaVersion: 1, features: {}, ejected: {} };
+}
+
+function manifestOf(text: string | null): Manifest {
+  const value = text === null ? undefined : parseJson(text);
+  if (
+    typeof value !== 'object' ||
+    value === null ||
+    (value as Manifest).schemaVersion !== 1 ||
+    typeof (value as Manifest).features !== 'object' ||
+    (value as Manifest).features === null ||
+    typeof (value as Manifest).ejected !== 'object' ||
+    (value as Manifest).ejected === null
+  ) {
+    return emptyManifest();
+  }
+  return value as Manifest;
+}
+
+export class StudioService {
+  private readonly deps: StudioDeps;
+  private readonly fs: ProjectFs;
+  private readonly generateFeature: NonNullable<StudioDeps['generateFeature']>;
+
+  constructor(deps: StudioDeps) {
+    this.deps = deps;
+    this.fs = deps.fs ?? nodeProjectFs();
+    this.generateFeature = deps.generateFeature ?? generateFeature;
+  }
+
+  // ── 프로젝트 ────────────────────────────────────────────────────────
+
+  private async open(projectId: string): Promise<ProjectFiles> {
+    const dir = await this.deps.registry.resolve(projectId);
+    if (dir === undefined) {
+      throw new IrisBoxError('input', STUDIO_MESSAGES.noProject);
+    }
+    return ProjectFiles.open(this.fs, dir);
+  }
+
+  async projects(): Promise<MethodOutput<'studio.projects'>> {
+    const projects: MethodOutput<'studio.projects'>['projects'] = [];
+    for (const { id, dir } of this.deps.registry.list()) {
+      let name = id;
+      try {
+        const loaded = await loadProject(await ProjectFiles.open(this.fs, dir));
+        if (loaded.value) name = loaded.value.name;
+      } catch {
+        // 폴더가 없어졌거나 읽을 수 없다 — 이름 대신 id 로 보여 준다
+      }
+      projects.push({ id, name, dir });
+    }
+    return { projects };
+  }
+
+  /**
+   * 새 프로젝트를 만든다. 고른 폴더에 이미 studio/project.json 이 있으면 그 프로젝트를 연다(목록에 더한다).
+   * package.json 이 있는 node-iris 프로젝트면 studio/ 와 src/studio/generated/ 만 만들고 app.ts 는 건드리지 않는다.
+   */
+  async createProject(
+    params: MethodInput<'studio.createProject'>
+  ): Promise<MethodOutput<'studio.createProject'>> {
+    const dir = this.deps.resolveDirGrant(params.dir);
+    if (dir === undefined) {
+      throw new IrisBoxError('denied', STUDIO_MESSAGES.noGrant);
+    }
+    const files = await ProjectFiles.open(this.fs, dir);
+    const existing = await files.entry(PROJECT_FILE);
+    if (existing.kind !== 'absent') {
+      const loaded = await loadProject(files);
+      const preferred = loaded.value?.id ?? slugOf(basename(files.root));
+      const projectId = this.deps.registry.add(files.root, preferred);
+      this.deps.log.info('프로젝트를 열었습니다', { projectId });
+      return { projectId };
+    }
+
+    const id = slugOf(basename(files.root));
+    const project: Project = {
+      $schema: PROJECT_SCHEMA_ID,
+      schemaVersion: PROJECT_SCHEMA_VERSION,
+      id,
+      name: params.name,
+      bot: {
+        name: params.name,
+        prefix: '/',
+        timezone: 'Asia/Seoul',
+        admins: [],
+        testRoomIds: [],
+      },
+      connection: { profile: params.connectionProfile },
+      generator: { version: GENERATOR_VERSION },
+    };
+    const checked = validator.project(project);
+    if (hasError(checked.issues)) {
+      throw new IrisBoxError('input', firstMessage(checked.issues));
+    }
+    const nodeProject = (await files.entry('package.json')).kind !== 'absent';
+    const scaffold = scaffoldProject(project, {
+      runtimeVersion: this.deps.runtimeVersion,
+    }).filter(
+      (file) =>
+        !nodeProject ||
+        file.path.startsWith('studio/') ||
+        file.path.startsWith('src/studio/generated/')
+    );
+    for (const file of scaffold) {
+      await files.writeIfAbsent(file.path, file.text);
+    }
+    const projectId = this.deps.registry.add(files.root, id);
+    this.deps.log.info('프로젝트를 만들었습니다', {
+      projectId,
+      addedToExisting: nodeProject,
+    });
+    return { projectId };
+  }
+
+  private async context(
+    projectId: string,
+    files?: ProjectFiles
+  ): Promise<Context> {
+    const opened = files ?? (await this.open(projectId));
+    const project = await loadProject(opened);
+    const entries: FeatureEntry[] = [];
+    for (const fileName of await opened.files(FEATURES_DIR)) {
+      if (!fileName.endsWith('.json')) continue;
+      const stem = fileName.slice(0, -'.json'.length);
+      const raw = parseJson(
+        (await opened.readText(`${FEATURES_DIR}/${fileName}`)) as string
+      );
+      if (raw === undefined) {
+        entries.push({
+          fileName,
+          id: stem,
+          raw,
+          feature: null,
+          unsupported: false,
+          issues: [
+            fileIssue(
+              `${FEATURES_DIR}/${fileName} 를 JSON 으로 읽을 수 없습니다.`
+            ),
+          ],
+        });
+        continue;
+      }
+      // 모양만 먼저 본다 (뜻 규칙은 모든 기능을 모은 뒤). 모양이 틀리면 검증기는 뜻 규칙을 보지 않는다
+      if (Value.Check(FeatureSchema, raw)) {
+        entries.push({
+          fileName,
+          id: raw.id,
+          raw,
+          feature: raw,
+          unsupported: false,
+          issues: [],
+        });
+        continue;
+      }
+      const shape = validator.feature(raw, SHAPE_ONLY).issues;
+      const rawId = (raw as { id?: unknown } | null)?.id;
+      entries.push({
+        fileName,
+        id: typeof rawId === 'string' && isFeatureId(rawId) ? rawId : stem,
+        raw,
+        feature: null,
+        unsupported: shape.some((issue) => issue.code === 'S002'),
+        issues: shape,
+      });
+    }
+    const featureIds = entries.map((entry) => entry.id);
+    const rooms = await loadRooms(opened, featureIds);
+    if (project.value !== null) {
+      const snapshot: ProjectSnapshot = {
+        project: project.value,
+        rooms: rooms.value ?? EMPTY_ROOMS,
+        features: entries.flatMap((entry) =>
+          entry.feature ? [entry.feature] : []
+        ),
+        codeCommandNames: this.deps.bots
+          .codeCommands(projectId)
+          .flatMap((command) => command.names),
+        irisHosts: await this.deps.bots.irisHosts(
+          project.value.connection.profile
+        ),
+      };
+      for (const entry of entries) {
+        if (entry.feature === null) continue;
+        entry.issues = validator.feature(entry.raw, snapshot).issues;
+      }
+    }
+    for (const entry of entries) {
+      const rawId = (entry.raw as { id?: unknown } | undefined)?.id;
+      const x002 =
+        typeof rawId === 'string'
+          ? featureFileIssue(rawId, entry.fileName)
+          : null;
+      if (x002) entry.issues.push(x002);
+    }
+    return { files: opened, project, rooms, features: entries };
+  }
+
+  private requireProject(context: Context): Project {
+    if (context.project.value === null) {
+      throw new IrisBoxError(
+        'config',
+        STUDIO_MESSAGES.badProject(firstMessage(context.project.issues))
+      );
+    }
+    return context.project.value;
+  }
+
+  async project(projectId: string): Promise<MethodOutput<'studio.project'>> {
+    const context = await this.context(projectId);
+    const project = this.requireProject(context);
+    return {
+      project,
+      rooms: context.rooms.value ?? EMPTY_ROOMS,
+      issues: [...context.project.issues, ...context.rooms.issues],
+    };
+  }
+
+  async saveProject(
+    params: MethodInput<'studio.saveProject'>
+  ): Promise<MethodOutput<'studio.saveProject'>> {
+    const files = await this.open(params.projectId);
+    const { issues } = validator.project(params.project);
+    await files.writeText(PROJECT_FILE, json(params.project));
+    if (!hasError(issues))
+      await this.deps.bots.reload(params.projectId, 'project');
+    return { issues };
+  }
+
+  async saveRooms(
+    params: MethodInput<'studio.saveRooms'>
+  ): Promise<MethodOutput<'studio.saveRooms'>> {
+    const context = await this.context(params.projectId);
+    const { issues } = validator.rooms(params.rooms, {
+      featureIds: context.features.map((entry) => entry.id),
+    });
+    await context.files.writeText(ROOMS_FILE, json(params.rooms));
+    const reloaded = hasError(issues)
+      ? false
+      : await this.deps.bots.reload(params.projectId, 'rooms');
+    return { issues, reloaded };
+  }
+
+  // ── 기능 ────────────────────────────────────────────────────────────
+
+  /** 생성 파일의 상태. 원본을 읽을 수 없으면 undefined */
+  private async managedState(
+    context: Context,
+    entry: FeatureEntry
+  ): Promise<ManagedState | undefined> {
+    if (entry.unsupported) return 'unsupported';
+    if (entry.feature === null || context.project.value === null) {
+      return undefined;
+    }
+    const found = await context.files.entry(generatedFile(entry.id));
+    // 파일 자리에 링크·폴더가 있으면 사람의 것으로 본다 (쓰지 않는다)
+    if (found.kind === 'other') return 'unmarked';
+    return inspectBytes(
+      entry.id,
+      found.kind === 'file' ? found.bytes : null,
+      sourceHash(entry.feature, context.project.value)
+    ).state;
+  }
+
+  private enabledRooms(context: Context, feature: Feature): number {
+    const rooms = Object.values(context.rooms.value?.rooms ?? {});
+    return rooms.filter(
+      (room) => room.features[feature.id]?.enabled ?? feature.enabledByDefault
+    ).length;
+  }
+
+  async features(projectId: string): Promise<MethodOutput<'studio.features'>> {
+    const context = await this.context(projectId);
+    const rows: FeatureRow[] = [];
+    for (const entry of context.features) {
+      const managed = await this.managedState(context, entry);
+      const feature = entry.feature;
+      rows.push({
+        id: entry.id,
+        origin: 'studio',
+        name: feature?.name ?? entry.id,
+        ...(feature?.description === undefined
+          ? {}
+          : { description: feature.description }),
+        triggerLabel:
+          feature && context.project.value
+            ? triggerLabel(feature.trigger, context.project.value)
+            : '',
+        ...(managed === undefined ? {} : { managed }),
+        ...(feature
+          ? { enabledRooms: this.enabledRooms(context, feature) }
+          : {}),
+        issues: entry.issues as Issue[],
+      });
+    }
+    for (const command of this.deps.bots.codeCommands(projectId)) {
+      rows.push({
+        id: `code:${command.controller}:${command.names[0] ?? ''}`,
+        origin: 'code',
+        name: command.names[0] ?? command.controller,
+        ...(command.description === undefined
+          ? {}
+          : { description: command.description }),
+        triggerLabel: `명령 ${command.names.join(', ')}`,
+        issues: [],
+      });
+    }
+    return { features: rows };
+  }
+
+  private entryOf(context: Context, featureId: string): FeatureEntry {
+    if (!isFeatureId(featureId)) {
+      throw new IrisBoxError('input', STUDIO_MESSAGES.badFeatureId);
+    }
+    const entry = context.features.find(
+      (item) => item.fileName === `${featureId}.json`
+    );
+    if (!entry) throw new IrisBoxError('input', STUDIO_MESSAGES.noFeature);
+    return entry;
+  }
+
+  async feature(
+    params: MethodInput<'studio.feature'>
+  ): Promise<MethodOutput<'studio.feature'>> {
+    const context = await this.context(params.projectId);
+    const entry = this.entryOf(context, params.featureId);
+    if (entry.feature === null) {
+      throw new IrisBoxError(
+        'config',
+        STUDIO_MESSAGES.badFeature(firstMessage(entry.issues))
+      );
+    }
+    return {
+      feature: entry.feature,
+      managed: (await this.managedState(context, entry)) as ManagedState,
+      issues: entry.issues as Issue[],
+    };
+  }
+
+  async saveFeature(
+    params: MethodInput<'studio.saveFeature'>
+  ): Promise<MethodOutput<'studio.saveFeature'>> {
+    const feature = params.feature;
+    if (feature.id === INDEX_ID) {
+      throw new IrisBoxError('input', STUDIO_MESSAGES.indexId);
+    }
+    const context = await this.context(params.projectId);
+    const project = this.requireProject(context);
+    if (
+      (await context.files.entry(`${EJECTED_DIR}/${feature.id}.json`)).kind !==
+      'absent'
+    ) {
+      throw new IrisBoxError('denied', STUDIO_MESSAGES.ejectedId);
+    }
+    const nextHash = sourceHash(feature, project);
+    const before = context.features.find(
+      (entry) => entry.fileName === `${feature.id}.json`
+    );
+    let restartRequired = true;
+    if (before) {
+      if (before.unsupported) {
+        throw new IrisBoxError('denied', STUDIO_MESSAGES.readOnly);
+      }
+      const state = await this.managedState(context, before);
+      const previousHash = before.feature
+        ? sourceHash(before.feature, project)
+        : null;
+      restartRequired = previousHash !== nextHash;
+      // 손으로 고친 기능은 내용만 바꿀 수 있다 (docs/STUDIO.md 4.4)
+      if ((state === 'modified' || state === 'unmarked') && restartRequired) {
+        throw new IrisBoxError('denied', STUDIO_MESSAGES.structureLocked);
+      }
+    }
+    // 이 기능을 새 값으로 바꾼 목록으로 검증한다 (명령 이름 겹침 등)
+    const others = context.features.flatMap((entry) =>
+      entry.feature && entry.fileName !== `${feature.id}.json`
+        ? [entry.feature]
+        : []
+    );
+    const { issues } = validator.feature(feature, {
+      project,
+      rooms: context.rooms.value ?? EMPTY_ROOMS,
+      features: [...others, feature],
+      codeCommandNames: this.deps.bots
+        .codeCommands(params.projectId)
+        .flatMap((command) => command.names),
+      irisHosts: await this.deps.bots.irisHosts(project.connection.profile),
+    });
+    await context.files.writeText(featureFile(feature.id), json(feature));
+    const reloaded = hasError(issues)
+      ? false
+      : await this.deps.bots.reload(params.projectId, 'features');
+    return { issues: issues as Issue[], restartRequired, reloaded };
+  }
+
+  async deleteFeature(
+    params: MethodInput<'studio.deleteFeature'>
+  ): Promise<MethodOutput<'studio.deleteFeature'>> {
+    if (!isFeatureId(params.featureId)) {
+      throw new IrisBoxError('input', STUDIO_MESSAGES.badFeatureId);
+    }
+    const context = await this.context(params.projectId);
+    const entry = context.features.find(
+      (item) => item.fileName === `${params.featureId}.json`
+    );
+    if (!entry) return { deleted: false };
+    // 생성한 그대로인 코드는 함께 지운다. 손으로 고친 파일은 남긴다 (목록에서는 빠진다)
+    const state = await this.managedState(context, entry);
+    await context.files.remove(featureFile(params.featureId));
+    if (state !== undefined && isWritable(state)) {
+      await context.files.remove(generatedFile(params.featureId));
+    }
+    const refreshed = await this.context(params.projectId, context.files);
+    const decision = await this.writeIndex(refreshed);
+    if (decision.action === 'written') {
+      await this.deps.bots.codeChanged(params.projectId);
+    }
+    return { deleted: true };
+  }
+
+  // ── 코드 만들기 ──────────────────────────────────────────────────────
+
+  /** 생성 파일이 지금 있는 기능만 등록 목록(index.ts)에 넣는다 (손으로 고친 것도 — docs/STUDIO.md 4.7) */
+  private async writeIndex(context: Context): Promise<WriteDecision> {
+    const ids: string[] = [];
+    for (const entry of context.features) {
+      if (
+        isFeatureId(entry.id) &&
+        entry.id !== INDEX_ID &&
+        entry.fileName === `${entry.id}.json` &&
+        (await context.files.entry(generatedFile(entry.id))).kind === 'file'
+      ) {
+        ids.push(entry.id);
+      }
+    }
+    return context.files.writeManaged(generateIndex(ids));
+  }
+
+  private async updateManifest(
+    files: ProjectFiles,
+    change: (manifest: Manifest) => void
+  ): Promise<void> {
+    const manifest = manifestOf(
+      await files.readText(MANIFEST_FILE).catch(() => null)
+    );
+    change(manifest);
+    await files.writeText(MANIFEST_FILE, json(manifest));
+  }
+
+  async generate(projectId: string): Promise<MethodOutput<'studio.generate'>> {
+    const context = await this.context(projectId);
+    const project = this.requireProject(context);
+    const decisions: WriteDecision[] = [];
+    const written: { id: string; sourceHash: string; bodyHash: string }[] = [];
+    for (const entry of context.features) {
+      if (entry.unsupported && isFeatureId(entry.id)) {
+        decisions.push({
+          featureId: entry.id,
+          path: generatedFile(entry.id),
+          before: 'unsupported',
+          action: 'skipped',
+        });
+        continue;
+      }
+      // 고칠 곳이 남은 기능(파일 이름이 ID 와 다른 것 포함)은 만들지 않는다
+      if (entry.feature === null || hasError(entry.issues)) continue;
+      let generated;
+      try {
+        generated = this.generateFeature(entry.feature, project);
+      } catch (error) {
+        if (!(error instanceof CodegenError)) throw error;
+        this.deps.log.warn('코드를 만들 수 없는 기능을 건너뜁니다', {
+          featureId: entry.id,
+          reason: error.message,
+        });
+        continue;
+      }
+      const decision = await context.files.writeManaged(generated);
+      decisions.push(decision);
+      if (decision.action === 'written') {
+        written.push({
+          id: entry.id,
+          sourceHash: generated.sourceHash,
+          bodyHash: generated.bodyHash,
+        });
+      }
+      // 코드 함수의 틀: 파일이 없을 때 한 번만. 그 뒤에는 사람의 파일이다
+      for (const ref of codeRefs(entry.feature)) {
+        const stub = hookStub(ref);
+        await context.files.writeIfAbsent(stub.path, stub.text);
+      }
+    }
+    const index = await this.writeIndex(context);
+    decisions.push(index);
+
+    const restartRequired = decisions.some((d) => d.action === 'written');
+    if (restartRequired) {
+      const generatedAt = new Date(this.deps.clock()).toISOString();
+      await this.updateManifest(context.files, (manifest) => {
+        for (const item of written) {
+          manifest.features[item.id] = {
+            file: generatedFile(item.id),
+            sourceHash: item.sourceHash,
+            bodyHash: item.bodyHash,
+            generatorVersion: GENERATOR_VERSION,
+            generatedAt,
+          };
+        }
+      });
+      if (project.generator.version !== GENERATOR_VERSION) {
+        await context.files.writeText(
+          PROJECT_FILE,
+          json({ ...project, generator: { version: GENERATOR_VERSION } })
+        );
+      }
+      await this.deps.bots.codeChanged(projectId);
+    }
+    this.deps.log.info('코드를 만들었습니다', {
+      projectId,
+      written: decisions.filter((d) => d.action === 'written').length,
+      skipped: decisions.filter((d) => d.action === 'skipped').length,
+    });
+    return { decisions, restartRequired };
+  }
+
+  /** 지금 Studio 가 만들었을 파일. 만들 수 없으면 IrisBoxError */
+  private generatedFor(context: Context, entry: FeatureEntry) {
+    if (entry.unsupported) {
+      throw new IrisBoxError('denied', STUDIO_MESSAGES.readOnly);
+    }
+    const project = this.requireProject(context);
+    if (entry.feature === null || hasError(entry.issues)) {
+      throw new IrisBoxError('input', STUDIO_MESSAGES.hasErrors);
+    }
+    try {
+      return this.generateFeature(entry.feature, project);
+    } catch (error) {
+      if (error instanceof CodegenError) {
+        throw new IrisBoxError(
+          'input',
+          STUDIO_MESSAGES.cannotGenerate(error.message)
+        );
+      }
+      throw error;
+    }
+  }
+
+  async diff(
+    params: MethodInput<'studio.diff'>
+  ): Promise<MethodOutput<'studio.diff'>> {
+    const context = await this.context(params.projectId);
+    const entry = this.entryOf(context, params.featureId);
+    const generated = this.generatedFor(context, entry);
+    const disk = await context.files.entry(generated.path);
+    const text =
+      disk.kind === 'file' ? new TextDecoder().decode(disk.bytes) : '';
+    return {
+      diff: unifiedDiff(generated.text, text, {
+        before: `Studio 가 만들 내용 (${generated.path})`,
+        after: `디스크의 파일 (${generated.path})`,
+      }),
+    };
+  }
+
+  /** Studio 버전으로 되돌린다. 덮어쓰기 전 내용은 .studio/trash/<id>-<시각>.ts 로 옮겨 둔다 */
+  async revert(
+    params: MethodInput<'studio.revert'>
+  ): Promise<MethodOutput<'studio.revert'>> {
+    const context = await this.context(params.projectId);
+    const entry = this.entryOf(context, params.featureId);
+    const generated = this.generatedFor(context, entry);
+    const before = (await this.managedState(context, entry)) as ManagedState;
+    if (!isWritable(before)) {
+      await context.files.move(
+        generated.path,
+        `${STATE_DIR}/trash/${entry.id}-${String(this.deps.clock())}.ts`
+      );
+    }
+    const decision = await context.files.writeManaged(generated);
+    if (decision.action === 'written') {
+      await this.deps.bots.codeChanged(params.projectId);
+    }
+    this.deps.log.info('Studio 버전으로 되돌렸습니다', {
+      featureId: entry.id,
+      before,
+    });
+    return { ...decision, before };
+  }
+
+  /**
+   * 코드로 넘긴다 (docs/STUDIO.md 4.5): 생성 파일을 src/features/<id>.ts 로(머리 네 줄을 떼고), 원본 JSON 을
+   * studio/ejected/<id>.json 으로, 등록 목록에서 뺀다.
+   */
+  async eject(
+    params: MethodInput<'studio.eject'>
+  ): Promise<MethodOutput<'studio.eject'>> {
+    const context = await this.context(params.projectId);
+    const entry = this.entryOf(context, params.featureId);
+    if (entry.unsupported) {
+      throw new IrisBoxError('denied', STUDIO_MESSAGES.readOnly);
+    }
+    const target = `${USER_FEATURES_DIR}/${entry.id}.ts`;
+    const archive = `${EJECTED_DIR}/${entry.id}.json`;
+    for (const path of [target, archive]) {
+      if ((await context.files.entry(path)).kind !== 'absent') {
+        throw new IrisBoxError(
+          'denied',
+          STUDIO_MESSAGES.ejectTargetExists(path)
+        );
+      }
+    }
+    const disk = await context.files.entry(generatedFile(entry.id));
+    if (disk.kind === 'other') {
+      throw new IrisBoxError(
+        'denied',
+        FILE_MESSAGES.notFile(generatedFile(entry.id))
+      );
+    }
+    const text =
+      disk.kind === 'file'
+        ? new TextDecoder().decode(disk.bytes)
+        : this.generatedFor(context, entry).text;
+    if (!(await context.files.writeIfAbsent(target, stripHeader(text)))) {
+      throw new IrisBoxError(
+        'denied',
+        STUDIO_MESSAGES.ejectTargetExists(target)
+      );
+    }
+    await context.files.move(featureFile(entry.id), archive);
+    await context.files.remove(generatedFile(entry.id));
+    await this.writeIndex(await this.context(params.projectId, context.files));
+    await this.updateManifest(context.files, (manifest) => {
+      delete manifest.features[entry.id];
+      manifest.ejected[entry.id] = target;
+    });
+    await this.deps.bots.codeChanged(params.projectId);
+    this.deps.log.info('코드로 넘겼습니다', { featureId: entry.id });
+    return { movedTo: target };
+  }
+
+  // ── 시험 ────────────────────────────────────────────────────────────
+
+  async sandbox(
+    projectId: string,
+    input: SandboxInput
+  ): Promise<SandboxResult> {
+    await this.open(projectId);
+    return this.deps.bots.sandbox(projectId, input);
+  }
+
+  async testSend(
+    params: MethodInput<'studio.testSend'>
+  ): Promise<MethodOutput<'studio.testSend'>> {
+    const context = await this.context(params.projectId);
+    const project = this.requireProject(context);
+    const testRoomIds = project.bot.testRoomIds;
+    if (!testRoomIds.includes(params.roomId)) {
+      throw new IrisBoxError('denied', STUDIO_MESSAGES.notTestRoom);
+    }
+    const result = await this.deps.testSender.sendTest({
+      profileId: project.connection.profile,
+      roomId: params.roomId,
+      text: params.text,
+      confirm: params.confirm,
+      testRoomIds,
+    });
+    return { delivered: result.delivered };
+  }
+}

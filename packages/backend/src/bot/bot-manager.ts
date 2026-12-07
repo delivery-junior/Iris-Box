@@ -349,6 +349,17 @@ export class BotManager implements BotLink {
     return this.state(projectId).codeCommands;
   }
 
+  /** 접속 프로필이 가리키는 Iris 의 호스트 (검증의 irisHosts — HTTP 단계가 Iris 로 요청하지 못하게). 모르면 undefined */
+  async irisHosts(profile: string): Promise<string[] | undefined> {
+    const connection = await this.deps.connections.connection(profile);
+    if (connection === undefined) return undefined;
+    try {
+      return [new URL(connection.url).hostname];
+    } catch {
+      return undefined;
+    }
+  }
+
   markRestartPending(projectId: string): void {
     const state = this.state(projectId);
     if (!ACTIVE.includes(state.status.state) || state.status.restartPending) {
