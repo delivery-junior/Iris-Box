@@ -141,7 +141,8 @@ jobs:
           name: lcov
       - uses: codecov/codecov-action@0fb7174895f61a3b6b78fc075e0cd60383518dac # v5.5.5
         with:
-          files: coverage/lcov.info
+          # upload-artifact 는 파일 하나를 올릴 때 폴더를 떼고 담는다 — 받은 파일은 lcov.info
+          files: lcov.info
           disable_search: true
           use_oidc: true
           fail_ci_if_error: false
