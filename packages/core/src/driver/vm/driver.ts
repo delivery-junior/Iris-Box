@@ -20,6 +20,11 @@ import {
 } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import type { ArtifactSpec } from '../../api/artifacts.ts';
+import type { ProgressListener } from '../../api/driver.ts';
+import {
+  createArtifactStore,
+  type LocalArtifactStore,
+} from '../../artifacts/store.ts';
 import type { ConnectTarget, HostSystem } from '../../api/system.ts';
 import type { Check } from '../../host/doctor.ts';
 import { irisEndpoint } from '../../host/paths.ts';
@@ -45,7 +50,6 @@ import {
   DEFAULTS,
   GUEST_ADB_PORT,
   GUEST_ANDROID_EXEC,
-  GUEST_FILES,
   HOSTS,
   type ArchSpec,
   type HostSpec,
@@ -53,6 +57,8 @@ import {
 import { NETDEV_ID, qemuArgs, type QemuControl } from './qemu.ts';
 import { freeLoopbackPort, LOOPBACK } from '../loopback.ts';
 import { tarArchive } from './tar.ts';
+import { createVmTools, type QemuTools } from './tools.ts';
+import { WHPX_TEXT, enableWhpx, probeWhpx } from './accel.ts';
 import {
   backupMeta,
   backupMismatches,
@@ -83,6 +89,8 @@ export interface VmDriverOptions {
   pingTimeoutMs?: number;
   /** 내려받을 Iris-EX APK (기본: artifacts 목록의 고정 값) */
   irisApk?: ArtifactSpec;
+  /** QEMU·게스트 이미지를 받아 두는 곳 (기본: <home>/artifacts 에 앱의 목록) */
+  artifacts?: LocalArtifactStore;
   /** openAdb 가 고르는 127.0.0.1 빈 포트 (테스트에서 바꾼다) */
   freePort?: () => Promise<number>;
 }
@@ -114,10 +122,19 @@ export function createVmDriver(
   {
     pingTimeoutMs = PING_TIMEOUT_MS,
     irisApk: apkSpec = irisApkSpec(),
+    artifacts,
     freePort = freeLoopbackPort,
   }: VmDriverOptions = {}
 ) {
   const dir = join(home, 'vm');
+  const store =
+    artifacts ??
+    createArtifactStore({
+      dir: join(home, 'artifacts'),
+      platform: sys.platform,
+      arch: sys.arch,
+      fetch: sys.fetch,
+    });
   const host: HostSpec | undefined = HOSTS[sys.platform];
   const arch: ArchSpec | undefined = host?.arches.includes(sys.arch)
     ? ARCHES[sys.arch]
@@ -138,37 +155,15 @@ export function createVmDriver(
     apk: join(home, 'Iris-EX.apk'),
   };
 
-  const guestDir = (config: Readonly<EnvValues>) =>
-    resolve(
-      config.IRIS_BOX_VM_GUEST ||
-        sys.env.IRIS_BOX_VM_GUEST ||
-        join(dir, 'guest')
-    );
+  const tools =
+    host && arch
+      ? createVmTools({ sys, host, arch, store, vmDir: dir })
+      : undefined;
 
-  /** PATH, 그다음 운영체제별로 알려진 설치 폴더에서 실행 파일을 찾는다. */
-  function find(
-    spec: HostSpec,
-    name: string
-  ): { path: string; version: string } | null {
-    for (const candidate of [
-      name,
-      ...spec.searchDirs.map((d) => join(d, name)),
-    ]) {
-      const r = sys.capture(`${candidate}${spec.exe}`, ['--version']);
-      if (r.ok)
-        return {
-          path: `${candidate}${spec.exe}`,
-          version: r.out.split('\n')[0] as string,
-        };
-    }
-    return null;
-  }
-
+  /** 가속을 쓸 수 없는 까닭 (쓸 수 있으면 null) */
   function accelProblem(
-    spec: HostSpec,
-    qemu: { path: string } | null
+    probe: Exclude<HostSpec['probe'], { kind: 'whpx' }>
   ): string | null {
-    const probe = spec.probe;
     if (probe.kind === 'device') {
       if (!sys.fs.existsSync(probe.path)) return probe.missing;
       try {
@@ -178,10 +173,7 @@ export function createVmDriver(
       }
       return null;
     }
-    const r =
-      probe.kind === 'qemu'
-        ? sys.capture((qemu as { path: string }).path, probe.args)
-        : sys.capture(probe.cmd, probe.args);
+    const r = sys.capture(probe.cmd, probe.args);
     return r.ok && r.out.split(/\s+/).includes(probe.expect)
       ? null
       : probe.missing;
@@ -371,21 +363,54 @@ export function createVmDriver(
     return fail(`${prefix}: ${(e as Error).message}`);
   };
 
-  function requireTools(): {
-    qemu: { path: string };
-    img: { path: string };
-    host: HostSpec;
-    arch: ArchSpec;
-  } {
-    if (!arch || !host)
+  /** 켜기·준비에 쓸 것. 이 환경을 지원하지 않으면 IrisBoxError('host') */
+  function supported() {
+    if (!arch || !host || !tools)
       fail(
         `vm 드라이버는 이 환경(${sys.platform} ${sys.arch})을 아직 지원하지 않습니다.`,
         'host'
       );
-    const qemu = find(host, arch.qemu);
-    const img = find(host, 'qemu-img');
-    if (!qemu || !img) fail(`QEMU 가 없습니다. ${host.install}`, 'host');
-    return { qemu, img, host, arch };
+    return { host, arch, tools };
+  }
+
+  /** 이미 받았거나 설치된 QEMU (받지 않는다 — 받기는 prepare 가 한다) */
+  function installedQemu(config: Readonly<EnvValues>) {
+    const { host: h, arch: a, tools: t } = supported();
+    const qemu = t.locateQemu(config);
+    if (!qemu.tools)
+      fail(
+        qemu.problem ??
+          'QEMU 를 아직 받지 않았습니다. 먼저 `iris-box up` 으로 준비하세요.',
+        'host'
+      );
+    return { qemu: qemu.tools, host: h, arch: a, tools: t };
+  }
+
+  /** 백업·되돌리기에 쓸 qemu-img (게스트 이미지는 필요 없다 — 켜 본 적이 있으면 이미 있다) */
+  function requireTools(config: Readonly<EnvValues>): {
+    img: QemuTools['img'];
+    arch: ArchSpec;
+  } {
+    const { qemu, arch: a } = installedQemu(config);
+    return { img: qemu.img, arch: a };
+  }
+
+  /** 켜기 직전: 이미 있는 QEMU·게스트 이미지 */
+  function ready(config: Readonly<EnvValues>): {
+    qemu: QemuTools['qemu'];
+    guest: string;
+    host: HostSpec;
+    arch: ArchSpec;
+  } {
+    const { qemu, host: h, arch: a, tools: t } = installedQemu(config);
+    const guest = t.locateGuest(config);
+    if (!guest.tools)
+      fail(
+        guest.problem ??
+          '게스트 이미지를 아직 받지 않았습니다. 먼저 `iris-box up` 으로 준비하세요.',
+        'host'
+      );
+    return { qemu: qemu.qemu, guest: guest.tools, host: h, arch: a };
   }
 
   const driver = {
@@ -405,15 +430,12 @@ export function createVmDriver(
         );
         return checks;
       }
-      const qemu = find(host, arch.qemu);
-      const img = find(host, 'qemu-img');
-      if (qemu && img) add('ok', 'QEMU', qemu.version);
-      else
-        add(
-          'fail',
-          'QEMU',
-          `${qemu ? 'qemu-img' : arch.qemu} 명령이 없습니다. ${host.install}`
-        );
+      const t = tools as NonNullable<typeof tools>;
+      const qemu = t.locateQemu(config);
+      if (qemu.tools) add('ok', 'QEMU', qemu.tools.qemu.version);
+      else if (qemu.download)
+        add('ok', 'QEMU', t.willDownload(qemu.download, 'QEMU'));
+      else add('fail', 'QEMU', qemu.problem);
 
       const accel = config.IRIS_BOX_VM_ACCEL;
       if (accel && accel !== host.accel) {
@@ -423,21 +445,31 @@ export function createVmDriver(
           '가상화 가속',
           `설정(IRIS_BOX_VM_ACCEL)에 따라 ${host.accelLabel} 대신 ${accel} 을(를) 씁니다. tcg 는 가속이 없어 매우 느립니다.`
         );
-      } else if (qemu || host.probe.kind !== 'qemu') {
-        const problem = accelProblem(host, qemu);
+      } else if (host.probe.kind === 'whpx') {
+        // 확인 명령 자체가 실패하면(unknown) 막지 않고 주의만 준다 — 켜 보면 QEMU 가 알려 준다
+        const state = probeWhpx(sys);
+        if (state === 'ready') add('ok', '가상화 가속', host.accelLabel);
+        else
+          add(
+            state === 'unknown' ? 'warn' : 'fail',
+            '가상화 가속',
+            WHPX_TEXT[state]
+          );
+      } else {
+        const problem = accelProblem(host.probe);
         if (problem) add('fail', '가상화 가속', problem);
         else add('ok', '가상화 가속', host.accelLabel);
       }
 
-      const guest = guestDir(config);
-      const missing = GUEST_FILES.filter((f) => !existsSync(join(guest, f)));
-      if (missing.length === 0) add('ok', '게스트 이미지', guest);
-      else
+      const guest = t.locateGuest(config);
+      if (guest.tools !== undefined) add('ok', '게스트 이미지', guest.tools);
+      else if (guest.download)
         add(
-          'fail',
+          'ok',
           '게스트 이미지',
-          `${guest} 에 ${missing.join(', ')} 이(가) 없습니다. 아직 배포하는 이미지가 없으므로 Linux 에서 \`vm/guest/build.sh\` 로 만든 폴더를 IRIS_BOX_VM_GUEST 로 지정하세요 (docs/DESIGN.md).`
+          t.willDownload(guest.download, '게스트 이미지')
         );
+      else add('fail', '게스트 이미지', guest.problem);
 
       if (host.control === 'tcp') {
         const risk =
@@ -479,9 +511,15 @@ export function createVmDriver(
       return host && (config.IRIS_BOX_VM_ACCEL || host.accel);
     },
 
-    /** 켜기 전에 디스크와 게스트에 넘길 파일을 준비한다 (여러 번 불러도 된다) */
-    async prepare(config: Readonly<EnvValues>): Promise<void> {
-      const { img } = requireTools();
+    /**
+     * 켜기 전에 QEMU·게스트 이미지(없으면 받는다), 디스크, 게스트에 넘길 파일을 준비한다 (여러 번 불러도 된다).
+     * onProgress: 내려받기 진행 (데스크톱). CLI 는 sys.out 의 줄로 본다
+     */
+    async prepare(
+      config: Readonly<EnvValues>,
+      onProgress?: ProgressListener
+    ): Promise<void> {
+      const { tools: t } = supported();
       if (!config.IRIS_TOKEN)
         fail(
           '설정에 접속 토큰(IRIS_TOKEN)이 없습니다. `iris-box init` 을 다시 실행하세요.',
@@ -494,11 +532,10 @@ export function createVmDriver(
           `IRIS_BOX_VM_ANDROID_IMAGE 가 이미지 이름이 아닙니다: ${JSON.stringify(androidImage)} (예: redroid/redroid:14.0.0-latest)`,
           'config'
         );
-      const guest = guestDir(config);
-      for (const f of GUEST_FILES)
-        if (!existsSync(join(guest, f)))
-          fail(`게스트 이미지 파일이 없습니다: ${join(guest, f)}`, 'host');
+      // 받는 것은 설정을 다 확인한 뒤에 한다 (설정이 틀렸으면 수십 MB 를 받기 전에 멈춘다)
       mkdirSync(dir, { recursive: true, mode: 0o700 });
+      const { img } = await t.ensureQemu(config, onProgress);
+      const guest = await t.ensureGuest(config, onProgress);
 
       // OS 디스크는 게스트 이미지 위의 덧씌움 파일이다. 이미지가 바뀌었으면(업그레이드) 버리고 다시 만든다 — 데이터 디스크는 그대로다.
       const base = join(guest, 'rootfs.qcow2');
@@ -559,9 +596,8 @@ export function createVmDriver(
 
     /** QEMU 를 띄우고 게스트 에이전트가 답할 때까지 기다린다. 이미 켜져 있었으면 false */
     async start(config: Readonly<EnvValues>): Promise<boolean> {
-      const { qemu, host: spec, arch: archSpec } = requireTools();
+      const { qemu, guest, host: spec, arch: archSpec } = ready(config);
       if (await runningPid(config)) return false;
-      const guest = guestDir(config);
       for (const f of [paths.qmp, paths.agent, paths.pid])
         rmSync(f, { force: true });
       const args = qemuArgs({
@@ -720,6 +756,12 @@ export function createVmDriver(
     forward: (config: Readonly<EnvValues>) => irisEndpoint(config),
 
     /**
+     * 가속을 켠다 — 지금은 Windows 하이퍼바이저 플랫폼만 (UAC 창을 띄운다. 사용자가 동의한 뒤에만 부른다).
+     * 켠 뒤에는 컴퓨터를 다시 시작해야 한다. 다른 운영체제에서는 IrisBoxError('input')
+     */
+    enableAccelerator: () => enableWhpx(sys),
+
+    /**
      * 로그인 상태를 포함한 데이터 디스크 전체를 파일 하나로 (tar: 메타데이터 + data.qcow2). 만든 파일의 절대 경로.
      * 켜져 있으면 게스트 안에서 정상 종료한 뒤 묶고 다시 켠다. 백업에는 로그인 정보가 들어 있어 600 으로 만든다.
      */
@@ -738,7 +780,7 @@ export function createVmDriver(
         fail(
           '백업할 데이터 디스크(data.qcow2)가 없습니다. `iris-box up` 으로 한 번 켠 뒤에 백업하세요.'
         );
-      const { img, arch: archSpec } = requireTools();
+      const { img, arch: archSpec } = requireTools(config);
       const wasRunning = await stopFor(config, '백업');
       // 복사본에도 로그인 정보가 들어 있다. 나만 들어갈 수 있는(700) 새 폴더 안에 만들고, 끝나면 그 폴더째 지운다
       const work = mkdtempSync(join(dirname(out), '.iris-box-backup-'));
@@ -785,7 +827,7 @@ export function createVmDriver(
           '지금 있는 안드로이드 데이터(로그인 포함)를 모두 지우고 백업으로 바꿉니다. 계속하려면 --yes 를 붙이세요.',
           'input'
         );
-      const { img, arch: archSpec } = requireTools();
+      const { img, arch: archSpec } = requireTools(config);
       const contents = readBackup(file);
       const problems = backupMismatches(
         contents.meta,
