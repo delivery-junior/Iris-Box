@@ -17,6 +17,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { LOGS, OUTCOME } from './copy.ts';
 import { useStudio } from './context.ts';
 import { useBotStatus } from './FeatureList.tsx';
+import { useAllowedHostsGate } from './hostsGate.ts';
 import { errorText } from './load.ts';
 import { ErrorBlock } from './states.tsx';
 import { traceLabel } from './trace.ts';
@@ -85,6 +86,7 @@ export function BotLogs() {
   const { client, projectId, notify, logs } = useStudio();
   const { lines, traces } = logs;
   const { bot, setBot } = useBotStatus();
+  const guarded = useAllowedHostsGate();
   const [view, setView] = useState<'log' | 'trace'>('log');
   const [filter, setFilter] = useState<'all' | 'errors'>('all');
   const [query, setQuery] = useState('');
@@ -100,10 +102,10 @@ export function BotLogs() {
 
   const act = (method: 'bot.start' | 'bot.restart') => {
     setBusy(true);
-    client.call(method, { projectId }).then(
+    guarded(() => client.call(method, { projectId })).then(
       (status) => {
         setBusy(false);
-        setBot(status);
+        if (status) setBot(status);
       },
       (error: unknown) => {
         setBusy(false);
