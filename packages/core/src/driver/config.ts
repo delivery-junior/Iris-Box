@@ -1,6 +1,12 @@
 // 드라이버가 함께 쓰는 것: 설정 파일(~/.iris-box/.env) 읽기, 바깥으로 열린 주소 경고, 한 줄 오류.
 import { randomBytes } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  writeFileSync,
+} from 'node:fs';
 import { join } from 'node:path';
 import { IrisBoxError, type ErrorCode } from '../api/errors.ts';
 import { parseEnv, serializeEnv, type EnvValues } from '../host/envfile.ts';
@@ -42,7 +48,8 @@ export function bindWarning(config: Readonly<EnvValues>): string | null {
 /** 설정에 빠진 값을 기본값으로 채우고 접속 토큰이 없으면 만든다 (init). 새로 만들었으면 created */
 export function initConfig(
   home: string,
-  driverFlag: string | null
+  driverFlag: string | null,
+  options: { token?: boolean } = {}
 ): { envFile: string; created: boolean } {
   mkdirSync(home, { recursive: true, mode: 0o700 });
   const envFile = envFileOf(home);
@@ -54,8 +61,22 @@ export function initConfig(
   env.IRIS_BOX_BIND ||= '127.0.0.1';
   env.IRIS_BOX_PORT ||= '3000';
   env.IRIS_BOX_MEMORY ||= '4g';
-  const created = !env.IRIS_TOKEN;
-  env.IRIS_TOKEN ||= randomBytes(32).toString('hex');
+  // token: false — 토큰은 설정 파일 밖(데스크톱의 SecretStore)에 둔다
+  const created = options.token !== false && !env.IRIS_TOKEN;
+  if (created) env.IRIS_TOKEN = randomBytes(32).toString('hex');
   writeFileSync(envFile, serializeEnv(env), { mode: 0o600 });
   return { envFile, created };
+}
+
+/**
+ * 설정 파일에서 접속 토큰 줄을 지운다(다른 값은 그대로, 0600). 토큰이 없으면 파일을 건드리지 않는다.
+ * 데스크톱이 CLI 방식의 토큰을 SecretStore 로 옮길 때 쓴다 — 저장소에 넣은 것을 확인한 뒤에 부른다.
+ */
+export function dropConfigToken(home: string): void {
+  const env = peekConfig(home);
+  if (!env.IRIS_TOKEN) return;
+  delete env.IRIS_TOKEN;
+  const file = envFileOf(home);
+  writeFileSync(file, serializeEnv(env), { mode: 0o600 });
+  chmodSync(file, 0o600);
 }

@@ -1,6 +1,7 @@
 // studio.* — Studio 프로젝트, 기능, 코드 생성, 샌드박스, 시험 전송.
 // 기능·프로젝트의 모양은 @iris-box/studio-core 의 스키마를 그대로 쓴다.
 import {
+  AllowedHost,
   Feature,
   MANAGED_STATES,
   Project,
@@ -90,7 +91,32 @@ export const studioMethods = {
   ),
   'studio.project': method(
     ProjectRef,
-    Type.Object({ project: Project, rooms: Rooms, issues: Type.Array(Issue) })
+    Type.Object({
+      project: Project,
+      rooms: Rooms,
+      issues: Type.Array(Issue),
+      /**
+       * 프로젝트의 허용 주소(network.allowedHosts)를 이 컴퓨터에서 확인했는지 (docs/STUDIO.md 2.6).
+       * 허용 주소가 없으면 true. false 면 bot.start 가 denied 로 거절한다
+       */
+      allowedHostsAcknowledged: Type.Optional(Type.Boolean()),
+    })
+  ),
+  /**
+   * 허용 주소를 확인했다고 남긴다 (이 컴퓨터의 백엔드 설정에. 프로젝트 파일이 아니다).
+   * allowedHosts 는 화면이 보여 준 목록 그대로 — 지금 파일의 목록과 다르면 남기지 않고 acknowledged: false.
+   * 목록이 바뀌면 다시 확인해야 한다. 남의 프로젝트가 내 망을 가리킬 수 있으므로 화면의 확인 창을 거친다 (confirm: true)
+   */
+  'studio.acknowledgeAllowedHosts': method(
+    Type.Object(
+      {
+        projectId: Type.String(),
+        allowedHosts: Type.Array(AllowedHost, { maxItems: 20 }),
+        confirm: Type.Literal(true),
+      },
+      { additionalProperties: false }
+    ),
+    Type.Object({ acknowledged: Type.Boolean() })
   ),
   'studio.saveProject': method(
     Type.Object(
