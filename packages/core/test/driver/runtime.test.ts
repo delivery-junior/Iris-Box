@@ -459,6 +459,7 @@ it('vm: up 은 게스트가 오류를 적거나, VM 이 꺼지거나, 너무 오
         pingTimeoutMs: 5,
         artifacts: systemQemuOnly(sys),
         androidWait: { tries: 3, intervalMs: 30_000 },
+        ports: fakePorts(),
       }),
     };
   };
