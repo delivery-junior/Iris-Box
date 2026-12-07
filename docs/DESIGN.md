@@ -243,6 +243,14 @@ SDK 를 쓰지 않은 이유, 확인한 것과 못 한 것은 [MCP.md](MCP.md) �
 | [`packages/core/src/driver/`](../packages/core/src/driver) | direct · vm 드라이버(설정 단위 함수)와 `RuntimeDriver` 로 감싼 것(데스크톱용), 드라이버 고르기 |
 | [`packages/core/src/host/`](../packages/core/src/host) | 실제 자식 프로세스·네트워크·표준 출력(`createSystem` — `sys` 의 실제 구현), 호스트 점검(`probeHost`·`evaluateHost`), `.env` 읽기·쓰기, 로그 가림 |
 
+상태를 바꾸는 명령(`build` · `up` · `down` · `restart` · `iris-restart` · `install-kakao` · `backup` · `restore`)과 데스크톱의 같은 동작(`RuntimeDriver` 의
+`prepare` · `up` · `down` · `installApk` · `backup` · `restore`)은 설정 폴더의 `driver.lock` 하나로 **한 번에 하나만** 돈다
+([`lock.ts`](../packages/core/src/driver/lock.ts)). 다른 작업이 하고 있으면 기다리지 않고 무엇을 하는지 알려 주며 거절한다.
+잠금에는 pid 를 적고, 그 프로세스가 없으면(강제 종료·전원 끊김) 남은 잠금으로 보고 치운다. pid 가 다른 프로세스에 다시 쓰인 드문 경우에는
+안내에 적힌 파일을 지우면 된다. 잠금은 임시 파일에 다 쓴 뒤 하드 링크로 내놓아 반쯤 쓴 잠금이 보이지 않고, 남은 잠금 치우기는
+`driver.lock.reclaim` 안에서 "본 그 내용일 때만" 지워 둘이 동시에 치우다 새 잠금을 지우는 일이 없다. 남는 틈: 치우던 프로세스가
+그 몇 밀리초 사이에 죽고, 그 순간 두 프로세스가 함께 그 reclaim 을 치우는 경우.
+
 명령 로직은 바깥을 주입받은 `sys`([`HostSystem`](../packages/core/src/api/system.ts))로만 건드린다.
 테스트는 `sys` 를 가짜([`@iris-box/testkit`](../packages/testkit/src/system))로 바꿔 실행하므로 실제 docker 를 부르지 않고, 아무것도 내려받지 않고, 진짜 홈 폴더를 건드리지 않는다.
 그래서 **테스트가 통과한다는 것은 "명령이 의도한 docker 인자를 만든다"까지만 보장**하고, 그 인자로 안드로이드가
