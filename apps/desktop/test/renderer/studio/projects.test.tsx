@@ -196,6 +196,9 @@ describe('새 봇 만들기', () => {
     );
     expect(rpc.paramsOf('studio.createProject')).toEqual([]);
     expect(screen.getByRole('dialog')).toBeTruthy();
+    expect(within(dialog).getByRole('status').textContent).toContain(
+      '만들 곳을 고르지 않아 아무것도 만들지 않았습니다'
+    );
   });
 
   it('만드는 동안 단추는 "만드는 중…", 실패하면 백엔드의 한 줄을 창 안에 보여 준다', async () => {
@@ -215,6 +218,17 @@ describe('새 봇 만들기', () => {
       name: '만드는 중…',
     });
     expect((busy as HTMLButtonElement).disabled).toBe(true);
+    // 만드는 중에는 닫지 않는다 (닫아도 요청은 계속되므로)
+    expect(
+      (
+        within(dialog).getByRole('button', {
+          name: '취소',
+        }) as HTMLButtonElement
+      ).disabled
+    ).toBe(true);
+    fireEvent.click(within(dialog).getByRole('button', { name: '닫기' }));
+    fireEvent.keyDown(dialog, { key: 'Escape' });
+    expect(screen.getByRole('dialog', { name: '새 봇 만들기' })).toBeTruthy();
     await act(async () =>
       wait.reject(
         new Error(
@@ -316,6 +330,7 @@ describe('새 봇 만들기', () => {
     expect(folderFromName('우리 방: 봇?')).toBe('우리 방 봇');
     expect(folderFromName('..봇.. ')).toBe('봇');
     expect(folderFromName('a/b\\c')).toBe('abc');
+    expect(folderFromName('봇\u0001\t이름\u001f')).toBe('봇이름');
     expect(folderFromName('x'.repeat(70))).toHaveLength(60);
     expect(folderFromName('')).toBe('');
   });
@@ -592,6 +607,73 @@ describe('프로젝트 띠', () => {
 });
 
 /** 만든 뒤 다시 읽는 동안에도 화면이 버틴다 (목록에 아직 없는 프로젝트를 고른 순간) */
+describe('다른 화면에서 만들기·열기, 늦은 응답', () => {
+  it('샌드박스·로그 화면에서 만들거나 열면 기능 목록 화면으로 간다 (기능 화면이면 그대로)', async () => {
+    const { rpc } = withProjects([{ id: 'p1', name: '막내봇', dir: '/p/1' }]);
+    const { navigate } = renderStudio('sandbox', rpc, grant('g'));
+    const bar = await screen.findByRole('region', { name: '봇 프로젝트' });
+    fireEvent.click(within(bar).getByRole('button', { name: '새 봇 만들기' }));
+    const dialog = await screen.findByRole('dialog', { name: '새 봇 만들기' });
+    fireEvent.change(within(dialog).getByLabelText('봇 이름'), {
+      target: { value: '핑 봇' },
+    });
+    fireEvent.click(
+      within(dialog).getByRole('button', { name: '만들 곳 고르고 만들기' })
+    );
+    await waitFor(() => expect(navigate).toHaveBeenCalledWith('features'));
+    cleanup();
+
+    const other = withProjects([{ id: 'p1', name: '막내봇', dir: '/p/1' }]);
+    const logs = renderStudio('logs', other.rpc, grant('g'));
+    const bar2 = await screen.findByRole('region', { name: '봇 프로젝트' });
+    fireEvent.click(within(bar2).getByRole('button', { name: '폴더 열기' }));
+    await waitFor(() => expect(logs.navigate).toHaveBeenCalledWith('features'));
+    cleanup();
+
+    const same = withProjects([]);
+    const features = renderStudio('features', same.rpc, grant('g'));
+    fireEvent.click(
+      await screen.findByRole('button', { name: '기존 폴더 열기' })
+    );
+    await toast(/열었습니다|프로젝트/);
+    expect(features.navigate).not.toHaveBeenCalled();
+  });
+
+  it('켜기 응답이 오기 전에 다른 프로젝트를 고르면 그 응답은 새 프로젝트의 상태를 덮지 않는다', async () => {
+    const start = deferred<{ state: 'running'; restartPending: boolean }>();
+    const { rpc } = withProjects(
+      [
+        { id: 'p1', name: '막내봇', dir: '/p/1' },
+        { id: 'p2', name: '둘째', dir: '/p/2' },
+      ],
+      {
+        'bot.status': () => ({ state: 'stopped', restartPending: false }),
+        'bot.start': () => start.promise,
+      }
+    );
+    renderStudio('features', rpc);
+    const bar = await screen.findByRole('region', { name: '봇 프로젝트' });
+    await within(bar).findByText('꺼짐');
+    fireEvent.click(within(bar).getByRole('button', { name: '봇 켜기' }));
+    await waitFor(() =>
+      expect(rpc.paramsOf('bot.start')).toEqual([{ projectId: 'p1' }])
+    );
+    fireEvent.change(screen.getByLabelText('프로젝트'), {
+      target: { value: 'p2' },
+    });
+    await waitFor(() =>
+      expect(rpc.paramsOf('bot.status').at(-1)).toEqual({ projectId: 'p2' })
+    );
+    const bar2 = await screen.findByRole('region', { name: '봇 프로젝트' });
+    await within(bar2).findByText('꺼짐');
+    await act(async () =>
+      start.resolve({ state: 'running', restartPending: false })
+    );
+    expect(within(bar2).queryByText('실행 중')).toBeNull();
+    expect(within(bar2).getByText('꺼짐')).toBeTruthy();
+  });
+});
+
 describe('목록을 다시 읽는 사이', () => {
   it('새 프로젝트가 아직 목록에 없으면 첫 프로젝트를 보여 준다', async () => {
     const rows: Row[] = [{ id: 'p1', name: '막내봇', dir: '/p/1' }];

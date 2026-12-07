@@ -54,6 +54,8 @@ export const CREATE_PROJECT = {
     '봇을 처음 켤 때 필요한 것(node-iris 등)을 인터넷에서 내려받습니다. 몇 분 걸릴 수 있습니다.',
   submit: '만들 곳 고르고 만들기',
   creating: '만드는 중…',
+  pickCanceled:
+    '만들 곳을 고르지 않아 아무것도 만들지 않았습니다. 다시 누르면 고르기 창이 열립니다.',
   failed: '봇을 만들지 못했습니다',
 } as const;
 

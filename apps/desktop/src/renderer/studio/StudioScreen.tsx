@@ -70,10 +70,11 @@ export function StudioScreen({
     picked !== null && list.some((p) => p.id === picked)
       ? picked
       : (list[0]?.id ?? null);
-  /** 만들었거나 연 프로젝트로 옮긴다 (목록을 다시 읽는다) */
+  /** 만들었거나 연 프로젝트로 옮긴다 (목록을 다시 읽고 기능 목록 화면으로) */
   const show = (id: string) => {
     setPicked(id);
     projects.reload();
+    if (route !== 'features') onNavigate('features');
   };
   const opener = useOpenProject({
     client: client as RpcClient,

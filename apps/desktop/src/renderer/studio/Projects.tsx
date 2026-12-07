@@ -37,13 +37,16 @@ export type PickProjectDir = (
 type ProjectList = MethodOutput<'studio.projects'>['projects'];
 
 const FOLDER = new RegExp(FOLDER_NAME);
-/** 폴더 이름에 쓸 수 없는 글자 (contract 의 FOLDER_NAME 과 같은 묶음) */
-const FOLDER_BAD = /[/\\:*?"<>|\u0000-\u001f]/g;
+/** 폴더 이름에 쓸 수 없는 글자 (contract 의 FOLDER_NAME 과 같은 묶음: 이것들과 U+0000–U+001F 제어 문자) */
+const FOLDER_BAD = new Set('/\\:*?"<>|');
+const folderChar = (char: string) =>
+  !FOLDER_BAD.has(char) && char.charCodeAt(0) >= 0x20;
 
 /** 봇 이름에서 폴더 이름의 기본값을 만든다 (쓸 수 없는 글자를 빼고, 앞뒤의 점·빈칸을 뗀다) */
 export function folderFromName(name: string): string {
-  return name
-    .replace(FOLDER_BAD, '')
+  return [...name]
+    .filter(folderChar)
+    .join('')
     .replace(/^[. ]+/, '')
     .slice(0, 60)
     .replace(/[. ]+$/, '');
@@ -144,6 +147,7 @@ export function CreateProjectDialog({
   const [tried, setTried] = useState(false);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
+  const [canceled, setCanceled] = useState(false);
   const connections = useLoad(
     () => client.call('iris.connections', {}),
     'connections',
@@ -173,6 +177,7 @@ export function CreateProjectDialog({
     if (trimmed === '' || !FOLDER.test(folderName)) return;
     setBusy(true);
     setFailure(null);
+    setCanceled(false);
     pickDir(pick)
       .then((grant) =>
         grant === null
@@ -187,7 +192,8 @@ export function CreateProjectDialog({
       .then(
         (created) => {
           setBusy(false);
-          if (created !== null) onCreated(created.projectId, trimmed);
+          if (created === null) setCanceled(true);
+          else onCreated(created.projectId, trimmed);
         },
         (error: unknown) => {
           setBusy(false);
@@ -196,15 +202,21 @@ export function CreateProjectDialog({
       );
   };
 
+  // 만드는 중에는 닫지 않는다 — 닫아도 요청은 계속되어 프로젝트가 생기는데 화면은 모르게 된다
+  const close = () => {
+    if (!busy) onClose();
+  };
+
   return (
     <Modal
       open
       size="md"
       title={CREATE_PROJECT.title}
-      onClose={onClose}
+      onClose={close}
+      dismissible={!busy}
       footer={
         <>
-          <Button onClick={onClose}>
+          <Button disabled={busy} onClick={close}>
             <span>{COMMON.cancel}</span>
           </Button>
           <Button
@@ -253,6 +265,11 @@ export function CreateProjectDialog({
         />
         <p className="dj-note">{CREATE_PROJECT.where}</p>
         <p className="dj-hint">{CREATE_PROJECT.network}</p>
+        {canceled ? (
+          <p className="dj-note" role="status">
+            {CREATE_PROJECT.pickCanceled}
+          </p>
+        ) : null}
         {failure !== null ? (
           <p className="dj-inline" role="alert">
             <Tag tone="bad">{CREATE_PROJECT.failed}</Tag>

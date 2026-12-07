@@ -15,7 +15,7 @@ import {
   Table,
   TextField,
 } from '@iris-box/ui/components';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { APPLY, CREATE, LIST, STARTERS, COMMON } from './copy.ts';
 import { useStudio } from './context.ts';
 import { isFeatureId, newFeature, type Starter } from './editor/draft.ts';
@@ -55,7 +55,9 @@ export function useBotSubscription(
   projectId: string | null
 ): { bot: Bot | null; setBot: (bot: Bot) => void } {
   const [bot, setBot] = useState<Bot | null>(null);
+  const current = useRef(projectId);
   useEffect(() => {
+    current.current = projectId;
     setBot(null);
     if (client === null || projectId === null) return;
     // 바뀜 알림을 먼저 받았으면 처음 물은 것의 (더 옛) 응답은 버린다. 화면을 떠난 뒤 온 것도
@@ -79,7 +81,14 @@ export function useBotSubscription(
       stop();
     };
   }, [client, projectId]);
-  return { bot, setBot };
+  // 켜기·끄기의 응답은 그것을 보낸 프로젝트의 것 — 그 사이 다른 프로젝트를 골랐으면 버린다
+  const update = useCallback(
+    (status: Bot) => {
+      if (current.current === projectId) setBot(status);
+    },
+    [projectId]
+  );
+  return { bot, setBot: update };
 }
 
 export function FeatureList({ preview }: { preview: PreviewInput }) {

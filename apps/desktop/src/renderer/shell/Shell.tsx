@@ -11,8 +11,7 @@ import {
   type Theme,
 } from '@iris-box/ui/components';
 import { Fragment, useEffect, useState } from 'react';
-import type { BackendStatus } from '../rpc/connect.ts';
-import type { PickKind, PickResult } from '../rpc/connect.ts';
+import type { BackendStatus, PickKind, PickResult } from '../rpc/connect.ts';
 import {
   HomeScreen,
   ScreenViewerScreen,
