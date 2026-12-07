@@ -5,13 +5,20 @@
 //   out/app/preload/preload.cjs   out/preload 그대로
 //   out/app/renderer/             out/renderer 그대로 (app:// 로 읽는 화면)
 // main.ts 는 자기 위치에서 ../renderer, ../preload, ../backend-host 를 찾으므로 이 배치를 바꾸지 않는다.
-import { cpSync, existsSync, rmSync } from 'node:fs';
-import { join } from 'node:path';
+//
+// 앱 밖 자원(electron-builder.yml 의 extraResources)으로 넣을 것도 여기서 모은다:
+//   out/vendor/npm/               봇 의존성 설치·빌드용 npm (resources/npm). package.json 의 dependencies 에 고정한 판을
+//                                 package-lock.json 의 무결성 값으로 받은 그대로 — LICENSE(Artistic-2.0)와 함께 든 의존성의
+//                                 고지문까지. 설치할 때 생기는 node_modules/.bin 링크만 뺀다 (공개 묶음에는 없다).
+import { cpSync, existsSync, readFileSync, rmSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { basename, dirname, join } from 'node:path';
 import { build } from 'vite';
 
 const desktop = join(import.meta.dirname, '..');
 const out = join(desktop, 'out');
 const app = join(out, 'app');
+const vendor = join(out, 'vendor');
 
 for (const need of [
   'main/main.js',
@@ -35,3 +42,31 @@ cpSync(
 );
 cpSync(join(out, 'renderer'), join(app, 'renderer'), { recursive: true });
 console.log('out/app 준비됨');
+
+const pinned = JSON.parse(readFileSync(join(desktop, 'package.json'), 'utf8'))
+  .dependencies.npm;
+const npmDir = dirname(
+  createRequire(join(desktop, 'package.json')).resolve('npm/package.json')
+);
+const npmVersion = JSON.parse(
+  readFileSync(join(npmDir, 'package.json'), 'utf8')
+).version;
+if (npmVersion !== pinned) {
+  console.error(
+    `node_modules 의 npm(${npmVersion})이 package.json 의 판(${pinned})과 다릅니다. npm ci 를 다시 돌리세요.`
+  );
+  process.exit(1);
+}
+rmSync(vendor, { recursive: true, force: true });
+cpSync(npmDir, join(vendor, 'npm'), {
+  recursive: true,
+  dereference: true,
+  filter: (path) => basename(path) !== '.bin',
+});
+for (const need of ['bin/npm-cli.js', 'LICENSE']) {
+  if (!existsSync(join(vendor, 'npm', need))) {
+    console.error(`out/vendor/npm/${need} 이 없습니다.`);
+    process.exit(1);
+  }
+}
+console.log(`out/vendor/npm 준비됨 (npm ${npmVersion})`);
