@@ -50,7 +50,7 @@ export interface IrisDeps {
   clients: IrisExClientFactory;
   /** https 주소의 인증서 지문 읽기. 기본은 tlsFingerprintProbe() */
   fingerprint: FingerprintProbe;
-  /** 시험 전송 뒤 /ws 로 봇 자신의 메시지를 기다리는 시간. 기본 5초 */
+  /** 시험 전송 전에 /ws 가 열리기를, 보낸 뒤 /ws 로 봇 자신의 메시지를 기다리는 시간 (각각). 기본 5초 */
   confirmMs?: number;
   /** 새 프로필 id. 기본 randomUUID 앞 12자 */
   newId?: () => string;
@@ -436,27 +436,34 @@ export class IrisService {
     const client = await this.client(this.profile(request.profileId));
     const botId = (await this.botId(request.profileId, client)) ?? null;
     const echo = { room: request.roomId, text: request.text, botId };
-    // 보내기 전의 마지막 메시지. 최근 메시지에서 다시 찾을 때 이보다 새 것만 본다 (같은 글을 전에 보낸 것과 헷갈리지 않게)
-    const cursor = await this.latestId(client, request.roomId);
 
     const abort = new AbortController();
     let seen!: () => void;
     const echoed = new Promise<void>((resolve) => (seen = resolve));
-    // 먼저 /ws 에 붙고 나서 보낸다 (메아리를 놓치지 않게). 붙지 못해도 보내기는 하고, 아래에서 최근 메시지로 확인한다
+    const confirmMs = this.deps.confirmMs ?? DEFAULT_CONFIRM_MS;
+    // 먼저 /ws 가 열린 뒤에 보낸다 — 열리기 전에 보내면 메아리를 놓친다(시험이 흔들린 원인).
+    // 열리지 못하거나 confirmMs 안에 열리지 않으면 그냥 보내고, 아래에서 최근 메시지로 확인한다
     const subscription = client.subscribe((frame) => {
       if (isOwnEcho(frame, echo)) seen();
     }, abort.signal);
     subscription.closed.catch(() => {});
     let timer: NodeJS.Timeout | undefined;
     try {
+      await Promise.race([
+        (subscription.opened ?? Promise.resolve()).catch(() => undefined),
+        new Promise<void>((resolve) => {
+          timer = setTimeout(resolve, confirmMs);
+        }),
+      ]);
+      clearTimeout(timer);
+      // 보내기 바로 전의 마지막 메시지. 최근 메시지에서 다시 찾을 때 이보다 새 것만 본다
+      // (같은 글을 전에 보낸 것이나 /ws 를 기다리는 사이 온 것과 헷갈리지 않게)
+      const cursor = await this.latestId(client, request.roomId);
       await client.replyText(request.roomId, request.text);
       let delivered = await Promise.race([
         echoed.then(() => true),
         new Promise<boolean>((resolve) => {
-          timer = setTimeout(
-            () => resolve(false),
-            this.deps.confirmMs ?? DEFAULT_CONFIRM_MS
-          );
+          timer = setTimeout(() => resolve(false), confirmMs);
         }),
       ]);
       if (!delivered) delivered = await this.foundLater(client, echo, cursor);

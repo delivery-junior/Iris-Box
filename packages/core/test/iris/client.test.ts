@@ -408,3 +408,38 @@ test('subscribe: signal 로 닫기(이미 멈춘 것도), 끊김·거절·onFram
   fake.broadcast(frame());
   await assert.rejects(boom.closed, /consumer bug/);
 });
+
+test('subscribe: opened 는 연결이 열리면 resolve (그 뒤에 보낸 프레임은 놓치지 않는다), 그 전에 끝나면 reject', async () => {
+  const fake = await fakeIris();
+  const got: unknown[] = [];
+  const sub = client(fake.url).subscribe((f) => got.push(f));
+  await sub.opened;
+  // 열렸다면 서버 쪽에도 이미 붙어 있다 — 기다리지 않고 바로 보낸다
+  assert.equal(fake.wsClients, 1);
+  let arrived!: () => void;
+  const first = new Promise<void>((r) => (arrived = r));
+  const sub2 = client(fake.url).subscribe(() => arrived());
+  await sub2.opened;
+  fake.broadcast(frame());
+  await first;
+  sub.close();
+  sub2.close();
+  await sub.opened;
+  await sub.closed;
+
+  const dead = new AbortController();
+  dead.abort();
+  await assert.rejects(
+    client(fake.url).subscribe(() => {}, dead.signal).opened,
+    /열리기 전에 닫았습니다/
+  );
+  fake.state.wsReject = true;
+  const rejected = client(fake.url).subscribe(() => {});
+  await assert.rejects(rejected.opened, /연결하지 못했습니다/);
+  await assert.rejects(rejected.closed, /연결하지 못했습니다/);
+  // 아무도 opened 를 기다리지 않아도 처리되지 않은 reject 로 남지 않는다
+  fake.state.wsReject = false;
+  const unused = client(fake.url).subscribe(() => {});
+  unused.close();
+  await unused.closed;
+});
