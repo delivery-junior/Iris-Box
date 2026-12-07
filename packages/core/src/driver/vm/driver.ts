@@ -28,6 +28,7 @@ import {
   androidStatus,
   bringUp,
   installKakao,
+  sh,
   type AndroidStatus,
 } from './flows.ts';
 import { fetchIrisApk, irisApkSpec } from '../iris-apk.ts';
@@ -52,6 +53,7 @@ import {
 } from './platform.ts';
 import { NETDEV_ID, qemuArgs, type QemuControl } from './qemu.ts';
 import { freeLoopbackPort, LOOPBACK } from '../loopback.ts';
+import { ADB_SESSION_OFF, ADB_SESSION_ON, ensureAdbKey } from '../adb-key.ts';
 import { tarArchive } from './tar.ts';
 import {
   backupMeta,
@@ -87,9 +89,11 @@ export interface VmDriverOptions {
   freePort?: () => Promise<number>;
 }
 
-/** 화면 보기 동안만 열린 adb 포트 */
+/** 화면 보기 동안만 열린 adb 포트 (+ 이 설치의 키) */
 export interface VmAdbForward {
   readonly port: number;
+  readonly keyFile: string;
+  /** 포트 전달을 빼고 안드로이드의 adbd 를 끈다. 여러 번 불러도 된다 */
   close(): Promise<void>;
 }
 
@@ -817,12 +821,14 @@ export function createVmDriver(
     },
 
     /**
-     * 게스트의 adbd 로 가는 포트 전달을 127.0.0.1 의 빈 포트에 잠시 더한다 (QEMU 사용자 모드 네트워크의 hostfwd).
-     * close 하면 뺀다. VM 을 끄면 전달도 함께 사라진다. 꺼져 있으면 IrisBoxError('runtime').
+     * 안드로이드의 adbd 를 켜고(이 설치의 키로만 — adb-key.ts), 그리로 가는 포트 전달을 127.0.0.1 의 빈 포트에 잠시 더한다
+     * (QEMU 사용자 모드 네트워크의 hostfwd). close 하면 전달을 빼고 adbd 를 끈다. VM 을 끄면 둘 다 함께 사라진다.
+     * 꺼져 있으면 IrisBoxError('runtime').
      */
     async openAdb(config: Readonly<EnvValues>): Promise<VmAdbForward> {
       if (!(await runningPid(config)))
         fail('VM 이 꺼져 있습니다. `iris-box up` 으로 켜세요.');
+      const key = ensureAdbKey(home);
       const port = await freePort();
       const rule = `tcp:${LOOPBACK}:${port}`;
       // QMP 에는 포트 전달 명령이 없어 사람용 모니터 명령(HMP)을 QMP 로 넘긴다. 성공하면 hostfwd_add 는 아무것도 찍지 않는다.
@@ -834,24 +840,43 @@ export function createVmDriver(
             fail(`VM 에 adb 포트를 열지 못했습니다: ${e.message}`)
           )) ?? ''
         ).trim();
-      // 지난 화면 보기가 닫지 못하고 끝난 전달(그 프로세스가 죽은 경우)이 남아 있으면 먼저 뺀다. 화면은 한 번에 하나만 연다
-      const usernet = await monitor('info usernet');
-      for (const [, stale] of usernet.matchAll(STALE_ADB_FORWARD))
-        await monitor(`hostfwd_remove ${NETDEV_ID} tcp:${LOOPBACK}:${stale}`);
-      const added = await monitor(
-        `hostfwd_add ${NETDEV_ID} ${rule}-:${GUEST_ADB_PORT}`
-      );
-      if (added) fail(`VM 에 adb 포트를 열지 못했습니다: ${added}`);
+      // adbd 끄기는 실패해도 넘어간다 (VM·안드로이드가 이미 꺼졌으면 adbd 도 없다)
+      const adbdOff = () =>
+        driver.exec(config, sh(ADB_SESSION_OFF)).catch(() => undefined);
+      const on = await driver.exec(config, sh(ADB_SESSION_ON), {
+        input: `${key.publicKey}\n`,
+      });
+      if (!on.ok) {
+        await adbdOff();
+        fail(
+          `안드로이드의 adb 를 켜지 못했습니다${on.err ? `: ${on.err.split('\n')[0]}` : '.'}`
+        );
+      }
+      try {
+        // 지난 화면 보기가 닫지 못하고 끝난 전달(그 프로세스가 죽은 경우)이 남아 있으면 먼저 뺀다. 화면은 한 번에 하나만 연다
+        const usernet = await monitor('info usernet');
+        for (const [, stale] of usernet.matchAll(STALE_ADB_FORWARD))
+          await monitor(`hostfwd_remove ${NETDEV_ID} tcp:${LOOPBACK}:${stale}`);
+        const added = await monitor(
+          `hostfwd_add ${NETDEV_ID} ${rule}-:${GUEST_ADB_PORT}`
+        );
+        if (added) fail(`VM 에 adb 포트를 열지 못했습니다: ${added}`);
+      } catch (error) {
+        await adbdOff();
+        throw error;
+      }
       let closed: Promise<void> | undefined;
       return {
         port,
+        keyFile: key.keyFile,
         close: () =>
           (closed ??= (async () => {
-            // 그 사이 VM 을 껐으면 전달도 이미 없다
+            // 그 사이 VM 을 껐으면 전달도 adbd 도 이미 없다
             if (!(await runningPid(config))) return;
             const removed = await monitor(
               `hostfwd_remove ${NETDEV_ID} ${rule}`
             );
+            await adbdOff();
             if (!/removed/.test(removed))
               fail(`VM 의 adb 포트를 닫지 못했습니다: ${removed}`);
           })()),

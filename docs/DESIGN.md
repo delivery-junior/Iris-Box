@@ -39,7 +39,7 @@ redroid 는 가상 머신이 아니라 호스트 커널을 그대로 쓰는 컨�
 - **QEMU**: 사용자가 설치한다 (apt, Homebrew, Windows 설치 프로그램). CLI 가 받아 오지 않는다.
 - **넘기는 파일**: 설정·토큰·`image/`·Iris-EX APK 를 tar 하나로 묶어 읽기 전용 디스크로 붙인다. 안드로이드 이미지는 게스트가 받고, Iris-EX 를 얹은 이미지는 VM 안에서만 만든다.
 - **데이터와 포트**: `~/.iris-box/vm/data.qcow2` 하나에 안드로이드 `/data` 와 받은 이미지가 들어간다. 호스트로 늘 넘기는 포트는 `127.0.0.1` 의 Iris-EX 포트 하나.
-  adb 는 화면을 보는 동안만 QMP 로 `127.0.0.1` 포트 전달(`hostfwd_add`)을 더했다가 뺀다 (아래 2).
+  adb 는 화면을 보는 동안만 adbd 를 켜고 QMP 로 `127.0.0.1` 포트 전달(`hostfwd_add`)을 더했다가 뺀다 (아래 2).
   `backup` 은 VM 을 게스트 안에서 정상 종료한 뒤 `qemu-img convert` 로 디스크를 복사해 메타데이터(CPU 구조, 안드로이드 바탕 이미지, 기기 속성,
   SHA-256)와 함께 tar 하나로 묶고, `restore` 는 메타데이터가 지금 환경과 다르면 거절한다
   ([`backup.ts`](../packages/core/src/driver/vm/backup.ts)). 되돌릴 디스크가 다른 파일(backing file·data-file)을 가리키면 쓰지 않는다.
@@ -93,17 +93,24 @@ redroid 는 SELinux 를 무력화해 두어서
 카카오톡 설치는 APK 를 표준 입력으로 흘려 넣는다(`pm install -S <크기>`, 분할 APK 는
 `install-create`/`install-write`/`install-commit`). 파일을 마운트하거나 복사하지 않는다.
 
-adb 포트(5555)는 인증 없는 root 셸이므로 **바깥에 열지 않는다**. 다만 scrcpy 는 adb 로 연결하므로(아래 6),
-"열지 않는다"는 "기본으로, 그리고 `127.0.0.1` 밖으로는 열지 않는다"로 바뀐다. 화면을 보는 동안만 연다(`RuntimeDriver.openAdb`):
+adb(5555)는 안드로이드의 root 셸로 가는 길이다(redroid 는 `ro.debuggable=1` 이라 `adb root` 가 된다). 그래서 **기본으로 꺼 두고,
+화면을 보는 동안만, `127.0.0.1` 에만, 이 설치의 키로만** 연다(`RuntimeDriver.openAdb`). 왜 이렇게 정했는지와 무엇을 막는지는
+[SECURITY.md](SECURITY.md#adb) 에 있다.
 
+- **adbd 는 화면 보기 동안만 켠다**: 이미지의 [`iris-ex.rc`](../image/iris-ex.rc) 가 `iris.adb.session` 이 `0` 이면 adbd 가 켜지자마자 끈다
+  (부팅 때 `sys.usb.config=adb` 가 켜도). `openAdb` 가 `1` 로 바꾸고 `ctl.start adbd`, lease 를 닫으면 `0` 으로 돌리고 `ctl.stop adbd`.
+  `service.adb.listen_addrs=tcp:127.0.0.1:5555` 로 주소를 좁히는 방법은 쓰지 않았다 — redroid 14 에서 adbd 가 떴지만 아무 데서도 듣지 않았다(2026-12-07).
+- **인증**: redroid 기본은 `ro.adb.secure=0`(인증 없음)이다. 부팅 인자로 `ro.adb.secure=1` 을 준다(direct 는 `compose.yaml`, vm 은 게스트의
+  `android-up`). 키는 설치마다 하나(`~/.iris-box/adb/adbkey`, 600, RSA 2048 — [`adb-key.ts`](../packages/core/src/driver/adb-key.ts)),
+  `openAdb` 때마다 `/data/misc/adb/adb_keys` 를 그 공개 키 한 줄로 덮어쓴다. 화면 보기는 그 키를 scrcpy 의 adb 에 `ADB_VENDOR_KEYS` 로 넘긴다.
 - direct: 켜진 컨테이너에는 포트를 더할 수 없고, 늘 내보내 두면 화면을 보지 않을 때도 열려 있게 된다. 그래서 포트를 내보내지 않고,
   화면을 여는 프로세스가 `127.0.0.1` 의 빈 포트에 작은 중계를 열어 컨테이너 주소의 5555 로 잇는다
   ([`loopback.ts`](../packages/core/src/driver/loopback.ts)). 화면을 닫거나 그 프로세스가 끝나면 함께 닫힌다.
-  컨테이너 안의 adbd 는 원래부터 컨테이너 네트워크(같은 Docker 네트워크의 다른 컨테이너, 이 호스트의 프로세스)에서는 닿는다 — 이번에 생긴 일은 아니다.
 - vm: QMP 로 `hostfwd_add net0 tcp:127.0.0.1:<빈 포트>-:5555` 를 더하고 닫을 때 `hostfwd_remove` 한다. 게스트의 컨테이너는
-  `--network host` 라 게스트의 5555 가 곧 adbd 다. VM 을 끄면 전달도 사라진다.
+  `--network host` 라 게스트의 5555 가 곧 adbd 다. VM 을 끄면 전달도 사라진다. adbd 켜기·끄기는 게스트 에이전트로 한다.
 - 화면 보기(scrcpy)는 이 화면만 쓰는 adb 서버를 `127.0.0.1` 의 빈 포트에 띄우고(`ANDROID_ADB_SERVER_PORT`), 끝나면
-  `adb disconnect` → `adb kill-server` 뒤 위의 포트를 닫는다 — 끝난 뒤에는 adb 가 아무 포트도 듣지 않는다.
+  `adb disconnect` → `adb kill-server` 뒤 위의 포트를 닫고 adbd 를 끈다 — 끝난 뒤에는 adb 가 아무 포트도 듣지 않는다.
+- 화면은 한 번에 하나만 연다. 두 화면을 함께 열면 먼저 닫은 쪽이 adbd 를 꺼서 다른 화면도 끊긴다.
 
 ### 3. 베이스는 redroid 14
 
