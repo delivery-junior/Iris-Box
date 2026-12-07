@@ -41,9 +41,13 @@ it('init --tcp-control: Windows 에서 설정 파일에 허용을 남기고, doc
     )
   );
 
-  assert.equal(await main(['init', '--tcp-control'], sys), 0);
+  // 설정 파일이 없을 때: 제어 채널이 먼저 (토큰 없이) 파일을 만들어도, init 은 토큰을 새로 만들었다고 알리고 --driver 도 남긴다
+  sys.lines.out.length = 0;
+  assert.equal(await main(['init', '--driver', 'vm', '--tcp-control'], sys), 0);
   assert.match(readFileSync(file, 'utf8'), /^IRIS_BOX_VM_TCP_CONTROL=1$/m);
   assert.match(readFileSync(file, 'utf8'), /^IRIS_TOKEN=[0-9a-f]{64}$/m);
+  assert.match(readFileSync(file, 'utf8'), /^IRIS_BOX_DRIVER=vm$/m);
+  assert.match(sys.lines.out[1]!, /접속 토큰을 새로 만들었습니다/);
   assert.match(sys.lines.out.at(-2)!, /허용했습니다.*--no-tcp-control/);
 
   sys.lines.out.length = 0;
