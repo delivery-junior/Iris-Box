@@ -48,7 +48,7 @@ describe('샌드박스', () => {
     expect(SANDBOX_SCRIPT).toContain('startSandbox');
     expect(sandbox.spec.ipc).toBe(true);
     expect(sandbox.spec.env).toEqual({
-      PATH: '/usr/bin',
+      PATH: '/opt/node/bin:/usr/bin',
       SCORE_API_KEY: SCORE_KEY,
       TZ: 'Asia/Seoul',
       IRIS_BOX_STUDIO: '1',
