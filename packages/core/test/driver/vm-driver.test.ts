@@ -637,7 +637,7 @@ it('prepare: 받은 APK 의 SHA-256 이 고정 값과 다르면 두지 않고, �
     isCli(/HTTP 404.*APK 파일을 직접 지정하세요/)
   );
   assert.deepEqual(urls, [
-    'https://github.com/delivery-junior/Iris-EX/releases/download/ex-v0.1.0/Iris-EX.apk',
+    'https://github.com/delivery-junior/Iris-EX/releases/download/ex-v0.2.0/Iris-EX.apk',
   ]);
   assert.equal(existsSync(pinnedDriver.paths.apk), false);
 

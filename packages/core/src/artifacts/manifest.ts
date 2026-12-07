@@ -6,9 +6,10 @@
 //     와 GitHub 이 보여 주는 자산 digest 가 같고, 실제로 받아 sha256sum 으로 다시 계산해도 같았다 (2026-12-07).
 //   - 묶음 폴더·실행 파일 이름: 받은 묶음의 목록을 직접 열어 본 것
 //
-// Iris-EX APK 의 값은 Iris-EX 릴리스 ex-v0.1.0(https://github.com/delivery-junior/Iris-EX/releases/tag/ex-v0.1.0)에서
+// Iris-EX APK 의 값은 Iris-EX 릴리스 ex-v0.2.0(https://github.com/delivery-junior/Iris-EX/releases/tag/ex-v0.2.0)에서
 // 가져왔다: 주소·크기는 릴리스 자산 목록, SHA-256 은 릴리스의 Iris-EX.apk.SHA256 과 같고, 실제로 받아 sha256sum 으로
-// 다시 계산해도 같았다. GitHub 빌드 출처 증명(release.yml, 커밋 8cd4c76)의 subject digest 도 같은 값이다 (2026-12-07).
+// 다시 계산해도 같았다. GitHub 빌드 출처 증명(release.yml, 태그 ex-v0.2.0 의 커밋 7908811)을
+// `gh attestation verify` 로 확인했다 (2026-12-07).
 //
 // QEMU·게스트 이미지는 vm.ts 에 있다 (공개된 릴리스 qemu-v11.1.4-irisbox.1 의 값).
 //
@@ -114,12 +115,13 @@ export const SCRCPY_ARTIFACTS: readonly ArtifactEntry[] = Object.freeze([
   ),
 ]);
 
-export const IRIS_EX_VERSION = '0.1.0';
+export const IRIS_EX_VERSION = '0.2.0';
 const IRIS_EX_TAG = `ex-v${IRIS_EX_VERSION}`;
 const IRIS_EX_SOURCE = `https://github.com/delivery-junior/Iris-EX/tree/${IRIS_EX_TAG}`;
 
 /**
- * Iris-EX 릴리스 0.1.0 (미리 보기). 안드로이드 안에서 app_process 로 도는 APK 하나라 운영체제·CPU 와 상관없다.
+ * Iris-EX 릴리스 0.2.0. 안드로이드 안에서 app_process 로 도는 APK 하나라 운영체제·CPU 와 상관없다.
+ * 0.2.0 에서 더한 기능(보낸 결과 확인, 파일 로그 등)은 Iris-EX 쪽에서도 아직 실제 카카오톡으로 확인하지 않았다(릴리스 노트).
  * 이 APK 는 root 로 돌므로 고정한 SHA-256 과 같을 때만 쓴다.
  */
 export const IRIS_EX_ARTIFACT: ArtifactEntry = Object.freeze({
@@ -128,8 +130,8 @@ export const IRIS_EX_ARTIFACT: ArtifactEntry = Object.freeze({
   platform: 'any',
   arch: 'any',
   url: `https://github.com/delivery-junior/Iris-EX/releases/download/${IRIS_EX_TAG}/Iris-EX.apk`,
-  sha256: 'e9ab1c5efcc79cd010780d9bb2b5eecd2307858bb1795c8fc3ffaafb502e8d70',
-  bytes: 20_336_713,
+  sha256: 'aa714a6ff6628fa0964aa076de2cd9a56dde8893aebd57270f76ea3f00699055',
+  bytes: 20_435_017,
   license: 'MIT',
   sourceUrl: IRIS_EX_SOURCE,
   format: 'file',
