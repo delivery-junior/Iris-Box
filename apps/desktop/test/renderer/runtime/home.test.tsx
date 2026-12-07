@@ -17,6 +17,7 @@ import {
   PROBE,
   status,
 } from './fake-client.ts';
+import { a11yText } from '../a11y-text.ts';
 import { completeSetup, deferredRun, Home } from './home-harness.tsx';
 
 // 아래 묶음은 처음 설정을 마친 홈을 본다. 설정 전의 홈은 "홈 — 처음 설정 진행" 묶음이 본다
@@ -74,9 +75,10 @@ describe('홈 — 정상', () => {
     const checks = await screen.findByRole('list', { name: '점검 결과' });
     // 고른 방식(vm)의 줄만
     expect(within(checks).getAllByRole('listitem')).toHaveLength(2);
-    expect(within(checks).getByText('주의').className).toBe(
-      'dj-tag dj-tag-warn'
-    );
+    // 점검 결과는 글자 대신 아이콘 + 색. 뜻은 이름(aria-label)과 툴팁으로 남는다
+    const warn = within(checks).getByRole('img', { name: '주의' });
+    expect(warn.className).toBe('dj-icon dj-icon-warn');
+    expect(warn.getAttribute('title')).toBe('주의');
     expect(within(checks).queryByText('binder 없음')).toBeNull();
   });
 
@@ -530,7 +532,10 @@ describe('홈 — 활동 기록', () => {
   const rows = () =>
     within(screen.getByRole('list', { name: '활동 기록' }))
       .getAllByRole('listitem')
-      .map((li) => [li.firstChild?.textContent, li.lastChild?.textContent]);
+      .map((li) => [
+        li.querySelector('.dj-num')?.textContent,
+        li.lastChild?.textContent,
+      ]);
 
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ['Date'], now: at(7, 15, 0, 0) });
@@ -575,6 +580,15 @@ describe('홈 — 활동 기록', () => {
       ['14:00:01', '안드로이드 중지 중'],
       ['2026-12-06 23:59:58', '어제의 오류'],
     ]);
+    // 줄 앞의 상태 아이콘: 경고는 주의, 오류는 오류, 상태가 없는 진행 알림 · 중지 중은 빈 칸
+    expect(
+      within(screen.getByRole('list', { name: '활동 기록' }))
+        .getAllByRole('listitem')
+        .map(
+          (li) =>
+            li.querySelector('[role="img"]')?.getAttribute('aria-label') ?? ''
+        )
+    ).toEqual(['주의', '', '', '오류']);
     // HTML 로 해석하지 않는다
     expect(
       screen.getByRole('list', { name: '활동 기록' }).querySelector('b')
@@ -670,7 +684,7 @@ describe('홈 — 처음 설정 진행', () => {
   const stepRows = (region: HTMLElement) =>
     within(within(region).getByRole('list', { name: '설정 단계' }))
       .getAllByRole('listitem')
-      .map((li) => li.textContent);
+      .map((li) => a11yText(li));
 
   it('처음 열면 홈 대신 마법사 1단계, "나중에 하기"를 누르면 7단계와 "초기 설정 시작" 하나', async () => {
     render(
@@ -691,7 +705,7 @@ describe('홈 — 처음 설정 진행', () => {
     fireEvent.click(screen.getByRole('button', { name: '나중에 하기' }));
     const region = await progress();
     expect(stepRows(region)).toEqual([
-      '01시작 전 안내진행 중',
+      '진행 중01시작 전 안내',
       '02시스템 점검',
       '03파일 다운로드',
       '04안드로이드 시작',
@@ -726,8 +740,8 @@ describe('홈 — 처음 설정 진행', () => {
     // 끝났다고 보지 않는다 — 동의한 1단계만 끝남, 2단계부터 이어 한다
     const again = await progress();
     expect(stepRows(again).slice(0, 2)).toEqual([
-      '01시작 전 안내완료',
-      '02시스템 점검진행 중',
+      '완료01시작 전 안내',
+      '진행 중02시스템 점검',
     ]);
     expect(
       within(again).getByRole('button', {
@@ -743,8 +757,10 @@ describe('홈 — 처음 설정 진행', () => {
       <Home client={fakeClient(happyHandlers())} setupRun={deferredRun()} />
     );
     const region = await progress();
-    expect(stepRows(region).at(-1)).toBe('07연결 확인진행 중');
-    expect(within(region).getAllByText('완료')).toHaveLength(6);
+    expect(stepRows(region).at(-1)).toBe('진행 중07연결 확인');
+    expect(within(region).getAllByRole('img', { name: '완료' })).toHaveLength(
+      6
+    );
     expect(screen.queryByTestId('kpi-android')).toBeNull();
     expect(screen.queryByRole('region', { name: '연결' })).toBeNull();
     fireEvent.click(
@@ -783,10 +799,10 @@ describe('홈 — 처음 설정 진행', () => {
     await screen.findByRole('heading', { name: '시작 전 안내' });
     const steps = within(screen.getByRole('list', { name: '설정 단계' }))
       .getAllByRole('listitem')
-      .map((li) => li.textContent);
+      .map((li) => a11yText(li));
     expect(steps.slice(0, 3)).toEqual([
-      '01시작 전 안내완료',
-      '02시스템 점검완료',
+      '완료01시작 전 안내',
+      '완료02시스템 점검',
       '03파일 다운로드',
     ]);
     expect(screen.getByTestId('setup-restarted').textContent).toContain(
@@ -864,9 +880,9 @@ describe('홈 — 처음 설정 진행', () => {
     );
     const region = await progress();
     expect(stepRows(region)).toEqual([
-      '01시작 전 안내완료',
-      '02시스템 점검완료',
-      '07기존 Iris에 연결진행 중',
+      '완료01시작 전 안내',
+      '완료02시스템 점검',
+      '진행 중07기존 Iris에 연결',
     ]);
   });
 
@@ -908,7 +924,7 @@ describe('홈 — 처음 설정 진행', () => {
       />
     );
     const region = await progress();
-    expect(stepRows(region)[0]).toBe('01시작 전 안내완료');
+    expect(stepRows(region)[0]).toBe('완료01시작 전 안내');
     expect(
       (
         within(region).getByRole('button', {

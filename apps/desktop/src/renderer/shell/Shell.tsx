@@ -2,7 +2,7 @@
 // 길 찾기는 상태 하나(route)로 한다. 실행 화면(홈·화면 보기·설정)은 renderer/runtime(WP-12),
 // Studio 화면(기능 · 샌드박스 · 로그)은 renderer/studio 의 StudioScreen(WP-13) — 아직 없는 화면은 자리 표시.
 import type { RpcClient } from '@iris-box/contract';
-import { Kicker, Tag } from '@iris-box/ui';
+import { Kicker } from '@iris-box/ui';
 import {
   LiveDot,
   SettingEmpty,
@@ -10,7 +10,19 @@ import {
   useTheme,
   type Theme,
 } from '@iris-box/ui/components';
+import {
+  FlaskConical,
+  House,
+  MessagesSquare,
+  Monitor,
+  Puzzle,
+  ScrollText,
+  Settings,
+  type LucideIcon,
+} from 'lucide-react';
 import { Fragment, useEffect, useState } from 'react';
+import { ToneTag } from '../icons.tsx';
+import { Glyph } from '../icons.tsx';
 import type { BackendStatus, PickKind, PickResult } from '../rpc/connect.ts';
 import {
   HomeScreen,
@@ -34,6 +46,17 @@ export type Connection =
   | { state: 'waiting' }
   | { state: 'unavailable' }
   | { state: 'connected'; client: RpcClient };
+
+/** 사이드바 항목 앞의 아이콘 (글자와 함께 있으므로 장식) */
+const NAV_ICON: Record<Route, LucideIcon> = {
+  home: House,
+  screen: Monitor,
+  features: Puzzle,
+  rooms: MessagesSquare,
+  sandbox: FlaskConical,
+  logs: ScrollText,
+  settings: Settings,
+};
 
 /** Studio 화면(WP-13)이 맡는 길 */
 const STUDIO_ROUTES: readonly Route[] = ['features', 'sandbox', 'logs'];
@@ -78,7 +101,7 @@ export function BackendBand({ status }: { status: BackendStatus | undefined }) {
           data-testid={`band-${line.tone}`}
         >
           <p className="dj-inline">
-            <Tag tone={line.tone}>{line.tag}</Tag>
+            <ToneTag tone={line.tone} text={line.tag} />
             <span className="dj-note">{line.text}</span>
           </p>
         </div>
@@ -147,7 +170,8 @@ export function Shell({
                     setRoute(item.route);
                   }}
                 >
-                  {item.label}
+                  <Glyph icon={NAV_ICON[item.route]} />
+                  <span>{item.label}</span>
                 </button>
               ))}
             </Fragment>

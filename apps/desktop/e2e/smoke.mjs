@@ -419,12 +419,13 @@ try {
       const reopened = await again.firstWindow();
       await firstStep(reopened);
       await reopened.getByText('1단계부터 다시 표시합니다').waitFor();
-      const first = await reopened
+      // 완료 표시는 아이콘이다 (이름 "완료")
+      const first = reopened
         .getByRole('list', { name: '설정 단계' })
         .getByRole('listitem')
-        .first()
-        .textContent();
-      assert.equal(first, '01시작 전 안내완료');
+        .first();
+      assert.match((await first.textContent()) ?? '', /01시작 전 안내/);
+      await first.getByRole('img', { name: '완료' }).waitFor();
       console.log('ok  설정을 마치지 않고 닫았다가 다시 열면 1단계부터');
     } finally {
       await again.close();

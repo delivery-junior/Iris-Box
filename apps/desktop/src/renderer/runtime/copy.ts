@@ -22,6 +22,7 @@ export interface TagText {
 export const COMMON = {
   designStage: '개발 중인 시제품입니다. 실제 운영에는 사용하지 마세요.',
   retry: '다시 시도',
+  error: '오류',
   showLog: '로그 보기',
   notImplemented: '이 버전에서는 아직 지원하지 않는 기능입니다.',
   unknownError: '알 수 없는 오류가 발생했습니다. 로그를 확인해 주세요.',
@@ -113,6 +114,8 @@ export const HOME = {
   checksEmpty: '점검 결과가 없습니다.',
   activity: '활동 기록',
   activityEmpty: '아직 기록이 없습니다.',
+  /** 활동 기록 줄 앞 아이콘의 이름 (화면 낭독기 · 툴팁) */
+  activityTone: { good: '정상', warn: '주의', bad: '오류' },
   activityKept: (lines: number) =>
     `최신 기록이 맨 위에 표시됩니다. 최근 ${lines}줄까지 이 컴퓨터에 보관합니다.`,
   openLogs: '전체 로그 보기',
@@ -145,7 +148,7 @@ export const SETUP = {
   next: '다음',
   exit: '나중에 하기',
   restarted:
-    '초기 설정이 완료되기 전에 앱이 종료되어 1단계부터 다시 표시합니다. "완료"로 표시된 단계는 "다음" 버튼을 눌러 넘어가세요. 다운로드한 파일과 안드로이드 데이터는 그대로 남아 있습니다.',
+    '초기 설정이 완료되기 전에 앱이 종료되어 1단계부터 다시 표시합니다. 완료 체크 표시가 있는 단계는 "다음" 버튼을 눌러 넘어가세요. 다운로드한 파일과 안드로이드 데이터는 그대로 남아 있습니다.',
   steps: {
     notice: '시작 전 안내',
     check: '시스템 점검',

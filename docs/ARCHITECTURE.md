@@ -699,6 +699,7 @@ Node 는 22 · 24 · 26 (지금과 같음). 데스크톱 빌드는 Electron 이 
 | `@nestjs/common` `@nestjs/core` `@nestjs/microservices` | backend | 런타임 | 소유자 결정(NestJS). 모듈·주입·수명 주기·패턴 처리기. HTTP 플랫폼은 싣지 않는다 | 없음 |
 | `reflect-metadata` `rxjs` | backend | 런타임 | NestJS 가 요구 | 없음 |
 | `react` `react-dom` | ui, desktop | 런타임 | 소유자 결정 | 없음 |
+| `lucide-react` | desktop (화면) | 런타임 | 사이드바와 상태 표시의 선 아이콘(가독성). kochat-web 과 같은 묶음. 아이콘을 하나씩 이름으로 가져와 빌드가 쓰는 것만 싣는다(`sideEffects: false`). ISC — 설정 > 오픈 소스 라이선스 목록(`licenses.data.ts`)에 들어간다. 의존성 없음 | 없음 |
 | `electron` | desktop | 개발(포장할 때 앱에 들어감) | 소유자 결정 | **있음**(바이너리 받기) — `.npmrc` 로 막고 데스크톱 작업에서만 명시적으로 실행 |
 | `vite` `@vitejs/plugin-react` | desktop | 개발 | 소유자 결정. 화면 빌드와 개발 서버 | 없음 |
 | `typescript` (6.x) | 전체 | 개발 | 형 검사와 빌드. 6.x 인 이유: typescript-eslint 가 아직 7 을 지원하지 않고, 다른 저장소(node-iris)와 같은 판 | 없음 |

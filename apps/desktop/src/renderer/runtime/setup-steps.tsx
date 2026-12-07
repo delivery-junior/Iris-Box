@@ -1,6 +1,6 @@
 // 처음 설정의 각 단계 (Setup.tsx 가 하나씩 그린다).
 import type { EventPayload, MethodOutput, RpcClient } from '@iris-box/contract';
-import { Button, Card, Kicker, Tag } from '@iris-box/ui';
+import { Button, Card, Kicker } from '@iris-box/ui';
 import {
   Checkbox,
   Meter,
@@ -11,6 +11,7 @@ import {
   SkelGroup,
 } from '@iris-box/ui/components';
 import { useEffect, useState } from 'react';
+import { StatusIcon, ToneTag } from '../icons.tsx';
 import { AcceleratorPanel } from './Accelerator.tsx';
 import { ConnectionForm } from './Connections.tsx';
 import { ControlChannelPanel } from './ControlChannel.tsx';
@@ -35,6 +36,7 @@ import {
   ErrorLine,
   LoadError,
   LogButton,
+  StateIcon,
   StateTag,
   SupportMatrix,
 } from './parts.tsx';
@@ -66,7 +68,7 @@ export function NoticeStep({
       <p className="dj-lead">{n.lead}</p>
       <Card muted className="dj-pad">
         <p className="dj-row">
-          <Tag tone="warn">{SETUP.login.must}</Tag>
+          <ToneTag tone="warn" text={SETUP.login.must} />
           <span>{n.risk}</span>
         </p>
         <p>{n.throwaway}</p>
@@ -142,7 +144,7 @@ export function CheckStep({
           <p role="status" className="dj-row">
             {selected === null ? (
               <>
-                <Tag tone="bad">{c.unusable.text}</Tag>
+                <StateIcon value={c.unusable} />
                 <span>
                   {choice === 'auto'
                     ? c.noneUsable
@@ -151,7 +153,7 @@ export function CheckStep({
               </>
             ) : (
               <>
-                <Tag tone="good">{c.usable.text}</Tag>
+                <StateIcon value={c.usable} />
                 <span>{c.selected(DRIVER_NAME[selected])}</span>
               </>
             )}
@@ -166,7 +168,7 @@ export function CheckStep({
                 <span className="dj-mono">{DRIVER_NAME[p.driver]}</span>
                 <StateTag value={p.usable ? c.usable : c.unusable} />
                 {p.driver === selected ? (
-                  <Tag tone="good">{c.chosen}</Tag>
+                  <ToneTag tone="good" text={c.chosen} />
                 ) : null}
                 {p.accelerator ? (
                   <span className="dj-note">
@@ -178,7 +180,7 @@ export function CheckStep({
               <ul className="dj-block-list">
                 {p.checks.map((check, i) => (
                   <li key={i} className="dj-row">
-                    <StateTag value={CHECK_LEVEL[check.level]} />
+                    <StateIcon value={CHECK_LEVEL[check.level]} />
                     <span>{check.title}</span>
                     {check.detail ? (
                       <span className="dj-note">{check.detail}</span>
@@ -355,7 +357,12 @@ export function DownloadStep({
             {
               key: 'state',
               header: d.colState,
-              render: (row) => <StateTag value={row.tag} />,
+              render: (row) =>
+                row.tag === d.installed ? (
+                  <StateIcon value={row.tag} />
+                ) : (
+                  <StateTag value={row.tag} />
+                ),
             },
           ]}
         />
@@ -539,7 +546,7 @@ export function LoginStep({
       <p className="dj-lead">{l.lead}</p>
       <Card muted className="dj-pad" data-testid="sub-warning">
         <p className="dj-row">
-          <Tag tone="warn">{l.must}</Tag>
+          <ToneTag tone="warn" text={l.must} />
           <strong>{l.warning}</strong>
         </p>
         <p className="dj-note">{l.throwaway}</p>
@@ -614,7 +621,7 @@ export function VerifyStep({
       {iris && reachable ? (
         <>
           <p role="status" className="dj-row">
-            <Tag tone="good">{SETUP.stepDone}</Tag>
+            <StatusIcon tone="good" label={SETUP.stepDone} />
             <span>{v.ok}</span>
           </p>
           <dl className="dj-stack">

@@ -10,6 +10,7 @@ import {
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { MethodOutput } from '@iris-box/contract';
 import { SetupWizard } from '../../../src/renderer/runtime/Setup.tsx';
+import { a11yText } from '../a11y-text.ts';
 import {
   isSetupComplete,
   readSetup,
@@ -229,7 +230,7 @@ describe('처음 설정 — 흐름', () => {
     expect(onExit).toHaveBeenCalled();
     // 단계 목록: 모두 끝남
     const steps = screen.getByRole('list', { name: '설정 단계' });
-    expect(within(steps).getAllByText('완료')).toHaveLength(7);
+    expect(within(steps).getAllByRole('img', { name: '완료' })).toHaveLength(7);
     // 7단계를 마쳐야 비로소 "설정 끝남"으로 남는다
     expect(isSetupComplete(readSetup())).toBe(true);
   });
@@ -242,7 +243,7 @@ describe('처음 설정 — 흐름', () => {
     await screen.findByRole('heading', { name: '로그인' });
     expect(current()).toContain('로그인');
     const steps = screen.getByRole('list', { name: '설정 단계' });
-    expect(within(steps).getAllByText('완료')).toHaveLength(5);
+    expect(within(steps).getAllByRole('img', { name: '완료' })).toHaveLength(5);
     // 이전 단계는 볼 수 있지만 다시 하지 않는다
     fireEvent.click(button('이전'));
     await screen.findByRole('heading', { name: '카카오톡 설치' });
@@ -797,11 +798,11 @@ describe('처음 설정 — 기존 Iris에 연결', () => {
     expect(
       within(steps)
         .getAllByRole('listitem')
-        .map((li) => li.textContent)
+        .map((li) => a11yText(li))
     ).toEqual([
-      '01시작 전 안내완료',
-      '02시스템 점검완료',
-      '07기존 Iris에 연결진행 중',
+      '완료01시작 전 안내',
+      '완료02시스템 점검',
+      '진행 중07기존 Iris에 연결',
     ]);
     fireEvent.click(button('이전'));
     await screen.findByRole('heading', { name: '시스템 점검' });

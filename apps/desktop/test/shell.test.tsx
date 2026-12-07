@@ -22,6 +22,7 @@ import {
   happyHandlers,
   status,
 } from './renderer/runtime/fake-client.ts';
+import { a11yText } from './renderer/a11y-text.ts';
 import { completeSetup } from './renderer/runtime/home-harness.tsx';
 
 // 아래 묶음 대부분은 처음 설정을 마친 홈을 본다. 설정 전의 첫 화면은 "Shell — 초기 설정을 마치기 전" 묶음이 본다
@@ -464,7 +465,7 @@ describe('Shell — 초기 설정을 마치기 전', () => {
   const stepRows = () =>
     within(screen.getByRole('list', { name: '설정 단계' }))
       .getAllByRole('listitem')
-      .map((li) => li.textContent);
+      .map((li) => a11yText(li));
   /** 앱을 (다시) 연다: 화면 틀을 새로 그린다 — 이번 실행의 기억(나중에 하기)은 새로, 저장한 진행(localStorage)은 그대로 */
   function open(statusValue = absentStatus()) {
     const client = fakeClient(
@@ -506,16 +507,16 @@ describe('Shell — 초기 설정을 마치기 전', () => {
     );
     await screen.findByRole('heading', { name: '시작 전 안내' });
     expect(stepRows()).toEqual([
-      '01시작 전 안내완료',
-      '02시스템 점검완료',
-      '03파일 다운로드완료',
+      '완료01시작 전 안내',
+      '완료02시스템 점검',
+      '완료03파일 다운로드',
       '04안드로이드 시작',
       '05카카오톡 설치',
       '06로그인',
       '07연결 확인',
     ]);
     expect(screen.getByTestId('setup-restarted').textContent).toBe(
-      '초기 설정이 완료되기 전에 앱이 종료되어 1단계부터 다시 표시합니다. "완료"로 표시된 단계는 "다음" 버튼을 눌러 넘어가세요. 다운로드한 파일과 안드로이드 데이터는 그대로 남아 있습니다.'
+      '초기 설정이 완료되기 전에 앱이 종료되어 1단계부터 다시 표시합니다. 완료 체크 표시가 있는 단계는 "다음" 버튼을 눌러 넘어가세요. 다운로드한 파일과 안드로이드 데이터는 그대로 남아 있습니다.'
     );
     // 동의는 그대로라 "다음"으로 넘어간다
     fireEvent.click(screen.getByRole('button', { name: '다음' }));
@@ -569,7 +570,7 @@ describe('Shell — 초기 설정을 마치기 전', () => {
     // 앱을 다시 연다: 설정이 끝나지 않았으므로 다시 1단계부터
     open();
     await screen.findByRole('heading', { name: '시작 전 안내' });
-    expect(stepRows()[0]).toBe('01시작 전 안내완료');
+    expect(stepRows()[0]).toBe('완료01시작 전 안내');
     expect(screen.getByTestId('setup-restarted')).toBeTruthy();
   });
 
