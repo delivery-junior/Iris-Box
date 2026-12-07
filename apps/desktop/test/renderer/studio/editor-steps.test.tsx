@@ -110,12 +110,12 @@ describe('동작 — 블록 줄', () => {
       }),
     });
     await openEditor('인사', rpc);
+    // 연결이 없어 Iris 방 목록은 끝내 오지 않는다 — 화면이 그 실패를 그린 뒤에 본다
+    expect(
+      await tab('방').findByText(/Iris 에서 방 목록을 불러오지 못했습니다/)
+    ).toBeTruthy();
     const p = tab('동작');
     addStep(p, 'send');
-    // 연결이 없어 Iris 방 목록은 끝내 오지 않는다 — 그 판단이 끝난 뒤에 본다
-    await waitFor(() =>
-      expect(rpc.paramsOf('iris.connections')).toHaveLength(1)
-    );
     const send = block(within(screen.getByRole('tabpanel')), 2);
     segment(send, '보낼 곳', '고른 방');
     expect((send.getByLabelText('방') as HTMLSelectElement).value).toBe('');
