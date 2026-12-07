@@ -8,7 +8,6 @@ updates:
       actions:
         patterns: ['*']
 
-  # 지금은 npm 의존성이 없습니다. 생기면 바로 관리되도록 미리 켜 둡니다.
   - package-ecosystem: npm
     directory: /
     schedule:
@@ -16,3 +15,12 @@ updates:
     groups:
       npm-minor-patch:
         update-types: [minor, patch]
+    ignore:
+      # engines 는 node >=22.18.0 입니다. 더 높은 @types/node 는 Node 22 에 없는 API 를
+      # 써도 타입 검사를 통과시키므로 22 라인에 고정합니다 (최소 지원 버전이 오르면 같이 올림).
+      - dependency-name: '@types/node'
+        update-types: ['version-update:semver-major']
+      # TypeScript 7(네이티브 컴파일러)은 typescript-eslint 가 아직 지원하지 않고, 예전 컴파일러
+      # JS API 가 없어 codegen 형 검사 테스트가 깨집니다. 이전 검토: #47 (풀리면 이 규칙을 지움).
+      - dependency-name: 'typescript'
+        update-types: ['version-update:semver-major']
