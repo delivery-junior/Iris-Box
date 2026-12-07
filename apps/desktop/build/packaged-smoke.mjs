@@ -67,6 +67,17 @@ try {
   assert.ok(page, '30초 안에 app://iris-box/ 화면이 열려야 합니다');
   console.log(`ok  화면을 app:// 로 읽음 (${page.url()})`);
 
+  // 새 설정 폴더로 띄우면 홈 대신 초기 설정 1단계가 먼저 보인다 (#137). 동의만 하고 "나중에 하기"로 홈에 간다
+  // (e2e/smoke.mjs 와 같은 순서 — 마법사는 runtime.status 를 읽은 뒤 단계를 그려서 실행기에서 느릴 수 있다)
+  await page
+    .getByRole('heading', { name: '시작 전 안내' })
+    .waitFor({ timeout: 90_000 });
+  await page
+    .getByText('위 내용을 읽었으며, 잃어도 되는 계정으로 시작합니다.')
+    .click();
+  await page.getByRole('button', { name: '나중에 하기' }).click();
+  console.log('ok  처음 실행: 초기 설정 1단계가 먼저, "나중에 하기"로 홈');
+
   // 백엔드 판(backend-version)은 app.ping 왕복이 끝나야 화면에 나온다 (e2e/smoke.mjs 와 같은 기준)
   const versionText = page.getByTestId('backend-version');
   await versionText.waitFor({ timeout: 30_000 });
