@@ -6,6 +6,8 @@ export {
 } from './store.ts';
 export {
   DEFAULT_MANIFEST,
+  IRIS_EX_ARTIFACT,
+  IRIS_EX_VERSION,
   PENDING,
   PENDING_ARTIFACTS,
   SCRCPY_ARTIFACTS,

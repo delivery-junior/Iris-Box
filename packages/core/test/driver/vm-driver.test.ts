@@ -443,7 +443,7 @@ it('prepare: Iris-EX APK — 지정한 파일, 없으면 고정 SHA-256 으로 �
   assert.equal(existsSync(offline.driver.paths.apk), false);
 });
 
-it('prepare: 받은 APK 의 SHA-256 이 고정 값과 다르면 두지 않고, 고정 값이 아직 없으면 받지도 않는다', async () => {
+it('prepare: 받은 APK 의 SHA-256 이 고정 값과 다르면 두지 않고, 기본 목록의 고정 주소에서 받으며, 고정 값이 "미정"이면 받지도 않는다', async () => {
   const tampered = make({
     apk: false,
     fetch: async () => new Response('TAMPERED!!', { status: 200 }),
@@ -455,12 +455,36 @@ it('prepare: 받은 APK 의 SHA-256 이 고정 값과 다르면 두지 않고, �
   assert.equal(existsSync(tampered.driver.paths.apk), false);
   assert.equal(existsSync(`${tampered.driver.paths.apk}.part`), false);
 
-  // 기본 목록(artifacts/manifest.ts)의 Iris-EX APK 는 아직 "미정"이다 — 내려받기를 시도하지 않는다
+  // 기본 목록(artifacts/manifest.ts)의 Iris-EX APK 는 고정한 0.1.0 릴리스 주소에서 받는다 (가짜 fetch 라 404)
+  const urls: string[] = [];
+  const pinned = vmSys({
+    apk: false,
+    fetch: async (url) => {
+      urls.push(String(url));
+      return new Response('', { status: 404 });
+    },
+  });
+  const pinnedDriver = createVmDriver(pinned, pinned.home, {
+    pingTimeoutMs: 5,
+  });
+  await assert.rejects(
+    pinnedDriver.prepare(CONFIG),
+    isCli(/HTTP 404.*APK 파일을 직접 지정하세요/)
+  );
+  assert.deepEqual(urls, [
+    'https://github.com/delivery-junior/Iris-EX/releases/download/ex-v0.1.0/Iris-EX.apk',
+  ]);
+  assert.equal(existsSync(pinnedDriver.paths.apk), false);
+
+  // 고정 값이 "미정"인 목록이면 내려받기를 시도하지 않는다
   const pending = vmSys({
     apk: false,
     fetch: async () => assert.fail('받으면 안 됨'),
   });
-  const driver = createVmDriver(pending, pending.home, { pingTimeoutMs: 5 });
+  const driver = createVmDriver(pending, pending.home, {
+    pingTimeoutMs: 5,
+    irisApk: { ...SPEC, version: '미정', url: '미정', sha256: '미정' },
+  });
   await assert.rejects(
     driver.prepare(CONFIG),
     (e) =>
