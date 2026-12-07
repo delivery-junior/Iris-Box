@@ -18,6 +18,7 @@ import type {
   HttpResponse,
   Ipc,
 } from './environment.ts';
+import { nodeResolveAll } from './http-allow.ts';
 
 /** IPC 에 필요한 process 의 일부 (테스트에서 가짜를 넣는다) */
 export interface ProcessLike {
@@ -147,9 +148,15 @@ export function sendRequest(
       if (reason) return reject(new Error(reason));
     }
     const send = request.url.protocol === 'https:' ? httpsRequest : httpRequest;
+    // Host 는 주소에서만 나온다 (기능의 헤더로 바꾸지 못한다)
+    const headers = Object.fromEntries(
+      Object.entries(request.headers).filter(
+        ([name]) => name.toLowerCase() !== 'host'
+      )
+    );
     const outgoing = send(request.url, {
       method: request.method,
-      headers: request.headers,
+      headers,
       lookup: guardedLookup(checkAddress),
     });
     let settled = false;
@@ -266,6 +273,7 @@ export function nodeEnvironment(proc: ProcessLike): Environment {
     writeAtomic: (path, text) => writeAtomic(path, text),
     watch: watchDir,
     request: (request, checkAddress) => sendRequest(request, checkAddress),
+    resolveAll: nodeResolveAll,
     cards: (options) => kakaoLinkCards(options),
     importModule: (path) => import(pathToFileURL(path).href),
     ipc: processIpc(proc),

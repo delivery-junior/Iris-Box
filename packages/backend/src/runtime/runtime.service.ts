@@ -1,0 +1,407 @@
+// runtime.* 의 일: 드라이버 고르기, 상태, 켜기·끄기, 카카오톡 설치, 화면(scrcpy), 로그.
+// 드라이버는 인터페이스의 좁은 부분(probe·prepare·up·down·status·installApk·logs, 화면은 ScreenViewer 가 openAdb)만 쓴다 —
+// WP-02 가 드라이버를 옮기며 모양을 바꿔도 여기는 덜 흔들리게 (docs/WORK-BREAKDOWN.md WP-08 "위험").
+//
+// 지키는 것
+// - 켜기·끄기·설치는 한 번에 하나. 진행 중에 또 부르면 runtime 오류로 바로 답한다.
+// - 실패한 단계에서 멈추고 상태를 error + 한 줄 메시지로 바꿔 runtime.statusChanged 로 알린다.
+//   한 줄은 IrisBoxError 의 문구이거나(첫 줄만) 정해진 문구다. 그 밖의 오류 글·경로·스택은 백엔드 로그에만 남는다.
+// - 카카오톡 APK 는 main 이 알려 준 표(grant)에 있는 것만. 표에 없는 값은 denied.
+// - android 셸·adb 포트는 화면으로 가지 않는다.
+import type { EventPayload, MethodOutput } from '@iris-box/contract';
+import {
+  DRIVER_IDS,
+  IrisBoxError,
+  isIrisBoxError,
+  type ArtifactStore,
+  type DriverId,
+  type DriverSelector,
+  type LogSource,
+  type Progress,
+  type RuntimeDriver,
+  type RuntimeStatus,
+  type ScreenSession,
+  type ScreenViewer,
+} from '@iris-box/core';
+import { Observable } from 'rxjs';
+import type { EventBus } from '../events/event-bus.ts';
+import { SHUTDOWN_ORDER, type Lifecycle } from '../lifecycle/lifecycle.ts';
+import type { SourceLogger } from '../logging/logger.ts';
+import type { Redactor } from '../logging/redact.ts';
+import { noApkGrants, type ApkGrants } from './grants.ts';
+
+export interface RuntimeDeps {
+  selector: DriverSelector;
+  artifacts: ArtifactStore;
+  screen: ScreenViewer;
+  /** main 이 알려 준 APK 경로의 표. 기본: 아무 표도 모름 (설치는 모두 denied) */
+  apkGrants?: ApkGrants;
+  /**
+   * 백엔드가 끝날 때 안드로이드도 끌지. 기본은 끄지 않는다 — "끄기 전에 한 번 묻는다"(docs/ARCHITECTURE.md "수명 주기")는
+   * main·화면의 일이고, 그 답을 여기로 넘긴다.
+   */
+  stopOnShutdown?: () => boolean | Promise<boolean>;
+}
+
+/** 로그 한 줄의 최대 글자 수 (화면으로 가는 값) */
+export const MAX_LOG_LINE_CHARS = 2000;
+/** 끝낼 때 안드로이드를 끄는 데 기다리는 시간 (VM 은 정상 종료에 30초까지 쓴다) */
+export const RUNTIME_SHUTDOWN_TIMEOUT_MS = 60_000;
+
+export const RUNTIME_MESSAGES = {
+  noDriver:
+    '이 컴퓨터에서 안드로이드를 돌릴 방법을 찾지 못했습니다. 점검 결과를 확인해 주세요.',
+  busy: '다른 작업이 진행 중입니다. 끝난 뒤 다시 시도해 주세요.',
+  upFailed: (step: string) =>
+    `안드로이드를 켜지 못했습니다 (단계: ${step}). 로그를 확인해 주세요.`,
+  downFailed: '안드로이드를 끄지 못했습니다. 로그를 확인해 주세요.',
+  notReady: '안드로이드가 켜진 뒤에 할 수 있습니다.',
+  denied: '고른 파일이 아닙니다. 파일을 다시 골라 주세요.',
+  installFailed: '카카오톡을 설치하지 못했습니다. 로그를 확인해 주세요.',
+  closing: '앱을 끝내는 중입니다.',
+  driverUnusable: (driver: string) =>
+    `이 컴퓨터에서는 ${driver} 방식을 쓸 수 없습니다. 점검 결과를 확인해 주세요.`,
+  switchBusy: (driver: string) =>
+    `지금 ${driver} 방식으로 켜져 있습니다. 끈 뒤에 방식을 바꿔 주세요.`,
+} as const;
+
+/** 이 상태에서만 다른 드라이버로 바꿀 수 있다 (켜져 있거나 켜고 끄는 중이면 안 된다) */
+const SWITCHABLE: ReadonlySet<RuntimeStatus['phase']> = new Set([
+  'absent',
+  'stopped',
+  'error',
+]);
+
+const firstLine = (text: string) => text.split('\n', 1)[0] as string;
+
+/** 사용자에게 보여 줄 한 줄. IrisBoxError 가 아니면 정해진 문구 */
+function oneLine(error: unknown, fallback: string): string {
+  return isIrisBoxError(error) ? firstLine(error.message) : fallback;
+}
+
+export class RuntimeService {
+  private readonly deps: RuntimeDeps;
+  private readonly events: EventBus;
+  private readonly log: SourceLogger;
+  private readonly redactor: Redactor;
+  private readonly lifecycle: Lifecycle;
+  private chosen: RuntimeDriver | undefined;
+  /** 드라이버 고르기를 줄 세운다 */
+  private selecting: Promise<void> = Promise.resolve();
+  private last: RuntimeStatus | undefined;
+  /** 진행 중인 켜기·끄기·설치. 끝낼 때 이것이 끝나기를 기다린 뒤 끈다 */
+  private running: Promise<void> | undefined;
+  /** 여는 중인 화면 (겹친 열기는 같은 것을 기다린다) */
+  private opening: Promise<ScreenSession> | undefined;
+  private session: ScreenSession | undefined;
+
+  constructor(
+    deps: RuntimeDeps,
+    events: EventBus,
+    log: SourceLogger,
+    redactor: Redactor,
+    lifecycle: Lifecycle
+  ) {
+    this.deps = deps;
+    this.events = events;
+    this.log = log;
+    this.redactor = redactor;
+    this.lifecycle = lifecycle;
+    lifecycle.onShutdown({
+      name: 'screen',
+      order: SHUTDOWN_ORDER.screen,
+      run: () => this.closeScreen(),
+    });
+    lifecycle.onShutdown({
+      name: 'runtime',
+      order: SHUTDOWN_ORDER.runtime,
+      timeoutMs: RUNTIME_SHUTDOWN_TIMEOUT_MS,
+      run: () => this.stopOnShutdown(),
+    });
+  }
+
+  async probe(): Promise<MethodOutput<'runtime.probe'>> {
+    const { driver, probes } = await this.deps.selector.select();
+    this.chosen ??= driver ?? undefined;
+    return { selected: driver?.id ?? null, probes };
+  }
+
+  /**
+   * 쓸 드라이버. prefer(runtime.up 의 driver)를 주면 그것으로 — 다른 드라이버가 켜져 있으면(백엔드가 다시 떠서 기억이 없어도)
+   * 끈 뒤에만 바꾼다. 고르기는 한 번에 하나씩 한다(status 의 자동 고르기와 up 의 고르기가 엇갈려 덮어쓰지 않게).
+   * 고른 것은 이 백엔드가 떠 있는 동안만 기억한다 (다시 뜨면 자동 고르기)
+   */
+  private driver(prefer?: DriverId): Promise<RuntimeDriver> {
+    const next = this.selecting.then(() => this.pick(prefer));
+    this.selecting = next.then(
+      () => {},
+      () => {}
+    );
+    return next;
+  }
+
+  private async pick(prefer?: DriverId): Promise<RuntimeDriver> {
+    if (this.chosen && (!prefer || this.chosen.id === prefer)) {
+      return this.chosen;
+    }
+    if (prefer) await this.ensureOthersStopped(prefer);
+    const { driver } = await this.deps.selector.select(prefer);
+    if (!driver) {
+      throw new IrisBoxError(
+        'host',
+        prefer
+          ? RUNTIME_MESSAGES.driverUnusable(prefer)
+          : RUNTIME_MESSAGES.noDriver
+      );
+    }
+    this.chosen = driver;
+    return driver;
+  }
+
+  /** prefer 가 아닌 드라이버가 켜져 있거나 켜고 끄는 중이면 거절한다 */
+  private async ensureOthersStopped(prefer: DriverId): Promise<void> {
+    for (const id of DRIVER_IDS) {
+      if (id === prefer) continue;
+      const other =
+        this.chosen?.id === id
+          ? this.chosen
+          : (await this.deps.selector.select(id)).driver;
+      if (!other) continue;
+      const now = await other.status();
+      if (!SWITCHABLE.has(now.phase)) {
+        throw new IrisBoxError('runtime', RUNTIME_MESSAGES.switchBusy(id));
+      }
+    }
+  }
+
+  /** 상태를 기억하고, 바뀌었으면 runtime.statusChanged 로 알린다 */
+  private remember(status: RuntimeStatus): RuntimeStatus {
+    if (JSON.stringify(status) !== JSON.stringify(this.last)) {
+      this.events.publish('runtime.statusChanged', status, { retain: true });
+    }
+    this.last = status;
+    return status;
+  }
+
+  async status(): Promise<RuntimeStatus> {
+    // 켜기·끄기·설치 중에는 이 서비스가 정한 상태(starting·stopping)를 드라이버의 중간 상태로 덮지 않는다
+    if (this.running && this.last) return this.last;
+    const driver = await this.driver();
+    return this.remember(await driver.status());
+  }
+
+  /** 지금 상태의 phase 만 바꾼 것 (켜는 중·끄는 중·실패) */
+  private withPhase(
+    base: RuntimeStatus,
+    phase: RuntimeStatus['phase'],
+    message?: string
+  ): RuntimeStatus {
+    const next: RuntimeStatus = { ...base, phase };
+    delete next.message;
+    if (message !== undefined) next.message = message;
+    return this.remember(next);
+  }
+
+  private progress(progress: Progress): void {
+    this.events.publish('runtime.progress', progress);
+  }
+
+  /** 한 번에 하나만 */
+  private async exclusive<T>(work: () => Promise<T>): Promise<T> {
+    if (this.lifecycle.closing) {
+      throw new IrisBoxError('runtime', RUNTIME_MESSAGES.closing);
+    }
+    if (this.running) throw new IrisBoxError('runtime', RUNTIME_MESSAGES.busy);
+    const run = work();
+    this.running = run.then(
+      () => {},
+      () => {}
+    );
+    try {
+      return await run;
+    } finally {
+      this.running = undefined;
+    }
+  }
+
+  up(prefer?: DriverId): Promise<RuntimeStatus> {
+    return this.exclusive(async () => {
+      const driver = await this.driver(prefer);
+      const before = this.remember(await driver.status());
+      if (before.phase === 'ready') return before;
+      let step = 'download';
+      const onProgress = (progress: Progress) => {
+        step = progress.step;
+        this.progress(progress);
+      };
+      try {
+        this.withPhase(before, 'starting');
+        await this.download(onProgress);
+        step = 'prepare';
+        await driver.prepare(onProgress);
+        step = 'up';
+        await driver.up(onProgress);
+        return this.remember(await driver.status());
+      } catch (error) {
+        this.log.error('안드로이드를 켜지 못했습니다', { step, error });
+        return this.withPhase(
+          before,
+          'error',
+          oneLine(error, RUNTIME_MESSAGES.upFailed(step))
+        );
+      }
+    });
+  }
+
+  /** 아직 받지 않은 것을 받는다 (처음 실행 화면이 동의를 받은 뒤에만 up 을 부른다) */
+  private async download(onProgress: (progress: Progress) => void) {
+    const { artifacts } = this.deps;
+    for (const spec of artifacts.required()) {
+      const state = await artifacts.state(spec.id);
+      if (state.installed && state.version === spec.version) continue;
+      const step = `download-${spec.id}`;
+      onProgress({ step, message: `${spec.id} 받는 중`, fraction: 0 });
+      await artifacts.install(spec, (received, total) =>
+        onProgress({
+          step,
+          message: `${spec.id} 받는 중`,
+          fraction: total > 0 ? Math.min(1, received / total) : 0,
+        })
+      );
+    }
+  }
+
+  down(): Promise<RuntimeStatus> {
+    return this.exclusive(async () => {
+      const driver = await this.driver();
+      const before = this.remember(await driver.status());
+      if (before.phase === 'absent' || before.phase === 'stopped') {
+        return before;
+      }
+      try {
+        this.withPhase(before, 'stopping');
+        await this.closeScreen();
+        await driver.down();
+        return this.remember(await driver.status());
+      } catch (error) {
+        this.log.error('안드로이드를 끄지 못했습니다', { error });
+        return this.withPhase(
+          before,
+          'error',
+          oneLine(error, RUNTIME_MESSAGES.downFailed)
+        );
+      }
+    });
+  }
+
+  installKakaoTalk(grants: readonly string[]): Promise<RuntimeStatus> {
+    return this.exclusive(async () => {
+      const driver = await this.driver();
+      const before = this.remember(await driver.status());
+      if (before.phase !== 'ready') {
+        throw new IrisBoxError('runtime', RUNTIME_MESSAGES.notReady);
+      }
+      // 표는 켜져 있을 때만 쓴다 (꺼져 있어 못 한 설치 때문에 사용자가 파일을 다시 고르지 않게)
+      const files = (this.deps.apkGrants ?? noApkGrants).take(grants);
+      if (!files) throw new IrisBoxError('denied', RUNTIME_MESSAGES.denied);
+      try {
+        await driver.installApk(files, (progress) => this.progress(progress));
+      } catch (error) {
+        this.log.error('카카오톡을 설치하지 못했습니다', { error });
+        throw new IrisBoxError(
+          'runtime',
+          oneLine(error, RUNTIME_MESSAGES.installFailed)
+        );
+      }
+      return this.remember(await driver.status());
+    });
+  }
+
+  async artifacts(): Promise<MethodOutput<'runtime.artifacts'>> {
+    const { artifacts } = this.deps;
+    const list = await Promise.all(
+      artifacts.required().map(async (spec) => {
+        const state = await artifacts.state(spec.id);
+        return {
+          id: spec.id,
+          version: spec.version,
+          bytes: spec.bytes,
+          license: spec.license,
+          sourceUrl: spec.sourceUrl,
+          installed: state.installed && state.version === spec.version,
+        };
+      })
+    );
+    return { artifacts: list };
+  }
+
+  async openScreen(): Promise<MethodOutput<'runtime.openScreen'>> {
+    if (this.lifecycle.closing) return { opened: false };
+    if (this.session) return { opened: true };
+    // 이미 여는 중이면 그것을 기다린다 (scrcpy 를 두 번 띄우지 않는다)
+    this.opening ??= this.startScreen().finally(() => {
+      this.opening = undefined;
+    });
+    await this.opening;
+    return { opened: true };
+  }
+
+  private async startScreen(): Promise<ScreenSession> {
+    const driver = await this.driver();
+    const status = this.remember(await driver.status());
+    if (status.phase !== 'ready') {
+      throw new IrisBoxError('runtime', RUNTIME_MESSAGES.notReady);
+    }
+    const session = await this.deps.screen.open(driver);
+    // 여는 사이에 끝내기가 시작됐으면 바로 닫는다
+    if (this.lifecycle.closing) {
+      await session.close();
+      return session;
+    }
+    this.session = session;
+    const forget = () => {
+      if (this.session === session) this.session = undefined;
+    };
+    session.closed.then(forget, (error: unknown) => {
+      this.log.warn('화면 보기가 끝났습니다', { error });
+      forget();
+    });
+    return session;
+  }
+
+  private async closeScreen(): Promise<void> {
+    // 여는 중이면 다 열린 뒤에 닫는다
+    if (this.opening) await Promise.allSettled([this.opening]);
+    const session = this.session;
+    this.session = undefined;
+    await session?.close();
+  }
+
+  private async stopOnShutdown(): Promise<void> {
+    // 진행 중인 켜기·끄기·설치가 끝난 뒤에 판단한다 (드라이버를 동시에 두 갈래로 부르지 않게)
+    await this.running;
+    const stop = (await this.deps.stopOnShutdown?.()) ?? false;
+    if (!stop || !this.chosen) return;
+    await this.chosen.down();
+  }
+
+  /** 드라이버의 로그를 줄마다. 비밀값은 가리고 길이는 자른다. 구독이 끊기면 읽기를 멈춘다 */
+  logs(source: LogSource): Observable<EventPayload<'runtime.log'>> {
+    return new Observable((subscriber) => {
+      const abort = new AbortController();
+      void (async () => {
+        const driver = await this.driver();
+        for await (const line of driver.logs(source, abort.signal)) {
+          if (abort.signal.aborted) return;
+          subscriber.next({
+            line: this.redactor.redact(line).slice(0, MAX_LOG_LINE_CHARS),
+          });
+        }
+        subscriber.complete();
+      })().catch((error: unknown) => {
+        if (!abort.signal.aborted) subscriber.error(error);
+      });
+      return () => abort.abort();
+    });
+  }
+}

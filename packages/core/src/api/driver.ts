@@ -77,11 +77,23 @@ export interface RuntimeEndpoints {
   irisUrl: string;
 }
 
-/** adb 를 127.0.0.1 에만, 필요한 동안만 연다 (scrcpy 용). close 하면 닫힌다. */
+/**
+ * adb 를 127.0.0.1 의 포트 하나에만, close 할 때까지 연다 (scrcpy 용).
+ * close 하면 그 포트가 닫히고 이어져 있던 연결도 끊긴다. 여러 번 불러도 된다.
+ */
 export interface AdbLease {
   host: '127.0.0.1';
   port: number;
   close(): Promise<void>;
+}
+
+export interface LogOptions {
+  /**
+   * true 를 요청하면: 최근 줄을 내보낸 뒤 새로 쌓이는 줄을 이어서 내보낸다 (signal 이 멈출 때까지 끝나지 않는다).
+   * 이 옵션을 아직 지원하지 않는 구현은 무시하고 한 번 읽고 끝난다 — 지금 어느 드라이버가 지원하는지는 driver/runtime.ts 를 본다.
+   * 기본(false): 최근 줄을 한 번 읽어 돌려주고 끝난다.
+   */
+  follow?: boolean;
 }
 
 export interface Progress {
@@ -125,22 +137,42 @@ export interface RuntimeDriver {
     onProgress?: ProgressListener
   ): Promise<void>;
   /**
-   * 최근 로그를 줄 단위로. 지금은 한 번 읽어 돌려주고 끝난다(흘려 읽기는 아직 없다). signal 이 멈추면 더 내보내지 않는다.
-   * 'vm' 은 vm 드라이버에만 있다 (게스트 콘솔).
+   * 로그를 줄 단위로. 기본은 최근 줄을 한 번 읽고 끝난다 (options.follow 는 LogOptions 를 본다).
+   * signal 이 멈추면 더 내보내지 않고 끝난다. 'vm' 은 vm 드라이버에만 있다 (게스트 콘솔).
    */
-  logs(source: LogSource, signal: AbortSignal): AsyncIterable<string>;
-  /** vm 드라이버에는 아직 없다 (IrisBoxError('runtime') — 끈 뒤 data.qcow2 를 복사하라는 안내) */
+  logs(
+    source: LogSource,
+    signal: AbortSignal,
+    options?: LogOptions
+  ): AsyncIterable<string>;
+  /**
+   * 약속: 안드로이드 데이터(로그인 포함)를 통째로 파일 하나에. 데이터가 바뀌지 않게 끈 뒤에 묶고, 켜져 있었으면 다시 켠다.
+   * 이미 있는 파일에는 쓰지 않는다. vm 은 데이터 디스크와 함께 메타데이터(안드로이드 이미지·기기 속성·CPU 구조)를 담는다.
+   * 아직 구현하지 않은 드라이버는 IrisBoxError('runtime') 로 거절한다 (지금 상태는 driver/runtime.ts).
+   */
   backup(file: string, onProgress?: ProgressListener): Promise<void>;
-  /** 지금 데이터를 지우고 백업으로 바꾼다. vm 드라이버에는 아직 없다 */
+  /**
+   * 약속: 지금 데이터를 지우고 백업으로 바꾼다. 되돌릴 수 없으므로 부르는 쪽이 먼저 사용자에게 확인한다.
+   * vm 은 백업의 메타데이터가 지금 환경과 다르면 아무것도 바꾸지 않고 IrisBoxError('input').
+   * 아직 구현하지 않은 드라이버는 IrisBoxError('runtime') 로 거절한다 (지금 상태는 driver/runtime.ts).
+   */
   restore(file: string, onProgress?: ProgressListener): Promise<void>;
-  /** 아직 어느 드라이버에도 없다 (IrisBoxError('runtime')). adb 는 지금 호스트로 넘기지 않는다 */
+  /**
+   * 약속: adb 를 127.0.0.1 에만, 돌려준 AdbLease 를 close 할 때까지 연다 (화면 보기 동안만). 꺼져 있으면 IrisBoxError('runtime').
+   * 정한 방법 — direct: 이 프로세스가 127.0.0.1 에 연 중계 → 컨테이너의 adbd (이 프로세스가 끝나면 함께 사라진다).
+   * vm: QEMU 에 127.0.0.1 포트 전달을 잠시 더했다가 close 때 뺀다 (VM 을 끄면 함께 사라진다).
+   * 아직 구현하지 않은 드라이버는 IrisBoxError('runtime') 로 거절한다 (지금 상태는 driver/runtime.ts).
+   */
   openAdb(): Promise<AdbLease>;
 }
 
 /**
  * 쓸 수 있는 드라이버를 고른다: direct 가 되면 direct, 아니면 vm, 둘 다 안 되면 null.
+ * prefer 를 주면 그 드라이버만 본다 — 쓸 수 있으면 그것, 아니면 null (다른 드라이버로 바꾸지 않는다).
  * probes 에는 늘 두 드라이버의 점검 결과가 모두 있다 (doctor 가 둘 다 보여 준다).
  */
 export interface DriverSelector {
-  select(): Promise<{ driver: RuntimeDriver | null; probes: DriverProbe[] }>;
+  select(
+    prefer?: DriverId
+  ): Promise<{ driver: RuntimeDriver | null; probes: DriverProbe[] }>;
 }
