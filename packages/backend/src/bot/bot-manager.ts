@@ -165,8 +165,8 @@ export function projectSecretName(projectId: string, name: string): string {
   return `studio.${projectId}.${name}`;
 }
 
-/** 부모의 환경에서 물려주지 않는 것 (다른 Iris 의 접속 정보, Studio 표시, Electron 을 Node 로 돌리는 표시) */
-const INHERIT_NOT = /^(?:IRIS_|ELECTRON_RUN_AS_NODE$)/;
+/** 부모의 환경에서 물려주지 않는 것 (다른 Iris 의 접속 정보, Studio 표시, Electron 을 Node 로 돌리는 표시). Windows 는 이름의 대소문자를 가리지 않으므로 /i */
+const INHERIT_NOT = /^(?:IRIS_|ELECTRON_RUN_AS_NODE$)/i;
 
 const ACTIVE: readonly BotState[] = [
   'installing',
@@ -791,7 +791,10 @@ export class BotManager implements BotLink {
     const state = this.state(projectId);
     state.codeVersion += 1;
     this.markRestartPending(projectId);
-    await state.sandbox?.child.stop();
+    // 샌드박스 요청과 같은 줄에 선다: 진행 중인 시험이 끝난 뒤에 멈춘다 (멈추기는 실패하지 않는다)
+    const stopping = state.sandboxQueue.then(() => state.sandbox?.child.stop());
+    state.sandboxQueue = stopping;
+    await stopping;
   }
 
   // ── 샌드박스 ────────────────────────────────────────────────────────

@@ -170,6 +170,7 @@ export function harness(
     baseEnv: {
       PATH: '/usr/bin',
       IRIS_TOKEN: 'parent-token',
+      iris_token: 'parent-token-lower',
       IRIS_URL: 'http://parent',
       SCORE_API_KEY: 'from-parent',
       ELECTRON_RUN_AS_NODE: '1',
