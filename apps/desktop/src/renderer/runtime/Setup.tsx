@@ -10,6 +10,16 @@ import { readDriverChoice, upParams } from './driver-choice.ts';
 import { LoadError, WaitingNote } from './parts.tsx';
 import { useCall } from './rpc.ts';
 import {
+  firstOpenStep,
+  mergeDone,
+  readSetup,
+  stepNumber,
+  stepsFor,
+  writeSetup,
+  type SetupPath,
+  type StepId,
+} from './setup-progress.ts';
+import {
   AndroidStep,
   CheckStep,
   DownloadStep,
@@ -27,36 +37,6 @@ type Status = MethodOutput<'runtime.status'>;
 export type PickApk = (
   kind: 'apk'
 ) => Promise<{ grants: string[] } | { canceled: true }>;
-
-export const LOCAL_STEPS = [
-  'notice',
-  'check',
-  'download',
-  'android',
-  'kakao',
-  'login',
-  'verify',
-] as const;
-export const REMOTE_STEPS = ['notice', 'check', 'remote'] as const;
-export type StepId = (typeof LOCAL_STEPS)[number] | 'remote';
-
-/** 이미 끝난 단계 (앱을 다시 열었을 때 이어서 하도록) */
-export function doneFromStatus(status: Status): Set<StepId> {
-  const done = new Set<StepId>();
-  // 준비 전(absent)이거나 오류(error — 받기·만들기가 중간에 실패했을 수 있다)면 처음부터: 알아 둘 것과 받을 것의 동의를 다시 받는다
-  if (status.phase !== 'absent' && status.phase !== 'error') {
-    done.add('notice').add('check').add('download');
-  }
-  if (status.android.booted) done.add('android');
-  if (status.kakaoTalk.installed) done.add('kakao');
-  if (status.kakaoTalk.loggedIn === true) done.add('login');
-  return done;
-}
-
-export function firstOpenStep(done: ReadonlySet<StepId>): StepId {
-  // 마지막 단계(연결 확인)는 상태로는 끝났다고 보지 않으므로 늘 하나는 남는다
-  return LOCAL_STEPS.find((step) => !done.has(step)) as StepId;
-}
 
 export function SetupWizard({
   client,
@@ -110,16 +90,24 @@ function Wizard({
   initial: Status;
   onExit: () => void;
 }) {
-  const [path, setPath] = useState<'local' | 'remote'>('local');
-  const [done, setDone] = useState<Set<StepId>>(() => doneFromStatus(initial));
-  const [step, setStep] = useState<StepId>(() => firstOpenStep(done));
+  // 저장해 둔 진행(1·2·7단계와 고른 길)과 상태로 아는 것을 합쳐, 앱을 다시 열어도 같은 단계에서 이어 한다
+  const [saved] = useState(() => readSetup());
+  const [path, setPath] = useState<SetupPath>(saved.path);
+  const [done, setDone] = useState<Set<StepId>>(() =>
+    mergeDone(initial, saved)
+  );
+  const [step, setStep] = useState<StepId>(() => firstOpenStep(done, path));
   const [up, setUp] = useState<UpRun>({ state: 'idle' });
   const headingRef = useRef<HTMLHeadingElement>(null);
   const firstRender = useRef(true);
 
-  const steps: readonly StepId[] =
-    path === 'local' ? LOCAL_STEPS : REMOTE_STEPS;
+  const steps = stepsFor(path);
   const index = steps.indexOf(step);
+
+  // 단계를 끝내거나 길을 바꿀 때마다 남긴다 ("나중에 하기"나 앱 종료 뒤에도 이어 하도록)
+  useEffect(() => {
+    writeSetup({ path, done: [...done] });
+  }, [path, done]);
 
   // 단계가 바뀌면 포커스를 그 단계의 제목으로 (화면 낭독기가 새 단계를 읽는다). 처음 그릴 때는 옮기지 않는다
   useEffect(() => {
@@ -288,9 +276,4 @@ function Wizard({
       </Card>
     </div>
   );
-}
-
-/** "01" · "02" … 이미 있는 Iris 에 연결은 7단계(연결 확인) 자리 */
-function stepNumber(id: StepId, index: number): string {
-  return String(id === 'remote' ? 7 : index + 1).padStart(2, '0');
 }

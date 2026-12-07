@@ -110,8 +110,15 @@ export const HOME = {
   colBotId: '봇 ID',
   checks: '점검',
   checksEmpty: '점검 결과가 없습니다.',
-  activity: '최근 활동',
+  activity: '활동 기록',
   activityEmpty: '아직 기록이 없습니다.',
+  activityKept: (lines: number) =>
+    `새 기록이 위에 옵니다. 최근 ${lines}줄까지 이 컴퓨터에 남깁니다.`,
+  openLogs: '전체 로그 보기',
+  setupTitle: '처음 설정이 아직 끝나지 않았습니다',
+  setupProgress: (done: number, total: number) =>
+    `${total}단계 중 ${done}단계를 마쳤습니다. 마지막 단계까지 마치면 홈에 실행 상태가 보입니다.`,
+  resumeAt: (number: string, name: string) => `${number} ${name}부터 이어 하기`,
   kakaoNotInstalled: { tone: 'neutral', text: '설치 안 됨' } as TagText,
   kakaoLoggedIn: { tone: 'good', text: '로그인됨' } as TagText,
   kakaoLoggedOut: { tone: 'warn', text: '로그인 전' } as TagText,

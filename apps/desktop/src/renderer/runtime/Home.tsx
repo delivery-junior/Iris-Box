@@ -1,11 +1,13 @@
-// 화면 2 — 홈(실행 상태). 안드로이드 · 카카오톡 · Iris-EX · 봇 네 칸, 연결 표, 점검, 최근 활동.
-// 아직 설정 전이면 빈 상태에서 처음 설정(화면 1)을 연다. docs/STUDIO.md 7장 "화면 2".
-import type { EventPayload, MethodOutput, RpcClient } from '@iris-box/contract';
-import { Button, Kicker } from '@iris-box/ui';
+// 화면 2 — 홈(실행 상태). 안드로이드 · 카카오톡 · Iris-EX · 봇 네 칸, 연결 표, 점검, 활동 기록.
+// 처음 설정의 마지막 단계(연결 확인)를 마치기 전에는 실행 상태 대신 설정이 어디까지 됐는지와 이어 할 단추를 보인다.
+// docs/STUDIO.md 7장 "화면 2".
+import type { MethodOutput, RpcClient } from '@iris-box/contract';
+import { Button, Kicker, Tag } from '@iris-box/ui';
 import {
   Kpi,
   KpiGrid,
   SettingEmpty,
+  SkelCard,
   SkelKpiStrip,
   SkelTable,
   TabHeader,
@@ -14,19 +16,34 @@ import {
 } from '@iris-box/ui/components';
 import { useEffect, useState } from 'react';
 import {
+  ACTIVITY_LIMIT,
+  useActivityEntries,
+  type ActivityLog,
+} from './activity.ts';
+import {
   BOT_STATE,
   CHECK_LEVEL,
   COMMON,
   CONNECTION_STATE,
   HOME,
   PHASE,
+  SETUP,
   type TagText,
 } from './copy.ts';
 import { readDriverChoice, upParams } from './driver-choice.ts';
-import { formatAgo, formatTime } from './format.ts';
+import { formatAgo, formatClock } from './format.ts';
 import { ErrorLine, LoadError, StateTag, WaitingNote } from './parts.tsx';
 import { useAction, useCall, useEvent, type Load } from './rpc.ts';
 import { SetupWizard, type PickApk } from './Setup.tsx';
+import {
+  firstOpenStep,
+  isSetupComplete,
+  mergeDone,
+  readSetup,
+  stepNumber,
+  stepsFor,
+  type SavedSetup,
+} from './setup-progress.ts';
 
 type Status = MethodOutput<'runtime.status'>;
 type Probe = MethodOutput<'runtime.probe'>;
@@ -41,10 +58,20 @@ export interface RuntimeScreenProps {
 export interface HomeScreenProps extends RuntimeScreenProps {
   /** 파일 고르기 창 (preload 의 irisBox.pick). 앱 밖이면 없음 */
   pick?: PickApk;
+  /** 활동 기록 — 화면 틀이 쥐고 쌓는다 (홈이 다시 그려져도 남게) */
+  activity: ActivityLog;
+  /** "전체 로그 보기" — 로그 화면으로. 없으면 단추를 그리지 않는다 */
+  onOpenLogs?: () => void;
 }
 
 /** 홈. 처음 설정을 고르면 같은 자리에 설정 마법사를 그린다 */
-export function HomeScreen({ client, unavailable, pick }: HomeScreenProps) {
+export function HomeScreen({
+  client,
+  unavailable,
+  pick,
+  activity,
+  onOpenLogs,
+}: HomeScreenProps) {
   const [mode, setMode] = useState<'home' | 'setup'>('home');
   if (mode === 'setup') {
     return (
@@ -56,6 +83,8 @@ export function HomeScreen({ client, unavailable, pick }: HomeScreenProps) {
       client={client}
       unavailable={unavailable}
       onSetup={() => setMode('setup')}
+      activity={activity}
+      onOpenLogs={onOpenLogs}
     />
   );
 }
@@ -65,14 +94,6 @@ function kakaoTag(status: Status): TagText {
   if (status.kakaoTalk.loggedIn === 'unknown') return HOME.kakaoUnknown;
   return status.kakaoTalk.loggedIn ? HOME.kakaoLoggedIn : HOME.kakaoLoggedOut;
 }
-
-interface Activity {
-  id: number;
-  atMs: number;
-  text: string;
-}
-
-const ACTIVITY_LIMIT = 8;
 
 /** 1초마다 지금 시각 (갱신 뒤 지난 시간 표시용) */
 function useNow(active: boolean): number {
@@ -89,7 +110,16 @@ function HomeView({
   client,
   unavailable,
   onSetup,
-}: RuntimeScreenProps & { onSetup: () => void }) {
+  activity,
+  onOpenLogs,
+}: RuntimeScreenProps & {
+  onSetup: () => void;
+  activity: ActivityLog;
+  onOpenLogs?: () => void;
+}) {
+  // 처음 설정에서 돌아오면 이 화면을 새로 그리므로 그때 다시 읽는다
+  const [saved] = useState(() => readSetup());
+  const setupComplete = isSetupComplete(saved);
   const status = useCall(client, 'runtime.status', {});
   const connections = useCall(client, 'iris.connections', {});
   const probe = useCall(client, 'runtime.probe', {});
@@ -104,33 +134,13 @@ function HomeView({
   );
   const action = useAction();
   const [updatedAt, setUpdatedAt] = useState<number | null>(null);
-  const [activity, setActivity] = useState<Activity[]>([]);
   const now = useNow(updatedAt !== null);
-
-  const note = (text: string, atMs = Date.now()) =>
-    setActivity((old) =>
-      [{ id: (old[0]?.id ?? 0) + 1, atMs, text }, ...old].slice(
-        0,
-        ACTIVITY_LIMIT
-      )
-    );
 
   useEffect(() => {
     if (status.load.state === 'ok') setUpdatedAt(Date.now());
   }, [status.load]);
 
-  useEvent(client, 'runtime.statusChanged', {}, (next) => {
-    status.set(next);
-    note(`${HOME.android} ${PHASE[next.phase].text}`);
-  });
-  useEvent(client, 'runtime.progress', {}, (progress) =>
-    note(progress.message)
-  );
-  useEvent(client, 'app.log', {}, (entry: EventPayload<'app.log'>) => {
-    if (entry.level === 'warn' || entry.level === 'error') {
-      note(entry.message, entry.timeMs);
-    }
-  });
+  useEvent(client, 'runtime.statusChanged', {}, status.set);
   useEvent(
     client,
     'bot.statusChanged',
@@ -162,7 +172,10 @@ function HomeView({
   const hasRemote =
     connections.load.state === 'ok' &&
     connections.load.data.connections.some((c) => c.state === 'connected');
-  const empty = current?.phase === 'absent' && !hasRemote;
+  const empty = setupComplete && current?.phase === 'absent' && !hasRemote;
+  // 설정이 끝나기 전에는 실행 상태 대신 진행 카드. 상태를 읽는 동안은 자리 표시,
+  // 백엔드와 이어지기 전(또는 다시 이어지는 동안)에는 저장한 진행만 보이고 단추는 끈다
+  const showProgress = !setupComplete && !loadingSlow;
   // 안드로이드는 준비됐지만 카카오톡 설치·로그인이 남았으면 처음 설정을 이어 할 수 있게
   const setupUnfinished =
     current !== undefined &&
@@ -228,11 +241,11 @@ function HomeView({
             <Button onClick={recheck} disabled={!client}>
               {HOME.recheck}
             </Button>
-            {setupUnfinished ? (
+            {setupComplete && setupUnfinished ? (
               <Button onClick={onSetup}>{HOME.resumeSetup}</Button>
             ) : null}
-            {/* 빈 상태에서는 본문의 단추 하나만 (다음에 할 일 하나) */}
-            {empty ? null : primary}
+            {/* 빈 상태·설정 전에는 본문의 단추 하나만 (다음에 할 일 하나) */}
+            {empty || !setupComplete ? null : primary}
           </>
         }
       />
@@ -243,8 +256,15 @@ function HomeView({
       ) : null}
       {loadingSlow ? (
         <SkelGroup>
-          <SkelKpiStrip cells={4} withSub />
+          {setupComplete ? (
+            <SkelKpiStrip cells={4} withSub />
+          ) : (
+            <SkelCard lines={4} />
+          )}
         </SkelGroup>
+      ) : null}
+      {showProgress ? (
+        <SetupProgress status={current} saved={saved} onSetup={onSetup} />
       ) : null}
       {empty ? (
         <section className="dj-card" aria-label={HOME.emptyTitle}>
@@ -259,7 +279,7 @@ function HomeView({
           />
         </section>
       ) : null}
-      {current && !empty ? (
+      {setupComplete && current && !empty ? (
         <>
           <KpiGrid columns={4} label={HOME.kpiLabel}>
             <Kpi
@@ -308,16 +328,68 @@ function HomeView({
           </KpiGrid>
         </>
       ) : null}
-      {client && !empty ? (
+      {setupComplete && client && !empty ? (
         <>
           <ConnectionsBlock
             load={connections.load}
             onRetry={connections.reload}
           />
           <ChecksBlock load={probe.load} onRetry={probe.reload} />
-          <ActivityBlock items={activity} />
         </>
       ) : null}
+      {/* 활동 기록은 연결·설정 상태와 관계없이 늘 (다시 이어지는 동안에도 지난 줄을 보인다) */}
+      <ActivityBlock log={activity} onOpenLogs={onOpenLogs} />
+    </section>
+  );
+}
+
+/** 처음 설정 진행: 끝난 단계 · 지금 단계 · 이어 할 단추 하나 */
+function SetupProgress({
+  status,
+  saved,
+  onSetup,
+}: {
+  /** 상태를 읽지 못했으면 undefined — 저장한 것만 보이고 단추는 끈다 */
+  status: Status | undefined;
+  saved: SavedSetup;
+  onSetup: () => void;
+}) {
+  const steps = stepsFor(saved.path);
+  const done = mergeDone(status, saved);
+  const next = firstOpenStep(done, saved.path);
+  const finished = steps.filter((step) => done.has(step)).length;
+  return (
+    <section className="dj-card dj-pad" aria-label={HOME.setupTitle}>
+      <Kicker>{SETUP.title}</Kicker>
+      <h2 className="dj-title">{HOME.setupTitle}</h2>
+      <p className="dj-lead">{HOME.setupProgress(finished, steps.length)}</p>
+      <ol className="dj-block-list" aria-label={SETUP.stepsLabel}>
+        {steps.map((id, index) => (
+          <li
+            key={id}
+            className="dj-row"
+            aria-current={id === next ? 'step' : undefined}
+          >
+            <span className="dj-num">{stepNumber(id, index)}</span>
+            <span>{SETUP.steps[id]}</span>
+            {done.has(id) ? (
+              <Tag tone="good">{SETUP.stepDone}</Tag>
+            ) : id === next ? (
+              <Tag>{SETUP.stepNow}</Tag>
+            ) : null}
+          </li>
+        ))}
+      </ol>
+      <div className="dj-row">
+        <Button variant="ink" onClick={onSetup} disabled={!status}>
+          {finished === 0
+            ? HOME.startSetup
+            : HOME.resumeAt(
+                stepNumber(next, steps.indexOf(next)),
+                SETUP.steps[next]
+              )}
+        </Button>
+      </div>
     </section>
   );
 }
@@ -465,24 +537,47 @@ function ChecksBlock({
   );
 }
 
-function ActivityBlock({ items }: { items: readonly Activity[] }) {
+function ActivityBlock({
+  log,
+  onOpenLogs,
+}: {
+  log: ActivityLog;
+  onOpenLogs?: () => void;
+}) {
+  const items = useActivityEntries(log);
+  const now = Date.now();
   return (
     <section className="dj-stack" aria-label={HOME.activity}>
-      <Kicker>{HOME.activity}</Kicker>
+      <div className="dj-row">
+        <Kicker>{HOME.activity}</Kicker>
+        {onOpenLogs ? (
+          <Button size="sm" onClick={onOpenLogs}>
+            {HOME.openLogs}
+          </Button>
+        ) : null}
+      </div>
       <div aria-live="polite">
         {items.length === 0 ? (
           <p className="dj-note">{HOME.activityEmpty}</p>
         ) : (
-          <ol className="dj-block-list" aria-label={HOME.activity}>
+          // 길면 이 칸 안에서 넘긴다. 넘기는 칸은 키보드로도 닿게 tabIndex
+          <ol
+            className="dj-block-list dj-scroll-list"
+            aria-label={HOME.activity}
+            tabIndex={0}
+          >
             {items.map((item) => (
               <li key={item.id} className="dj-row">
-                <span className="dj-num dj-note">{formatTime(item.atMs)}</span>
+                <span className="dj-num dj-note">
+                  {formatClock(item.atMs, now)}
+                </span>
                 <span>{item.text}</span>
               </li>
             ))}
           </ol>
         )}
       </div>
+      <p className="dj-hint">{HOME.activityKept(ACTIVITY_LIMIT)}</p>
     </section>
   );
 }

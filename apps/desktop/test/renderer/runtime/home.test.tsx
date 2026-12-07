@@ -7,8 +7,7 @@ import {
   waitFor,
   within,
 } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import { HomeScreen } from '../../../src/renderer/runtime/index.ts';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   absentStatus,
   deferred,
@@ -18,10 +17,14 @@ import {
   PROBE,
   status,
 } from './fake-client.ts';
+import { completeSetup, Home } from './home-harness.tsx';
 
+// 아래 묶음은 처음 설정을 마친 홈을 본다. 설정 전의 홈은 "홈 — 처음 설정 진행" 묶음이 본다
+beforeEach(completeSetup);
 afterEach(() => {
   cleanup();
   vi.useRealTimers();
+  window.localStorage.clear();
 });
 
 const tag = (testId: string) => screen.getByTestId(testId);
@@ -29,7 +32,7 @@ const tag = (testId: string) => screen.getByTestId(testId);
 describe('홈 — 정상', () => {
   it('네 칸의 상태 태그가 표의 색과 같다 (주황 없음)', async () => {
     const client = fakeClient(happyHandlers());
-    render(<HomeScreen client={client} />);
+    render(<Home client={client} />);
     await waitFor(() => expect(tag('kpi-android').textContent).toBe('켜짐'));
     expect(tag('kpi-android').className).toBe('dj-tag dj-tag-good');
     expect(tag('kpi-kakao').textContent).toBe('로그인됨');
@@ -56,7 +59,7 @@ describe('홈 — 정상', () => {
   });
 
   it('연결 표와 점검 줄을 보여 준다', async () => {
-    render(<HomeScreen client={fakeClient(happyHandlers())} />);
+    render(<Home client={fakeClient(happyHandlers())} />);
     const table = await screen.findByRole('table', { name: 'Iris-EX 연결' });
     const rows = within(table).getAllByRole('row');
     expect(rows).toHaveLength(3);
@@ -93,7 +96,7 @@ describe('홈 — 정상', () => {
         }),
       })
     );
-    render(<HomeScreen client={client} />);
+    render(<Home client={client} />);
     const checks = await screen.findByRole('list', { name: '점검' });
     expect(within(checks).getByText('direct ·')).toBeTruthy();
     // 고른 방식이 없으므로 가속도 없다
@@ -103,7 +106,7 @@ describe('홈 — 정상', () => {
   it('점검이 늦게 오면 가속 없이 방식 이름만', async () => {
     const probe = deferred<typeof PROBE>();
     render(
-      <HomeScreen
+      <Home
         client={fakeClient(
           happyHandlers({ 'runtime.probe': () => probe.promise })
         )}
@@ -120,7 +123,7 @@ describe('홈 — 정상', () => {
   it('화면이 사라진 뒤에 온 답과 오류는 버린다', async () => {
     const late = deferred<ReturnType<typeof status>>();
     const view = render(
-      <HomeScreen
+      <Home
         client={fakeClient(
           happyHandlers({ 'runtime.status': () => late.promise })
         )}
@@ -136,7 +139,7 @@ describe('홈 — 정상', () => {
 
   it('점검 결과가 비었으면 그렇게 적는다', async () => {
     render(
-      <HomeScreen
+      <Home
         client={fakeClient(
           happyHandlers({
             'runtime.probe': () => ({
@@ -155,7 +158,7 @@ describe('홈 — 정상', () => {
       shouldAdvanceTime: true,
       toFake: ['setInterval', 'clearInterval', 'Date'],
     });
-    render(<HomeScreen client={fakeClient(happyHandlers())} />);
+    render(<Home client={fakeClient(happyHandlers())} />);
     await waitFor(() => expect(tag('updated').textContent).toBe('0초 전 갱신'));
     // 글이 보여도 1초 타이머를 거는 effect 는 아직일 수 있다(느린 CI) — 남은 effect 를 먼저 끝낸 뒤 시간을 보낸다
     await act(async () => {});
@@ -165,35 +168,12 @@ describe('홈 — 정상', () => {
     expect(tag('updated').textContent).toMatch(/^[34]초 전 갱신$/);
   });
 
-  it('상태가 바뀌면(이벤트) 칸이 바뀌고 최근 활동에 남는다', async () => {
+  it('상태가 바뀌면(이벤트) 칸이 바뀐다', async () => {
     const client = fakeClient(happyHandlers());
-    render(<HomeScreen client={client} />);
+    render(<Home client={client} />);
     await waitFor(() => expect(tag('kpi-bot').textContent).toBe('실행 중'));
-    expect(screen.getByText('아직 기록이 없습니다.')).toBeTruthy();
     act(() => {
       client.emit('runtime.statusChanged', status({ phase: 'stopping' }));
-      client.emit('runtime.progress', {
-        step: 'up',
-        message: '부팅 기다리는 중',
-      });
-      client.emit('app.log', {
-        timeMs: 0,
-        level: 'info',
-        source: 'x',
-        message: '조용한 줄',
-      });
-      client.emit('app.log', {
-        timeMs: 0,
-        level: 'warn',
-        source: 'x',
-        message: '<b>경고</b>',
-      });
-      client.emit('app.log', {
-        timeMs: 0,
-        level: 'error',
-        source: 'x',
-        message: '오류 줄',
-      });
       client.emit('bot.statusChanged', {
         state: 'crashed',
         restartPending: false,
@@ -202,40 +182,11 @@ describe('홈 — 정상', () => {
     });
     expect(tag('kpi-android').textContent).toBe('끄는 중');
     expect(tag('kpi-bot').className).toBe('dj-tag dj-tag-bad');
-    const list = screen.getByRole('list', { name: '최근 활동' });
-    const items = within(list).getAllByRole('listitem');
-    expect(items.map((li) => li.lastChild?.textContent)).toEqual([
-      '오류 줄',
-      '<b>경고</b>',
-      '부팅 기다리는 중',
-      '안드로이드 끄는 중',
-    ]);
-    // HTML 로 해석하지 않는다
-    expect(list.querySelector('b')).toBeNull();
-    expect(items[0]?.firstChild?.textContent).toMatch(
-      /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/
-    );
-  });
-
-  it('최근 활동은 8줄까지만', async () => {
-    const client = fakeClient(happyHandlers());
-    render(<HomeScreen client={client} />);
-    await waitFor(() => expect(tag('kpi-android').textContent).toBe('켜짐'));
-    act(() => {
-      for (let i = 0; i < 12; i += 1) {
-        client.emit('runtime.progress', { step: 'up', message: `줄 ${i}` });
-      }
-    });
-    const items = within(
-      screen.getByRole('list', { name: '최근 활동' })
-    ).getAllByRole('listitem');
-    expect(items).toHaveLength(8);
-    expect(items[0]?.lastChild?.textContent).toBe('줄 11');
   });
 
   it('"다시 점검"은 상태·연결·점검·왕복을 다시 부른다', async () => {
     const client = fakeClient(happyHandlers());
-    render(<HomeScreen client={client} />);
+    render(<Home client={client} />);
     await waitFor(() => expect(tag('kpi-android').textContent).toBe('켜짐'));
     fireEvent.click(screen.getByRole('button', { name: '다시 점검' }));
     await waitFor(() => expect(client.count('runtime.status')).toBe(2));
@@ -248,7 +199,7 @@ describe('홈 — 정상', () => {
 describe('홈 — 처음 설정 이어 하기', () => {
   it('안드로이드는 준비됐지만 카카오톡 로그인이 남았으면 "처음 설정 이어 하기"', async () => {
     render(
-      <HomeScreen
+      <Home
         client={fakeClient(
           happyHandlers({
             'runtime.status': () =>
@@ -270,7 +221,7 @@ describe('홈 — 처음 설정 이어 하기', () => {
   });
 
   it('로그인까지 끝났으면 보이지 않는다', async () => {
-    render(<HomeScreen client={fakeClient(happyHandlers())} />);
+    render(<Home client={fakeClient(happyHandlers())} />);
     await waitFor(() => expect(tag('kpi-android').textContent).toBe('켜짐'));
     expect(
       screen.queryByRole('button', { name: '처음 설정 이어 하기' })
@@ -282,9 +233,10 @@ describe('홈 — 처음 설정 이어 하기', () => {
     const client = fakeClient(
       happyHandlers({ 'runtime.status': () => late.promise })
     );
-    render(<HomeScreen client={client} />);
+    render(<Home client={client} />);
+    // 홈과 활동 기록이 하나씩
     await waitFor(() =>
-      expect(client.subscribers('runtime.statusChanged')).toBe(1)
+      expect(client.subscribers('runtime.statusChanged')).toBe(2)
     );
     act(() =>
       client.emit('runtime.statusChanged', status({ phase: 'stopping' }))
@@ -305,7 +257,7 @@ describe('홈 — 켜기·끄기', () => {
           status({ phase: 'stopped', android: { booted: false } }),
       })
     );
-    render(<HomeScreen client={client} />);
+    render(<Home client={client} />);
     await waitFor(() => expect(tag('kpi-android').textContent).toBe('켜짐'));
     fireEvent.click(screen.getByRole('button', { name: '안드로이드 끄기' }));
     await waitFor(() => expect(tag('kpi-android').textContent).toBe('꺼짐'));
@@ -327,7 +279,7 @@ describe('홈 — 켜기·끄기', () => {
         },
       })
     );
-    render(<HomeScreen client={client} />);
+    render(<Home client={client} />);
     await waitFor(() => expect(tag('kpi-android').textContent).toBe('오류'));
     expect(tag('kpi-android').className).toBe('dj-tag dj-tag-bad');
     expect(screen.getByText('부팅 시간 초과')).toBeTruthy();
@@ -339,7 +291,7 @@ describe('홈 — 켜기·끄기', () => {
 
   it('켜는 중에는 단추를 누를 수 없다', async () => {
     render(
-      <HomeScreen
+      <Home
         client={fakeClient(
           happyHandlers({
             'runtime.status': () =>
@@ -367,7 +319,7 @@ describe('홈 — 빈 · 불러오는 중 · 오류', () => {
         'iris.connections': () => ({ connections: [] }),
       })
     );
-    render(<HomeScreen client={client} />);
+    render(<Home client={client} />);
     const empty = await screen.findByRole('region', {
       name: '아직 안드로이드가 준비되지 않았습니다',
     });
@@ -393,7 +345,7 @@ describe('홈 — 빈 · 불러오는 중 · 오류', () => {
 
   it('준비 전이어도 다른 곳의 Iris 에 연결되어 있으면 빈 상태가 아니다', async () => {
     render(
-      <HomeScreen
+      <Home
         client={fakeClient(
           happyHandlers({ 'runtime.status': () => absentStatus() })
         )}
@@ -416,7 +368,7 @@ describe('홈 — 빈 · 불러오는 중 · 오류', () => {
           }),
       })
     );
-    render(<HomeScreen client={client} />);
+    render(<Home client={client} />);
     await waitFor(() => expect(tag('kpi-kakao').textContent).toBe('로그인 전'));
     expect(tag('kpi-kakao').className).toBe('dj-tag dj-tag-warn');
     expect(screen.getByText('0.2.0')).toBeTruthy();
@@ -436,7 +388,7 @@ describe('홈 — 빈 · 불러오는 중 · 오류', () => {
   it('불러오는 중에는 실제 배치와 같은 자리 표시 (0.3초 늦게 나타나는 것은 SkelGroup 의 몫)', async () => {
     const slow = deferred<ReturnType<typeof status>>();
     render(
-      <HomeScreen
+      <Home
         client={fakeClient(
           happyHandlers({ 'runtime.status': () => slow.promise })
         )}
@@ -469,7 +421,7 @@ describe('홈 — 빈 · 불러오는 중 · 오류', () => {
         },
       })
     );
-    render(<HomeScreen client={client} />);
+    render(<Home client={client} />);
     const alerts = await screen.findAllByRole('alert');
     expect(alerts.map((a) => a.textContent)).toEqual(
       expect.arrayContaining([
@@ -491,7 +443,7 @@ describe('홈 — 빈 · 불러오는 중 · 오류', () => {
 
   it('이 판의 백엔드에 아직 없는 기능은 오류가 아니라 안내로 (백엔드 자리 표시 영역)', async () => {
     // 처리기가 하나도 없는 백엔드 — 지금의 main
-    render(<HomeScreen client={fakeClient({})} />);
+    render(<Home client={fakeClient({})} />);
     const notes = await screen.findAllByText(
       '이 판의 백엔드는 아직 이 기능을 처리하지 않습니다.'
     );
@@ -510,7 +462,7 @@ describe('홈 — 빈 · 불러오는 중 · 오류', () => {
     const none = fakeClient(
       happyHandlers({ 'studio.projects': () => ({ projects: [] }) })
     );
-    const first = render(<HomeScreen client={none} />);
+    const first = render(<Home client={none} />);
     expect(await screen.findByText('프로젝트 없음')).toBeTruthy();
     expect(none.count('bot.status')).toBe(0);
     first.unmount();
@@ -522,7 +474,7 @@ describe('홈 — 빈 · 불러오는 중 · 오류', () => {
         },
       })
     );
-    const second = render(<HomeScreen client={failing} />);
+    const second = render(<Home client={failing} />);
     expect(await screen.findByText('알 수 없음')).toBeTruthy();
     second.unmount();
 
@@ -533,12 +485,12 @@ describe('홈 — 빈 · 불러오는 중 · 오류', () => {
         },
       })
     );
-    render(<HomeScreen client={botFails} />);
+    render(<Home client={botFails} />);
     expect(await screen.findByText('알 수 없음')).toBeTruthy();
   });
 
   it('백엔드와 이어지기 전에는 기다린다는 안내만, 앱 밖이면 그렇게', () => {
-    const first = render(<HomeScreen client={undefined} />);
+    const first = render(<Home client={undefined} />);
     expect(screen.getByRole('status').textContent).toBe(
       '백엔드와 연결하는 중입니다.'
     );
@@ -547,9 +499,348 @@ describe('홈 — 빈 · 불러오는 중 · 오류', () => {
         .disabled
     ).toBe(true);
     first.unmount();
-    render(<HomeScreen client={undefined} unavailable />);
+    render(<Home client={undefined} unavailable />);
     expect(screen.getByRole('status').textContent).toBe(
       '이 화면은 Iris-Box 앱 안에서만 백엔드와 연결됩니다.'
     );
+  });
+
+  it('설정 전에 백엔드와 끊겨 있으면 저장한 진행은 그대로 보이고 단추만 꺼진다', () => {
+    window.localStorage.setItem(
+      'iris-box.setup',
+      JSON.stringify({ path: 'local', done: ['notice', 'check'] })
+    );
+    render(<Home client={undefined} />);
+    const region = screen.getByRole('region', {
+      name: '처음 설정이 아직 끝나지 않았습니다',
+    });
+    expect(
+      (
+        within(region).getByRole('button', {
+          name: '03 받을 것부터 이어 하기',
+        }) as HTMLButtonElement
+      ).disabled
+    ).toBe(true);
+  });
+});
+
+describe('홈 — 활동 기록', () => {
+  const at = (day: number, h: number, m: number, sec: number) =>
+    new Date(2026, 11, day, h, m, sec).getTime();
+  const rows = () =>
+    within(screen.getByRole('list', { name: '활동 기록' }))
+      .getAllByRole('listitem')
+      .map((li) => [li.firstChild?.textContent, li.lastChild?.textContent]);
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'], now: at(7, 15, 0, 0) });
+  });
+
+  it('시각과 함께 새 것이 위로 — 늦게 도착한 옛 로그 줄도 제 시각 자리에, 다른 날이면 날짜까지', async () => {
+    const client = fakeClient(happyHandlers());
+    render(<Home client={client} />);
+    await waitFor(() => expect(tag('kpi-bot').textContent).toBe('실행 중'));
+    expect(screen.getByText('아직 기록이 없습니다.')).toBeTruthy();
+    act(() => {
+      vi.setSystemTime(at(7, 14, 0, 1));
+      client.emit('runtime.statusChanged', status({ phase: 'stopping' }));
+      vi.setSystemTime(at(7, 14, 0, 2));
+      client.emit('runtime.progress', {
+        step: 'up',
+        message: '부팅 기다리는 중',
+      });
+      client.emit('app.log', {
+        timeMs: at(7, 14, 0, 3),
+        level: 'info',
+        source: 'x',
+        message: '조용한 줄',
+      });
+      client.emit('app.log', {
+        timeMs: at(7, 14, 0, 9),
+        level: 'warn',
+        source: 'x',
+        message: '<b>경고</b>',
+      });
+      // 화면에 늦게 온, 더 이른 시각의 줄 (어제)
+      client.emit('app.log', {
+        timeMs: at(6, 23, 59, 58),
+        level: 'error',
+        source: 'x',
+        message: '어제의 오류',
+      });
+    });
+    expect(rows()).toEqual([
+      ['14:00:09', '<b>경고</b>'],
+      ['14:00:02', '부팅 기다리는 중'],
+      ['14:00:01', '안드로이드 끄는 중'],
+      ['2026-12-06 23:59:58', '어제의 오류'],
+    ]);
+    // HTML 로 해석하지 않는다
+    expect(
+      screen.getByRole('list', { name: '활동 기록' }).querySelector('b')
+    ).toBeNull();
+    expect(
+      screen.getByText(
+        '새 기록이 위에 옵니다. 최근 100줄까지 이 컴퓨터에 남깁니다.'
+      )
+    ).toBeTruthy();
+  });
+
+  it('길면 칸 안에서 넘기고(키보드로도 닿게), 100줄까지만 남긴다, 잇달아 같은 진행은 한 줄', async () => {
+    const client = fakeClient(happyHandlers());
+    render(<Home client={client} />);
+    await waitFor(() => expect(tag('kpi-android').textContent).toBe('켜짐'));
+    act(() => {
+      for (let i = 0; i < 120; i += 1) {
+        vi.setSystemTime(at(7, 14, 0, 0) + i * 1000);
+        client.emit('runtime.progress', { step: 'up', message: `줄 ${i}` });
+        client.emit('runtime.progress', { step: 'up', message: `줄 ${i}` });
+      }
+    });
+    const list = screen.getByRole('list', { name: '활동 기록' });
+    expect(list.className).toContain('dj-scroll-list');
+    expect(list.getAttribute('tabindex')).toBe('0');
+    const items = within(list).getAllByRole('listitem');
+    expect(items).toHaveLength(100);
+    expect(items[0]?.lastChild?.textContent).toBe('줄 119');
+    expect(items[99]?.lastChild?.textContent).toBe('줄 20');
+  });
+
+  it('홈을 떠났다 오거나, 백엔드와 다시 이어지거나, 같은 로그 줄을 다시 받아도 그대로', async () => {
+    const first = fakeClient(happyHandlers());
+    const line = {
+      timeMs: at(7, 14, 30, 0),
+      level: 'error' as const,
+      source: 'runtime',
+      message: '부팅 시간 초과',
+    };
+    const view = render(<Home client={first} />);
+    await waitFor(() => expect(tag('kpi-android').textContent).toBe('켜짐'));
+    act(() => first.emit('app.log', line));
+    expect(rows()).toEqual([['14:30:00', '부팅 시간 초과']]);
+
+    // 백엔드가 다시 뜨는 동안(연결 없음)에도 기록은 보인다
+    view.rerender(<Home client={undefined} />);
+    expect(rows()).toEqual([['14:30:00', '부팅 시간 초과']]);
+
+    // 새 연결: 백엔드는 구독하면 최근 로그 줄을 다시 보낸다 — 한 번만 남긴다
+    const second = fakeClient(happyHandlers());
+    view.rerender(<Home client={second} />);
+    await waitFor(() => expect(second.subscribers('app.log')).toBe(1));
+    expect(first.subscribers('app.log')).toBe(0);
+    act(() => {
+      second.emit('app.log', line);
+      vi.setSystemTime(at(7, 14, 31, 0));
+      second.emit('runtime.statusChanged', status());
+    });
+    expect(rows()).toEqual([
+      ['14:31:00', '안드로이드 켜짐'],
+      ['14:30:00', '부팅 시간 초과'],
+    ]);
+
+    // 화면이 사라졌다가 다시 그려져도 (다른 메뉴 → 홈, 앱을 다시 엶)
+    view.unmount();
+    render(<Home client={fakeClient(happyHandlers())} />);
+    expect(rows()).toEqual([
+      ['14:31:00', '안드로이드 켜짐'],
+      ['14:30:00', '부팅 시간 초과'],
+    ]);
+  });
+
+  it('"전체 로그 보기"는 로그 화면으로, 갈 곳이 없으면 단추도 없다', async () => {
+    const onOpenLogs = vi.fn();
+    const view = render(
+      <Home client={fakeClient(happyHandlers())} onOpenLogs={onOpenLogs} />
+    );
+    fireEvent.click(screen.getByRole('button', { name: '전체 로그 보기' }));
+    expect(onOpenLogs).toHaveBeenCalledTimes(1);
+    view.unmount();
+    render(<Home client={fakeClient(happyHandlers())} />);
+    expect(screen.queryByRole('button', { name: '전체 로그 보기' })).toBeNull();
+  });
+});
+
+describe('홈 — 처음 설정 진행', () => {
+  beforeEach(() => window.localStorage.clear());
+
+  const progress = () =>
+    screen.findByRole('region', { name: '처음 설정이 아직 끝나지 않았습니다' });
+  const stepRows = (region: HTMLElement) =>
+    within(within(region).getByRole('list', { name: '설정 단계' }))
+      .getAllByRole('listitem')
+      .map((li) => li.textContent);
+
+  it('아무것도 하지 않았으면 7단계와 "처음 설정 시작" 하나, "나중에 하기" 뒤에도 그대로', async () => {
+    render(
+      <Home
+        client={fakeClient(
+          happyHandlers({
+            'runtime.status': () => absentStatus(),
+            'iris.connections': () => ({ connections: [] }),
+          })
+        )}
+      />
+    );
+    const region = await progress();
+    expect(stepRows(region)).toEqual([
+      '01알아 둘 것지금',
+      '02이 컴퓨터 점검',
+      '03받을 것',
+      '04안드로이드 켜기',
+      '05카카오톡 설치',
+      '06로그인',
+      '07연결 확인',
+    ]);
+    expect(
+      within(region).getByText(
+        '7단계 중 0단계를 마쳤습니다. 마지막 단계까지 마치면 홈에 실행 상태가 보입니다.'
+      )
+    ).toBeTruthy();
+    // 다음에 할 일 하나: 위 막대에 켜기·끄기 단추가 없다
+    expect(
+      screen.getAllByRole('button', { name: '처음 설정 시작' })
+    ).toHaveLength(1);
+    expect(
+      screen.queryByRole('button', { name: /안드로이드 (켜기|끄기)/ })
+    ).toBeNull();
+    expect(screen.queryByTestId('kpi-android')).toBeNull();
+    // 활동 기록은 설정 전에도 보인다
+    expect(screen.getByRole('region', { name: '활동 기록' })).toBeTruthy();
+
+    fireEvent.click(
+      within(region).getByRole('button', { name: '처음 설정 시작' })
+    );
+    await screen.findByRole('heading', { name: '알아 둘 것' });
+    fireEvent.click(
+      screen.getByRole('checkbox', { name: /잃어도 되는 계정으로 시작합니다/ })
+    );
+    fireEvent.click(screen.getByRole('button', { name: '나중에 하기' }));
+    // 끝났다고 보지 않는다 — 동의한 1단계만 끝남, 2단계부터 이어 한다
+    const again = await progress();
+    expect(stepRows(again).slice(0, 2)).toEqual([
+      '01알아 둘 것끝남',
+      '02이 컴퓨터 점검지금',
+    ]);
+    expect(
+      within(again).getByRole('button', {
+        name: '02 이 컴퓨터 점검부터 이어 하기',
+      })
+    ).toBeTruthy();
+    expect(screen.queryByTestId('kpi-android')).toBeNull();
+  });
+
+  it('안드로이드·카카오톡·로그인까지 되어 있어도 연결 확인 전이면 홈은 설정이 끝났다고 보지 않는다', async () => {
+    // 예전에는 연결이 하나 있거나 안드로이드가 준비 전(absent)이 아니면 곧바로 실행 상태 홈을 보였다
+    render(<Home client={fakeClient(happyHandlers())} />);
+    const region = await progress();
+    expect(stepRows(region).at(-1)).toBe('07연결 확인지금');
+    expect(within(region).getAllByText('끝남')).toHaveLength(6);
+    expect(screen.queryByTestId('kpi-android')).toBeNull();
+    expect(screen.queryByRole('region', { name: '연결' })).toBeNull();
+    fireEvent.click(
+      within(region).getByRole('button', { name: '07 연결 확인부터 이어 하기' })
+    );
+    expect(
+      await screen.findByRole('heading', { name: '연결 확인' })
+    ).toBeTruthy();
+    // Iris-EX 가 응답하면 7단계가 끝나고, 홈으로 가면 실행 상태
+    const finish = (await screen.findByRole('button', {
+      name: '홈으로',
+    })) as HTMLButtonElement;
+    await waitFor(() => expect(finish.disabled).toBe(false));
+    fireEvent.click(finish);
+    await waitFor(() => expect(tag('kpi-android').textContent).toBe('켜짐'));
+    expect(
+      screen.queryByRole('region', {
+        name: '처음 설정이 아직 끝나지 않았습니다',
+      })
+    ).toBeNull();
+  });
+
+  it('앱을 다시 열면 저장해 둔 단계에서 이어 한다 (받을 것부터)', async () => {
+    window.localStorage.setItem(
+      'iris-box.setup',
+      JSON.stringify({ path: 'local', done: ['notice', 'check'] })
+    );
+    render(
+      <Home
+        client={fakeClient(
+          happyHandlers({ 'runtime.status': () => absentStatus() })
+        )}
+      />
+    );
+    const region = await progress();
+    fireEvent.click(
+      within(region).getByRole('button', { name: '03 받을 것부터 이어 하기' })
+    );
+    expect(
+      await screen.findByRole('heading', { name: '받을 것' })
+    ).toBeTruthy();
+  });
+
+  it('이미 있는 Iris 에 연결하는 길이면 그 세 단계', async () => {
+    window.localStorage.setItem(
+      'iris-box.setup',
+      JSON.stringify({ path: 'remote', done: ['notice', 'check'] })
+    );
+    render(
+      <Home
+        client={fakeClient(
+          happyHandlers({ 'runtime.status': () => absentStatus() })
+        )}
+      />
+    );
+    const region = await progress();
+    expect(stepRows(region)).toEqual([
+      '01알아 둘 것끝남',
+      '02이 컴퓨터 점검끝남',
+      '07이미 있는 Iris 에 연결지금',
+    ]);
+  });
+
+  it('상태를 읽는 동안은 자리 표시, 읽지 못하면 저장한 것만 보이고 단추는 끈다', async () => {
+    const slow = deferred<ReturnType<typeof status>>();
+    const view = render(
+      <Home
+        client={fakeClient(
+          happyHandlers({ 'runtime.status': () => slow.promise })
+        )}
+      />
+    );
+    await screen.findAllByRole('status', { name: '' });
+    expect(
+      document.querySelector('[aria-busy="true"] .dj-kpi-grid')
+    ).toBeNull();
+    expect(
+      screen.queryByRole('region', {
+        name: '처음 설정이 아직 끝나지 않았습니다',
+      })
+    ).toBeNull();
+    view.unmount();
+
+    window.localStorage.setItem(
+      'iris-box.setup',
+      JSON.stringify({ path: 'local', done: ['notice'] })
+    );
+    render(
+      <Home
+        client={fakeClient(
+          happyHandlers({
+            'runtime.status': () => {
+              throw new FakeRpcError('runtime', '상태를 읽지 못했습니다.');
+            },
+          })
+        )}
+      />
+    );
+    const region = await progress();
+    expect(stepRows(region)[0]).toBe('01알아 둘 것끝남');
+    expect(
+      (
+        within(region).getByRole('button', {
+          name: '02 이 컴퓨터 점검부터 이어 하기',
+        }) as HTMLButtonElement
+      ).disabled
+    ).toBe(true);
   });
 });

@@ -15,6 +15,7 @@ import type {
 import { BackendBand, Shell } from '../src/renderer/shell/Shell.tsx';
 import { THEME_STORAGE_KEY } from '@iris-box/ui/components';
 import { Root } from '../src/renderer/shell/Root.tsx';
+import { fakeClient, happyHandlers } from './renderer/runtime/fake-client.ts';
 
 afterEach(() => {
   cleanup();
@@ -360,6 +361,31 @@ describe('Shell (화면 틀)', () => {
     expect(screen.getByRole('main', { name: '방' })).toBeTruthy();
     expect(screen.getByText('아직 만들지 않은 화면입니다')).toBeTruthy();
     expect(screen.queryByRole('heading', { name: '홈' })).toBeNull();
+  });
+
+  it('활동 기록은 틀이 쥔다: 다른 메뉴에 있는 동안 온 일도 남고, "전체 로그 보기"는 로그 화면으로', async () => {
+    const client = fakeClient(happyHandlers());
+    render(
+      <Shell
+        connection={{ state: 'connected', client }}
+        status={{ state: 'ready', secretProtection: 'os' }}
+      />
+    );
+    act(() => screen.getByRole('button', { name: '설정' }).click());
+    await waitFor(() => expect(client.subscribers('runtime.progress')).toBe(1));
+    act(() =>
+      client.emit('runtime.progress', {
+        step: 'up',
+        message: '부팅 기다리는 중',
+      })
+    );
+    act(() => screen.getByRole('button', { name: '홈' }).click());
+    const activity = screen.getByRole('region', { name: '활동 기록' });
+    expect(activity.textContent).toContain('부팅 기다리는 중');
+    act(() => screen.getByRole('button', { name: '전체 로그 보기' }).click());
+    expect(
+      screen.getByRole('button', { name: '로그' }).getAttribute('aria-current')
+    ).toBe('page');
   });
 
   it('실행 화면(WP-12)을 잇는다: 화면 보기, 설정의 테마·비밀값 보호', async () => {
