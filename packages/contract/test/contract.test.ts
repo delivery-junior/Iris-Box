@@ -118,6 +118,49 @@ describe('계약', () => {
     ).toBe(true);
   });
 
+  it('프로젝트 만들기의 folder 는 폴더 이름 하나만(끝의 점·빈칸, Windows 장치 이름 거절), 열기는 표(dir)만 받는다', () => {
+    const create = METHODS['studio.createProject'].input;
+    const base = { dir: 'g', name: '내 봇', connectionProfile: 'local' };
+    expect(Value.Check(create, base)).toBe(true);
+    for (const folder of [
+      '내 봇',
+      'my-bot',
+      'bot.v2',
+      'a',
+      'CONSOLE',
+      'nul2',
+    ]) {
+      expect(Value.Check(create, { ...base, folder }), folder).toBe(true);
+    }
+    for (const folder of [
+      '',
+      '.',
+      '..',
+      '.hidden',
+      'a/b',
+      'a\\b',
+      'C:',
+      'a*b',
+      'a\u0001b',
+      'a\n',
+      'bot.',
+      'bot ',
+      ' bot',
+      'CON',
+      'nul',
+      'Com1',
+      'lpt9.txt',
+      'x'.repeat(61),
+    ]) {
+      expect(Value.Check(create, { ...base, folder }), folder).toBe(false);
+    }
+    const open = METHODS['studio.openProject'];
+    expect(Value.Check(open.input, { dir: 'g' })).toBe(true);
+    expect(Value.Check(open.input, {})).toBe(false);
+    expect(Value.Check(open.input, { dir: 'g', name: 'x' })).toBe(false);
+    expect(Value.Check(open.output, { projectId: 'my-bot' })).toBe(true);
+  });
+
   it('봇 실행기: 정해진 둘만 고를 수 있고, 찾은 Node.js 는 없어도 된다', () => {
     const set = METHODS['bot.setRunner'];
     expect(Value.Check(set.input, { runner: 'system' })).toBe(true);
@@ -183,6 +226,22 @@ describe('계약', () => {
     expect(Value.Check(enable.input, { confirm: false })).toBe(false);
     expect(Value.Check(enable.input, { confirm: true })).toBe(true);
     expect(Value.Check(enable.output, { rebootRequired: true })).toBe(true);
+  });
+
+  it('제어 채널: 필요한지·허용했는지 둘 다 있어야 하고, 바꾸기는 allowed 하나만 받는다', () => {
+    const status = METHODS['runtime.controlChannel'].output;
+    expect(Value.Check(status, { required: true, allowed: false })).toBe(true);
+    expect(Value.Check(status, { required: true })).toBe(false);
+    expect(Value.Check(status, { required: 'yes', allowed: true })).toBe(false);
+    const set = METHODS['runtime.setControlChannel'];
+    expect(Value.Check(set.input, { allowed: true })).toBe(true);
+    expect(Value.Check(set.input, { allowed: false })).toBe(true);
+    expect(Value.Check(set.input, {})).toBe(false);
+    expect(Value.Check(set.input, { allowed: 1 })).toBe(false);
+    expect(Value.Check(set.input, { allowed: true, port: 1 })).toBe(false);
+    expect(Value.Check(set.output, { required: false, allowed: false })).toBe(
+      true
+    );
   });
 
   it('허용 주소 확인: 올바른 요청에 모르는 항목을 더하면 거절', () => {
