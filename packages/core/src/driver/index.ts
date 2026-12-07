@@ -6,6 +6,7 @@ export * from './direct.ts';
 export * from './iris-apk.ts';
 export * from './iris-info.ts';
 export * from './logs.ts';
+export * from './lock.ts';
 export * from './loopback.ts';
 export * from './runtime.ts';
 export * from './select.ts';
