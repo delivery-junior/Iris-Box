@@ -157,6 +157,87 @@ describe('설정', () => {
     );
   });
 
+  it('봇 실행: 기본은 앱에 든 Node, 찾은 Node.js 를 보여 주고 고르면 백엔드에 알린다', async () => {
+    const { client } = settings({
+      'bot.setRunner': ({ runner }) => ({
+        selected: runner,
+        system: {
+          path: '/usr/local/bin/node',
+          version: 'v24.1.0',
+          usable: true,
+        },
+      }),
+    });
+    const group = await screen.findByRole('radiogroup', {
+      name: '실행할 Node 고르기',
+    });
+    expect(
+      within(group).getByRole('radio', { checked: true }).textContent
+    ).toBe('앱에 든 Node');
+    expect(screen.getByTestId('runner-found').textContent).toBe(
+      'v24.1.0 · /usr/local/bin/node'
+    );
+    expect(
+      within(section('봇 실행')).getByText(/다음에 시작하는 봇부터/)
+    ).toBeTruthy();
+    fireEvent.click(
+      within(group).getByRole('radio', { name: '이 컴퓨터의 Node.js' })
+    );
+    await waitFor(() =>
+      expect(
+        within(group).getByRole('radio', { checked: true }).textContent
+      ).toBe('이 컴퓨터의 Node.js')
+    );
+    expect(client.calls).toContainEqual({
+      method: 'bot.setRunner',
+      params: { runner: 'system' },
+    });
+  });
+
+  it('봇 실행: 고르지 못하면 그 까닭을 보이고 고른 것은 그대로. 못 찾음 · 낮은 판 · 읽기 실패', async () => {
+    settings({
+      'bot.runner': () => ({
+        selected: 'bundled',
+        system: { path: '/usr/bin/node', version: 'v18.19.1', usable: false },
+      }),
+      'bot.setRunner': () => {
+        throw new FakeRpcError(
+          'config',
+          '이 컴퓨터에서 쓸 수 있는 Node.js(22.12 이상)를 찾지 못했습니다.'
+        );
+      },
+    });
+    const group = await screen.findByRole('radiogroup', {
+      name: '실행할 Node 고르기',
+    });
+    expect(screen.getByText(/22.12 보다 낮아 쓸 수 없습니다/)).toBeTruthy();
+    fireEvent.click(
+      within(group).getByRole('radio', { name: '이 컴퓨터의 Node.js' })
+    );
+    expect(
+      await within(section('봇 실행')).findByText(/찾지 못했습니다/)
+    ).toBeTruthy();
+    expect(
+      within(group).getByRole('radio', { checked: true }).textContent
+    ).toBe('앱에 든 Node');
+    cleanup();
+
+    settings({ 'bot.runner': () => ({ selected: 'bundled' }) });
+    expect((await screen.findByTestId('runner-found')).textContent).toBe(
+      '찾지 못함'
+    );
+    cleanup();
+
+    settings({
+      'bot.runner': () => {
+        throw new FakeRpcError('internal', '실행기를 읽지 못했습니다.');
+      },
+    });
+    expect(
+      (await within(section('봇 실행')).findByRole('alert')).textContent
+    ).toContain('실행기를 읽지 못했습니다.');
+  });
+
   it('저장해 둔 편집기 선택을 읽는다, 기본 저장소는 localStorage', async () => {
     window.localStorage.setItem(EDITOR_STORAGE_KEY, 'vscode');
     render(
