@@ -46,6 +46,7 @@ export const LOCKED_COMMANDS: ReadonlySet<string> = new Set([
   'up',
   'down',
   'restart',
+  'iris-restart',
   'install-kakao',
   'backup',
   'restore',
