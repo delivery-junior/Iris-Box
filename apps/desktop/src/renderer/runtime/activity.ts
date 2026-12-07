@@ -56,12 +56,24 @@ function isEntry(value: unknown): value is ActivityEntry {
   );
 }
 
+/**
+ * 아이콘(tone)이 생기기 전에 저장한 백엔드 로그 줄은 표(key)의 수준으로 아이콘을 되살린다 —
+ * 같은 줄이 다시 와도 표가 같아 새로 남지 않으므로, 여기서 채우지 않으면 아이콘 없이 남는다
+ */
+function withTone(entry: ActivityEntry): ActivityEntry {
+  if (entry.tone !== undefined || entry.key === undefined) return entry;
+  const level = entry.key.split('|')[1];
+  if (level === 'error') return { ...entry, tone: 'bad' };
+  if (level === 'warn') return { ...entry, tone: 'warn' };
+  return entry;
+}
+
 function load(store: ChoiceStore): ActivityEntry[] {
   const raw = store.getItem(ACTIVITY_STORAGE_KEY);
   if (raw === null) return [];
   try {
     const value: unknown = JSON.parse(raw);
-    return Array.isArray(value) ? value.filter(isEntry) : [];
+    return Array.isArray(value) ? value.filter(isEntry).map(withTone) : [];
   } catch {
     return [];
   }
