@@ -325,6 +325,18 @@ describe('프로젝트의 옛 버전(v1)', () => {
       },
     ]);
   });
+  it('v1 파일에 v2 에만 있는 network 를 적으면 S001 (올려서 받아 주지 않는다)', () => {
+    expect(
+      validator.project({ ...v1, network: { allowedHosts: [] } }).issues
+    ).toEqual([
+      {
+        code: 'S001',
+        severity: 'error',
+        path: '/network',
+        message: '`network` 의 값이 올바르지 않습니다. 모르는 항목입니다.',
+      },
+    ]);
+  });
   it('v2 의 버전으로 v2 에만 있는 항목을 쓰면 통과, 버전이 2 보다 낮은 0 은 S001', () => {
     expect(
       validator.project({ ...project, network: { allowedHosts: [] } }).ok

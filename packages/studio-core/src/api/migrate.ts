@@ -19,7 +19,8 @@ export function migrateProject1to2(project: ProjectV1): Project {
 
 /**
  * 파일에서 읽은 값(모양을 아직 모름)을 지금 버전으로 올린다. `schemaVersion` 이 1 인 객체만 바꾸고, 그 밖의 값은 그대로
- * 돌려준다(검증은 하지 않는다 — 올린 뒤 v2 스키마로 검증하면 v1 의 오류도 같은 경로로 나온다).
+ * 돌려준다. 모양은 보지 않는다 — 검증기 `project()` 가 v1 값은 v1 스키마로 먼저 본다(v1 에 없는 `network` 를 적은
+ * v1 파일을 올려서 받아 주지 않도록). 검증 없이 이 함수의 결과를 믿지 않는다.
  */
 export function upgradeProject(input: unknown): unknown {
   if (

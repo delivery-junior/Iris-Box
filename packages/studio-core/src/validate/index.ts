@@ -9,6 +9,7 @@ import {
   Feature,
   PROJECT_SCHEMA_VERSION,
   Project,
+  ProjectV1,
   Rooms,
   SCHEMA_VERSION,
   type Feature as FeatureValue,
@@ -189,14 +190,12 @@ export function createValidator(): Validator {
       return result(featureIssues(input as FeatureValue, context));
     },
     project(input) {
-      // 옛 버전(v1)은 올려서 본다 — 오류의 경로는 v1 과 v2 가 같다
+      // 옛 버전(v1)은 v1 스키마로 먼저 본다(v1 에 없는 network 를 적은 v1 파일은 S001), 맞으면 올려서 본다
       const upgraded = upgradeProject(input);
-      const shape = shapeIssues(
-        'project',
-        Project,
-        upgraded,
-        PROJECT_SCHEMA_VERSION
-      );
+      const shape =
+        upgraded === input
+          ? shapeIssues('project', Project, input, PROJECT_SCHEMA_VERSION)
+          : shapeIssues('project', ProjectV1, input);
       if (shape !== null) return result(shape);
       return result(projectIssues(upgraded as ProjectValue));
     },
