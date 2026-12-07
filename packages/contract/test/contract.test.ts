@@ -93,6 +93,7 @@ describe('계약', () => {
       'studio.revert',
       'studio.eject',
       'studio.testSend',
+      'studio.acknowledgeAllowedHosts',
     ] as const) {
       const schema = METHODS[name].input;
       expect(
@@ -101,6 +102,7 @@ describe('계약', () => {
           featureId: 'f',
           roomId: '1',
           text: 'x',
+          allowedHosts: [],
         })
       ).toBe(false);
     }
