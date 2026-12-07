@@ -580,7 +580,7 @@ export const ACCEL = {
 export const CONTROL = {
   title: '제어 채널',
   lead: 'Windows 에서 vm 방식을 쓰려면 이것을 켜야 합니다. 앱이 안드로이드 VM 을 조종하는 통로를 이 컴퓨터 안의 포트(127.0.0.1)로 엽니다.',
-  risk: '이 통로에는 비밀번호가 없어서, 이 PC 를 함께 쓰는 다른 사람(다른 Windows 계정)이나 그 사람이 실행한 프로그램도 안드로이드를 조종할 수 있습니다.',
+  risk: '이 통로에는 비밀번호가 없어서, 이 PC 에서 도는 어떤 프로그램이든(이 PC 를 함께 쓰는 다른 사람의 Windows 계정에서 도는 것까지) 안드로이드를 조종할 수 있습니다.',
   consent: '이 PC 는 나 혼자 씁니다 — 제어 채널 켜기',
   on: { tone: 'warn', text: '켜짐' } satisfies TagText,
   off: { tone: 'bad', text: '꺼짐' } satisfies TagText,

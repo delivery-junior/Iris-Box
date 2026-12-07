@@ -197,6 +197,11 @@ export function createCommands(deps: CommandDeps = {}): CliCommands {
      */
     async init({ sys, home, driverFlag }, ...args) {
       const tcp = initTcpFlag(args);
+      // 제어 채널을 먼저 바꾼다: 거절되면(필요 없는 운영체제, VM 이 켜져 있음) 설정 파일을 하나도 건드리지 않고 끝난다
+      const control =
+        tcp === undefined
+          ? undefined
+          : await createVmDriver(sys, home, deps).setControlChannel(tcp);
       const { envFile, created } = initConfig(home, driverFlag);
       sys.out(`설정: ${envFile}`);
       sys.out(
@@ -204,18 +209,12 @@ export function createCommands(deps: CommandDeps = {}): CliCommands {
           ? '접속 토큰을 새로 만들었습니다 (`iris-box token` 으로 확인).'
           : '기존 접속 토큰을 유지했습니다.'
       );
-      if (tcp !== undefined) {
-        const { allowed } = await createVmDriver(
-          sys,
-          home,
-          deps
-        ).setControlChannel(peekConfig(home), tcp);
+      if (control)
         sys.out(
-          allowed
+          control.allowed
             ? 'vm 제어 채널(127.0.0.1 TCP, 인증 없음)을 허용했습니다. 이 컴퓨터를 다른 사람과 함께 쓰게 되면 `iris-box init --no-tcp-control` 로 거두세요.'
             : 'vm 제어 채널 허용을 거뒀습니다. Windows 에서는 다시 허용하기 전까지 vm 방식을 켤 수 없습니다.'
         );
-      }
       sys.out('다음: `iris-box doctor` → `iris-box build` → `iris-box up`');
       return 0;
     },

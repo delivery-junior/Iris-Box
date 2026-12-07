@@ -88,17 +88,18 @@ try {
     existsSync(envFile) ? readFileSync(envFile, 'utf8') : '';
   if (process.platform === 'win32') {
     await control.waitFor({ timeout: 60_000 });
-    const consent = page.getByRole('checkbox', {
-      name: '이 PC 는 나 혼자 씁니다 — 제어 채널 켜기',
+    // 진짜 체크 칸은 꾸민 상자 밑에 숨어 있다 — 사람이 하듯 글자(label)를 누른다
+    const consent = page.getByText('이 PC 는 나 혼자 씁니다 — 제어 채널 켜기', {
+      exact: true,
     });
     assert.equal(await page.getByTestId('control-state').textContent(), '꺼짐');
-    await consent.check();
+    await consent.click();
     await page
       .getByTestId('control-state')
       .filter({ hasText: '켜짐' })
       .waitFor({ timeout: 15_000 });
     assert.match(envText(), /^IRIS_BOX_VM_TCP_CONTROL=1$/m);
-    await consent.uncheck();
+    await consent.click();
     await page
       .getByTestId('control-state')
       .filter({ hasText: '꺼짐' })

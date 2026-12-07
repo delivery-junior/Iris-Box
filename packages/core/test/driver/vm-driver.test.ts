@@ -16,7 +16,11 @@ import { join } from 'node:path';
 import { createHash } from 'node:crypto';
 import { type IrisBoxError, type ArtifactSpec } from '../../src/index.ts';
 import type { Check } from '../../src/host/index.ts';
-import { createVmDriver, type EnvValues } from '../../src/driver/index.ts';
+import {
+  createVmDriver,
+  withDriverLock,
+  type EnvValues,
+} from '../../src/driver/index.ts';
 import type { VmSysOptions } from '@iris-box/testkit';
 import type { CaptureResult } from '../../src/index.ts';
 import {
@@ -295,7 +299,7 @@ it('controlChannel · setControlChannel: Windows 에서만 필요하고, 설정 
     allowed: false,
   });
   await assert.rejects(
-    linux.driver.setControlChannel({}, true),
+    linux.driver.setControlChannel(true),
     (e: IrisBoxError) => e.code === 'input' && /유닉스 소켓/.test(e.message)
   );
   assert.equal(existsSync(join(linux.sys.home, '.env')), false);
@@ -310,7 +314,7 @@ it('controlChannel · setControlChannel: Windows 에서만 필요하고, 설정 
     allowed: false,
   });
   // 설정 파일이 없으면 init 의 기본값으로 만들되 토큰은 넣지 않는다
-  assert.deepEqual(await driver.setControlChannel({}, true), {
+  assert.deepEqual(await driver.setControlChannel(true), {
     required: true,
     allowed: true,
   });
@@ -322,7 +326,7 @@ it('controlChannel · setControlChannel: Windows 에서만 필요하고, 설정 
 
   // 이미 그 값이면 파일을 건드리지 않는다
   writeFileSync(env, 'IRIS_TOKEN=keep\nIRIS_BOX_VM_TCP_CONTROL=1\n');
-  assert.deepEqual(await driver.setControlChannel(WIN, true), {
+  assert.deepEqual(await driver.setControlChannel(true), {
     required: true,
     allowed: true,
   });
@@ -331,7 +335,7 @@ it('controlChannel · setControlChannel: Windows 에서만 필요하고, 설정 
     'IRIS_TOKEN=keep\nIRIS_BOX_VM_TCP_CONTROL=1\n'
   );
   // 끄면 그 줄만 지운다 (다른 값·토큰은 그대로)
-  assert.deepEqual(await driver.setControlChannel(WIN, false), {
+  assert.deepEqual(await driver.setControlChannel(false), {
     required: true,
     allowed: false,
   });
@@ -349,11 +353,35 @@ it('setControlChannel: 우리 VM 이 켜져 있으면 끄기를 거절한다 (�
   writeFileSync(env, 'IRIS_BOX_VM_TCP_CONTROL=1\n');
   assert.equal(await driver.isRunning(WIN), true);
   await assert.rejects(
-    driver.setControlChannel(WIN, false),
+    driver.setControlChannel(false),
     (e: IrisBoxError) =>
       e.code === 'runtime' && /안드로이드를 끈 뒤/.test(e.message)
   );
   assert.equal(readFileSync(env, 'utf8'), 'IRIS_BOX_VM_TCP_CONTROL=1\n');
+});
+
+it('setControlChannel: 다른 작업(켜기 등)이 작업 잠금을 쥐고 있으면 기다리지 않고 거절하고 설정을 건드리지 않는다', async () => {
+  const { sys, driver } = make({
+    platform: 'win32',
+    capture: (cmd) => (cmd === 'powershell.exe' ? ok('1 True False') : null),
+  });
+  const env = join(sys.home, '.env');
+  mkdirSync(sys.home, { recursive: true });
+  writeFileSync(env, 'IRIS_BOX_VM_TCP_CONTROL=1\n');
+  let release!: () => void;
+  const starting = withDriverLock(
+    sys.home,
+    'up',
+    () => new Promise<void>((resolve) => (release = resolve))
+  );
+  await assert.rejects(driver.setControlChannel(false), (e: IrisBoxError) =>
+    /작업|잠금|up/.test(e.message)
+  );
+  assert.equal(readFileSync(env, 'utf8'), 'IRIS_BOX_VM_TCP_CONTROL=1\n');
+  release();
+  await starting;
+  // 잠금이 풀리면 된다
+  assert.equal((await driver.setControlChannel(false)).allowed, false);
 });
 
 it('detect·start: IRIS_BOX_VM_ACCEL·IRIS_BOX_VM_CPU 로 가속과 CPU 모델을 바꿀 수 있다 (시험용)', async () => {

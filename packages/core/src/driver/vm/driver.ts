@@ -38,9 +38,11 @@ import {
   bindWarning,
   envFileOf,
   fail,
+  peekConfig,
   setConfigValue,
   type EnvValues,
 } from '../config.ts';
+import { withDriverLock } from '../lock.ts';
 import {
   androidStatus,
   bringUp,
@@ -138,7 +140,7 @@ export const TCP_CONTROL_KEY = 'IRIS_BOX_VM_TCP_CONTROL';
 
 /** 제어 채널(Windows 의 인증 없는 TCP)에 대한 안내. 점검의 "제어 채널" 줄과 켜기 실패 글이 쓴다 */
 export const CONTROL_TEXT = {
-  risk: 'VM 을 다루는 채널(QMP·게스트 에이전트)을 이 컴퓨터의 127.0.0.1 TCP 포트로 엽니다. 인증이 없어 같은 컴퓨터의 다른 프로그램·사용자가 VM 에 명령을 보낼 수 있습니다.',
+  risk: 'VM 을 다루는 채널(QMP·게스트 에이전트)을 이 컴퓨터의 127.0.0.1 TCP 포트로 엽니다. 인증이 없어 이 컴퓨터에서 도는 어떤 프로그램이든(다른 Windows 계정의 것 포함) VM 에 명령을 보낼 수 있습니다.',
   allowed: {
     cli: `(${TCP_CONTROL_KEY}=1 로 허용함)`,
     app: '(앱의 설정에서 허용함)',
@@ -834,22 +836,23 @@ export function createVmDriver(
      * 제어 채널 허용을 켜고 끈다 — 설정 파일(<home>/.env)의 IRIS_BOX_VM_TCP_CONTROL. 다른 값은 그대로 둔다.
      * 허용이 필요 없는 운영체제면 IrisBoxError('input'). 우리 VM 이 켜져 있는 동안 끄려 하면 IrisBoxError('runtime') —
      * 끈 채널로는 켜진 VM 을 확인하지도 끄지도 못해, 남은 QEMU 를 모른 채 다시 켜게 된다.
+     * 설정 읽기·켜져 있는지 보기·쓰기를 작업 잠금(lock.ts) 안에서 한다 — 그 사이에 다른 iris-box·앱이 VM 을 켜지 못하게.
+     * 거절되면 설정 파일을 건드리지 않는다.
      */
-    async setControlChannel(
-      config: Readonly<EnvValues>,
+    setControlChannel: async (
       allowed: boolean
-    ): Promise<ControlChannelStatus> {
-      const now = controlStatus(config);
-      if (!now.required) fail(CONTROL_TEXT.notRequired, 'input');
-      if (now.allowed === allowed) return now;
-      if (!allowed && (await runningPid(config)))
-        fail(CONTROL_TEXT.stopFirst, 'runtime');
-      const next = setConfigValue(
-        home,
-        TCP_CONTROL_KEY,
-        allowed ? '1' : undefined
-      );
-      return controlStatus(next);
+    ): Promise<ControlChannelStatus> => {
+      if (host?.control !== 'tcp') fail(CONTROL_TEXT.notRequired, 'input');
+      return withDriverLock(home, 'control-channel', async () => {
+        const config = peekConfig(home);
+        const now = controlStatus(config);
+        if (now.allowed === allowed) return now;
+        if (!allowed && (await runningPid(config)))
+          fail(CONTROL_TEXT.stopFirst, 'runtime');
+        return controlStatus(
+          setConfigValue(home, TCP_CONTROL_KEY, allowed ? '1' : undefined)
+        );
+      });
     },
 
     /**

@@ -423,7 +423,7 @@ export function createControlChannelControl(
   const v = createVmDriver(sys, home, options);
   return {
     status: async () => v.controlChannel(peekConfig(home)),
-    set: (allowed) => v.setControlChannel(peekConfig(home), allowed),
+    set: (allowed) => v.setControlChannel(allowed),
   };
 }
 
@@ -477,7 +477,7 @@ export function createRuntimeDrivers(
     selector,
     accelerator,
     controlChannel: {
-      status: control.status,
+      status: () => control.status(),
       // 허용을 바꾸면 vm 의 "제어 채널" 점검 결과가 바뀐다 — 기억한 점검을 버려 다음 runtime.probe 가 새로 묻게
       async set(allowed: boolean) {
         const result = await control.set(allowed);

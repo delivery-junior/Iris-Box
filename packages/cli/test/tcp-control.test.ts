@@ -1,7 +1,7 @@
 import { it } from 'vitest';
 // iris-box init --tcp-control · --no-tcp-control — Windows 의 vm 제어 채널(인증 없는 127.0.0.1 TCP) 허용을 설정 파일에 남기고 거둔다.
 import assert from 'node:assert/strict';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { main } from '../src/main.ts';
 import { initTcpFlag } from '../src/commands.ts';
@@ -67,14 +67,11 @@ it('init --no-tcp-control: vm 이 켜져 있으면 거절하고 설정을 그대
   assert.equal(readFileSync(file, 'utf8'), kept);
 });
 
-it('init --tcp-control: 유닉스 소켓을 쓰는 운영체제에서는 할 일이 없다고 알린다 (설정은 만든다)', async () => {
+it('init --tcp-control: 유닉스 소켓을 쓰는 운영체제에서는 할 일이 없다고 알리고, 설정 파일을 하나도 만들지 않는다', async () => {
   const sys = vmSys();
   assert.equal(await main(['init', '--tcp-control'], sys), 1);
   assert.match(sys.lines.err.at(-1)!, /^오류: .*유닉스 소켓/);
-  assert.doesNotMatch(
-    readFileSync(join(sys.home, '.env'), 'utf8'),
-    /TCP_CONTROL/
-  );
+  assert.equal(existsSync(join(sys.home, '.env')), false);
   assert.equal(await main(['init', '--bogus'], sys), 1);
   assert.match(sys.lines.err.at(-1)!, /모르는 init 옵션/);
 });
