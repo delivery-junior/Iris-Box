@@ -310,14 +310,16 @@ export function createDirectDriver(
       if (warning) sys.err(`주의: ${warning}`);
       // 꺼져 있으면 열 포트를 먼저 확인한다 (켜져 있으면 그 포트는 우리 컨테이너가 쓰고 있다). compose 는 설정 파일에서 읽는다
       if (!isRunning(config)) {
-        const { changes } = await ensureHostPorts(
+        const checked = await ensureHostPorts(
           home,
           config,
           hostPorts(config),
           ports,
           surface
         );
-        for (const change of changes) sys.out(portChangeText(change));
+        for (const change of checked.changes) sys.out(portChangeText(change));
+        // 그 뒤로는 바뀐 포트를 넣은 설정을 쓴다 (지금은 토큰 넣기만 쓰지만, 포트를 쓰는 단계가 생겨도 맞게)
+        config = checked.config;
       }
       if ((await composeLong(['up', '-d'], onLine)) !== 0) return 1;
       // Iris-EX 가 읽을 환경 파일을 넣는다 (토큰). 컨테이너 안의 /data 는 볼륨이라 남는다.
