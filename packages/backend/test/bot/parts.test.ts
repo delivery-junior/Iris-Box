@@ -139,8 +139,12 @@ describe('node 대리 스크립트 (Node.js 를 설치하지 않은 컴퓨터에
     });
   });
 
+  // 권한 비트는 POSIX 에서만 뜻이 있다 (Windows 의 chmod 는 읽기 전용 표시만 바꾼다)
+  const posixOnly = process.platform !== 'win32';
+
   it('설정 폴더 아래 설치(실행 파일 경로)마다 다른 폴더에 0700 으로 만들고, 같은 내용이면 다시 쓰지 않는다', () => {
-    const data = temp();
+    // 설정 폴더가 아직 없어도 만든다
+    const data = join(temp(), 'new', 'home');
     const execPath = '/Applications/Iris-Box.app/Contents/MacOS/Iris-Box';
     const runner = bundledNode({
       execPath,
@@ -153,8 +157,11 @@ describe('node 대리 스크립트 (Node.js 를 설치하지 않은 컴퓨터에
     expect(nodeShimDir(data, '/other/Iris-Box')).not.toBe(dir);
     const file = join(dir, 'node');
     expect(readFileSync(file, 'utf8')).toBe(nodeShim(execPath, 'linux').text);
-    expect(statSync(file).mode & 0o777).toBe(0o700);
-    expect(statSync(dir).mode & 0o777).toBe(0o700);
+    if (posixOnly) {
+      expect(statSync(file).mode & 0o777).toBe(0o700);
+      expect(statSync(dir).mode & 0o777).toBe(0o700);
+      expect(statSync(join(data, 'node-shim')).mode & 0o777).toBe(0o700);
+    }
     const before = statSync(file).ino;
     expect(runner.nodeDir(data)).toBe(dir);
     expect(statSync(file).ino).toBe(before);
@@ -163,7 +170,7 @@ describe('node 대리 스크립트 (Node.js 를 설치하지 않은 컴퓨터에
     writeFileSync(file, '#!/bin/sh\necho hacked\n', { mode: 0o755 });
     runner.nodeDir(data);
     expect(readFileSync(file, 'utf8')).toBe(nodeShim(execPath, 'linux').text);
-    expect(statSync(file).mode & 0o777).toBe(0o700);
+    if (posixOnly) expect(statSync(file).mode & 0o777).toBe(0o700);
     expect(readdirSync(dir)).toEqual(['node']);
 
     const win = bundledNode({
@@ -177,32 +184,75 @@ describe('node 대리 스크립트 (Node.js 를 설치하지 않은 컴퓨터에
     );
   });
 
-  it('그 자리가 심볼릭 링크·폴더면 따라가지 않고 거절한다', () => {
-    const execPath = '/app/iris-box';
-    const runner = bundledNode({
-      execPath,
-      npmCli: '/n.js',
+  // 심볼릭 링크를 만들려면 Windows 에서는 따로 권한이 필요하다 — CI 의 단위 테스트는 Linux 에서 돈다
+  it.skipIf(process.platform === 'win32')(
+    '그 자리가 심볼릭 링크·폴더·파일이면 따라가지 않고 거절한다 (링크 너머에 아무것도 만들지 않는다)',
+    () => {
+      const execPath = '/app/iris-box';
+      const runner = bundledNode({
+        execPath,
+        npmCli: '/n.js',
+        platform: 'linux',
+      });
+
+      // 스크립트 자리가 남의 파일을 가리키는 링크
+      const linked = temp();
+      const outside = join(temp(), 'victim');
+      writeFileSync(outside, 'keep');
+      mkdirSync(nodeShimDir(linked, execPath), { recursive: true });
+      symlinkSync(outside, join(nodeShimDir(linked, execPath), 'node'));
+      expect(() => runner.nodeDir(linked)).toThrow(/보통 파일이 아닙니다/);
+      expect(readFileSync(outside, 'utf8')).toBe('keep');
+
+      // 스크립트 자리가 폴더
+      const folder = temp();
+      mkdirSync(join(nodeShimDir(folder, execPath), 'node'), {
+        recursive: true,
+      });
+      expect(() => runner.nodeDir(folder)).toThrow(/보통 파일이 아닙니다/);
+
+      // node-shim 폴더가 밖을 가리키는 링크 — 그 너머에 해시 폴더를 만들지 않는다
+      const redirected = temp();
+      const elsewhere = temp();
+      symlinkSync(elsewhere, join(redirected, 'node-shim'));
+      expect(() => runner.nodeDir(redirected)).toThrow(/폴더가 아닙니다/);
+      expect(readdirSync(elsewhere)).toEqual([]);
+
+      // 해시 폴더 자리가 파일
+      const filed = temp();
+      mkdirSync(join(filed, 'node-shim'));
+      writeFileSync(nodeShimDir(filed, execPath), '');
+      expect(() => runner.nodeDir(filed)).toThrow(/폴더가 아닙니다/);
+    }
+  );
+
+  it('이 컴퓨터의 Node.js 이름이 node 가 아니면(Debian 의 nodejs) 그것을 부르는 대리를 만든다', () => {
+    const data = temp();
+    const debian = systemNode({
+      nodePath: '/usr/bin/nodejs',
       platform: 'linux',
     });
-
-    // 스크립트 자리가 남의 파일을 가리키는 링크
-    const linked = temp();
-    const outside = join(temp(), 'victim');
-    writeFileSync(outside, 'keep');
-    mkdirSync(nodeShimDir(linked, execPath), { recursive: true });
-    symlinkSync(outside, join(nodeShimDir(linked, execPath), 'node'));
-    expect(() => runner.nodeDir(linked)).toThrow(/보통 파일이 아닙니다/);
-    expect(readFileSync(outside, 'utf8')).toBe('keep');
-
-    // 스크립트 자리가 폴더
-    const folder = temp();
-    mkdirSync(join(nodeShimDir(folder, execPath), 'node'), { recursive: true });
-    expect(() => runner.nodeDir(folder)).toThrow(/보통 파일이 아닙니다/);
-
-    // node-shim 폴더가 밖을 가리키는 링크
-    const redirected = temp();
-    symlinkSync(temp(), join(redirected, 'node-shim'));
-    expect(() => runner.nodeDir(redirected)).toThrow(/폴더가 아닙니다/);
+    const dir = debian.nodeDir(data);
+    expect(dir).toBe(nodeShimDir(data, '/usr/bin/nodejs'));
+    expect(readFileSync(join(dir, 'node'), 'utf8')).toBe(
+      nodeShim('/usr/bin/nodejs', 'linux').text
+    );
+    // POSIX 는 대소문자를 가린다: NODE 는 node 가 아니다
+    const upper = systemNode({ nodePath: '/x/NODE', platform: 'linux' });
+    expect(upper.nodeDir(data)).toBe(nodeShimDir(data, '/x/NODE'));
+    // Windows 는 가리지 않는다
+    expect(
+      systemNode({ nodePath: 'C:\\n\\NODE.EXE', platform: 'win32' }).nodeDir(
+        data
+      )
+    ).toBe('C:\\n');
+    const winDir = systemNode({
+      nodePath: 'C:\\n\\nodejs.exe',
+      platform: 'win32',
+    }).nodeDir(data);
+    expect(readFileSync(join(winDir, 'node.cmd'), 'utf8')).toContain(
+      '"C:\\n\\nodejs.exe" %*'
+    );
   });
 
   it.skipIf(process.platform === 'win32')(
