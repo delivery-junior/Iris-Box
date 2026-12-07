@@ -13,6 +13,7 @@ import { join, resolve } from 'node:path';
 import type { ArtifactId } from '../../api/artifacts.ts';
 import type { ProgressListener } from '../../api/driver.ts';
 import type { HostSystem } from '../../api/system.ts';
+import { syncCapture, type AsyncCapture } from '../../host/capture.ts';
 import type { LocalArtifactStore } from '../../artifacts/store.ts';
 import { type ArtifactEntry, isPending } from '../../artifacts/manifest.ts';
 import { fail, type EnvValues } from '../config.ts';
@@ -48,6 +49,8 @@ export interface VmToolsDeps {
   store: LocalArtifactStore;
   /** ~/.iris-box/vm */
   vmDir: string;
+  /** QEMU 를 찾을 때 `--version` 을 기다리는 방법 (데스크톱은 이벤트 루프를 막지 않는 것). 기본: sys.capture */
+  capture?: AsyncCapture;
 }
 
 export const HVF_ENTITLEMENT = 'com.apple.security.hypervisor';
@@ -80,32 +83,50 @@ const tooOld = (v: [number, number] | null) =>
 
 const megabytes = (bytes: number) => `${Math.round(bytes / 1024 / 1024)} MB`;
 
-export function createVmTools({ sys, host, arch, store, vmDir }: VmToolsDeps) {
+export function createVmTools({
+  sys,
+  host,
+  arch,
+  store,
+  vmDir,
+  capture = syncCapture(sys),
+}: VmToolsDeps) {
   const exe = host.exe;
 
   /** 그 파일이 실행되면 판 한 줄과 함께 */
-  function run(path: string): Tool | null {
-    const r = sys.capture(path, ['--version']);
+  async function run(path: string): Promise<Tool | null> {
+    const r = await capture(path, ['--version']);
     return r.ok ? { path, version: r.out.split('\n')[0] as string } : null;
   }
 
-  function fromFolder(folder: string): { qemu: Tool | null; img: Tool | null } {
-    const pick = (name: string) =>
-      run(join(folder, 'bin', `${name}${exe}`)) ??
-      run(join(folder, `${name}${exe}`));
-    return { qemu: pick(arch.qemu), img: pick('qemu-img') };
-  }
-
-  /** PATH, 그다음 운영체제별로 알려진 설치 폴더 */
-  function fromSystem(name: string): Tool | null {
-    for (const candidate of [
-      name,
-      ...host.searchDirs.map((d) => join(d, name)),
-    ]) {
-      const found = run(`${candidate}${exe}`);
+  /** 앞에서부터 실행해 보고 처음 되는 것 */
+  async function first(paths: readonly string[]): Promise<Tool | null> {
+    for (const path of paths) {
+      const found = await run(path);
       if (found) return found;
     }
     return null;
+  }
+
+  async function fromFolder(
+    folder: string
+  ): Promise<{ qemu: Tool | null; img: Tool | null }> {
+    const pick = (name: string) =>
+      first([
+        join(folder, 'bin', `${name}${exe}`),
+        join(folder, `${name}${exe}`),
+      ]);
+    const [qemu, img] = await Promise.all([pick(arch.qemu), pick('qemu-img')]);
+    return { qemu, img };
+  }
+
+  /** PATH, 그다음 운영체제별로 알려진 설치 폴더 */
+  function fromSystem(name: string): Promise<Tool | null> {
+    return first(
+      [name, ...host.searchDirs.map((d) => join(d, name))].map(
+        (candidate) => `${candidate}${exe}`
+      )
+    );
   }
 
   /** 받을 수 있는 목록 항목 (이 컴퓨터용이 있고 "미정"이 아닌 것) */
@@ -114,12 +135,14 @@ export function createVmTools({ sys, host, arch, store, vmDir }: VmToolsDeps) {
     return entry && !isPending(entry) ? entry : undefined;
   }
 
-  function locateQemu(config: Readonly<EnvValues>): Located<QemuTools> {
+  async function locateQemu(
+    config: Readonly<EnvValues>
+  ): Promise<Located<QemuTools>> {
     const missingName = (t: { qemu: Tool | null }) =>
       t.qemu ? 'qemu-img' : arch.qemu;
     const custom = config.IRIS_BOX_VM_QEMU_DIR;
     if (custom) {
-      const t = fromFolder(custom);
+      const t = await fromFolder(custom);
       return t.qemu && t.img
         ? { tools: { qemu: t.qemu, img: t.img, source: 'dir' } }
         : {
@@ -130,15 +153,17 @@ export function createVmTools({ sys, host, arch, store, vmDir }: VmToolsDeps) {
     if (entry) {
       const state = store.stateSync('qemu');
       if (!state.installed) return { download: entry };
-      const t = fromFolder(state.path as string);
+      const t = await fromFolder(state.path as string);
       return t.qemu && t.img
         ? { tools: { qemu: t.qemu, img: t.img, source: 'bundle' } }
         : {
             problem: `받아 둔 QEMU(${state.path}) 의 ${missingName(t)} 이(가) 실행되지 않습니다. 설정 화면에서 QEMU 를 지우고 다시 받으세요.`,
           };
     }
-    const qemu = fromSystem(arch.qemu);
-    const img = fromSystem('qemu-img');
+    const [qemu, img] = await Promise.all([
+      fromSystem(arch.qemu),
+      fromSystem('qemu-img'),
+    ]);
     if (!qemu || !img)
       return {
         problem: `${missingName({ qemu })} 명령이 없습니다. ${host.install}`,
@@ -257,10 +282,10 @@ export function createVmTools({ sys, host, arch, store, vmDir }: VmToolsDeps) {
     config: Readonly<EnvValues>,
     onProgress?: ProgressListener
   ): Promise<QemuTools> {
-    let found = locateQemu(config);
+    let found = await locateQemu(config);
     if (found.download) {
       await install(found.download, 'download-qemu', 'QEMU', onProgress);
-      found = locateQemu(config);
+      found = await locateQemu(config);
     }
     if (!found.tools)
       return fail(found.problem ?? 'QEMU 를 받았지만 찾지 못했습니다.', 'host');
