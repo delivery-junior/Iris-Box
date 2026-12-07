@@ -62,7 +62,7 @@ export function NoticeStep({
         </p>
         <p>{n.throwaway}</p>
       </Card>
-      <ul className="dj-stack">
+      <ul className="dj-block-list">
         <li>{n.sub}</li>
         <li>{n.apk}</li>
         <li>{n.host}</li>
@@ -143,7 +143,7 @@ export function CheckStep({
                 ) : null}
               </p>
               <p className="dj-note">{DRIVER_TEXT[p.driver]}</p>
-              <ul className="dj-stack">
+              <ul className="dj-block-list">
                 {p.checks.map((check, i) => (
                   <li key={i} className="dj-row">
                     <StateTag value={CHECK_LEVEL[check.level]} />
@@ -157,7 +157,7 @@ export function CheckStep({
               {p.usable ? null : (
                 <div className="dj-stack">
                   <Kicker>{c.fixes}</Kicker>
-                  <ul className="dj-stack">
+                  <ul className="dj-block-list">
                     {FIXES[os][p.driver].map((fix) => (
                       <li key={fix} className="dj-note">
                         {fix}
@@ -241,7 +241,8 @@ function UpError({
 }: {
   client: RpcClient;
   up: UpRun;
-  onStart: () => void;
+  /** 없으면 "다시 시도"를 그리지 않는다 */
+  onStart?: () => void;
 }) {
   if (up.state !== 'error') return null;
   return (
@@ -337,7 +338,12 @@ export function DownloadStep({
             {d.consent}
           </Checkbox>
           <UpProgress up={up} />
-          <UpError client={client} up={up} onStart={onStart} />
+          {/* 다시 시도도 받기다 — 동의를 끈 뒤에는 단추를 보이지 않는다 */}
+          <UpError
+            client={client}
+            up={up}
+            onStart={consent ? onStart : undefined}
+          />
           {up.state === 'error' ? null : (
             <div className="dj-row">
               <Button

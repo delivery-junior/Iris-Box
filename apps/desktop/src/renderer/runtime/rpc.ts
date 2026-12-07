@@ -54,18 +54,23 @@ export function useCall<M extends MethodName>(
     state: 'loading',
   });
   const [round, setRound] = useState(0);
+  // set() 으로 더 새 값(이벤트)이 들어오면 그 전에 나간 호출의 답은 버린다
+  const generation = useRef(0);
   const key = params === null ? null : JSON.stringify(params);
 
   useEffect(() => {
     setLoad({ state: 'loading' });
     if (!client || key === null) return;
     let current = true;
+    generation.current += 1;
+    const ticket = generation.current;
+    const fresh = () => current && generation.current === ticket;
     client.call(method, JSON.parse(key) as MethodInput<M>).then(
       (data) => {
-        if (current) setLoad({ state: 'ok', data });
+        if (fresh()) setLoad({ state: 'ok', data });
       },
       (error: unknown) => {
-        if (current) {
+        if (fresh()) {
           setLoad({
             state: 'error',
             message: errorText(error),
@@ -80,10 +85,10 @@ export function useCall<M extends MethodName>(
   }, [client, method, key, round]);
 
   const reload = useCallback(() => setRound((n) => n + 1), []);
-  const set = useCallback(
-    (data: MethodOutput<M>) => setLoad({ state: 'ok', data }),
-    []
-  );
+  const set = useCallback((data: MethodOutput<M>) => {
+    generation.current += 1;
+    setLoad({ state: 'ok', data });
+  }, []);
   return { load, reload, set };
 }
 

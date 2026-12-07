@@ -93,7 +93,7 @@ function SettingsView({
       >
         {secretProtection ? (
           <SettingRow
-            title={SETTINGS.secretsLevel[secretProtection].text}
+            title={SETTINGS.secretsNow}
             description={SETTINGS.secretsLevel[secretProtection].detail}
           >
             <StateTag

@@ -243,6 +243,58 @@ describe('홈 — 정상', () => {
   });
 });
 
+describe('홈 — 처음 설정 이어 하기', () => {
+  it('안드로이드는 준비됐지만 카카오톡 로그인이 남았으면 "처음 설정 이어 하기"', async () => {
+    render(
+      <HomeScreen
+        client={fakeClient(
+          happyHandlers({
+            'runtime.status': () =>
+              status({ kakaoTalk: { installed: false, loggedIn: false } }),
+            'iris.connections': () => ({ connections: [] }),
+          })
+        )}
+      />
+    );
+    fireEvent.click(
+      await screen.findByRole('button', { name: '처음 설정 이어 하기' })
+    );
+    expect(
+      await screen.findByRole('heading', { name: '처음 설정' })
+    ).toBeTruthy();
+    expect(
+      await screen.findByRole('heading', { name: '카카오톡 설치' })
+    ).toBeTruthy();
+  });
+
+  it('로그인까지 끝났으면 보이지 않는다', async () => {
+    render(<HomeScreen client={fakeClient(happyHandlers())} />);
+    await waitFor(() => expect(tag('kpi-android').textContent).toBe('켜짐'));
+    expect(
+      screen.queryByRole('button', { name: '처음 설정 이어 하기' })
+    ).toBeNull();
+  });
+
+  it('이벤트로 받은 새 상태를 늦게 온 옛 답이 덮지 않는다', async () => {
+    const late = deferred<ReturnType<typeof status>>();
+    const client = fakeClient(
+      happyHandlers({ 'runtime.status': () => late.promise })
+    );
+    render(<HomeScreen client={client} />);
+    await waitFor(() =>
+      expect(client.subscribers('runtime.statusChanged')).toBe(1)
+    );
+    act(() =>
+      client.emit('runtime.statusChanged', status({ phase: 'stopping' }))
+    );
+    await act(async () => {
+      late.resolve(status());
+      await late.promise;
+    });
+    expect(tag('kpi-android').textContent).toBe('끄는 중');
+  });
+});
+
 describe('홈 — 켜기·끄기', () => {
   it('켜져 있으면 "안드로이드 끄기"가 runtime.down 을 부른다', async () => {
     const client = fakeClient(

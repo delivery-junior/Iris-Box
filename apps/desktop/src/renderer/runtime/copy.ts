@@ -95,6 +95,7 @@ export const HOME = {
   bot: '봇',
   recheck: '다시 점검',
   startSetup: '처음 설정 시작',
+  resumeSetup: '처음 설정 이어 하기',
   up: '안드로이드 켜기',
   down: '안드로이드 끄기',
   emptyTitle: '아직 안드로이드가 준비되지 않았습니다',
@@ -329,6 +330,7 @@ export const SETTINGS = {
     'os' | 'weak' | 'unavailable',
     { tone: Tone; text: string; detail: string }
   >,
+  secretsNow: '지금 보호 수준',
   secretsUnknown: '앱 밖에서 열려 알 수 없습니다.',
   editors: '편집기',
   editorsDescription: '"편집기로 열기"에 쓸 편집기를 고릅니다.',

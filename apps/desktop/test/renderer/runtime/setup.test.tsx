@@ -430,6 +430,16 @@ describe('처음 설정 — 오류와 진행 중', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: '닫기' }));
     expect(screen.queryByRole('dialog')).toBeNull();
 
+    // 동의를 끄면 다시 시도(= 받기)를 보이지 않는다
+    const consent = screen.getByRole('checkbox', { name: /동의합니다/ });
+    fireEvent.click(consent);
+    expect(
+      within(screen.getByRole('alert')).queryByRole('button', {
+        name: '다시 시도',
+      })
+    ).toBeNull();
+    fireEvent.click(consent);
+
     fireEvent.click(
       within(screen.getByRole('alert')).getByRole('button', {
         name: '다시 시도',

@@ -145,6 +145,13 @@ describe('처음 설정 — 이어 하기', () => {
     });
     expect(firstOpenStep(doneFromStatus(stopped))).toBe('android');
     expect(firstOpenStep(doneFromStatus(status()))).toBe('verify');
+    // 받기·만들기가 중간에 실패했으면(error) 처음부터 — 동의를 다시 받는다
+    const failed = status({
+      phase: 'error',
+      android: { booted: false },
+      kakaoTalk: { installed: false, loggedIn: false },
+    });
+    expect(firstOpenStep(doneFromStatus(failed))).toBe('notice');
   });
 
   it('받을 것 표: 미정 · 받음 · 받을 것, 안드로이드 이미지 줄', () => {

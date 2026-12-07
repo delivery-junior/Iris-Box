@@ -156,6 +156,12 @@ function HomeView({
     connections.load.state === 'ok' &&
     connections.load.data.connections.some((c) => c.state === 'connected');
   const empty = current?.phase === 'absent' && !hasRemote;
+  // 안드로이드는 준비됐지만 카카오톡 설치·로그인이 남았으면 처음 설정을 이어 할 수 있게
+  const setupUnfinished =
+    current !== undefined &&
+    current.phase !== 'absent' &&
+    !hasRemote &&
+    current.kakaoTalk.loggedIn !== true;
 
   const primary = (() => {
     if (!current || current.phase === 'absent') {
@@ -215,7 +221,11 @@ function HomeView({
             <Button onClick={recheck} disabled={!client}>
               {HOME.recheck}
             </Button>
-            {primary}
+            {setupUnfinished ? (
+              <Button onClick={onSetup}>{HOME.resumeSetup}</Button>
+            ) : null}
+            {/* 빈 상태에서는 본문의 단추 하나만 (다음에 할 일 하나) */}
+            {empty ? null : primary}
           </>
         }
       />
@@ -291,7 +301,7 @@ function HomeView({
           </KpiGrid>
         </>
       ) : null}
-      {client ? (
+      {client && !empty ? (
         <>
           <ConnectionsBlock
             load={connections.load}
@@ -427,7 +437,7 @@ function ChecksBlock({
         <p className="dj-note">{HOME.checksEmpty}</p>
       ) : null}
       {checks.length > 0 ? (
-        <ul className="dj-stack" aria-label={HOME.checks}>
+        <ul className="dj-block-list" aria-label={HOME.checks}>
           {checks.map((check) => (
             <li key={check.key} className="dj-row">
               <StateTag value={CHECK_LEVEL[check.level]} />
@@ -456,7 +466,7 @@ function ActivityBlock({ items }: { items: readonly Activity[] }) {
         {items.length === 0 ? (
           <p className="dj-note">{HOME.activityEmpty}</p>
         ) : (
-          <ol className="dj-stack" aria-label={HOME.activity}>
+          <ol className="dj-block-list" aria-label={HOME.activity}>
             {items.map((item) => (
               <li key={item.id} className="dj-row">
                 <span className="dj-num dj-note">{formatTime(item.atMs)}</span>

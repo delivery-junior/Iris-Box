@@ -114,7 +114,7 @@ export function LogModal({
         {lines.length === 0 ? (
           <p className="dj-note">{COMMON.logEmpty}</p>
         ) : (
-          <ol className="dj-mono" aria-label={COMMON.showLog}>
+          <ol className="dj-block-list dj-mono" aria-label={COMMON.showLog}>
             {lines.map((line, index) => (
               <li key={index}>{line}</li>
             ))}

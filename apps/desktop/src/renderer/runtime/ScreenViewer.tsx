@@ -3,7 +3,7 @@
 import { Button, Card, Kicker, Tag } from '@iris-box/ui';
 import { SkelCard, TabHeader, SkelGroup } from '@iris-box/ui/components';
 import { useState } from 'react';
-import { ARTIFACT_NAME, PHASE, SCREEN, SETUP } from './copy.ts';
+import { ARTIFACT_NAME, HOME, PHASE, SCREEN, SETUP } from './copy.ts';
 import { formatBytes } from './format.ts';
 import type { RuntimeScreenProps } from './Home.tsx';
 import { ErrorLine, LoadError, StateTag, WaitingNote } from './parts.tsx';
@@ -53,7 +53,7 @@ export function ScreenViewerScreen({
           <Card className="dj-pad">
             <Kicker>{SCREEN.state}</Kicker>
             <p className="dj-row">
-              <span>{SETUP.steps.android}</span>
+              <span>{HOME.android}</span>
               <StateTag
                 value={PHASE[current.phase]}
                 data-testid="screen-android"

@@ -42,7 +42,8 @@ export type StepId = (typeof LOCAL_STEPS)[number] | 'remote';
 /** 이미 끝난 단계 (앱을 다시 열었을 때 이어서 하도록) */
 export function doneFromStatus(status: Status): Set<StepId> {
   const done = new Set<StepId>();
-  if (status.phase !== 'absent') {
+  // 준비 전(absent)이거나 오류(error — 받기·만들기가 중간에 실패했을 수 있다)면 처음부터: 알아 둘 것과 받을 것의 동의를 다시 받는다
+  if (status.phase !== 'absent' && status.phase !== 'error') {
     done.add('notice').add('check').add('download');
   }
   if (status.android.booted) done.add('android');
@@ -196,12 +197,14 @@ function Wizard({
   const stepDone = done.has(step);
 
   return (
-    <div className="dj-split">
+    <div className="dj-stack">
+      {/* 단계 목록. 그림(STUDIO.md 7장)은 왼쪽 열이지만, 반반으로 나누면 "받을 것" 표가 좁아져 위 줄에 둔다 */}
       <Card className="dj-pad">
         <Kicker>{SETUP.stepsLabel}</Kicker>
-        <ol className="dj-stack" aria-label={SETUP.stepsLabel}>
+        <div role="list" className="dj-row" aria-label={SETUP.stepsLabel}>
           {steps.map((id, i) => (
-            <li
+            <div
+              role="listitem"
               key={id}
               className="dj-row"
               aria-current={id === step ? 'step' : undefined}
@@ -213,9 +216,9 @@ function Wizard({
               ) : id === step ? (
                 <Tag>{SETUP.stepNow}</Tag>
               ) : null}
-            </li>
+            </div>
           ))}
-        </ol>
+        </div>
       </Card>
       <Card className="dj-pad">
         <Kicker>{stepNumber(step, index)}</Kicker>
