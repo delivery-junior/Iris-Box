@@ -46,6 +46,15 @@ export const AcceleratorStatus = Type.Object({
   resign: Type.Optional(Type.Boolean()),
 });
 
+/**
+ * vm 드라이버의 제어 채널 (core 의 ControlChannelStatus). required 면 이 운영체제(Windows)에서는 인증 없는 127.0.0.1 TCP 포트로
+ * VM 을 다뤄야 해서, 사용자가 허용(allowed)해야 vm 방식이 켜진다.
+ */
+export const ControlChannelStatus = Type.Object({
+  required: Type.Boolean(),
+  allowed: Type.Boolean(),
+});
+
 export const RuntimeStatus = Type.Object({
   driver: Type.Enum(DRIVER_IDS),
   phase: Type.Enum(RUNTIME_PHASES),
@@ -135,6 +144,17 @@ export const runtimeMethods = {
       { additionalProperties: false }
     ),
     Type.Object({ rebootRequired: Type.Boolean() })
+  ),
+  /** vm 드라이버의 제어 채널을 허용해야 하는지, 허용했는지. 아무것도 바꾸지 않는다 */
+  'runtime.controlChannel': method(Empty, ControlChannelStatus),
+  /**
+   * 제어 채널 허용을 켜고 끈다 — 이 앱의 설정(<설정 폴더>/.env 의 IRIS_BOX_VM_TCP_CONTROL)에 남긴다. 사용자가 화면에서 고른 뒤에만 부른다.
+   * 바뀐 상태를 돌려준다. 이 운영체제에서 필요 없는 일(required: false)이면 'input' 오류,
+   * vm 이 켜져 있는 동안 끄려 하면 'runtime' 오류 (끈 채널로는 그 VM 을 다시 다룰 수 없으므로).
+   */
+  'runtime.setControlChannel': method(
+    Type.Object({ allowed: Type.Boolean() }, { additionalProperties: false }),
+    ControlChannelStatus
   ),
 } as const;
 
