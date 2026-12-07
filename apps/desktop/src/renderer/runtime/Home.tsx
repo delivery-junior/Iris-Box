@@ -313,7 +313,9 @@ function HomeView({
           // 설정 중에 켜 둔(예: 첫 부팅 도중 앱을 닫아 남은) 안드로이드를 설정을 마치지 않고도 중지할 수 있게
           onStop={
             current && RUNNING_PHASES.has(current.phase)
-              ? () => runtimeCall('runtime.down')
+              ? () => {
+                  runtimeCall('runtime.down');
+                }
               : undefined
           }
           stopping={action.busy}
