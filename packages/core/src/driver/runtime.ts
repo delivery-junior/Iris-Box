@@ -139,7 +139,8 @@ export function createDirectRuntime(
         fail('안드로이드 컨테이너를 켜지 못했습니다 (docker compose up).');
     },
     async down() {
-      const code = await d.stopCleanlyLong(await load());
+      // 끄기에는 토큰이 필요 없다 — 토큰 출처(SecretStore)를 쓸 수 없어도 끌 수 있게 설정 파일만 읽는다
+      const code = await d.stopCleanlyLong(loadConfig(home));
       if (code !== 0)
         fail(`끄지 못했습니다 (docker compose stop 종료 코드 ${code}).`);
     },
@@ -217,7 +218,8 @@ export function createVmRuntime(
       await v.up(await load());
     },
     async down() {
-      await v.stop(await load());
+      // 끄기에는 토큰이 필요 없다 (위와 같은 이유)
+      await v.stop(loadConfig(home));
     },
     async status() {
       const config = await load();

@@ -177,7 +177,13 @@ it('direct.down: 켜져 있으면 종료를 요청하고 기다린다 (실패하
   const sys = fakeSys();
   writeConfig(sys);
   const { processes, spawned } = fakeProcesses({ code: 3, signal: null });
-  const { direct } = createRuntimeDrivers(sys, sys.home, { processes });
+  const { direct } = createRuntimeDrivers(sys, sys.home, {
+    processes,
+    // 끄기는 토큰을 읽지 않는다
+    token: async () => {
+      throw new Error('토큰을 읽으면 안 됩니다');
+    },
+  });
   await assert.rejects(
     direct.down(),
     isCli(/끄지 못했습니다 \(docker compose stop 종료 코드 3\)/)
