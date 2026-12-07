@@ -24,9 +24,13 @@ export interface MarkRect {
 /** 원본 SVG 의 네모들 (주석 안의 글은 rect 로 시작하지 않으므로 걸리지 않는다) */
 export function readMark(svg: string): MarkRect[] {
   return [...svg.matchAll(/<rect\b([^>]*)\/>/g)].map((match) => {
-    const attrs = match[1] as string;
-    const get = (name: string) =>
-      new RegExp(`\\b${name}="([^"]*)"`).exec(attrs)?.[1] ?? '';
+    // 속성을 한 번에 이름 → 값으로 (이름마다 정규식을 만들지 않는다)
+    const attrs = new Map(
+      [...(match[1] as string).matchAll(/([\w-]+)="([^"]*)"/g)].map(
+        ([, name, value]) => [name, value]
+      )
+    );
+    const get = (name: string) => attrs.get(name) ?? '';
     return {
       role: get('data-role'),
       fill: COLOR_TOKEN[get('data-color')] ?? 'currentColor',

@@ -1,17 +1,11 @@
 // 화면(renderer) 빌드. 결과는 out/renderer — main 이 app:// 주소로 준다.
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
+import pkg from './package.json' with { type: 'json' };
 
 // 사이드바에 적는 앱 판 (src/renderer/shell/version.ts). 릴리스 빌드는 태그의 판을 IRIS_BOX_VERSION 으로 넘긴다
 // (release.yml — 설치 파일의 판과 같은 값). 없으면 package.json 의 판
-const packageVersion = (
-  JSON.parse(
-    readFileSync(join(import.meta.dirname, 'package.json'), 'utf8')
-  ) as { version: string }
-).version;
-const appVersion = process.env.IRIS_BOX_VERSION || packageVersion;
+const appVersion = process.env.IRIS_BOX_VERSION || pkg.version;
 
 export default defineConfig({
   root: import.meta.dirname,
