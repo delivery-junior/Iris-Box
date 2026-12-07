@@ -64,7 +64,7 @@ xvfb-run -a node apps/desktop/build/packaged-smoke.mjs apps/desktop/out/release/
 ## 릴리스 순서
 
 1. `apps/desktop/package.json` 의 `version` 을 올리는 PR 을 병합합니다 (태그와 같은 판).
-2. main 의 그 커밋에 태그를 겁니다: `git tag app-v0.1.0 && git push origin app-v0.1.0`.
+2. main 의 그 커밋에 태그를 겁니다: `git tag app-v0.1.0 && git push origin app-v0.1.0`. main 에 없는 커밋의 태그면 `release` 작업이 멈춥니다.
 3. `Release` 워크플로가 끝나면 **초안** 릴리스가 생깁니다. 파일: dmg 2개, setup.exe, deb, AppImage, `SHA256SUMS`.
    설명에는 운영체제별 경고 넘기는 법이 이미 들어 있습니다(`apps/desktop/build/release-notes.md`). "바뀐 것"을 채웁니다.
 4. 받아서 확인: `sha256sum -c SHA256SUMS`, `gh attestation verify <파일> -R delivery-junior/Iris-Box`.

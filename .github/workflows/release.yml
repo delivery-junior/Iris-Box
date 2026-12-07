@@ -13,6 +13,7 @@ on:
       - apps/desktop/electron-builder.yml
       - apps/desktop/build/**
       - apps/desktop/package.json
+      - packages/ui/src/tokens.css # 아이콘 색의 원본
       - package-lock.json
       - .github/workflows/release.yml
 
@@ -80,6 +81,8 @@ jobs:
           IRIS_BOX_VERSION: ${{ steps.version.outputs.version }}
           # 이 컴퓨터의 키체인에서 인증서를 찾지 않습니다 — 임시 서명만 (electron-builder.yml 의 mac.identity: '-')
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+          # electron-builder 는 PR 빌드에서 서명을 건너뛴다. 임시 서명은 비밀값이 필요 없고, 없으면 Apple Silicon 에서 실행되지 않으므로 PR 에서도 한다
+          CSC_FOR_PULL_REQUEST: 'true'
         run: node apps/desktop/build/package.mjs ${{ matrix.args }}
 
       # ── 확인 ──────────────────────────────────────────────────────────────
@@ -153,6 +156,12 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0
+      # 태그는 main 에 들어간 커밋에만 (다른 브랜치의 커밋으로 릴리스를 만들지 않는다)
+      - name: Tag is on main
+        env:
+          SHA: ${{ github.sha }}
+        run: git merge-base --is-ancestor "$SHA" origin/main
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: installers-*

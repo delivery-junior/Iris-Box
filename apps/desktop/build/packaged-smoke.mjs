@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// 포장한 앱을 한 번 띄워 본다: 창이 app:// 로 화면을 읽고, 화면이 백엔드(utilityProcess)와 왕복해 "백엔드 연결됨"이 된다.
+// 확인 도구 (CI 의 Release 워크플로와 개발자용 — 앱에는 들어가지 않는다). 포장한 앱을 한 번 띄워 본다: 창이 app:// 로 화면을 읽고, 화면이 백엔드(utilityProcess)와 왕복해 "백엔드 연결됨"이 된다.
 //
 //   node apps/desktop/build/packaged-smoke.mjs <실행 파일> [기대하는 판]
 //   예) xvfb-run -a node apps/desktop/build/packaged-smoke.mjs apps/desktop/out/release/linux-unpacked/iris-box 0.1.0

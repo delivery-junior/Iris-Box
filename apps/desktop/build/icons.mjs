@@ -50,7 +50,20 @@ export function readShapes(svg) {
   const view = svg.match(/viewBox="0 0 (\d+) (\d+)"/);
   if (!view || view[1] !== view[2])
     throw new Error('viewBox 는 0 0 N N 이어야 합니다');
-  const drawing = svg.replace(/<!--[\s\S]*?-->/g, '');
+  // 주석(<!-- … -->)을 뺀 나머지만 본다. 정규식 치환 대신 앞에서부터 잘라 낸다 (닫히지 않은 주석은 멈춤)
+  let drawing = '';
+  let rest = svg;
+  for (
+    let open = rest.indexOf('<!--');
+    open !== -1;
+    open = rest.indexOf('<!--')
+  ) {
+    const close = rest.indexOf('-->', open + 4);
+    if (close === -1) throw new Error('닫히지 않은 주석이 있습니다');
+    drawing += rest.slice(0, open);
+    rest = rest.slice(close + 3);
+  }
+  drawing += rest;
   const others = drawing.match(/<(?!\/|svg\b|rect\b|\?)[a-zA-Z]+/g);
   if (others)
     throw new Error(`네모(rect)만 쓸 수 있습니다: ${others.join(', ')}`);
