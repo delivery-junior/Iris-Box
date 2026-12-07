@@ -28,7 +28,7 @@ export function normalizeFingerprint(fingerprint: string): string {
   if (!/^[0-9A-F]{64}$/.test(hex))
     throw new IrisBoxError(
       'input',
-      '인증서 지문은 SHA-256 (16진수 64자리, 쌍점 구분 가능) 이어야 합니다'
+      '인증서 지문은 SHA-256 (16진수 64자리, 쌍점 구분 가능)이어야 합니다'
     );
   return hex.replace(/(..)(?!$)/g, '$1:');
 }
@@ -71,7 +71,7 @@ function pinnedConnection(
       socket.destroy();
       callback(
         new IrisError(
-          `Iris-EX 의 인증서 지문이 설정한 값과 다릅니다 (${url.host}). 가로챈 연결일 수 있어 요청을 보내지 않았습니다.`
+          `Iris-EX의 인증서 지문이 설정한 값과 다릅니다 (${url.host}). 가로챈 연결일 수 있어 요청을 보내지 않았습니다.`
         )
       );
     });
@@ -98,7 +98,7 @@ function requireHttps(url: URL): void {
   if (url.protocol !== 'https:' && url.protocol !== 'wss:')
     throw new IrisBoxError(
       'input',
-      `인증서 지문 고정은 https 주소에만 씁니다: ${url.protocol}`
+      `인증서 지문 고정은 https 주소에만 사용합니다: ${url.protocol}`
     );
 }
 

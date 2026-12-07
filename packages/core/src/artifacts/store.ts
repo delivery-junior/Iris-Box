@@ -176,15 +176,18 @@ export function createArtifactStore(
     if (!item)
       throw new IrisBoxError(
         'denied',
-        `앱의 목록에 없는 파일은 받지 않습니다: ${spec.id} ${spec.version}`
+        `앱의 목록에 없는 파일은 다운로드하지 않습니다: ${spec.id} ${spec.version}`
       );
     if (isPending(item))
       throw new IrisBoxError(
         'download',
-        `${item.id} 은(는) 아직 받을 곳과 해시가 정해지지 않았습니다. ${item.notice}`
+        `${item.id}은(는) 아직 다운로드 위치와 해시가 정해지지 않았습니다. ${item.notice}`
       );
     if (busy.has(item.id))
-      throw new IrisBoxError('input', `${item.id} 을(를) 이미 받는 중입니다`);
+      throw new IrisBoxError(
+        'input',
+        `${item.id}을(를) 이미 다운로드하는 중입니다`
+      );
     busy.add(item.id);
     const downloads = join(dir, '.downloads');
     let partDir: string | undefined;
@@ -254,7 +257,7 @@ export function createArtifactStore(
     if (busy.has(id))
       throw new IrisBoxError(
         'input',
-        `${id} 을(를) 받는 중이라 지울 수 없습니다`
+        `${id}을(를) 다운로드하는 중이라 삭제할 수 없습니다`
       );
     await rm(join(dir, id), { recursive: true, force: true });
     const downloads = join(dir, '.downloads');

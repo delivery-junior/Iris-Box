@@ -34,11 +34,11 @@ export const MIN_SYSTEM_NODE: readonly [number, number, number] = [22, 12, 0];
 
 export const RUNNER_MESSAGES = {
   storedNodeGone:
-    '설정에서 고른 Node.js 를 찾을 수 없거나 믿을 수 없게 바뀌어(아무나 쓸 수 있음) 앱에 든 Node 로 실행합니다.',
+    '설정에서 선택한 Node.js를 찾을 수 없거나 신뢰할 수 없는 상태로 바뀌어(누구나 수정 가능) 내장 Node로 실행합니다.',
   noNpm: (path: string) =>
-    `찾은 Node.js 옆에 npm 이 없습니다 (${path}). npm 과 함께 설치한 Node.js 를 쓰거나 앱에 든 Node 를 쓰세요.`,
+    `찾은 Node.js 옆에 npm이 없습니다 (${path}). npm과 함께 설치한 Node.js를 사용하거나 내장 Node를 사용하세요.`,
   noSystemNode:
-    '이 컴퓨터에서 쓸 수 있는 Node.js(22.12 이상)를 찾지 못했습니다. 앱에 든 Node 를 그대로 쓰세요.',
+    '이 컴퓨터에서 사용할 수 있는 Node.js(22.12 이상)를 찾지 못했습니다. 내장 Node를 그대로 사용하세요.',
 } as const;
 
 /** 이 컴퓨터에서 찾은 Node.js */
@@ -278,7 +278,7 @@ export class RunnerChoice implements NodeRunner {
     this.options.log.info(
       runner === 'system'
         ? '봇 실행기: 이 컴퓨터의 Node.js'
-        : '봇 실행기: 앱에 든 Node'
+        : '봇 실행기: 내장 Node'
     );
     return { selected: this.active.kind, ...(system ? { system } : {}) };
   }

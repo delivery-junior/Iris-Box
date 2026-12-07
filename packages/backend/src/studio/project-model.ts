@@ -15,8 +15,8 @@ import type { ProjectFiles } from './project-files.ts';
 
 export const MODEL_MESSAGES = {
   notJson: (path: string) =>
-    `${path} 를 JSON 으로 읽을 수 없습니다. 편집기에서 고쳐 주세요.`,
-  missing: (path: string) => `${path} 가 없습니다.`,
+    `${path}를 JSON으로 읽을 수 없습니다. 편집기에서 수정해 주세요.`,
+  missing: (path: string) => `${path}가 없습니다.`,
 } as const;
 
 /** JSON 으로 읽을 수 없으면 undefined (값 undefined 는 JSON 에 없으므로 구분된다) */

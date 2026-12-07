@@ -56,7 +56,7 @@ export async function bringUp(
   if (checks.some((c) => c.level === 'fail')) {
     sys.out(formatChecks(checks));
     fail(
-      '이 컴퓨터에서는 vm 드라이버로 실행할 수 없습니다. 위 항목을 해결하세요.',
+      '이 컴퓨터에서는 vm 방식으로 실행할 수 없습니다. 위 항목을 해결하세요.',
       'host'
     );
   }
@@ -128,7 +128,7 @@ export async function installKakao(
   );
   if (!listed.out.split('\n').includes(`package:${KAKAO_PACKAGE}`))
     fail(
-      `APK 는 설치됐지만 카카오톡(${KAKAO_PACKAGE})이 아닙니다. 파일을 확인하세요.`,
+      `APK는 설치됐지만 카카오톡(${KAKAO_PACKAGE})이 아닙니다. 파일을 확인하세요.`,
       'input'
     );
 }

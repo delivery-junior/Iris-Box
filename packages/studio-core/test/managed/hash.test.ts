@@ -28,7 +28,7 @@ const differ = (a: string, b: string) =>
   expect(bodyHash(a)).not.toBe(bodyHash(b));
 
 describe('SHA-256 (직접 계산 — 브라우저에서도 동기로 돌아야 해서)', () => {
-  it('node:crypto 와 같다 (빈 글자, 블록 경계 근처 길이, 긴 글자)', () => {
+  it('node:crypto와 같다 (빈 글자, 블록 경계 근처 길이, 긴 글자)', () => {
     const next = random(1);
     for (const length of [0, 1, 55, 56, 63, 64, 65, 119, 120, 1000, 100_000]) {
       const bytes = Uint8Array.from({ length }, () => Math.floor(next() * 256));
@@ -41,7 +41,7 @@ describe('SHA-256 (직접 계산 — 브라우저에서도 동기로 돌아야 �
     );
   });
 
-  it('UTF-8 은 TextEncoder 와 같고, 짝 없는 서러게이트는 U+FFFD 로 뭉개지 않는다', () => {
+  it('UTF-8은 TextEncoder와 같고, 짝 없는 서러게이트는 U+FFFD로 뭉개지 않는다', () => {
     const text = 'aé가😀\u{10ffff}';
     expect(utf8Bytes(text)).toEqual(new TextEncoder().encode(text));
     expect(utf8Bytes('\ud800')).toEqual(Uint8Array.from([0xed, 0xa0, 0x80]));
@@ -122,7 +122,7 @@ describe('다르다고 봐야 하는 차이', () => {
     );
   });
 
-  it('식이 끝나지 않은 곳의 ! · ++ 앞 줄바꿈은 같다 (Prettier 가 연산자 뒤에서 줄을 바꾼 모양)', () => {
+  it('식이 끝나지 않은 곳의 ! · ++ 앞 줄바꿈은 같다 (Prettier가 연산자 뒤에서 줄을 바꾼 모양)', () => {
     same('a && !b', 'a &&\n!b');
     same('x = ++y', 'x =\n++y');
   });
@@ -150,7 +150,7 @@ describe('다르다고 봐야 하는 차이', () => {
     differ('x', 'y');
   });
 
-  it('[a,,] 처럼 앞이 쉼표인 쉼표, 템플릿 안의 공백, 정규식', () => {
+  it('[a,,]처럼 앞이 쉼표인 쉼표, 템플릿 안의 공백, 정규식', () => {
     differ('[a,,]', '[a,]');
     differ('f(,)', 'f()');
     differ('`a ${b}`', '`a  ${b}`');
@@ -191,7 +191,7 @@ describe('토큰 나누기 (js-tokens)', () => {
     }
   });
 
-  it('조각의 경계는 종류 이름과 U+0000·U+0001 로 나뉜다', () => {
+  it('조각의 경계는 종류 이름과 U+0000·U+0001로 나뉜다', () => {
     expect(hashPieces([{ type: 'IdentifierName', text: 'ab' }])).not.toBe(
       hashPieces([
         { type: 'IdentifierName', text: 'a' },
@@ -216,7 +216,7 @@ function samples(count: number) {
 }
 
 describe('속성: 서식만 바꾼 생성 파일은 여전히 managed', () => {
-  it('들여쓰기·공백 늘리기·CRLF·끝 줄바꿈·BOM 을 섞어도 managed', () => {
+  it('들여쓰기·공백 늘리기·CRLF·끝 줄바꿈·BOM을 섞어도 managed', () => {
     const next = random(3);
     for (const file of samples(40)) {
       const [header, body] = [
@@ -246,7 +246,7 @@ describe('속성: 서식만 바꾼 생성 파일은 여전히 managed', () => {
     }
   });
 
-  it('Prettier 로 다른 폭·작은따옴표·끝 쉼표 없음으로 다시 써도 managed (예제 네 개)', async () => {
+  it('Prettier로 다른 폭·작은따옴표·끝 쉼표 없음으로 다시 써도 managed (예제 네 개)', async () => {
     for (const feature of examples) {
       const file = generator.feature(feature, project);
       for (const options of [
@@ -269,7 +269,7 @@ describe('속성: 서식만 바꾼 생성 파일은 여전히 managed', () => {
   });
 });
 
-describe('속성: 의미 있는 글자 하나를 넣거나 빼면 항상 덮어쓸 수 없는 상태', () => {
+describe('속성: 의미 있는 글자 하나를 넣거나 빼면 항상 덮어사용할 수 없는 상태', () => {
   const MEANINGFUL = [
     ...'aZ0_$;:.=+-*/%!?&|^~<>()[]{}"\'`\\@#',
     '가',

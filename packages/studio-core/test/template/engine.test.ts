@@ -18,7 +18,7 @@ const NOW = new Date('2026-12-07T04:05:09Z');
 const render = (text: string, vars: Record<string, unknown> = {}) =>
   seoul.render(text, vars, NOW);
 
-describe('render — STUDIO.md 2.2 의 예', () => {
+describe('render — STUDIO.md 2.2의 예', () => {
   it('문구 예 한 줄', () => {
     expect(
       render(
@@ -50,11 +50,11 @@ describe('render — STUDIO.md 2.2 의 예', () => {
     expect(render(text, vars)).toBe(expected);
   });
 
-  it('인자 없는 date 의 기본 모양은 연도를 포함한다', () => {
+  it('인자 없는 date의 기본 모양은 연도를 포함한다', () => {
     expect(DEFAULT_DATE_FORMAT).toBe('YYYY년 M월 D일 H시');
   });
 
-  it('api/template.ts 의 서식·변수 목록과 문서가 같다', () => {
+  it('api/template.ts의 서식·변수 목록과 문서가 같다', () => {
     expect([...FILTERS]).toEqual([
       'number',
       'percent',
@@ -77,7 +77,7 @@ describe('render — STUDIO.md 2.2 의 예', () => {
   });
 });
 
-describe('render — date 의 모든 글자와 시간대', () => {
+describe('render — date의 모든 글자와 시간대', () => {
   it('서울', () => {
     expect(
       render('{now|date:"YYYY YY M MM D DD H HH m mm s ss ddd dddd"}')
@@ -139,7 +139,7 @@ describe('render — 값 넣기', () => {
     ).toBe('[{{x}} {전체보기}] [{*}]');
   });
 
-  it('없는 값은 빈 글자, 서식은 건너뛰고 default 만 채운다', () => {
+  it('없는 값은 빈 글자, 서식은 건너뛰고 default만 채운다', () => {
     expect(render('[{x}][{x.y.z}][{x|number}][{x|mask}][{x|percent:1}]')).toBe(
       '[][][][][]'
     );
@@ -171,7 +171,7 @@ describe('render — 값 넣기', () => {
     expect(render('[{f}]', { f: () => 1 })).toBe('[]');
   });
 
-  it('now: 변수로 주면 그것, 아니면 render 의 now', () => {
+  it('now: 변수로 주면 그것, 아니면 render의 now', () => {
     expect(render('{now|date:"D일"}')).toBe('7일');
     expect(
       render('{now|date:"D일"}', { now: new Date('2026-12-25T03:00:00Z') })

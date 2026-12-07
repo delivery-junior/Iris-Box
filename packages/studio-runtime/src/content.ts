@@ -88,7 +88,7 @@ async function readJson(
     return { value: JSON.parse(text) };
   } catch {
     return {
-      problem: 'JSON 으로 읽을 수 없습니다 (쓰는 중이었을 수 있습니다)',
+      problem: 'JSON으로 읽을 수 없습니다 (쓰는 중이었을 수 있습니다)',
     };
   }
 }
@@ -122,7 +122,7 @@ export async function loadContent(
     if (!checked.ok) problems.push(messages(PROJECT_FILE, checked));
     else if (!isTimeZone(candidate.bot.timezone)) {
       problems.push(
-        `${PROJECT_FILE}: 시간대 ${candidate.bot.timezone} 를 알 수 없습니다`
+        `${PROJECT_FILE}: 시간대 ${candidate.bot.timezone}를 알 수 없습니다`
       );
     } else project = candidate;
   } else {
@@ -185,13 +185,13 @@ export async function loadContent(
     let problem: string | null = null;
     if (!checked.ok) problem = messages(file, checked);
     else if (!isFeatureId(id) || feature.id !== id) {
-      problem = `${file}: 기능 ID ${feature.id} 가 파일 이름과 다릅니다`;
+      problem = `${file}: 기능 ID ${feature.id}가 파일 이름과 다릅니다`;
     } else if (
       feature.trigger.type === 'schedule' &&
       feature.trigger.timezone !== undefined &&
       !isTimeZone(feature.trigger.timezone)
     ) {
-      problem = `${file}: 시간대 ${feature.trigger.timezone} 를 알 수 없습니다`;
+      problem = `${file}: 시간대 ${feature.trigger.timezone}를 알 수 없습니다`;
     } else {
       const structure = structureOf(feature);
       const first = options.structures.get(id);

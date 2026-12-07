@@ -59,7 +59,7 @@ export function fakeDriver(initial = status()): FakeDriver {
     steps: {
       prepare: [{ step: 'build-image', message: '이미지 만드는 중' }],
       up: [
-        { step: 'boot-container', message: '컨테이너 켜는 중', fraction: 0.5 },
+        { step: 'boot-container', message: '컨테이너 시작 중', fraction: 0.5 },
         { step: 'boot-android', message: '안드로이드 부팅 중', fraction: 1 },
       ],
       install: [{ step: 'install-apk', message: '설치 중' }],
@@ -216,7 +216,7 @@ export function fakeScreen(available = true): FakeScreen {
     async open(driver: RuntimeDriver): Promise<ScreenSession> {
       if (!available) {
         const { IrisBoxError } = await import('@iris-box/core');
-        throw new IrisBoxError('host', 'scrcpy 를 찾지 못했습니다.');
+        throw new IrisBoxError('host', 'scrcpy를 찾지 못했습니다.');
       }
       await driver.openAdb();
       screen.opens += 1;

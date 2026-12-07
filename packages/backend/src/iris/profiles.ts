@@ -44,13 +44,13 @@ export function normalizeUrl(raw: string): URL {
   if (url.protocol !== 'http:' && url.protocol !== 'https:') {
     throw new IrisBoxError(
       'input',
-      'Iris-EX 주소는 http:// 또는 https:// 로 시작해야 합니다.'
+      'Iris-EX 주소는 http:// 또는 https://로 시작해야 합니다.'
     );
   }
   if (url.username || url.password || url.search || url.hash) {
     throw new IrisBoxError(
       'input',
-      'Iris-EX 주소에 사용자 정보나 쿼리(?token= 등)를 넣지 마세요. 토큰은 따로 넣습니다.'
+      'Iris-EX 주소에 사용자 정보나 쿼리(?token= 등)를 포함하지 마세요. 토큰은 따로 입력합니다.'
     );
   }
   url.pathname = url.pathname.replace(/\/+$/, '');

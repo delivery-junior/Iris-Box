@@ -82,21 +82,21 @@ it('parseMcpArgs: 기본값, 값 있는 옵션, 반복 옵션', () => {
 
 it('parseMcpArgs: 거절하는 경우', () => {
   const bad: [string[], RegExp][] = [
-    [['--token', 'abc'], /토큰을 명령줄에 넣지 마세요/],
-    [['--token=abc'], /토큰을 명령줄에 넣지 마세요/],
-    [['--nope'], /모르는 옵션입니다: --nope/],
-    [['--url=http://x'], /모르는 옵션입니다/],
-    [['--url'], /--url 에 값이 필요합니다/],
-    [['--room', 'abc'], /방 ID 는 숫자여야 합니다/],
+    [['--token', 'abc'], /토큰을 명령줄에 입력하지 마세요/],
+    [['--token=abc'], /토큰을 명령줄에 입력하지 마세요/],
+    [['--nope'], /알 수 없는 옵션입니다: --nope/],
+    [['--url=http://x'], /알 수 없는 옵션입니다/],
+    [['--url'], /--url에 값이 필요합니다/],
+    [['--room', 'abc'], /방 ID는 숫자여야 합니다/],
     [
       ['--send-rate', '21', '--allow-send', '--send-room', '1'],
-      /--send-rate 는 1~20/,
+      /--send-rate는 1~20/,
     ],
     [['--send-rate', '0'], /1~20/],
     [['--send-rate', '1.5'], /1~20/],
-    [['--confirm-timeout', '16'], /--confirm-timeout 는 1~15/],
-    [['--allow-send'], /--allow-send 에는 보낼 수 있는 방/],
-    [['--send-room', '1'], /--send-room 은 --allow-send 와 함께/],
+    [['--confirm-timeout', '16'], /--confirm-timeout는 1~15/],
+    [['--allow-send'], /--allow-send에는 보낼 수 있는 방/],
+    [['--send-room', '1'], /--send-room은 --allow-send와 함께/],
   ];
   for (const [args, re] of bad)
     assert.throws(() => parseMcpArgs(args), re, args.join(' '));
@@ -111,7 +111,10 @@ it('resolveConnection: 명령줄 → 환경 변수 → 설정 파일, 주소·�
   const where = (env = {}) => ({ env, envFile });
   const none = parseMcpArgs([]);
 
-  assert.throws(() => resolveConnection(none, where()), /주소를 모릅니다/);
+  assert.throws(
+    () => resolveConnection(none, where()),
+    /주소를 알 수 없습니다/
+  );
   assert.throws(
     () => resolveConnection(none, where({ IRIS_URL: 'http://127.0.0.1:3000' })),
     /접속 토큰이 없습니다/
@@ -222,18 +225,18 @@ function mcpSys(env: Record<string, string> = {}) {
   return sys;
 }
 
-it('main mcp: 도움말은 stderr 로, 설정 오류는 종료 코드 1', async () => {
+it('main mcp: 도움말은 stderr로, 설정 오류는 종료 코드 1', async () => {
   const sys = mcpSys();
   assert.equal(await main(['mcp', '--help'], sys), 0);
   assert.deepEqual(sys.lines, { out: [], err: [MCP_HELP] });
 
   const noCfg = mcpSys();
   assert.equal(await main(['mcp'], noCfg), 1);
-  assert.match(noCfg.lines.err.at(-1)!, /^오류: Iris-EX 주소를 모릅니다/);
+  assert.match(noCfg.lines.err.at(-1)!, /^오류: Iris-EX 주소를 알 수 없습니다/);
   assert.deepEqual(noCfg.lines.out, []);
 });
 
-it('main mcp: 설정 파일로 접속해 stdin 의 요청을 처리하고, 표준 출력에는 MCP 메시지만 쓴다', async () => {
+it('main mcp: 설정 파일로 접속해 stdin의 요청을 처리하고, 표준 출력에는 MCP 메시지만 쓴다', async () => {
   const fake = await startIris(
     defaultRoutes({
       [`GET /chat/${ROOM}/messages`]: () => ({
@@ -300,7 +303,7 @@ it('main mcp: 127.0.0.1 밖의 평문 주소는 경고', async () => {
   assert.match(sys.lines.err[1]!, /모든 방 · 전송 꺼짐/);
 });
 
-it('실제 프로세스: bin/iris-box.mjs mcp 의 modern·legacy 핸드셰이크와 도구 호출', async () => {
+it('실제 프로세스: bin/iris-box.mjs mcp의 modern·legacy 핸드셰이크와 도구 호출', async () => {
   const fake = await startIris(defaultRoutes());
   const home = mkdtempSync(join(tmpdir(), 'iris-box-mcp-bin-'));
   onTestFinished(() => rmSync(home, { recursive: true, force: true }));

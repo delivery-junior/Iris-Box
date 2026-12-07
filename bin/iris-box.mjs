@@ -23,8 +23,8 @@ if (process.features.typescript) {
   await import(built.href);
 } else {
   process.stderr.write(
-    '오류: 이 Node 는 TypeScript 원본을 바로 실행하지 못합니다 (배포판이 TypeScript 지원을 빼고 빌드함).\n' +
-      'nodejs.org 의 Node 22.18 이상을 쓰거나, 저장소에서 `npm ci && npm run build` 를 한 번 실행하세요.\n'
+    '오류: 이 Node는 TypeScript 원본을 바로 실행하지 못합니다 (배포판이 TypeScript 지원을 빼고 빌드함).\n' +
+      'nodejs.org의 Node 22.18 이상을 사용하거나, 저장소에서 `npm ci && npm run build`를 한 번 실행하세요.\n'
   );
   process.exitCode = 1;
 }

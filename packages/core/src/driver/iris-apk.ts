@@ -27,10 +27,10 @@ export async function fetchIrisApk(
 ): Promise<void> {
   if (isPending(spec))
     fail(
-      `Iris-EX APK 를 받을 고정 판과 SHA-256 이 아직 정해지지 않아 내려받지 않습니다. ${DIRECT}`,
+      `다운로드할 Iris-EX APK의 고정 버전과 SHA-256이 아직 정해지지 않아 다운로드하지 않습니다. ${DIRECT}`,
       'download'
     );
-  sys.out(`Iris-EX ${spec.version} 을 받습니다: ${spec.url}`);
+  sys.out(`Iris-EX ${spec.version}을 다운로드합니다: ${spec.url}`);
   const partPath = `${target}.part`;
   try {
     await download({

@@ -13,10 +13,10 @@ import { isIrisBoxError } from '@iris-box/core';
 
 /** 전송 계층이 정하는 문구. 화면·테스트가 같은 글자를 본다 */
 export const RPC_MESSAGES = {
-  internal: '문제가 생겼습니다. 로그를 확인해 주세요.',
-  unknown: '모르는 요청입니다.',
-  invalid: (name: string) => `요청의 모양이 올바르지 않습니다: ${name}`,
-  notImplemented: (name: string) => `아직 만들지 않은 기능입니다: ${name}`,
+  internal: '오류가 발생했습니다. 로그를 확인해 주세요.',
+  unknown: '알 수 없는 요청입니다.',
+  invalid: (name: string) => `요청 형식이 올바르지 않습니다: ${name}`,
+  notImplemented: (name: string) => `아직 지원하지 않는 기능입니다: ${name}`,
 } as const;
 
 /** core 의 ErrorCode 에 없는, 전송 계층의 오류 종류를 실어 나른다 */

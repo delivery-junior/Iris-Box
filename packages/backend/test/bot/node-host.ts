@@ -38,7 +38,7 @@ export function nodeProcessHost(): ProcessHost {
         onLine: (listener) => void lineListeners.push(listener),
         onMessage: (listener) => void messageListeners.push(listener),
         send(message) {
-          if (!child.connected) throw new Error('IPC 가 닫혔습니다');
+          if (!child.connected) throw new Error('IPC가 닫혔습니다');
           child.send(message as never);
         },
         stop(graceMs = 5_000) {

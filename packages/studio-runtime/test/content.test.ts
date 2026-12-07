@@ -24,7 +24,7 @@ function projectEnv(): FakeEnv {
   put(env, 'studio/rooms.json', rooms);
   put(env, 'studio/features/hello.json', hello);
   put(env, 'studio/features/welcome.json', welcome);
-  put(env, 'studio/features/notes.txt', 'json 이 아닌 파일은 건너뛴다');
+  put(env, 'studio/features/notes.txt', 'json이 아닌 파일은 건너뛴다');
   return env;
 }
 
@@ -46,7 +46,7 @@ async function load(
 }
 
 describe('loadContent — 처음 읽기', () => {
-  it('v1 프로젝트 파일은 검증한 뒤 메모리에서 v2 로 올려 쓴다 (STUDIO.md 2.5)', async () => {
+  it('v1 프로젝트 파일은 검증한 뒤 메모리에서 v2로 올려 쓴다 (STUDIO.md 2.5)', async () => {
     const env = projectEnv();
     put(env, 'studio/project.json', { ...project, schemaVersion: 1 });
     const { content, result, validator } = await load(env);
@@ -71,7 +71,7 @@ describe('loadContent — 처음 읽기', () => {
     });
   });
 
-  it('project.json 이 없거나 깨지거나 틀리면 아무것도 쓰지 않는다', async () => {
+  it('project.json이 없거나 깨지거나 틀리면 아무것도 쓰지 않는다', async () => {
     const env = fakeEnv();
     expect((await load(env)).result).toEqual({
       ok: false,
@@ -79,7 +79,7 @@ describe('loadContent — 처음 읽기', () => {
     });
     put(env, 'studio/project.json', '{"schemaVersion":');
     expect((await load(env)).result.problems).toEqual([
-      'studio/project.json: JSON 으로 읽을 수 없습니다 (쓰는 중이었을 수 있습니다)',
+      'studio/project.json: JSON으로 읽을 수 없습니다 (쓰는 중이었을 수 있습니다)',
     ]);
     put(env, 'studio/project.json', { schemaVersion: 1 });
     const invalid = await load(env);
@@ -92,11 +92,11 @@ describe('loadContent — 처음 읽기', () => {
       bot: { ...project.bot, timezone: 'Mars/Olympus' },
     });
     expect((await load(env)).result.problems).toEqual([
-      'studio/project.json: 시간대 Mars/Olympus 를 알 수 없습니다',
+      'studio/project.json: 시간대 Mars/Olympus를 알 수 없습니다',
     ]);
   });
 
-  it('rooms.json 이 없으면 빈 방별 설정', async () => {
+  it('rooms.json이 없으면 빈 방별 설정', async () => {
     const env = projectEnv();
     env.files.delete(`${DIR}/studio/rooms.json`);
     const { content, result } = await load(env);
@@ -104,7 +104,7 @@ describe('loadContent — 처음 읽기', () => {
     expect(content?.rooms).toEqual({ schemaVersion: 1, rooms: {} });
   });
 
-  it('ejected/ 의 정의도 읽는다 (코드로 넘긴 기능이 F 를 계속 쓰도록). features/ 가 이긴다', async () => {
+  it('ejected/의 정의도 읽는다 (코드로 넘긴 기능이 F를 계속 쓰도록). features/가 이긴다', async () => {
     const env = projectEnv();
     put(env, 'studio/ejected/lookup-score.json', lookupScore);
     put(env, 'studio/ejected/hello.json', { ...hello, name: '옛 인사' });
@@ -141,11 +141,11 @@ describe('loadContent — 처음 읽기', () => {
     ]);
     expect(result.ok).toBe(false);
     expect(result.problems.sort()).toEqual([
-      'studio/features/Upper.json: 기능 ID Upper 가 파일 이름과 다릅니다',
+      'studio/features/Upper.json: 기능 ID Upper가 파일 이름과 다릅니다',
       'studio/features/bad.json: S001 기능이 올바르지 않습니다',
-      'studio/features/broken.json: JSON 으로 읽을 수 없습니다 (쓰는 중이었을 수 있습니다)',
-      'studio/features/other.json: 기능 ID different 가 파일 이름과 다릅니다',
-      'studio/features/zone.json: 시간대 Mars/Olympus 를 알 수 없습니다',
+      'studio/features/broken.json: JSON으로 읽을 수 없습니다 (쓰는 중이었을 수 있습니다)',
+      'studio/features/other.json: 기능 ID different가 파일 이름과 다릅니다',
+      'studio/features/zone.json: 시간대 Mars/Olympus를 알 수 없습니다',
     ]);
   });
 
@@ -190,7 +190,7 @@ describe('loadContent — 다시 읽기', () => {
     expect(second.content?.features.get('welcome')).toEqual(welcome);
   });
 
-  it('틀린 rooms.json 은 옛 것을 유지한다', async () => {
+  it('틀린 rooms.json은 옛 것을 유지한다', async () => {
     const env = projectEnv();
     const first = await load(env);
     put(env, 'studio/rooms.json', { schemaVersion: 1 });
@@ -237,7 +237,7 @@ describe('structureOf — 코드에 들어가는 부분만', () => {
     expect(structureOf(content)).toBe(structureOf(hello));
   });
 
-  it('명령 이름, 단계 종류, 분기 모양, output, code 의 ref 는 구조다', () => {
+  it('명령 이름, 단계 종류, 분기 모양, output, code의 ref는 구조다', () => {
     const base = structureOf(lookupScore);
     const renamed: Feature = {
       ...lookupScore,

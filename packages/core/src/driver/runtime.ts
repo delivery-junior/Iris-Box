@@ -66,7 +66,7 @@ export function processRunner(processes: ProcessHost): LongRunner {
     child.onLine((_stream, line) => onLine?.(line));
     const exit = await child.exited;
     if (exit.code === null && exit.signal === null)
-      throw new IrisBoxError('host', `${cmd} 를 실행하지 못했습니다.`);
+      throw new IrisBoxError('host', `${cmd}를 실행하지 못했습니다.`);
     return exit.code ?? 1;
   };
 }
@@ -164,7 +164,7 @@ export function createDirectRuntime(
         const config = await load();
         const building = {
           step: 'build-image',
-          message: 'Iris-EX 를 얹은 안드로이드 이미지를 만드는 중',
+          message: 'Iris-EX를 포함한 안드로이드 이미지를 만드는 중',
         };
         onProgress?.(building);
         // docker 의 출력 줄은 화면에 싣지 않는다 (진행 중이라는 것만 다시 알린다)
@@ -180,18 +180,20 @@ export function createDirectRuntime(
         if (d.isRunning(config)) return;
         const starting = {
           step: 'start-container',
-          message: '안드로이드 컨테이너를 켜는 중',
+          message: '안드로이드 컨테이너를 시작하는 중',
         };
         onProgress?.(starting);
         if ((await d.up(config, () => onProgress?.(starting))) !== 0)
-          fail('안드로이드 컨테이너를 켜지 못했습니다 (docker compose up).');
+          fail(
+            '안드로이드 컨테이너를 시작하지 못했습니다 (docker compose up).'
+          );
       }),
     down: () =>
       withDriverLock(home, 'down', async () => {
         // 끄기에는 토큰이 필요 없다 — 토큰 출처(SecretStore)를 쓸 수 없어도 끌 수 있게 설정 파일만 읽는다
         const code = await d.stopCleanlyLong(loadConfig(home));
         if (code !== 0)
-          fail(`끄지 못했습니다 (docker compose stop 종료 코드 ${code}).`);
+          fail(`중지하지 못했습니다 (docker compose stop 종료 코드 ${code}).`);
       }),
     async status() {
       // 켜져 있는지는 토큰 없이 본다 — 상태를 묻는 것만으로 설정 파일·토큰을 만들지 않게.
@@ -219,8 +221,7 @@ export function createDirectRuntime(
       signal: AbortSignal,
       options: LogOptions = {}
     ) {
-      if (source === 'vm')
-        fail('direct 드라이버에는 VM 로그가 없습니다.', 'input');
+      if (source === 'vm') fail('direct 방식에는 VM 로그가 없습니다.', 'input');
       const config = await load();
       if (options.follow) {
         d.requireRunning(config);
@@ -243,7 +244,7 @@ export function createDirectRuntime(
     restore: (file, onProgress) =>
       withDriverLock(home, 'restore', async () => {
         const config = await load();
-        onProgress?.({ step: 'restore', message: '백업을 되돌리는 중' });
+        onProgress?.({ step: 'restore', message: '백업을 복원하는 중' });
         // 데스크톱은 화면에서 한 번 더 묻고 부른다 (CLI 의 --yes)
         await d.restore(config, file, true);
       }),
@@ -278,15 +279,15 @@ export function vmBootProgress(state: string, elapsedMs: number): Progress {
   if (state.startsWith('pulling '))
     return {
       step: 'pull-android',
-      message: `안드로이드 이미지를 받는 중 (처음 한 번, ${ANDROID_IMAGE_SIZE} — 인터넷 속도에 따라 수 분~수십 분${since})`,
+      message: `안드로이드 이미지를 다운로드하는 중 (처음 한 번, ${ANDROID_IMAGE_SIZE}, 인터넷 속도에 따라 수 분~수십 분${since})`,
     };
   if (state === 'building')
     return {
       step: 'build-android',
-      message: `안드로이드 이미지에 Iris-EX 를 얹는 중${since}`,
+      message: `안드로이드 이미지에 Iris-EX를 추가하는 중${since}`,
     };
   if (state === 'starting' || state === 'restarting')
-    return { step: 'boot-android', message: `안드로이드 켜는 중${since}` };
+    return { step: 'boot-android', message: `안드로이드 시작 중${since}` };
   return { step: 'boot-guest', message: `게스트 부팅 중${since}` };
 }
 
@@ -317,19 +318,21 @@ export function createVmRuntime(
       const s = await v.status(config);
       if (!s.running)
         fail(
-          '안드로이드를 켜는 중에 VM 이 꺼졌습니다. 로그 보기로 VM 콘솔 로그를 확인하세요.'
+          '안드로이드를 시작하는 중에 VM이 종료되었습니다. 로그 보기에서 VM 콘솔 로그를 확인하세요.'
         );
       const state = s.state as string;
       if (state === 'running') return;
       if (state.startsWith('error: '))
-        fail(`안드로이드를 켜지 못했습니다: ${state.slice('error: '.length)}`);
+        fail(
+          `안드로이드를 시작하지 못했습니다: ${state.slice('error: '.length)}`
+        );
       const progress = vmBootProgress(state, i * wait.intervalMs);
       if (progress.message !== last) onProgress?.(progress);
       last = progress.message;
       await sys.sleep(wait.intervalMs);
     }
     fail(
-      `${Math.round((wait.tries * wait.intervalMs) / 60_000)}분을 기다렸지만 안드로이드가 켜지지 않았습니다. 로그 보기로 VM 콘솔 로그를 확인하세요.`
+      `${Math.round((wait.tries * wait.intervalMs) / 60_000)}분 동안 기다렸지만 안드로이드가 시작되지 않았습니다. 로그 보기에서 VM 콘솔 로그를 확인하세요.`
     );
   }
 
@@ -350,7 +353,7 @@ export function createVmRuntime(
       withDriverLock(home, 'prepare', async () => {
         onProgress?.({
           step: 'prepare-vm',
-          message: 'VM 디스크와 넘길 파일을 준비하는 중',
+          message: 'VM 디스크와 전달할 파일을 준비하는 중',
         });
         await v.prepare(await load(), onProgress);
       }),
@@ -451,7 +454,7 @@ export function createVmRuntime(
       }),
     restore: (file, onProgress) =>
       withDriverLock(home, 'restore', async () => {
-        onProgress?.({ step: 'restore', message: '백업을 되돌리는 중' });
+        onProgress?.({ step: 'restore', message: '백업을 복원하는 중' });
         // 데스크톱은 화면에서 한 번 더 묻고 부른다 (CLI 의 --yes)
         await v.restore(await load(), file, true);
       }),

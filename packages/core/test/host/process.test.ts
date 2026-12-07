@@ -45,7 +45,7 @@ describe('createProcessHost', () => {
     expect(lines).toContain('stderr:e1');
   });
 
-  it('인자를 셸 없이 그대로 넘기고 cwd · env 를 쓴다', async () => {
+  it('인자를 셸 없이 그대로 넘기고 cwd · env를 쓴다', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'iris-box-process-'));
     onTestFinished(() => rmSync(dir, { recursive: true, force: true }));
     const child = host.spawn({
@@ -67,7 +67,7 @@ describe('createProcessHost', () => {
     ]);
   });
 
-  it('줄 바꿈 없이 아주 긴 출력은 MAX_LINE_CHARS 마다 잘라 낸다', async () => {
+  it('줄 바꿈 없이 아주 긴 출력은 MAX_LINE_CHARS마다 잘라 낸다', async () => {
     const child = run(
       `process.stdout.write('x'.repeat(${MAX_LINE_CHARS} * 2 + 5))`
     );
@@ -80,7 +80,7 @@ describe('createProcessHost', () => {
     ]);
   });
 
-  it('손자 프로세스가 출력 통로를 쥐고 있어도 자식이 끝나면 closeGraceMs 뒤에 exited 가 끝난다', async () => {
+  it('손자 프로세스가 출력 통로를 쥐고 있어도 자식이 끝나면 closeGraceMs 뒤에 exited가 끝난다', async () => {
     const quick = createProcessHost({ closeGraceMs: 50 });
     const child = quick.spawn({
       cmd: node,
@@ -94,7 +94,7 @@ describe('createProcessHost', () => {
     expect(Date.now() - started).toBeLessThan(1200);
   });
 
-  it('ipc 를 켜면 메시지를 주고받는다', async () => {
+  it('ipc를 켜면 메시지를 주고받는다', async () => {
     const child = run(
       "process.on('message', (m) => { process.send({ echo: m }); process.disconnect(); })",
       { ipc: true }
@@ -107,13 +107,13 @@ describe('createProcessHost', () => {
     child.send('late');
   });
 
-  it('ipc 를 켜지 않았으면 send 는 아무것도 하지 않는다', async () => {
+  it('ipc를 켜지 않았으면 send는 아무것도 하지 않는다', async () => {
     const child = run('setTimeout(() => {}, 50)');
     child.send({ ignored: true });
     expect((await child.exited).code).toBe(0);
   });
 
-  it('없는 명령은 던지지 않고 exited 가 code null 로 끝난다', async () => {
+  it('없는 명령은 던지지 않고 exited가 code null로 끝난다', async () => {
     const child = host.spawn({
       cmd: 'iris-box-test-no-such-command',
       args: [],

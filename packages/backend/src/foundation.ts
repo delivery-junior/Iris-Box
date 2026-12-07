@@ -58,7 +58,7 @@ export const unavailableProcessHost: ProcessHost = {
   spawn() {
     throw new IrisBoxError(
       'host',
-      '이 실행 환경에서는 프로그램을 띄울 수 없습니다.'
+      '이 실행 환경에서는 프로그램을 실행할 수 없습니다.'
     );
   },
 };

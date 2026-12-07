@@ -7,7 +7,7 @@ import { quietOnBrokenPipe } from '../src/pipe.ts';
 
 const epipe = Object.assign(new Error('write EPIPE'), { code: 'EPIPE' });
 
-it('changesState: 잠금을 쓰는 명령만, --driver·--yes 를 건너뛰고 본다', () => {
+it('changesState: 잠금을 쓰는 명령만, --driver·--yes를 건너뛰고 본다', () => {
   assert.equal(changesState(['up']), true);
   assert.equal(changesState(['--driver', 'vm', 'backup', 'x.tar']), true);
   assert.equal(changesState(['--yes', 'restore', 'x.tar']), true);

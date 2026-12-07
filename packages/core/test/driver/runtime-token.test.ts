@@ -84,7 +84,7 @@ it('processRunner: 출력을 줄마다 넘기고 종료 코드를 돌려준다. 
       'docker',
       []
     ),
-    isCli(/docker 를 실행하지 못했습니다/)
+    isCli(/docker를 실행하지 못했습니다/)
   );
   assert.equal(
     await processRunner(
@@ -134,7 +134,7 @@ it('token: 설정 파일에 토큰이 없어도 주어진 토큰을 안드로이
   );
 });
 
-it('createRuntimeDrivers({ processes, token }): 이미지 만들기·켜기·끄기는 ProcessHost 로, 출력 줄마다 진행을 다시 알린다', async () => {
+it('createRuntimeDrivers({ processes, token }): 이미지 만들기·켜기·끄기는 ProcessHost로, 출력 줄마다 진행을 다시 알린다', async () => {
   const sys = fakeSys({
     fetch: async () => new Response('APK', { status: 200 }),
     capture: (_c, args) => (args[0] === 'inspect' ? ok('false') : null),
@@ -190,12 +190,12 @@ it('direct.down: 켜져 있으면 종료를 요청하고 기다린다 (실패하
   });
   await assert.rejects(
     direct.down(),
-    isCli(/끄지 못했습니다 \(docker compose stop 종료 코드 3\)/)
+    isCli(/중지하지 못했습니다 \(docker compose stop 종료 코드 3\)/)
   );
   assert.deepEqual(spawned[0]!.args.slice(-3), ['stop', '-t', '30']);
 });
 
-it('initConfig({ token: false }) 는 토큰 없이 기본값만, dropConfigToken 은 토큰 줄만 지운다 (0600)', () => {
+it('initConfig({ token: false })는 토큰 없이 기본값만, dropConfigToken은 토큰 줄만 지운다 (0600)', () => {
   const sys = fakeSys();
   const { envFile, created } = initConfig(sys.home, null, { token: false });
   assert.equal(created, false);

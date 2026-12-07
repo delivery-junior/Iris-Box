@@ -61,7 +61,7 @@ const TOKEN_PUT_INTERVAL_MS = 500;
 const logCommand = (android: boolean) =>
   android
     ? 'logcat -d -t 300'
-    : `if [ -f ${IRIS_LOG} ]; then tail -n 200 ${IRIS_LOG}; else echo "아직 Iris-EX 로그가 없습니다 (카카오톡 설치·로그인 뒤에 Iris-EX 가 뜹니다)."; fi`;
+    : `if [ -f ${IRIS_LOG} ]; then tail -n 200 ${IRIS_LOG}; else echo "아직 Iris-EX 로그가 없습니다 (카카오톡 설치·로그인 후에 Iris-EX가 시작됩니다)."; fi`;
 
 // 컨테이너 안의 adbd 가 듣는 포트. 호스트로 내보내지 않고(compose.yaml), adbd 는 화면 보기 동안만 켜며
 // 그동안만 127.0.0.1 중계로 잇는다. 이 설치의 키로만 붙는다(ro.adb.secure=1, adb-key.ts).
@@ -69,7 +69,7 @@ export const ADB_PORT = 5555;
 const IPV4 = /^\d{1,3}(\.\d{1,3}){3}$/;
 
 const NO_TOKEN =
-  '설정에 접속 토큰(IRIS_TOKEN)이 없습니다. `iris-box init` 을 다시 실행하세요.';
+  '설정에 접속 토큰(IRIS_TOKEN)이 없습니다. `iris-box init`을 다시 실행하세요.';
 
 /**
  * 오래 걸리는 docker 명령(이미지 만들기, compose up·stop)을 실행하고 종료 코드를 돌려준다. onLine 은 출력 한 줄마다.
@@ -180,7 +180,7 @@ export function createDirectDriver(
     running(sys.capture('docker', inspectArgs(config)));
   const requireRunning = (config: Readonly<EnvValues>) => {
     if (!isRunning(config))
-      fail('컨테이너가 꺼져 있습니다. `iris-box up` 으로 켜세요.');
+      fail('컨테이너가 중지되어 있습니다. `iris-box up`으로 시작하세요.');
   };
 
   /**
@@ -208,7 +208,9 @@ export function createDirectDriver(
       SHUTDOWN_REQUEST,
     ]);
     if (!req.ok) {
-      sys.err('안드로이드에 종료를 요청하지 못해 docker 로 끕니다 (약 10초).');
+      sys.err(
+        '안드로이드에 종료를 요청하지 못해 docker로 중지합니다 (약 10초).'
+      );
       return ['stop'];
     }
     sys.out(`안드로이드를 정상 종료합니다 (최대 ${SHUTDOWN_TIMEOUT_S}초).`);
@@ -227,7 +229,7 @@ export function createDirectDriver(
     ]);
     if (!r.ok || !r.out)
       fail(
-        `안드로이드 이미지(${image})가 없습니다. \`iris-box build\` 를 먼저 실행하세요. 데이터는 그대로입니다.`
+        `안드로이드 이미지(${image})가 없습니다. \`iris-box build\`를 먼저 실행하세요. 데이터는 그대로입니다.`
       );
     return r.out;
   }
@@ -345,7 +347,7 @@ export function createDirectDriver(
       const last = put as CaptureResult;
       if (!last.ok)
         fail(
-          `토큰을 컨테이너에 넣지 못했습니다${last.err ? `: ${last.err.split('\n')[0]}` : '.'}`
+          `토큰을 컨테이너에 전달하지 못했습니다${last.err ? `: ${last.err.split('\n')[0]}` : '.'}`
         );
       return 0;
     },
@@ -419,7 +421,7 @@ export function createDirectDriver(
             f,
             `pm install-write -S ${statSync(f).size} ${session} part${i}.apk -`
           );
-          if (code !== 0) fail(`${f} 를 올리지 못했습니다.`);
+          if (code !== 0) fail(`${f}를 올리지 못했습니다.`);
         }
         const commit = android(config, `pm install-commit ${session}`);
         if (!commit.ok)
@@ -432,7 +434,7 @@ export function createDirectDriver(
           .includes(`package:${KAKAO_PACKAGE}`)
       ) {
         fail(
-          `APK 는 설치됐지만 카카오톡(${KAKAO_PACKAGE})이 아닙니다. 파일을 확인하세요.`,
+          `APK는 설치됐지만 카카오톡(${KAKAO_PACKAGE})이 아닙니다. 파일을 확인하세요.`,
           'input'
         );
       }
@@ -490,7 +492,7 @@ export function createDirectDriver(
         containerName(config),
       ]);
       const ip = r.out.split(/\s+/).find((a) => IPV4.test(a));
-      if (!ip) fail('컨테이너의 내부 주소를 찾지 못해 adb 를 열 수 없습니다.');
+      if (!ip) fail('컨테이너의 내부 주소를 찾지 못해 adb를 열 수 없습니다.');
       const on = sys.capture(
         'docker',
         [
@@ -508,7 +510,7 @@ export function createDirectDriver(
       if (!on.ok) {
         adbdOff();
         fail(
-          `안드로이드의 adb 를 켜지 못했습니다${on.err ? `: ${on.err.split('\n')[0]}` : '.'}`
+          `안드로이드의 adb를 활성화하지 못했습니다${on.err ? `: ${on.err.split('\n')[0]}` : '.'}`
         );
       }
       let forward;
@@ -552,7 +554,7 @@ export function createDirectDriver(
       // 볼륨이 없을 때 docker run -v 는 빈 볼륨을 새로 만든다. 빈 백업을 만들고, Compose 가 만들지 않은 볼륨을 남기지 않게 먼저 확인한다.
       if (!sys.capture('docker', ['volume', 'inspect', VOLUME]).ok) {
         fail(
-          `백업할 데이터 볼륨(${VOLUME})이 없습니다. \`iris-box up\` 으로 한 번 켠 뒤에 백업하세요.`
+          `백업할 데이터 볼륨(${VOLUME})이 없습니다. \`iris-box up\`으로 한 번 시작한 뒤에 백업하세요.`
         );
       }
       const meta = directBackupMeta(imageArch(config), androidImage());
@@ -570,13 +572,13 @@ export function createDirectDriver(
       }
       const wasRunning = isRunning(config);
       if (wasRunning) {
-        sys.out('데이터가 바뀌지 않게 컨테이너를 잠시 끕니다.');
+        sys.out('데이터가 바뀌지 않게 컨테이너를 잠시 중지합니다.');
         stopCleanly(config);
         // 끄지 못한 채 묶으면 안드로이드가 쓰고 있는 /data 를 담게 된다(깨진 백업). 묶지 않고 멈춘다 — 컨테이너는 켜진 그대로.
         if (isRunning(config)) {
           rmSync(out, { force: true });
           fail(
-            '컨테이너를 끄지 못해 백업하지 않았습니다 (켜진 채로 묶으면 깨진 백업이 됩니다). `iris-box down` 으로 끈 뒤 다시 시도하세요.'
+            '컨테이너를 중지하지 못해 백업하지 않았습니다 (실행 중에 백업하면 백업이 손상됩니다). `iris-box down`으로 중지한 뒤 다시 시도하세요.'
           );
         }
       }
@@ -613,17 +615,17 @@ export function createDirectDriver(
       yes: boolean
     ): Promise<void> {
       if (!file || !existsSync(file))
-        fail('되돌릴 백업 파일을 지정하세요.', 'input');
+        fail('복원할 백업 파일을 지정하세요.', 'input');
       if (!yes) {
         fail(
-          '지금 있는 안드로이드 데이터(로그인 포함)를 모두 지우고 백업으로 바꿉니다. 계속하려면 --yes 를 붙이세요.',
+          '현재 안드로이드 데이터(로그인 포함)를 모두 삭제하고 백업으로 교체합니다. 계속하려면 --yes를 붙이세요.',
           'input'
         );
       }
       // 심볼릭 링크는 따라간 실제 파일로 — 도우미 컨테이너에는 그 폴더만 보이므로 링크 그대로는 풀 수 없다
       const src = realpathSync(resolve(file));
       if (!statSync(src).isFile())
-        fail(`보통 파일이 아닙니다: ${src}`, 'input');
+        fail(`일반 파일이 아닙니다: ${src}`, 'input');
       const meta = await readDirectBackup(src);
       if (meta) {
         const problems = backupMismatches(
@@ -633,25 +635,25 @@ export function createDirectDriver(
         );
         if (problems.length > 0)
           fail(
-            `이 백업은 지금 환경과 맞지 않아 되돌리지 않습니다 — ${problems.join('; ')}. 데이터는 그대로입니다.`,
+            `이 백업은 현재 환경과 맞지 않아 복원하지 않습니다: ${problems.join('; ')}. 데이터는 그대로입니다.`,
             'input'
           );
       } else {
         sys.err(
-          '주의: 메타데이터가 없는 옛 형식의 백업이라 CPU 구조·안드로이드 이미지가 같은지 확인하지 못했습니다.'
+          '주의: 메타데이터가 없는 이전 형식의 백업이라 CPU 구조·안드로이드 이미지가 같은지 확인하지 못했습니다.'
         );
       }
       // 켜진 채 지우면 안드로이드가 쓰는 /data 를 지우게 된다. 꺼진 것을 확인한 뒤에만 지운다.
       if (compose(['stop']) !== 0 || isRunning(config))
         fail(
-          '컨테이너를 끄지 못해 되돌리지 않았습니다. `iris-box down` 으로 끈 뒤 다시 시도하세요. 데이터는 그대로입니다.'
+          '컨테이너를 중지하지 못해 복원하지 않았습니다. `iris-box down`으로 중지한 뒤 다시 시도하세요. 데이터는 그대로입니다.'
         );
       // 볼륨이 없으면(지운 뒤, 새 컴퓨터) 아래 docker run -v 가 라벨 없는 볼륨을 만들고, 그 뒤로 Compose 가 켤 때마다
       // "volume … already exists but was not created by Docker Compose" 경고를 낸다. Compose 로 먼저 만들어 둔다
       // (이미 있으면 아무것도 바꾸지 않는다). 이미지가 없으면 여기서 실패하므로 데이터를 지우기 전에 멈춘다.
       if (compose(['create']) !== 0) {
         fail(
-          '컨테이너와 볼륨을 만들지 못했습니다. 이미지가 없으면 `iris-box build` 를 먼저 실행하세요. 데이터는 그대로입니다.'
+          '컨테이너와 볼륨을 만들지 못했습니다. 이미지가 없으면 `iris-box build`를 먼저 실행하세요. 데이터는 그대로입니다.'
         );
       }
       // 파일 이름은 셸 문자열에 끼워 넣지 않고 인자($1)로 넘긴다 (이름에 따옴표·$ 가 있어도 명령으로 해석되지 않게).
@@ -670,11 +672,12 @@ export function createDirectDriver(
         'sh',
         basename(src),
       ]);
-      if (code !== 0) fail('되돌리지 못했습니다. 컨테이너는 꺼 둔 상태입니다.');
+      if (code !== 0)
+        fail('복원하지 못했습니다. 컨테이너는 중지된 상태입니다.');
       // 컨테이너를 지운 뒤(새 컴퓨터, 볼륨만 남은 경우)에도 되돌릴 수 있게 start 가 아니라 up 으로 켠다.
       if (compose(['up', '-d']) !== 0)
         fail(
-          '데이터는 되돌렸지만 컨테이너를 켜지 못했습니다. `iris-box up` 을 실행해 보세요.'
+          '데이터는 복원했지만 컨테이너를 시작하지 못했습니다. `iris-box up`을 실행해 보세요.'
         );
     },
   };

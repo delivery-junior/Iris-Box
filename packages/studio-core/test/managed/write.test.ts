@@ -104,7 +104,7 @@ describe('writeManagedFile', () => {
     expect(readFileSync(at(file.path), 'utf8')).toContain('\r\n');
   });
 
-  it('손으로 고친 파일·머리 없는 파일·UTF-8 이 아닌 파일은 바이트 하나 바꾸지 않는다', async () => {
+  it('손으로 고친 파일·머리 없는 파일·UTF-8이 아닌 파일은 바이트 하나 바꾸지 않는다', async () => {
     mkdirSync(at('src/studio/generated'), { recursive: true });
     const human = [
       Buffer.from(file.text.replace('return;', 'return; // 사람')),
@@ -198,7 +198,7 @@ describe('writeManagedFile', () => {
     );
   });
 
-  it('기능 ID 와 경로가 맞지 않거나, 임시 이름에 이상한 글자가 있으면 아무것도 만들지 않는다', async () => {
+  it('기능 ID와 경로가 맞지 않거나, 임시 이름에 이상한 글자가 있으면 아무것도 만들지 않는다', async () => {
     await expect(
       writeManagedFile(nodeFs, { ...file, path: 'src/app.ts' }, options())
     ).rejects.toThrow(ManagedWriteError);
@@ -211,7 +211,7 @@ describe('writeManagedFile', () => {
     expect(existsSync(at('src'))).toBe(false);
   });
 
-  it('index.ts 도 같은 길로 쓴다', async () => {
+  it('index.ts도 같은 길로 쓴다', async () => {
     const index = generateIndex(['hello']);
     expect((await writeManagedFile(nodeFs, index, options())).action).toBe(
       'written'
@@ -324,9 +324,9 @@ describe('checkRelativePath (프로젝트 밖을 가리키는 경로는 한국�
     '... /x',
     'a/b.',
     'a /b',
-  ])('%j 는 거절', async (path) => {
+  ])('%j는 거절', async (path) => {
     expect(() => checkRelativePath(path)).toThrow(
-      /프로젝트 폴더 밖이나 쓸 수 없는 곳/
+      /프로젝트 폴더 밖이나 사용할 수 없는 곳/
     );
     await expect(
       writeFileIfAbsent(nodeFs, path, 'x', options())

@@ -27,7 +27,7 @@ export function tarArchive(entries: readonly TarEntry[]): Buffer {
       Buffer.byteLength(entry.name) > 100 ||
       !/^[A-Za-z0-9._-]+$/.test(entry.name)
     ) {
-      throw new Error(`tar 에 넣을 수 없는 파일 이름: ${entry.name}`);
+      throw new Error(`tar에 포함할 수 없는 파일 이름: ${entry.name}`);
     }
     const header = Buffer.alloc(BLOCK);
     field(header, 0, 100, entry.name);

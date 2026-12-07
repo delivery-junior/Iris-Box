@@ -32,7 +32,7 @@ function qemuEnv(): Record<string, string> {
 
 const RELEASES = 'https://github.com/delivery-junior/Iris-Box/releases';
 
-describe('QEMU 항목 (우리 CI 가 빌드해 올리는 것)', () => {
+describe('QEMU 항목 (우리 CI가 빌드해 올리는 것)', () => {
   it('판은 빌드 스크립트의 고정 값(vm/qemu/qemu.env)과 같다', () => {
     const env = qemuEnv();
     expect(QEMU_VERSION).toBe(env.QEMU_VERSION);
@@ -45,7 +45,7 @@ describe('QEMU 항목 (우리 CI 가 빌드해 올리는 것)', () => {
     expect(env.QEMU_SHA256).toMatch(/^[0-9a-f]{64}$/);
   });
 
-  it('macOS arm64·x64, Windows x64, Linux x64·arm64 마다 하나, 주소는 이 저장소의 릴리스', () => {
+  it('macOS arm64·x64, Windows x64, Linux x64·arm64마다 하나, 주소는 이 저장소의 릴리스', () => {
     expect(QEMU_ARTIFACTS.map((e) => `${e.platform}-${e.arch}`)).toEqual([
       'darwin-arm64',
       'darwin-x64',
@@ -77,7 +77,7 @@ describe('QEMU 항목 (우리 CI 가 빌드해 올리는 것)', () => {
     }
   });
 
-  it('게스트 이미지는 CPU 구조마다 하나 (운영체제와 상관없음), QEMU 와 같은 릴리스에 있다', () => {
+  it('게스트 이미지는 CPU 구조마다 하나 (운영체제와 상관없음), QEMU와 같은 릴리스에 있다', () => {
     expect(GUEST_ARTIFACTS.map((e) => [e.platform, e.arch])).toEqual([
       ['any', 'x64'],
       ['any', 'arm64'],

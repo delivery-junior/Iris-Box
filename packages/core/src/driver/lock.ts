@@ -29,13 +29,13 @@ const ATTEMPTS = 4;
 const OPERATION_TEXT: Readonly<Record<string, string>> = {
   build: '이미지 만들기',
   prepare: '준비',
-  up: '켜기',
-  down: '끄기',
-  restart: '다시 켜기',
+  up: '시작',
+  down: '중지',
+  restart: '다시 시작',
   'iris-restart': 'Iris-EX 다시 시작',
   'install-kakao': '카카오톡 설치',
   backup: '백업',
-  restore: '되돌리기',
+  restore: '복원',
 };
 
 export const operationText = (op: string): string =>
@@ -140,7 +140,7 @@ export function acquireDriverLock(
       if (other === undefined) return;
       const holder = parse(other);
       if (holder && isAlive(holder.pid))
-        fail('다른 작업이 막 시작되었습니다. 잠시 뒤 다시 시도하세요.');
+        fail('다른 작업이 방금 시작되었습니다. 잠시 후 다시 시도하세요.');
       // 치우던 프로세스가 죽었다 (또는 읽을 수 없음) — 본 그대로일 때만 지운다
       if (readText(guard) === other) rmSync(guard, { force: true });
       return;
@@ -169,15 +169,15 @@ export function acquireDriverLock(
     const holder = parse(seen);
     if (holder && isAlive(holder.pid)) {
       fail(
-        `다른 작업(${operationText(holder.op)}, pid ${holder.pid}, ${holder.startedAt} 시작)이 진행 중입니다. 끝난 뒤 다시 시도하세요. ` +
-          `진행 중인 작업이 없는데 이 안내가 계속되면 ${file} 을 지우세요.`
+        `다른 작업(${operationText(holder.op)}, pid ${holder.pid}, ${holder.startedAt} 시작)이 진행 중입니다. 완료된 뒤 다시 시도하세요. ` +
+          `진행 중인 작업이 없는데 이 메시지가 계속 나타나면 ${file}을 삭제하세요.`
       );
     }
     // 죽은 pid, 또는 읽을 수 없는 잠금(다 쓴 뒤에만 내놓으므로 깨진 것) — 치우고 다시 해 본다
     reclaim(seen);
   }
   fail(
-    `작업 잠금(${file})을 얻지 못했습니다. 다른 iris-box 가 돌고 있지 않은지 확인하세요.`
+    `작업 잠금(${file})을 얻지 못했습니다. 다른 iris-box가 실행 중이지 않은지 확인하세요.`
   );
 }
 

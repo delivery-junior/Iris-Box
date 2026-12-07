@@ -146,7 +146,7 @@ export function createVmTools({
       return t.qemu && t.img
         ? { tools: { qemu: t.qemu, img: t.img, source: 'dir' } }
         : {
-            problem: `IRIS_BOX_VM_QEMU_DIR(${custom}) 에서 ${missingName(t)} 을(를) 실행하지 못했습니다.`,
+            problem: `IRIS_BOX_VM_QEMU_DIR(${custom})에서 ${missingName(t)}을(를) 실행하지 못했습니다.`,
           };
     }
     const entry = available('qemu');
@@ -157,7 +157,7 @@ export function createVmTools({
       return t.qemu && t.img
         ? { tools: { qemu: t.qemu, img: t.img, source: 'bundle' } }
         : {
-            problem: `받아 둔 QEMU(${state.path}) 의 ${missingName(t)} 이(가) 실행되지 않습니다. 설정 화면에서 QEMU 를 지우고 다시 받으세요.`,
+            problem: `다운로드한 QEMU(${state.path})의 ${missingName(t)}이(가) 실행되지 않습니다. 설정 화면에서 QEMU를 삭제하고 다시 다운로드하세요.`,
           };
     }
     const [qemu, img] = await Promise.all([
@@ -170,7 +170,7 @@ export function createVmTools({
       };
     if (tooOld(qemuVersion(qemu.version)))
       return {
-        problem: `설치된 QEMU 가 너무 오래되었습니다 (${qemu.version}, ${MIN_SYSTEM_QEMU.join('.')} 이상 필요). ${host.install}`,
+        problem: `설치된 QEMU가 너무 오래되었습니다 (${qemu.version}, ${MIN_SYSTEM_QEMU.join('.')} 이상 필요). ${host.install}`,
       };
     return { tools: { qemu, img, source: 'system' } };
   }
@@ -184,10 +184,10 @@ export function createVmTools({
     const fallback = resolve(vmDir, 'guest');
     const entry = available('guest-image');
     const problem = (dir: string) =>
-      `${dir} 에 ${missingIn(dir).join(', ')} 이(가) 없습니다. ` +
+      `${dir}에 ${missingIn(dir).join(', ')}이(가) 없습니다. ` +
       (entry
-        ? 'IRIS_BOX_VM_GUEST 설정을 지우면 Iris-Box 가 받은 게스트 이미지를 씁니다.'
-        : '아직 배포하는 이미지가 없으므로 Linux 에서 `vm/guest/build.sh` 로 만든 폴더를 IRIS_BOX_VM_GUEST 로 지정하세요 (docs/DESIGN.md).');
+        ? 'IRIS_BOX_VM_GUEST 설정을 삭제하면 Iris-Box가 다운로드한 게스트 이미지를 사용합니다.'
+        : '아직 배포하는 이미지가 없으므로 Linux에서 `vm/guest/build.sh`로 만든 폴더를 IRIS_BOX_VM_GUEST로 지정하세요 (docs/DESIGN.md).');
     if (explicit)
       return missingIn(explicit).length === 0
         ? { tools: explicit }
@@ -199,7 +199,7 @@ export function createVmTools({
       return missingIn(dir).length === 0
         ? { tools: dir }
         : {
-            problem: `받은 게스트 이미지 폴더(${dir})에 ${missingIn(dir).join(', ')} 이(가) 없습니다. 그 폴더를 지우고 다시 켜면 Iris-Box 가 새로 받습니다.`,
+            problem: `다운로드한 게스트 이미지 폴더(${dir})에 ${missingIn(dir).join(', ')}이(가) 없습니다. 그 폴더를 삭제하고 다시 시작하면 Iris-Box가 새로 다운로드합니다.`,
           };
     }
     if (missingIn(fallback).length === 0) return { tools: fallback };
@@ -209,7 +209,7 @@ export function createVmTools({
 
   /** 점검 화면에 보일 "처음 켤 때 받습니다" 한 줄 */
   function willDownload(entry: ArtifactEntry, what: string): string {
-    return `처음 켤 때 Iris-Box 가 받습니다: ${what} ${entry.version} (${megabytes(entry.bytes)}, ${entry.license}, 소스: ${entry.sourceUrl})`;
+    return `처음 시작할 때 Iris-Box가 다운로드합니다: ${what} ${entry.version} (${megabytes(entry.bytes)}, ${entry.license}, 소스: ${entry.sourceUrl})`;
   }
 
   async function install(
@@ -218,7 +218,7 @@ export function createVmTools({
     what: string,
     onProgress?: ProgressListener
   ): Promise<void> {
-    const message = `${what} ${entry.version} 을(를) 받는 중 (${megabytes(entry.bytes)})`;
+    const message = `${what} ${entry.version}을(를) 다운로드하는 중 (${megabytes(entry.bytes)})`;
     sys.out(`${message}: ${entry.url}`);
     let shown = 0;
     await store.install(entry, (received, total) => {
@@ -288,7 +288,7 @@ export function createVmTools({
     }
     if (!signed.ok || !has())
       fail(
-        `받은 QEMU 에 하이퍼바이저 권한(${HVF_ENTITLEMENT})을 넣지 못했습니다: ${(signed.err || signed.out).trim()}`,
+        `다운로드한 QEMU에 하이퍼바이저 권한(${HVF_ENTITLEMENT})을 추가하지 못했습니다: ${(signed.err || signed.out).trim()}`,
         'host'
       );
   }
@@ -304,7 +304,10 @@ export function createVmTools({
       found = await locateQemu(config);
     }
     if (!found.tools)
-      return fail(found.problem ?? 'QEMU 를 받았지만 찾지 못했습니다.', 'host');
+      return fail(
+        found.problem ?? 'QEMU를 다운로드했지만 찾지 못했습니다.',
+        'host'
+      );
     if (sys.platform === 'darwin' && found.tools.source === 'bundle')
       ensureEntitlement(found.tools.qemu.path);
     return found.tools;
@@ -326,7 +329,7 @@ export function createVmTools({
     }
     if (!found.tools)
       return fail(
-        found.problem ?? '게스트 이미지를 받았지만 찾지 못했습니다.',
+        found.problem ?? '게스트 이미지를 다운로드했지만 찾지 못했습니다.',
         'host'
       );
     return found.tools;

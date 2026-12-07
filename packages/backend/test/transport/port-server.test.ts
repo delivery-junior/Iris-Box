@@ -18,7 +18,7 @@ import {
 import { memoryPort } from '../memory-port.ts';
 
 describe('오류 바꾸기', () => {
-  it('IrisBoxError·RpcFailure 는 그대로, 그 밖의 것은 internal 로 바꾸고 report 로만 넘긴다', () => {
+  it('IrisBoxError·RpcFailure는 그대로, 그 밖의 것은 internal로 바꾸고 report로만 넘긴다', () => {
     const reported: unknown[] = [];
     const report = (e: unknown) => void reported.push(e);
     expect(toRpcError(new IrisBoxError('iris', '연결 실패'), report)).toEqual({
@@ -27,7 +27,7 @@ describe('오류 바꾸기', () => {
     });
     expect(toRpcError(notImplemented('bot.start'), report)).toEqual({
       code: 'not-implemented',
-      message: '아직 만들지 않은 기능입니다: bot.start',
+      message: '아직 지원하지 않는 기능입니다: bot.start',
     });
     expect(toRpcError(new RpcFailure('invalid', 'x'), report)).toEqual({
       code: 'invalid',
@@ -76,14 +76,14 @@ describe('PortServer — 바깥 모양', () => {
       ok: false,
       error: {
         code: 'not-implemented',
-        message: '아직 만들지 않은 기능입니다: runtime.status',
+        message: '아직 지원하지 않는 기능입니다: runtime.status',
       },
     });
     expect(client.byId(2)).toEqual({
       t: 'res',
       id: 2,
       ok: false,
-      error: { code: 'unknown-method', message: '모르는 요청입니다.' },
+      error: { code: 'unknown-method', message: '알 수 없는 요청입니다.' },
     });
     expect(client.byId(3)).toMatchObject({
       t: 'end',
@@ -157,7 +157,7 @@ async function probe(checkOutput = false) {
 }
 
 describe('PortServer — 오류', () => {
-  it('IrisBoxError 는 종류와 문구를 그대로, 그 밖의 예외는 internal 로 바꾸고 자세한 내용을 보내지 않는다', async () => {
+  it('IrisBoxError는 종류와 문구를 그대로, 그 밖의 예외는 internal로 바꾸고 자세한 내용을 보내지 않는다', async () => {
     const { app, client, reported } = await probe();
     client.send({
       t: 'req',
@@ -198,7 +198,7 @@ describe('PortServer — 오류', () => {
         ok: false,
         error: {
           code: 'internal',
-          message: '문제가 생겼습니다. 로그를 확인해 주세요.',
+          message: '오류가 발생했습니다. 로그를 확인해 주세요.',
         },
       });
     }
@@ -239,7 +239,7 @@ describe('PortServer — 믿을 수 없는 입력', () => {
     await app.close();
   });
 
-  it('처리기를 부르는 단계에서 던져진 것도 internal 로 바꿔 답한다 (백엔드가 죽지 않는다)', async () => {
+  it('처리기를 부르는 단계에서 던져진 것도 internal로 바꿔 답한다 (백엔드가 죽지 않는다)', async () => {
     const { server, app, client, reported } = await probe();
     // NestJS 를 거치지 않고 직접 꽂은 처리기: 던진 것이 스트림으로 바뀌지 않고 그대로 올라온다
     server.addHandler('app.editors', () =>
@@ -262,7 +262,7 @@ describe('PortServer — 믿을 수 없는 입력', () => {
       ok: false,
       error: {
         code: 'internal',
-        message: '문제가 생겼습니다. 로그를 확인해 주세요.',
+        message: '오류가 발생했습니다. 로그를 확인해 주세요.',
       },
     });
     expect(frames.find((f) => 'id' in f && f.id === 2)).toMatchObject({
@@ -307,7 +307,7 @@ describe('PortServer — 구독', () => {
     await app.close();
   });
 
-  it('모양이 틀린 구독, 시작하지 못한 구독은 end 로 알린다', async () => {
+  it('모양이 틀린 구독, 시작하지 못한 구독은 end로 알린다', async () => {
     const { app, client, reported } = await probe();
     client.send({
       t: 'sub',
@@ -336,7 +336,7 @@ describe('PortServer — 구독', () => {
     await app.close();
   });
 
-  it('원천이 오류를 내면 end 에 오류를 담아 보낸다', async () => {
+  it('원천이 오류를 내면 end에 오류를 담아 보낸다', async () => {
     const { app, client, reported } = await probe();
     client.send({ t: 'sub', id: 20, event: 'app.log', params: {} });
     await vi.waitFor(() => expect(logs.observed).toBe(true));
@@ -347,14 +347,14 @@ describe('PortServer — 구독', () => {
       id: 20,
       error: {
         code: 'internal',
-        message: '문제가 생겼습니다. 로그를 확인해 주세요.',
+        message: '오류가 발생했습니다. 로그를 확인해 주세요.',
       },
     });
     expect(reported.map(String)).toEqual(['Error: stream-detail']);
     await app.close();
   });
 
-  it('원천이 끝나면 오류 없는 end 를 보낸다', async () => {
+  it('원천이 끝나면 오류 없는 end를 보낸다', async () => {
     const { app, client } = await probe();
     client.send({ t: 'sub', id: 21, event: 'app.log', params: {} });
     await vi.waitFor(() => expect(logs.observed).toBe(true));
@@ -449,7 +449,7 @@ describe('PortServer — 구독', () => {
 });
 
 describe('PortServer — 출력 검사 (개발 빌드)', () => {
-  it('켜면 계약과 다른 응답을 internal 로 바꾸고 이름을 report 로 남긴다. 끄면 그대로 보낸다', async () => {
+  it('켜면 계약과 다른 응답을 internal로 바꾸고 이름을 report로 남긴다. 끄면 그대로 보낸다', async () => {
     const checked = await probe(true);
     checked.client.send({
       t: 'req',
@@ -493,7 +493,7 @@ describe('PortServer — 출력 검사 (개발 빌드)', () => {
     await loose.app.close();
   });
 
-  it('계약과 다른 이벤트가 오면 그 구독을 internal 로 끝내고 원천을 끊는다', async () => {
+  it('계약과 다른 이벤트가 오면 그 구독을 internal로 끝내고 원천을 끊는다', async () => {
     const { app, client, reported } = await probe(true);
     client.send({ t: 'sub', id: 5, event: 'app.log', params: {} });
     await vi.waitFor(() => expect(logs.observed).toBe(true));

@@ -10,7 +10,7 @@ describe('@iris-box/studio-runtime', () => {
     expect(studio.feature('hello')).toBe(studio.feature('hello'));
   });
 
-  it('런타임의 컨트롤러(방별 대화 수 세기)는 node-iris 의 메시지 컨트롤러로 등록된다', () => {
+  it('런타임의 컨트롤러(방별 대화 수 세기)는 node-iris의 메시지 컨트롤러로 등록된다', () => {
     const [Counter] = studio.controllers;
     expect(getRegisteredControllers().get('message')).toContain(Counter);
     const method = (

@@ -93,7 +93,7 @@ it('run: 종료 코드를 돌려주고, 신호로 죽으면 1, 실행하지 못�
     (e) =>
       e instanceof IrisBoxError &&
       e.code === 'host' &&
-      e.message.includes(`${NOPE} 를 실행하지 못했습니다`)
+      e.message.includes(`${NOPE}를 실행하지 못했습니다`)
   );
 });
 
@@ -162,7 +162,7 @@ it('pipeFile: 파일을 표준 입력으로 흘려 넣는다', async () => {
   );
 });
 
-it('fetch: 전역 fetch 로 넘긴다', async () => {
+it('fetch: 전역 fetch로 넘긴다', async () => {
   const { sys } = make();
   const seen: unknown[] = [];
   const spy = vi
@@ -178,7 +178,7 @@ it('fetch: 전역 fetch 로 넘긴다', async () => {
   assert.deepEqual(seen, [['http://127.0.0.1:1/x', { method: 'GET' }]]);
 });
 
-it('spawnDetached: 떨어져 도는 프로세스를 띄우고 출력을 파일에 남긴다. isAlive·kill 로 다룬다', async () => {
+it('spawnDetached: 떨어져 도는 프로세스를 띄우고 출력을 파일에 남긴다. isAlive·kill로 다룬다', async () => {
   const { sys } = make();
   const dir = scratch('iris-box-sys-');
   const log = join(dir, 'out.log');

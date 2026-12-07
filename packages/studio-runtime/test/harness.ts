@@ -72,7 +72,7 @@ export function recordingIris(sent: Sent[], role: number | null = 2): IIrisAPI {
   return new Proxy(api, {
     get: (target, name) => {
       if (name in target) return target[name as string];
-      throw new Error(`테스트가 모르는 API 호출: ${String(name)}`);
+      throw new Error(`테스트가 알 수 없는 API 호출: ${String(name)}`);
     },
   }) as unknown as IIrisAPI;
 }

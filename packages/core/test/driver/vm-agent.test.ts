@@ -12,7 +12,7 @@ import { fakeSocket } from './helpers.ts';
 
 const b64 = (s: string) => Buffer.from(s).toString('base64');
 
-it('createChannel: id 가 같은 응답만 받고, 인사말·이벤트·깨진 줄은 버린다', async () => {
+it('createChannel: id가 같은 응답만 받고, 인사말·이벤트·깨진 줄은 버린다', async () => {
   const socket = fakeSocket();
   const channel = createChannel(socket);
   const a = channel.call('query-status');
@@ -43,7 +43,7 @@ it('createChannel: 오류 응답은 설명과 함께 reject, 설명이 없으면
   );
   socket.push('{"error": {}, "id": 2}\n');
   await assert.rejects(a, /no such command/);
-  await assert.rejects(b, /오류를 돌려주었습니다/);
+  await assert.rejects(b, /오류를 반환했습니다/);
 });
 
 it('createChannel: 응답이 없으면 시간 초과, 늦게 온 응답은 무시', async () => {
@@ -71,7 +71,7 @@ it('createChannel: 연결이 끊기면 기다리던 호출과 그 뒤의 호출�
   await assert.rejects(b, /연결이 닫혔습니다/);
 });
 
-it('createChannel: send 는 답을 기다리지 않고, close 는 소켓을 닫는다', () => {
+it('createChannel: send는 답을 기다리지 않고, close는 소켓을 닫는다', () => {
   const socket = fakeSocket();
   const channel = createChannel(socket);
   channel.send('guest-shutdown');
@@ -84,7 +84,7 @@ it('createChannel: send 는 답을 기다리지 않고, close 는 소켓을 닫�
   assert.equal(socket.destroyed, true);
 });
 
-it('openQmp: qmp_capabilities 를 먼저 보낸다. 답이 없으면 소켓을 닫고 reject', async () => {
+it('openQmp: qmp_capabilities를 먼저 보낸다. 답이 없으면 소켓을 닫고 reject', async () => {
   const socket = fakeSocket({ qmp_capabilities: () => ({}) });
   const channel = await openQmp(socket);
   assert.equal(socket.sent[0]!.execute, 'qmp_capabilities');
@@ -94,7 +94,7 @@ it('openQmp: qmp_capabilities 를 먼저 보낸다. 답이 없으면 소켓을 �
   assert.equal(silent.destroyed, true);
 });
 
-it('openAgent: 0xFF 로 에이전트의 파서를 되돌리고 무작위 번호로 동기화한다. 답이 없거나 번호가 다르면 소켓을 닫고 reject', async () => {
+it('openAgent: 0xFF로 에이전트의 파서를 되돌리고 무작위 번호로 동기화한다. 답이 없거나 번호가 다르면 소켓을 닫고 reject', async () => {
   const sync = { 'guest-sync-delimited': ({ id }: { id: number }) => id };
   const up = fakeSocket(sync);
   const channel = await openAgent(up);
@@ -122,7 +122,7 @@ it('openAgent: 0xFF 로 에이전트의 파서를 되돌리고 무작위 번호�
   const wrong = fakeSocket({ 'guest-sync-delimited': () => 1 });
   await assert.rejects(
     openAgent(wrong, 5, () => 42),
-    /엉뚱한 동기화 번호로 답했습니다 \(1\)/
+    /잘못된 동기화 번호로 응답했습니다 \(1\)/
   );
   assert.equal(wrong.destroyed, true);
 

@@ -12,7 +12,7 @@ import {
   takeDriverFlag,
 } from '../../src/driver/index.ts';
 
-it('takeDriverFlag: --driver vm / --driver=vm 을 떼어 내고 나머지는 그대로', () => {
+it('takeDriverFlag: --driver vm / --driver=vm을 떼어 내고 나머지는 그대로', () => {
   assert.deepEqual(takeDriverFlag(['up']), { driver: null, rest: ['up'] });
   assert.deepEqual(takeDriverFlag(['up', '--driver', 'vm']), {
     driver: 'vm',
@@ -24,16 +24,16 @@ it('takeDriverFlag: --driver vm / --driver=vm 을 떼어 내고 나머지는 그
   });
 });
 
-it('takeDriverFlag: 모르는 값·빈 값은 IrisBoxError', () => {
+it('takeDriverFlag: 알 수 없는 값·빈 값은 IrisBoxError', () => {
   assert.throws(
     () => takeDriverFlag(['up', '--driver', 'docker']),
     (e) =>
       e instanceof IrisBoxError &&
-      /모르는 드라이버입니다: docker/.test(e.message)
+      /알 수 없는 실행 방식입니다: docker/.test(e.message)
   );
   assert.throws(
     () => takeDriverFlag(['up', '--driver']),
-    /모르는 드라이버입니다: \(빈 값\)/
+    /알 수 없는 실행 방식입니다: \(빈 값\)/
   );
   assert.throws(() => takeDriverFlag(['up', '--driver=']), /빈 값/);
 });
@@ -52,12 +52,12 @@ it('chooseDriver: 명령줄 > 환경변수 > 설정 파일 > direct', () => {
   assert.equal(chooseDriver('vm', { IRIS_BOX_DRIVER: 'direct' }, {}), 'vm');
   assert.throws(
     () => chooseDriver(null, { IRIS_BOX_DRIVER: 'qemu' }, {}),
-    /모르는 드라이버입니다: qemu/
+    /알 수 없는 실행 방식입니다: qemu/
   );
   assert.deepEqual(DRIVER_NAMES, ['direct', 'vm']);
 });
 
-it('recommendDriver: binder 가 있으면 direct, 없고 VM 을 띄울 수 있으면 vm, 둘 다 안 되면 없음', () => {
+it('recommendDriver: binder가 있으면 direct, 없고 VM을 띄울 수 있으면 vm, 둘 다 안 되면 없음', () => {
   const good: HostCheck[] = [
     { level: 'ok', title: 'a', detail: '' },
     { level: 'warn', title: 'b', detail: '' },
@@ -67,5 +67,5 @@ it('recommendDriver: binder 가 있으면 direct, 없고 VM 을 띄울 수 있�
   assert.equal(recommendDriver({ direct: badChecks, vm: good }).driver, 'vm');
   const none = recommendDriver({ direct: badChecks, vm: badChecks });
   assert.equal(none.driver, null);
-  assert.match(none.reason, /불가/);
+  assert.match(none.reason, /실패/);
 });

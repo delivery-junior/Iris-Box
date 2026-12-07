@@ -81,15 +81,15 @@ export const HOSTS: Readonly<Record<string, HostSpec>> = {
     exe: '',
     searchDirs: [],
     install:
-      'QEMU 를 설치하세요. Ubuntu·Debian: `sudo apt install qemu-system-x86 qemu-utils` (ARM64 는 qemu-system-arm)',
+      'QEMU를 설치하세요. Ubuntu·Debian: `sudo apt install qemu-system-x86 qemu-utils` (ARM64는 qemu-system-arm)',
     accelLabel: 'KVM',
     probe: {
       kind: 'device',
       path: '/dev/kvm',
       missing:
-        '/dev/kvm 이 없습니다. BIOS 에서 가상화(VT-x/AMD-V)를 켜야 하고, 클라우드 서버라면 중첩 가상화를 지원하는 종류여야 합니다.',
+        '/dev/kvm이 없습니다. BIOS에서 가상화(VT-x/AMD-V)를 켜야 하고, 클라우드 서버라면 중첩 가상화를 지원하는 종류여야 합니다.',
       denied:
-        '/dev/kvm 을 쓸 권한이 없습니다. 이 사용자를 kvm 그룹에 넣은 뒤 다시 로그인하세요.',
+        '/dev/kvm을 사용할 권한이 없습니다. 이 사용자를 kvm 그룹에 추가한 뒤 다시 로그인하세요.',
     },
   },
   darwin: {
@@ -100,7 +100,7 @@ export const HOSTS: Readonly<Record<string, HostSpec>> = {
     exe: '',
     searchDirs: ['/opt/homebrew/bin', '/usr/local/bin'],
     install:
-      '이 판의 Iris-Box 에는 macOS 용 QEMU 내려받기가 아직 들어 있지 않습니다. QEMU 를 받아 오는 새 판을 기다려 주세요.',
+      '이 버전의 Iris-Box에는 macOS용 QEMU 다운로드가 아직 포함되어 있지 않습니다. QEMU 다운로드를 지원하는 새 버전을 기다려 주세요.',
     accelLabel: 'Hypervisor.framework(HVF)',
     probe: { kind: 'hvf' },
   },
@@ -114,7 +114,7 @@ export const HOSTS: Readonly<Record<string, HostSpec>> = {
     exe: '.exe',
     searchDirs: ['C:\\Program Files\\qemu'],
     install:
-      '이 판의 Iris-Box 에는 Windows 용 QEMU 내려받기가 아직 들어 있지 않습니다. QEMU 를 받아 오는 새 판을 기다려 주세요.',
+      '이 버전의 Iris-Box에는 Windows용 QEMU 다운로드가 아직 포함되어 있지 않습니다. QEMU 다운로드를 지원하는 새 버전을 기다려 주세요.',
     accelLabel: 'Windows 하이퍼바이저 플랫폼(WHPX)',
     probe: { kind: 'whpx' },
     tcpPorts: { qmp: 47610, agent: 47611 },

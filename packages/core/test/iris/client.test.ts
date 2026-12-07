@@ -84,7 +84,7 @@ test('isAllowedRoute: 허용 목록 밖의 경로는 모두 거절', () => {
   }
 });
 
-test('경로 정책: mcp 는 옛 ALLOWED_ROUTES 그대로, studio 는 그 위에 셋만. 금지 경로는 어느 정책에도 없다', () => {
+test('경로 정책: mcp는 옛 ALLOWED_ROUTES 그대로, studio는 그 위에 셋만. 금지 경로는 어느 정책에도 없다', () => {
   assert.equal(ALLOWED_ROUTES, MCP_ROUTES);
   assert.deepEqual(
     MCP_ROUTES.map(([m, re]) => `${m} ${re.source}`),
@@ -172,7 +172,7 @@ test('오류: 허용하지 않은 경로, 연결 실패, 시간 초과, 401, 500
   );
   assert.equal(fake.requests.length, 0, '거절한 경로는 요청을 보내지도 않는다');
   await assert.rejects(iris.get('/rooms'), /HTTP 500/);
-  await assert.rejects(iris.get('/ex/info'), /JSON 이 아닙니다/);
+  await assert.rejects(iris.get('/ex/info'), /JSON이 아닙니다/);
   await assert.rejects(
     iris.get('/process-status'),
     /연결하지 못했습니다 .*시간 초과/
@@ -210,7 +210,7 @@ test('오류: 허용하지 않은 경로, 연결 실패, 시간 초과, 401, 500
   );
 });
 
-test('IrisError 는 IrisBoxError(iris) 다', () => {
+test('IrisError는 IrisBoxError(iris) 다', () => {
   const e = new IrisError('x');
   assert.ok(e instanceof IrisBoxError);
   assert.equal(e.code, 'iris');
@@ -329,7 +329,7 @@ test('정책 studio: 더한 경로를 부르고, mcp 정책은 같은 경로를 
   assert.equal(fake.requests.length, 1);
 });
 
-test('health: 토큰 없이 /healthz, 2xx 만 true. mcp 정책에는 없는 경로', async () => {
+test('health: 토큰 없이 /healthz, 2xx만 true. mcp 정책에는 없는 경로', async () => {
   const fake = await fakeIris();
   assert.equal(await client(fake.url, { policy: 'studio' }).health(), true);
   assert.equal(fake.requests.at(-1)?.path, '/healthz');
@@ -355,7 +355,7 @@ test('health: 토큰 없이 /healthz, 2xx 만 true. mcp 정책에는 없는 경�
   assert.equal(await failing.health(), false);
 });
 
-test('subscribe: 프레임마다 부르고, 바이너리·깨진·객체 아닌 프레임은 건너뛴다. close() 는 resolve', async () => {
+test('subscribe: 프레임마다 부르고, 바이너리·깨진·객체 아닌 프레임은 건너뛴다. close()는 resolve', async () => {
   const fake = await fakeIris();
   const got: unknown[] = [];
   const sub = client(fake.url).subscribe((f) => got.push(f));
@@ -377,7 +377,7 @@ test('subscribe: 프레임마다 부르고, 바이너리·깨진·객체 아닌 
   assert.equal(fake.requests.at(-1)?.auth, `Bearer ${TOKEN}`);
 });
 
-test('subscribe: signal 로 닫기(이미 멈춘 것도), 끊김·거절·onFrame 예외는 reject', async () => {
+test('subscribe: signal로 닫기(이미 멈춘 것도), 끊김·거절·onFrame 예외는 reject', async () => {
   const fake = await fakeIris();
   const ctl = new AbortController();
   const sub = client(fake.url).subscribe(() => {}, ctl.signal);
@@ -409,7 +409,7 @@ test('subscribe: signal 로 닫기(이미 멈춘 것도), 끊김·거절·onFram
   await assert.rejects(boom.closed, /consumer bug/);
 });
 
-test('subscribe: opened 는 연결이 열리면 resolve (그 뒤에 보낸 프레임은 놓치지 않는다), 그 전에 끝나면 reject', async () => {
+test('subscribe: opened는 연결이 열리면 resolve (그 뒤에 보낸 프레임은 놓치지 않는다), 그 전에 끝나면 reject', async () => {
   const fake = await fakeIris();
   const got: unknown[] = [];
   const sub = client(fake.url).subscribe((f) => got.push(f));

@@ -60,7 +60,7 @@ export const GENERATED_ENTRY = 'dist/studio/generated/index.js';
 export const SANDBOX_REFUSED =
   '샌드박스 전용 프로세스는 메시지를 보내지 않습니다';
 export const PREFIX_CHANGED = (from: string, to: string) =>
-  `명령 접두사가 ${from} 에서 ${to} 로 바뀌었습니다. 코드를 다시 만들고 봇을 다시 시작해야 반영됩니다`;
+  `명령 접두사가 ${from}에서 ${to}로 바뀌었습니다. 코드를 다시 만들고 봇을 다시 시작해야 반영됩니다`;
 
 /** 런타임이 쓰는 node-iris 의 공개 API (테스트에서 바꿔 넣을 수 있게) */
 export interface NodeIrisApi {
@@ -199,7 +199,7 @@ export function createStudioRuntime(
       const irisUrl = env.env.IRIS_URL;
       const appKey = secret(link.appKeySecret);
       if (!irisUrl || !appKey) {
-        return 'IRIS_URL 이나 카카오링크 앱 키가 설정되어 있지 않습니다';
+        return 'IRIS_URL이나 카카오링크 앱 키가 설정되어 있지 않습니다';
       }
       const key = JSON.stringify([irisUrl, appKey, link.origin]);
       if (cardCache?.key !== key) {
@@ -229,9 +229,7 @@ export function createStudioRuntime(
       } else if (bot) {
         await bot.api.reply(roomId, text);
       } else {
-        throw new Error(
-          'studio.start({ bot }) 가 불리지 않아 보낼 수 없습니다'
-        );
+        throw new Error('studio.start({ bot })가 불리지 않아 보낼 수 없습니다');
       }
     },
     sendImage: async (context, roomId, url) => {
@@ -324,7 +322,9 @@ export function createStudioRuntime(
       get: (target, name) =>
         target[name as string] ??
         (() => {
-          throw new Error(`샌드박스에서는 ${String(name)} 을 쓸 수 없습니다`);
+          throw new Error(
+            `샌드박스에서는 ${String(name)}을 사용할 수 없습니다`
+          );
         }),
     }) as unknown as IIrisAPI;
   };
@@ -404,7 +404,7 @@ export function createStudioRuntime(
         featureId: '',
         at: 'input',
         outcome: 'error',
-        note: '방 ID 와 보낸 사람 ID 는 숫자여야 합니다',
+        note: '방 ID와 보낸 사람 ID는 숫자여야 합니다',
       });
       return result();
     }
@@ -449,7 +449,7 @@ export function createStudioRuntime(
             featureId: feature.id,
             at: 'trigger',
             outcome: 'error',
-            note: '생성된 코드를 찾지 못했습니다. 코드를 만들고 빌드해 주세요',
+            note: '생성된 코드를 찾지 못했습니다. 코드를 만든 뒤 빌드해 주세요',
           });
           continue;
         }
@@ -589,7 +589,7 @@ export function createStudioRuntime(
     },
     async startSandbox(sandboxOptions) {
       if (!env.ipc) {
-        env.log('error', '샌드박스 전용 프로세스는 Studio 가 띄워야 합니다');
+        env.log('error', '샌드박스 전용 프로세스는 Studio가 실행해야 합니다');
         env.exit(1);
         return;
       }
@@ -602,7 +602,7 @@ export function createStudioRuntime(
       } catch (error) {
         log(
           'error',
-          `생성 코드(${GENERATED_ENTRY})를 불러오지 못했습니다. 코드를 만들고 빌드해 주세요: ${(error as Error).message}`
+          `생성 코드(${GENERATED_ENTRY})를 불러오지 못했습니다. 코드를 만든 뒤 빌드해 주세요: ${(error as Error).message}`
         );
       }
       connectParent(env.ipc);

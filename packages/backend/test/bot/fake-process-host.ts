@@ -117,5 +117,5 @@ export async function until(
     if (ok()) return;
     await new Promise((resolve) => setTimeout(resolve, 1));
   }
-  throw new Error(`기다렸지만 ${what} 이(가) 맞지 않습니다`);
+  throw new Error(`기다렸지만 ${what}이(가) 맞지 않습니다`);
 }

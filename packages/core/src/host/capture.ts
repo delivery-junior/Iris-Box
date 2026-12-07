@@ -47,7 +47,7 @@ export function processCapture(
       return {
         ok: false,
         out,
-        err: `${cmd} 이(가) ${timeoutMs / 1000}초 안에 끝나지 않았습니다.`,
+        err: `${cmd}이(가) ${timeoutMs / 1000}초 안에 끝나지 않았습니다.`,
         missing: false,
       };
     return {

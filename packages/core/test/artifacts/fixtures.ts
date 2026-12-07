@@ -218,7 +218,7 @@ export async function fakeServer(handler: Handler): Promise<FakeServer> {
     fetch: (input, init) => {
       const url = new URL(String(input));
       if (url.protocol !== 'https:')
-        throw new Error(`테스트 fetch 에 https 가 아닌 주소: ${url.href}`);
+        throw new Error(`테스트 fetch에 https가 아닌 주소: ${url.href}`);
       return globalThis.fetch(
         `http://127.0.0.1:${port}${url.pathname}${url.search}`,
         init

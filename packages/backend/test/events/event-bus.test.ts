@@ -9,7 +9,7 @@ const status = (state: BotStatus['state']): BotStatus => ({
 });
 
 describe('EventBus', () => {
-  it('scope 로 나누어 보내고, scope 없이 구독하면 모두 받는다', () => {
+  it('scope로 나누어 보내고, scope 없이 구독하면 모두 받는다', () => {
     const bus = new EventBus();
     const p1: string[] = [];
     const all: string[] = [];
@@ -67,7 +67,7 @@ describe('EventBus', () => {
     expect(got).toEqual(['starting', 'running', 'stopping', 'stopped']);
   });
 
-  it('끝내면 구독이 끝나고, 그 뒤의 publish 는 아무 일도 하지 않는다', () => {
+  it('끝내면 구독이 끝나고, 그 뒤의 publish는 아무 일도 하지 않는다', () => {
     const bus = new EventBus();
     let completed = 0;
     bus.on('app.log').subscribe({ complete: () => (completed += 1) });

@@ -85,7 +85,7 @@ export function isAutoPort(config: Readonly<EnvValues>, key: string): boolean {
 export function portOf(config: Readonly<EnvValues>, spec: HostPort): number {
   const value = Number(config[spec.key] || spec.fallback);
   if (!Number.isInteger(value) || value < 1 || value > 65535)
-    fail(`${spec.key} 은(는) 1~65535 사이의 포트 번호여야 합니다.`, 'config');
+    fail(`${spec.key}은(는) 1~65535 사이의 포트 번호여야 합니다.`, 'config');
   return value;
 }
 
@@ -98,9 +98,9 @@ export function portBusyText(
 ): string {
   const how =
     surface === 'cli' && spec.key === 'IRIS_BOX_PORT'
-      ? '`iris-box init --port auto` 로 빈 포트를 자동으로 고르게 하거나, `iris-box init --port <다른 번호>` 로 바꾸세요.'
-      : `설정 파일 ${envFile} 에서 ${spec.key} 줄을 지우면 빈 포트를 자동으로 고릅니다 (다른 번호를 적어도 됩니다).`;
-  return `포트 ${port}(${spec.label})를 이 컴퓨터의 다른 프로그램이 쓰고 있어 켤 수 없습니다. 직접 정한 번호라 바꾸지 않았습니다. 그 프로그램을 끄거나, ${how}`;
+      ? '`iris-box init --port auto`로 빈 포트를 자동으로 선택하게 하거나, `iris-box init --port <다른 번호>`로 변경하세요.'
+      : `설정 파일 ${envFile}에서 ${spec.key} 줄을 삭제하면 빈 포트를 자동으로 선택합니다 (다른 번호를 입력해도 됩니다).`;
+  return `포트 ${port}(${spec.label})를 이 컴퓨터의 다른 프로그램이 사용 중이어서 시작할 수 없습니다. 직접 지정한 번호라 변경하지 않았습니다. 그 프로그램을 종료하거나, ${how}`;
 }
 
 /** 점검(doctor)에 보일 포트 하나의 상태 */
@@ -142,18 +142,18 @@ export function portDetail(
   if (port === undefined)
     return {
       level: 'ok',
-      detail: `처음 켤 때 ${spec.bind} 의 빈 포트를 골라 설정에 적습니다.`,
+      detail: `처음 시작할 때 ${spec.bind}의 빈 포트를 선택해 설정에 저장합니다.`,
     };
   const at = `${spec.bind}:${port}`;
   if (free || running)
     return {
       level: 'ok',
-      detail: `${at}${auto ? ' (자동으로 고른 포트)' : ''}`,
+      detail: `${at}${auto ? ' (자동 선택된 포트)' : ''}`,
     };
   if (auto)
     return {
       level: 'ok',
-      detail: `${at} 를 지금 다른 프로그램이 쓰고 있어 켤 때 빈 포트로 바꿉니다 (설정에 적고 접속 주소도 함께 바뀝니다).`,
+      detail: `${at}를 현재 다른 프로그램이 사용 중이어서 시작할 때 빈 포트로 변경합니다 (설정에 저장하며 접속 주소도 함께 바뀝니다).`,
     };
   return {
     level: 'warn',
@@ -212,7 +212,7 @@ export async function ensureHostPorts(
     }
     if (picked === undefined)
       fail(
-        `${spec.label} 에 쓸 빈 포트를 찾지 못했습니다. 잠시 뒤 다시 켜 보세요.`
+        `${spec.label}에 사용할 빈 포트를 찾지 못했습니다. 잠시 후 다시 시작해 보세요.`
       );
     taken.add(picked);
     next[spec.key] = String(picked);
@@ -236,8 +236,8 @@ export async function ensureHostPorts(
 /** 바꾼 포트를 사람이 읽을 한 줄로 */
 export function portChangeText(change: PortChange): string {
   return change.from === undefined
-    ? `${change.label} 포트로 ${change.bind}:${change.to} 를 골랐습니다.`
-    : `포트 ${change.from}(${change.label})를 다른 프로그램이 쓰고 있어 ${change.to} 로 바꿨습니다.`;
+    ? `${change.label} 포트로 ${change.bind}:${change.to}를 선택했습니다.`
+    : `포트 ${change.from}(${change.label})를 다른 프로그램이 사용 중이어서 ${change.to}로 변경했습니다.`;
 }
 
 /**

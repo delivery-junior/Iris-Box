@@ -52,7 +52,7 @@ function realOf(path: string): string {
 }
 
 function outside(): never {
-  throw new IrisBoxError('denied', '설정 폴더 밖의 경로는 쓸 수 없습니다.');
+  throw new IrisBoxError('denied', '설정 폴더 밖의 경로는 사용할 수 없습니다.');
 }
 
 /**

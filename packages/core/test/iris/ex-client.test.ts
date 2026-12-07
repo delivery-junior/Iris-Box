@@ -36,7 +36,7 @@ async function fakeIris(options: FakeIrisOptions = {}) {
 
 const BIG = '3712345678901234567';
 
-test('정보·상태·설정: 응답을 형에 맞추고 64비트 ID 는 문자열로', async () => {
+test('정보·상태·설정: 응답을 형에 맞추고 64비트 ID는 문자열로', async () => {
   const fake = await fakeIris({
     routes: defaultRoutes({
       'GET /ex/info': () => ({
@@ -128,7 +128,7 @@ test('정보·상태·설정: 응답을 형에 맞추고 64비트 ID 는 문자�
   }
 });
 
-test('방·멤버·메시지·삭제 원문: ID 를 문자열로, 쿼리 변환', async () => {
+test('방·멤버·메시지·삭제 원문: ID를 문자열로, 쿼리 변환', async () => {
   const fake = await fakeIris({
     routes: defaultRoutes({
       [`GET /room/${ROOM}/members`]: () => ({
@@ -199,7 +199,7 @@ test('방·멤버·메시지·삭제 원문: ID 를 문자열로, 쿼리 변환'
   assert.deepEqual(await c.members(ROOM), []);
 });
 
-test('잘못된 ID 는 요청 전에 input 오류', async () => {
+test('잘못된 ID는 요청 전에 input 오류', async () => {
   const fake = await fakeIris({ routes: defaultRoutes() });
   const c = createIrisExClient({ url: fake.url, token: TOKEN }, 'studio');
   const input = (e: unknown) => e instanceof IrisBoxError && e.code === 'input';
@@ -215,7 +215,7 @@ test('잘못된 ID 는 요청 전에 input 오류', async () => {
   assert.deepEqual(fake.requests, []);
 });
 
-test('replyText: {type:text, room, data} 를 보내고, success:false 면 IrisError', async () => {
+test('replyText: {type:text, room, data}를 보내고, success:false면 IrisError', async () => {
   const fake = await fakeIris({
     routes: {
       'POST /reply': () => ({ json: { success: true, message: 'Enqueued' } }),
@@ -231,7 +231,7 @@ test('replyText: {type:text, room, data} 를 보내고, success:false 면 IrisEr
   fake.state.routes['POST /reply'] = () => ({ json: { success: false } });
   await assert.rejects(
     c.replyText(ROOM, 'x', never()),
-    (e) => e instanceof IrisError && /받지 않았습니다/.test(e.message)
+    (e) => e instanceof IrisError && /거부했습니다/.test(e.message)
   );
 });
 
@@ -276,10 +276,10 @@ test('금지 경로: 형에도 메서드가 없고, 실행 중에도 요청이 0
       await assert.rejects(call, /허용하지 않은 Iris-EX 경로입니다/);
     }
   }
-  assert.equal(fake.requests.length, 0, '가짜 Iris 의 요청 기록이 0건');
+  assert.equal(fake.requests.length, 0, '가짜 Iris의 요청 기록이 0건');
 });
 
-test('subscribe: 프레임을 형으로 넘기고 close 로 끝낸다', async () => {
+test('subscribe: 프레임을 형으로 넘기고 close로 끝낸다', async () => {
   const fake = await fakeIris();
   const c = createIrisExClient({ url: fake.url, token: TOKEN }, 'mcp');
   const got: IrisFrame[] = [];
@@ -292,7 +292,7 @@ test('subscribe: 프레임을 형으로 넘기고 close 로 끝낸다', async ()
   await sub.closed;
 });
 
-test('주소 검사·전송 고르기: 잘못된 주소, 지문은 https 에만, 지문을 주면 고정 전송', async () => {
+test('주소 검사·전송 고르기: 잘못된 주소, 지문은 https에만, 지문을 주면 고정 전송', async () => {
   const input = (e: unknown) => e instanceof IrisBoxError && e.code === 'input';
   const mk = (url: string, tlsFingerprint?: string) =>
     createIrisExClient({ url, token: TOKEN, tlsFingerprint }, 'mcp');

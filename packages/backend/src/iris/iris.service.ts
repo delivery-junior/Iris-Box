@@ -76,18 +76,18 @@ export const MAX_TEST_ROOMS = 5;
 export const MAX_TEST_SEND_CHARS = 2000;
 
 export const IRIS_MESSAGES = {
-  noProfile: '접속 정보를 찾을 수 없습니다.',
-  tooMany: `접속 정보는 ${MAX_PROFILES}개까지 저장할 수 있습니다.`,
-  fingerprintOnHttp: '인증서 지문은 https 주소에만 씁니다.',
+  noProfile: '연결 정보를 찾을 수 없습니다.',
+  tooMany: `연결 정보는 ${MAX_PROFILES}개까지 저장할 수 있습니다.`,
+  fingerprintOnHttp: '인증서 지문은 https 주소에만 사용합니다.',
   wsClosed: 'Iris-EX 실시간 연결이 끊겼습니다.',
   notConfirmed: '확인하지 않은 전송은 보내지 않습니다.',
-  notTestRoom: '시험 방으로 정한 방에만 보낼 수 있습니다.',
-  tooManyTestRooms: `시험 방은 ${MAX_TEST_ROOMS}개까지입니다.`,
+  notTestRoom: '테스트 방으로 정한 방에만 보낼 수 있습니다.',
+  tooManyTestRooms: `테스트 방은 ${MAX_TEST_ROOMS}개까지입니다.`,
   tokenInField:
-    '이름이나 주소에 토큰을 넣지 마세요. 토큰은 토큰 칸에만 넣습니다.',
+    '이름이나 주소에 토큰을 입력하지 마세요. 토큰은 토큰 입력란에만 입력합니다.',
   tokenForNewOrigin:
-    '주소를 다른 곳으로 바꾸면 토큰을 다시 넣어야 합니다 (저장된 토큰을 새 주소로 보내지 않습니다).',
-  badText: `보낼 글은 1자 이상 ${MAX_TEST_SEND_CHARS}자 이하여야 합니다.`,
+    '주소를 다른 곳으로 바꾸면 토큰을 다시 입력해야 합니다 (저장된 토큰을 새 주소로 보내지 않습니다).',
+  badText: `보낼 메시지는 1자 이상 ${MAX_TEST_SEND_CHARS}자 이하여야 합니다.`,
 } as const;
 
 /** Iris-EX 오류를 연결 상태로. core 의 IrisError 는 종류를 따로 담지 않아 문구로 나눈다 */
@@ -188,7 +188,7 @@ export class IrisService {
       }
       return summary;
     } catch (error) {
-      this.log.warn('Iris-EX 에 연결하지 못했습니다', {
+      this.log.warn('Iris-EX에 연결하지 못했습니다', {
         profileId: profile.id,
         error,
       });
@@ -282,7 +282,7 @@ export class IrisService {
       await this.secrets.set(profile.tokenSecret, input.token);
     }
     this.botIds.delete(id);
-    this.log.info('접속 정보를 저장했습니다', {
+    this.log.info('연결 정보를 저장했습니다', {
       profileId: id,
       origin: url.host,
     });
@@ -345,7 +345,7 @@ export class IrisService {
       await this.secrets.set(profile.tokenSecret, token);
       this.botIds.delete(LOCAL_PROFILE_ID);
     }
-    this.log.info('이 컴퓨터의 Iris-EX 를 접속 정보로 두었습니다', {
+    this.log.info('이 컴퓨터의 Iris-EX를 연결 정보로 두었습니다', {
       profileId: LOCAL_PROFILE_ID,
       origin: new URL(href).host,
     });
@@ -559,7 +559,9 @@ export class IrisService {
       );
     } catch (error) {
       // 보낸 결과를 기록하지 못한 것이 보내기 실패로 보이지 않게 — 로그에만 남긴다
-      this.log.warn('시험 전송 기록(sent.log)을 남기지 못했습니다', { error });
+      this.log.warn('테스트 전송 기록(sent.log)을 남기지 못했습니다', {
+        error,
+      });
     }
   }
 }

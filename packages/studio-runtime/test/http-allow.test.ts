@@ -43,7 +43,7 @@ describe('addressCheck — 연결할 주소 하나의 판정', () => {
     );
   });
 
-  it('IP·범위로 적은 줄은 URL 에 IP 를 적었을 때만', () => {
+  it('IP·범위로 적은 줄은 URL에 IP를 적었을 때만', () => {
     expect(check('http://192.168.0.9:8080/', '192.168.0.9')).toBeNull();
     expect(check('http://[fd00::10]/', 'fd00::10')).toBeNull();
     // 공개 이름이 허용한 범위로 풀려도(DNS 바꿔치기) 막는다
@@ -71,7 +71,7 @@ describe('addressCheck — 연결할 주소 하나의 판정', () => {
     );
   });
 
-  it('Iris 는 이름으로도, 풀린 주소로도, 공개 주소여도 막는다', () => {
+  it('Iris는 이름으로도, 풀린 주소로도, 공개 주소여도 막는다', () => {
     const iris = httpTargetPolicy(
       { allowedHosts: [{ host: '192.168.0.5', ports: [3000] }] },
       {
@@ -163,7 +163,7 @@ describe('guardedLookup + addressCheck — 이름을 푼 뒤, 검사한 주소�
   });
 });
 
-describe('sendRequest + addressCheck — 127.0.0.1 의 시험 서버', () => {
+describe('sendRequest + addressCheck — 127.0.0.1의 시험 서버', () => {
   let server: Server | null = null;
   let hits = 0;
   afterEach(() => {
@@ -198,7 +198,7 @@ describe('sendRequest + addressCheck — 127.0.0.1 의 시험 서버', () => {
       checkAddress
     );
 
-  it('127.0.0.1 을 허용 목록에 적고 포트까지 맞춰도 요청은 서버에 닿지 않는다', async () => {
+  it('127.0.0.1을 허용 목록에 적고 포트까지 맞춰도 요청은 서버에 닿지 않는다', async () => {
     const port = await serve((_req, res) => res.end('{}'));
     const url = `http://127.0.0.1:${port}/aot`;
     const listed = httpTargetPolicy(
@@ -211,7 +211,7 @@ describe('sendRequest + addressCheck — 127.0.0.1 의 시험 서버', () => {
     expect(hits).toBe(0);
   });
 
-  it('리디렉션은 따르지 않는다: 3xx 를 그대로 돌려주고 Location 으로 가지 않는다', async () => {
+  it('리디렉션은 따르지 않는다: 3xx를 그대로 돌려주고 Location으로 가지 않는다', async () => {
     const port = await serve((_req, res) =>
       res.writeHead(302, { location: 'http://192.168.0.9:8080/' }).end()
     );
@@ -234,7 +234,7 @@ describe('resolveIrisHosts', () => {
     });
   });
 
-  it('IPv6 의 대괄호를 벗기고, 풀지 못하면 이름만', async () => {
+  it('IPv6의 대괄호를 벗기고, 풀지 못하면 이름만', async () => {
     expect(await resolveIrisHosts('[fd00::5]', async (host) => [host])).toEqual(
       { hosts: ['fd00::5', 'fd00::5'], resolved: true }
     );
@@ -245,7 +245,7 @@ describe('resolveIrisHosts', () => {
     ).toEqual({ hosts: ['phone.home.arpa'], resolved: false });
   });
 
-  it('Iris 를 풀지 못하면 허용 목록은 아무것도 열지 않는다 (공개 주소는 그대로)', () => {
+  it('Iris를 풀지 못하면 허용 목록은 아무것도 열지 않는다 (공개 주소는 그대로)', () => {
     const unknown = httpTargetPolicy(network, {
       hosts: ['phone.home.arpa'],
       resolved: false,
@@ -258,7 +258,7 @@ describe('resolveIrisHosts', () => {
     expect(addressCheck(at, unknown)('8.8.8.8')).toBeNull();
   });
 
-  it('Iris 를 모르면 빈 목록', async () => {
+  it('Iris를 모르면 빈 목록', async () => {
     const none = { hosts: [], resolved: true };
     expect(await resolveIrisHosts(null, nodeResolveAll)).toEqual(none);
     expect(await resolveIrisHosts('', nodeResolveAll)).toEqual(none);

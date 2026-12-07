@@ -45,12 +45,14 @@ async function exists(path: string): Promise<boolean> {
 }
 
 describe('requireHttps', () => {
-  it('https 만 받는다', () => {
+  it('https만 받는다', () => {
     expect(requireHttps('https://example.org/a').host).toBe('example.org');
     expect(() => requireHttps('http://example.org/a')).toThrow(
-      'https 주소만 받습니다: http://example.org'
+      'https 주소에서만 다운로드합니다: http://example.org'
     );
-    expect(() => requireHttps('file:///etc/passwd')).toThrow('https 주소만');
+    expect(() => requireHttps('file:///etc/passwd')).toThrow(
+      'https 주소에서만'
+    );
     expect(() => requireHttps('미정')).toThrow('주소가 올바르지 않습니다');
   });
 });
@@ -74,11 +76,11 @@ describe('download', () => {
     const server = await fakeServer(serveBytes(tampered));
     const req = await request(server.fetch);
     const error = await failure(download(req));
-    expect(error.message).toMatch(/SHA-256 이 목록과 다릅니다/);
+    expect(error.message).toMatch(/SHA-256이 목록과 다릅니다/);
     expect(await exists(req.partPath)).toBe(false);
   });
 
-  it('연결이 끊기면 Range 로 남은 부분만 이어받는다', async () => {
+  it('연결이 끊기면 Range로 남은 부분만 이어받는다', async () => {
     let calls = 0;
     const server = await fakeServer((request, response) => {
       calls += 1;
@@ -96,7 +98,7 @@ describe('download', () => {
     expect(Number(server.requests[1]?.range?.slice(6, -1))).toBeGreaterThan(0);
   });
 
-  it('서버가 Range 를 무시하고 처음부터 주면 처음부터 다시 쓴다', async () => {
+  it('서버가 Range를 무시하고 처음부터 주면 처음부터 다시 쓴다', async () => {
     const req = await request(
       (await fakeServer(serveBytes(BODY, { ignoreRange: true }))).fetch
     );
@@ -139,10 +141,12 @@ describe('download', () => {
     const error = await failure(
       download(await request(server.fetch, { maxAttempts: 1 }))
     );
-    expect(error.message).toMatch(/끝까지 받지 못했습니다 \(1번 시도\)/);
+    expect(error.message).toMatch(
+      /끝까지 다운로드하지 못했습니다 \(1번 시도\)/
+    );
   });
 
-  it('서버 오류(5xx, 429)는 다시 시도하고, 4xx 는 바로 실패한다', async () => {
+  it('서버 오류(5xx, 429)는 다시 시도하고, 4xx는 바로 실패한다', async () => {
     let calls = 0;
     const flaky = await fakeServer((request, response) => {
       calls += 1;
@@ -164,7 +168,7 @@ describe('download', () => {
     });
     const error = await failure(download(await request(missing.fetch)));
     expect(error.message).toBe(
-      '내려받지 못했습니다 (artifacts.test, HTTP 404)'
+      '다운로드하지 못했습니다 (artifacts.test, HTTP 404)'
     );
     expect(missing.requests).toHaveLength(1);
   });
@@ -180,7 +184,7 @@ describe('download', () => {
     expect(fetch).toHaveBeenCalledTimes(3);
   });
 
-  it('https 로 넘겨주는 것은 따라가고, https 가 아닌 곳으로 넘기면 거절한다', async () => {
+  it('https로 넘겨주는 것은 따라가고, https가 아닌 곳으로 넘기면 거절한다', async () => {
     const server = await fakeServer((request, response) => {
       if (request.url === '/release/file.tar.gz') {
         response.writeHead(302, { location: '/storage/real' }).end();
@@ -207,7 +211,9 @@ describe('download', () => {
         await request(server.fetch, { url: 'https://artifacts.test/other' })
       )
     );
-    expect(bad.message).toBe('https 주소만 받습니다: http://insecure.test');
+    expect(bad.message).toBe(
+      'https 주소에서만 다운로드합니다: http://insecure.test'
+    );
   });
 
   it('넘겨주기가 너무 많거나 주소가 없으면 거절한다', async () => {
@@ -225,7 +231,7 @@ describe('download', () => {
     });
     expect(
       (await failure(download(await request(nowhere.fetch)))).message
-    ).toBe('넘겨줄 주소가 없습니다');
+    ).toBe('리디렉션할 주소가 없습니다');
   });
 
   it('크기가 목록과 다르면(내용 길이) 받기 전에 거절한다', async () => {
@@ -241,7 +247,7 @@ describe('download', () => {
     });
     const req = await request(server.fetch);
     const error = await failure(download(req));
-    expect(error.message).toMatch(/보다 많이 옵니다/);
+    expect(error.message).toMatch(/보다 많은 데이터를 받았습니다/);
     expect(await exists(req.partPath)).toBe(false);
   });
 
@@ -258,7 +264,7 @@ describe('download', () => {
     expect(await exists(req.partPath)).toBe(false);
   });
 
-  it('Range 를 보내지 않았는데 206 이 오면 거절한다', async () => {
+  it('Range를 보내지 않았는데 206이 오면 거절한다', async () => {
     const server = await fakeServer((_request, response) => {
       response.writeHead(206).end();
     });
@@ -292,19 +298,19 @@ describe('download', () => {
     });
     const req = await request(server.fetch, { signal: controller.signal });
     const error = await failure(download(req));
-    expect(error.message).toBe('내려받기를 멈췄습니다');
+    expect(error.message).toBe('다운로드를 취소했습니다');
     expect((error.cause as Error).message).toBe('사용자가 멈춤');
     expect(server.requests).toHaveLength(1);
     expect(await exists(req.partPath)).toBe(false);
   });
 
   it.each([
-    ['정해지지 않은 해시', { sha256: '미정' }, /SHA-256 이 정해지지 않았거나/],
+    ['정해지지 않은 해시', { sha256: '미정' }, /SHA-256이 정해지지 않았거나/],
     ['대문자 해시', { sha256: SHA.toUpperCase() }, /SHA-256/],
     ['크기 0', { bytes: 0 }, /크기가 올바르지/],
     ['정수가 아닌 크기', { bytes: 1.5 }, /크기가 올바르지/],
-    ['http 주소', { url: 'http://artifacts.test/a' }, /https 주소만/],
-  ])('%s 는 아무것도 보내지 않고 거절한다', async (_t, extra, pattern) => {
+    ['http 주소', { url: 'http://artifacts.test/a' }, /https 주소에서만/],
+  ])('%s는 아무것도 보내지 않고 거절한다', async (_t, extra, pattern) => {
     const fetch = vi.fn<typeof globalThis.fetch>();
     const error = await failure(download(await request(fetch, extra)));
     expect(error.message).toMatch(pattern);

@@ -32,7 +32,7 @@ const idle = (h: ReturnType<typeof harness>, state: string) =>
   until(() => h.statuses.at(-1) === state, state);
 
 describe('시작', () => {
-  it('설치된 프로젝트: 빌드 → 실행 → ready 를 받으면 running', async () => {
+  it('설치된 프로젝트: 빌드 → 실행 → ready를 받으면 running', async () => {
     const h = setup();
     const first = await h.manager.start(PROJECT_ID);
     expect(first.state).toBe('starting');
@@ -66,7 +66,7 @@ describe('시작', () => {
     expect(h.manager.isActive(PROJECT_ID)).toBe(true);
   });
 
-  it('비밀값은 실행 단계의 환경 변수로만 간다. 부모의 IRIS_* 는 물려주지 않는다', async () => {
+  it('비밀값은 실행 단계의 환경 변수로만 간다. 부모의 IRIS_*는 물려주지 않는다', async () => {
     const h = setup();
     await h.manager.start(PROJECT_ID);
     await idle(h, 'running');
@@ -85,7 +85,7 @@ describe('시작', () => {
     expect(run?.spec.env).not.toHaveProperty('KAKAOLINK_APP_KEY');
   });
 
-  it('토큰·지문이 없는 접속 정보면 그 변수를 넣지 않는다', async () => {
+  it('토큰·지문이 없는 연결 정보면 그 변수를 넣지 않는다', async () => {
     const h = setup({
       connections: { connection: async () => ({ url: 'http://127.0.0.1:9' }) },
       secrets: {},
@@ -100,7 +100,7 @@ describe('시작', () => {
     });
   });
 
-  it('process.env 를 기본으로 물려준다', async () => {
+  it('process.env를 기본으로 물려준다', async () => {
     const h = setup({ deps: { baseEnv: undefined } });
     await h.manager.start(PROJECT_ID);
     await idle(h, 'running');
@@ -110,7 +110,7 @@ describe('시작', () => {
     );
   });
 
-  it('node_modules 가 없으면 먼저 설치한다 (잠금 파일이 있으면 npm ci, 없으면 npm install)', async () => {
+  it('node_modules가 없으면 먼저 설치한다 (잠금 파일이 있으면 npm ci, 없으면 npm install)', async () => {
     const h = setup({ dir: tempProject({ installed: false }) });
     expect((await h.manager.start(PROJECT_ID)).state).toBe('installing');
     await idle(h, 'running');
@@ -158,7 +158,7 @@ describe('시작', () => {
     expect(h.host.children).toHaveLength(1);
   });
 
-  it('빌드에 실패하면 crashed 이고 오류 줄은 로그에 그대로 간다', async () => {
+  it('빌드에 실패하면 crashed이고 오류 줄은 로그에 그대로 간다', async () => {
     const h = setup({ pilot: { buildExit: null } });
     await h.manager.start(PROJECT_ID);
     await until(() => h.host.children.length === 1);
@@ -223,7 +223,7 @@ describe('시작', () => {
     expect(h.host.children.map(h.kindOf)).toEqual(['build', 'run']);
   });
 
-  it('접속 정보를 기다리는 사이에 먼저 시작된 것이 있으면 그 상태를 돌려준다', async () => {
+  it('연결 정보를 기다리는 사이에 먼저 시작된 것이 있으면 그 상태를 돌려준다', async () => {
     let release: () => void = () => undefined;
     const gate = new Promise<void>((resolve) => (release = resolve));
     let first = true;
@@ -252,7 +252,7 @@ describe('시작', () => {
     expect(h.host.children.map(h.kindOf)).toEqual(['build', 'run']);
   });
 
-  it('모르는 프로젝트·틀린 설정·없는 접속 정보는 띄우기 전에 거절한다', async () => {
+  it('알 수 없는 프로젝트·틀린 설정·없는 연결 정보는 띄우기 전에 거절한다', async () => {
     const h = setup();
     await expect(h.manager.start('nope')).rejects.toMatchObject({
       code: 'input',
@@ -298,18 +298,18 @@ describe('시작', () => {
     });
   });
 
-  it('띄우는 것 자체가 실패하면 crashed (IrisBoxError 는 그 문구, 그 밖은 정해진 문구)', async () => {
+  it('띄우는 것 자체가 실패하면 crashed (IrisBoxError는 그 문구, 그 밖은 정해진 문구)', async () => {
     const h = setup();
     h.host.onSpawn = () => {
       throw new IrisBoxError(
         'host',
-        '이 실행 환경에서는 프로그램을 띄울 수 없습니다.'
+        '이 실행 환경에서는 프로그램을 실행할 수 없습니다.'
       );
     };
     await h.manager.start(PROJECT_ID);
     await idle(h, 'crashed');
     expect((await h.manager.status(PROJECT_ID)).lastError).toBe(
-      '이 실행 환경에서는 프로그램을 띄울 수 없습니다.'
+      '이 실행 환경에서는 프로그램을 실행할 수 없습니다.'
     );
 
     const other = setup();
@@ -322,13 +322,13 @@ describe('시작', () => {
       BOT_MESSAGES.startFailed
     );
     expect(
-      other.records.some((r) => r.message === '봇을 띄우지 못했습니다')
+      other.records.some((r) => r.message === '봇을 시작하지 못했습니다')
     ).toBe(true);
   });
 });
 
 describe('실행 중', () => {
-  it('스스로 죽으면 crashed 로 두고 다시 띄우지 않는다 (마지막 오류 줄과 종료 코드)', async () => {
+  it('스스로 죽으면 crashed로 두고 다시 띄우지 않는다 (마지막 오류 줄과 종료 코드)', async () => {
     const h = setup();
     await h.manager.start(PROJECT_ID);
     await idle(h, 'running');
@@ -358,7 +358,7 @@ describe('실행 중', () => {
     expect(BOT_MESSAGES.exited(4)).toContain('4');
   });
 
-  it('15초(시험에서는 짧게) 안에 ready 가 없으면 running 으로 두되 안내를 띄운다', async () => {
+  it('15초(시험에서는 짧게) 안에 ready가 없으면 running으로 두되 안내를 띄운다', async () => {
     const h = setup({ pilot: { ready: false } });
     await h.manager.start(PROJECT_ID);
     await idle(h, 'running');
@@ -387,7 +387,7 @@ describe('실행 중', () => {
     expect(h.statuses.at(-1)).toBe('crashed');
   });
 
-  it('봇이 IPC 로 보낸 값은 모양을 확인하고, 옛 프로세스의 것은 버린다', async () => {
+  it('봇이 IPC로 보낸 값은 모양을 확인하고, 옛 프로세스의 것은 버린다', async () => {
     const h = setup();
     await h.manager.start(PROJECT_ID);
     await idle(h, 'running');
@@ -438,7 +438,7 @@ describe('실행 중', () => {
     expect(h.lines).toHaveLength(before);
   });
 
-  it('봇의 출력에 든 토큰은 로그에 *** 로 나간다', async () => {
+  it('봇의 출력에 든 토큰은 로그에 ***로 나간다', async () => {
     const h = setup();
     await h.manager.start(PROJECT_ID);
     await idle(h, 'running');
@@ -537,7 +537,7 @@ describe('정지', () => {
     expect(h.host.last.stops).toEqual([10]);
   });
 
-  it('IPC 가 닫혀 있으면 기다리지 않고 신호로', async () => {
+  it('IPC가 닫혀 있으면 기다리지 않고 신호로', async () => {
     const h = setup();
     await h.manager.start(PROJECT_ID);
     await idle(h, 'running');
@@ -546,7 +546,7 @@ describe('정지', () => {
     expect(h.host.last.stops).toEqual([10]);
   });
 
-  it('crashed 에서 멈추면 stopped 로 지운다', async () => {
+  it('crashed에서 멈추면 stopped로 지운다', async () => {
     const h = setup({ pilot: { buildExit: 1 } });
     await h.manager.start(PROJECT_ID);
     await idle(h, 'crashed');
@@ -627,7 +627,7 @@ describe('다시 읽기 (reload)', () => {
     expect(await h.manager.reload(PROJECT_ID, 'features')).toBe(false);
   });
 
-  it('봇이 받아들이면 true, 거절하면 false 와 로그 한 줄', async () => {
+  it('봇이 받아들이면 true, 거절하면 false와 로그 한 줄', async () => {
     const h = setup();
     await h.manager.start(PROJECT_ID);
     await idle(h, 'running');
@@ -642,7 +642,7 @@ describe('다시 읽기 (reload)', () => {
     expect(h.lines.at(-1)?.line).toBe(BOT_MESSAGES.reloadFailed(''));
   });
 
-  it('답이 없으면 false (시간 제한), IPC 가 닫혔으면 바로 false', async () => {
+  it('답이 없으면 false (시간 제한), IPC가 닫혔으면 바로 false', async () => {
     const h = setup({ pilot: { reloadAnswer: null } });
     await h.manager.start(PROJECT_ID);
     await idle(h, 'running');
@@ -706,7 +706,7 @@ describe('다시 읽기 (reload)', () => {
 });
 
 describe('비밀값 이름', () => {
-  it('프로젝트의 비밀값은 studio.<id>.<이름> 으로 저장소에 있다', () => {
+  it('프로젝트의 비밀값은 studio.<id>.<이름>으로 저장소에 있다', () => {
     expect(projectSecretName('my-bot', 'SCORE_API_KEY')).toBe(
       'studio.my-bot.SCORE_API_KEY'
     );
@@ -777,7 +777,7 @@ describe('틈새', () => {
     });
   });
 
-  it('정지하는 중에 ready 가 오거나 ready 타이머가 끝나도 running 으로 돌아가지 않는다', async () => {
+  it('정지하는 중에 ready가 오거나 ready 타이머가 끝나도 running으로 돌아가지 않는다', async () => {
     const h = setup({
       pilot: { ready: false },
       deps: { timing: { readyMs: 5, stopGraceMs: 60 } },
@@ -795,8 +795,8 @@ describe('틈새', () => {
   });
 });
 
-describe('pid 를 모를 때', () => {
-  it('상태에 pid 를 적지 않는다', async () => {
+describe('pid를 모를 때', () => {
+  it('상태에 pid를 적지 않는다', async () => {
     const h = setup();
     const pilot = h.host.onSpawn;
     h.host.onSpawn = (child) => {
@@ -810,7 +810,7 @@ describe('pid 를 모를 때', () => {
 });
 
 describe('검토 반영 (#55)', () => {
-  it('접속 정보를 읽는 사이에 정지가 들어오면 그 시작은 띄우지 않는다', async () => {
+  it('연결 정보를 읽는 사이에 정지가 들어오면 그 시작은 띄우지 않는다', async () => {
     let release: () => void = () => undefined;
     const gate = new Promise<void>((resolve) => (release = resolve));
     const h = setup({
@@ -830,7 +830,7 @@ describe('검토 반영 (#55)', () => {
     expect(h.host.children).toHaveLength(0);
   });
 
-  it('시간을 넘긴 reload 의 늦은 답이 다음 reload 의 답이 되지 않는다', async () => {
+  it('시간을 넘긴 reload의 늦은 답이 다음 reload의 답이 되지 않는다', async () => {
     const h = setup({ pilot: { reloadAnswer: null } });
     await h.manager.start(PROJECT_ID);
     await idle(h, 'running');

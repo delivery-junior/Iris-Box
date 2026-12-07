@@ -14,7 +14,7 @@ export const FINGERPRINT_TIMEOUT_MS = 10_000;
 const failed = (host: string) =>
   new IrisBoxError(
     'iris',
-    `Iris-EX 의 인증서를 읽지 못했습니다 (${host}). 주소와 포트를 확인해 주세요.`
+    `Iris-EX의 인증서를 읽지 못했습니다 (${host}). 주소와 포트를 확인해 주세요.`
   );
 
 export function tlsFingerprintProbe(

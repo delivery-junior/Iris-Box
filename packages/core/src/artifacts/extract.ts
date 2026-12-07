@@ -93,7 +93,7 @@ class Sink {
 
   finish(): void {
     for (const exe of this.#executables) {
-      if (!this.#written.has(exe)) bad(`실행 파일 ${exe} 이(가) 없습니다`);
+      if (!this.#written.has(exe)) bad(`실행 파일 ${exe}이(가) 없습니다`);
     }
   }
 }
@@ -179,7 +179,7 @@ function paxPath(data: Buffer): string | undefined {
     const space = rest.indexOf(' ');
     const length = Number(rest.slice(0, space));
     if (space <= 0 || !Number.isInteger(length) || length <= space)
-      bad('pax 머리가 올바르지 않습니다');
+      bad('pax 헤더가 올바르지 않습니다');
     const record = rest.slice(space + 1, length - 1);
     rest = rest.slice(length);
     const eq = record.indexOf('=');
@@ -194,7 +194,7 @@ function paxPath(data: Buffer): string | undefined {
 const padding = (size: number): number => (BLOCK - (size % BLOCK)) % BLOCK;
 
 async function readMeta(reader: ChunkReader, size: number): Promise<Buffer> {
-  if (size > MAX_META_BYTES) bad('이름·속성 머리가 너무 깁니다');
+  if (size > MAX_META_BYTES) bad('이름·속성 헤더가 너무 깁니다');
   const data = await reader.exact(size);
   await reader.skip(padding(size));
   return Buffer.from(data);
@@ -293,11 +293,11 @@ const utf8 = new TextDecoder('utf-8', { fatal: true });
 function zipName(raw: Buffer, flags: number): string {
   // 11번 비트(UTF-8)가 없으면 CP437 이다. 그 경우 ASCII 만 받는다
   if ((flags & 0x800) === 0 && raw.some((byte) => byte > 0x7f))
-    bad('UTF-8 이 아닌 이름');
+    bad('UTF-8이 아닌 이름');
   try {
     return utf8.decode(raw);
   } catch {
-    return bad('UTF-8 이 아닌 이름');
+    return bad('UTF-8이 아닌 이름');
   }
 }
 
@@ -336,7 +336,7 @@ export async function extractZip(
     const cdOffset = tail.readUInt32LE(at + 16);
     if (disk !== 0 || cdDisk !== 0) bad('여러 조각으로 나뉜 zip');
     if (count === 0xffff || cdSize === 0xffffffff || cdOffset === 0xffffffff)
-      bad('zip64 는 지원하지 않습니다');
+      bad('zip64는 지원하지 않습니다');
     if (count > options.maxEntries)
       bad(`항목이 너무 많습니다 (한도 ${options.maxEntries}개)`);
     const eocdAt = size - tailLength + at;
@@ -378,13 +378,13 @@ export async function extractZip(
         continue;
       }
       if (method !== 0 && method !== 8)
-        bad(`모르는 압축 방식(${method}): ${JSON.stringify(name)}`);
+        bad(`알 수 없는 압축 방식(${method}): ${JSON.stringify(name)}`);
       if (uncompressed > sink.remaining)
         bad(`풀린 크기가 한도를 넘습니다: ${JSON.stringify(name)}`);
 
       const local = await read(localOffset, 30);
       if (local.readUInt32LE(0) !== LOCAL_SIGNATURE)
-        bad('항목 머리가 올바르지 않습니다');
+        bad('항목 헤더가 올바르지 않습니다');
       const dataAt =
         localOffset + 30 + local.readUInt16LE(26) + local.readUInt16LE(28);
       if (dataAt + compressed > cdOffset) bad('항목이 중앙 목록과 겹칩니다');
@@ -407,7 +407,7 @@ export async function extractZip(
         }
       }
       if (data.length !== uncompressed || crc32(data) !== crc)
-        bad(`크기 또는 CRC 가 맞지 않습니다: ${JSON.stringify(name)}`);
+        bad(`크기 또는 CRC가 맞지 않습니다: ${JSON.stringify(name)}`);
       await sink.file(
         segments,
         (async function* () {

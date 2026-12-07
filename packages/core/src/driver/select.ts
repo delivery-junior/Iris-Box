@@ -12,7 +12,7 @@ import { fail } from './config.ts';
 function assertDriverName(name: string): asserts name is DriverId {
   if (!(DRIVER_IDS as readonly string[]).includes(name))
     fail(
-      `모르는 드라이버입니다: ${name || '(빈 값)'}. 쓸 수 있는 값: ${DRIVER_IDS.join(', ')}`,
+      `알 수 없는 실행 방식입니다: ${name || '(빈 값)'}. 사용할 수 있는 값: ${DRIVER_IDS.join(', ')}`,
       'input'
     );
 }
@@ -65,18 +65,18 @@ export function recommendDriver({
     return {
       driver: 'direct',
       reason:
-        '호스트 커널에 binder 가 있어 안드로이드 컨테이너를 바로 띄울 수 있습니다 (가장 가볍습니다).',
+        '호스트 커널에 binder가 있어 안드로이드 컨테이너를 바로 실행할 수 있습니다 (가장 가볍습니다).',
     };
   if (usable(vm))
     return {
       driver: 'vm',
       reason:
-        '호스트에서 바로 띄울 수는 없지만, 작은 Linux VM 을 띄워 그 안에서 실행할 수 있습니다.',
+        '호스트에서 바로 실행할 수는 없지만, 작은 Linux VM을 시작해 그 안에서 실행할 수 있습니다.',
     };
   return {
     driver: null,
     reason:
-      '호스트에서 바로 띄울 수도, VM 을 띄울 수도 없습니다. 위의 [불가] 항목 중 한쪽을 해결하세요.',
+      '호스트에서 바로 실행할 수도, VM을 시작할 수도 없습니다. 위의 [실패] 항목 중 한쪽을 해결하세요.',
   };
 }
 
