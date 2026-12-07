@@ -115,7 +115,11 @@ PLAYWRIGHT_CORE=<playwright-core 의 index.js 경로> node render.mjs   # → ..
 ```
 
 글꼴(Pretendard, JetBrains Mono)은 `src/fonts/` 에 두면 그것을 쓰고, 없으면 CDN 에서 받습니다.
+오른쪽의 앱 화면은 화면 비교 기준 그림(`apps/desktop/e2e/visual/home-light.png`)을 잘라 넣은 것이라, 기준 그림이 바뀌면 다시 만듭니다.
 저장소 Settings 의 Social preview 는 자동으로 바뀌지 않으므로 메인테이너가 같은 파일을 올립니다.
+
+README 의 [화면](./README.md#화면) 그림(`docs/images/*.png`)도 같은 기준 그림을 잘라 줄인 것입니다. 화면이 바뀌어 기준 그림이
+새로 들어오면 함께 바꿔 주세요. 홈·설정 그림은 머리 카드를 빼고 본문만 잘랐습니다.
 
 ## 행동 강령
 

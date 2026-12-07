@@ -2,36 +2,58 @@
 <html lang="ko"><head><meta charset="utf-8"><title>Iris-Box banner</title>
 <link rel="stylesheet" href="brand.css">
 <style>html,body{width:1280px;height:640px}.card{width:1280px;height:640px}
-.term{background:var(--ink);color:#e9e4dc;font-family:"JetBrains Mono","Pretendard",monospace;font-size:24px;line-height:1.7;padding:0 0 26px}
-.term-top{display:flex;gap:10px;padding:16px 22px;border-bottom:1px solid #2e2b27;margin-bottom:22px}
-.term-top i{width:12px;height:12px;background:#3a3631;display:block}
+.body{padding:48px 80px 40px}
+.mid{display:flex;justify-content:space-between;align-items:flex-end;gap:44px}
+.left{width:486px;display:flex;flex-direction:column}
+.lead-row{display:flex;align-items:center;gap:18px;margin-top:18px}
+.lead-row .accent-line{width:48px;height:5px}
+.term{background:var(--ink);color:#e9e4dc;font-family:"JetBrains Mono","Pretendard",monospace;font-size:19px;line-height:1.62;margin-top:30px;padding:0 0 16px}
+.term-top{display:flex;gap:8px;padding:12px 18px;border-bottom:1px solid #2e2b27;margin-bottom:12px}
+.term-top i{width:10px;height:10px;background:#3a3631;display:block}
 .term-top i:first-child{background:var(--accent)}
-.term .ln{padding:0 30px;white-space:pre}
-.term .p{color:var(--accent)}.term .m{color:#8a837a;font-family:"Pretendard";font-size:22px}.term .ok{font-family:"Pretendard";font-size:22px}.term .ok{color:#d9c7a3}
+.term .ln{padding:0 22px;white-space:pre}
+.term .p{color:var(--accent)}.term .o{color:#b9b1a5}.term .v{color:#e9e4dc}
+.shot{width:590px;border:1px solid var(--ink);background:#fff;flex-shrink:0}
+.shot-top{display:flex;align-items:center;justify-content:space-between;height:30px;padding:0 12px;background:var(--ink);color:#b9b1a5;font-family:"JetBrains Mono","Pretendard",monospace;font-size:13px;letter-spacing:2px}
+.shot-top span:first-child{display:flex;gap:7px}
+.shot-top i{width:9px;height:9px;background:#3a3631;display:block}
+.shot-top i:first-child{background:var(--accent)}
+/* 실제 앱 화면(CI 화면 비교 기준 그림, 1280×900)에서 홈의 상태 카드·연결·점검 결과 부분을 잘라 줄여 넣는다 */
+.crop{width:588px;height:272px;overflow:hidden;position:relative}
+.crop img{position:absolute;left:0;top:0;width:1280px;height:900px;transform-origin:0 0;transform:translate(-174.8px,-152px) scale(0.76)}
 </style>
 </head><body>
-<!-- 1280×640 · README 배너 겸 GitHub Social preview -->
+<!-- 1280×640 · README 배너 겸 GitHub Social preview. 오른쪽 화면은 apps/desktop/e2e/visual 의 기준 그림 -->
 <div class="card">
   <div class="bar"></div>
   <div class="body">
     <div class="row">
       <div class="kicker">DELIVERY JUNIOR · OPEN SOURCE</div>
-      <div class="tag"><span class="dot"></span><span>안드로이드 + Iris-EX 실행 환경 · 설계 단계</span></div>
+      <div class="tag"><span class="dot"></span><span>Windows · macOS · Linux</span></div>
     </div>
-    <div style="display:flex;flex-direction:column">
-      <div class="title" style="font-size:92px">Iris-Box</div>
-      <div style="display:flex;align-items:center;gap:22px;margin-top:22px">
-        <div class="accent-line"></div>
-        <div class="lead" style="font-size:36px">카카오톡 봇 환경을 명령 하나로</div>
+    <div class="mid">
+      <div class="left">
+        <div class="title" style="font-size:88px">Iris-Box</div>
+        <div class="lead-row">
+          <div class="accent-line"></div>
+          <div class="lead" style="font-size:30px">카카오톡 봇 환경을 명령 하나로</div>
+        </div>
+        <div class="term">
+          <div class="term-top"><i></i><i></i><i></i></div>
+          <div class="ln"><span class="p">$</span> iris-box up</div>
+          <div class="ln o">시작했습니다.</div>
+          <div class="ln"><span class="p">$</span> iris-box status</div>
+          <div class="ln"><span class="o">안드로이드 부팅:</span> 완료</div>
+          <div class="ln"><span class="o">카카오톡:</span> 설치됨 (26.10.0)</div>
+        </div>
       </div>
-      <div class="term" style="margin-top:34px">
-        <div class="term-top"><i></i><i></i><i></i></div>
-        <div class="ln"><span class="p">$</span> iris-box up</div>
-        <div class="ln"><span class="m">   Windows · macOS · Linux 어디서나</span> <span class="ok">→ 안드로이드 태블릿 + Iris-EX + 봇 (목표)</span></div>
+      <div class="shot">
+        <div class="shot-top"><span><i></i><i></i><i></i></span><span>IRIS-BOX · 홈</span></div>
+        <div class="crop"><img src="../../../apps/desktop/e2e/visual/home-light.png" alt=""></div>
       </div>
     </div>
     <div class="foot">
-      <div class="foot-left"><svg class="mark" width="40" height="40" viewBox="0 0 28 28" fill="none"><rect width="28" height="28" fill="#1a1815"/><path d="M7 20V8h6.5a6 6 0 0 1 0 12H7Z" stroke="#f6f3ee" stroke-width="2.2"/><circle cx="21" cy="20" r="2.4" fill="#e8500f"/></svg><span>딜리버리 막내 오픈소스</span></div>
+      <div class="foot-left"><svg class="mark" width="40" height="40" viewBox="0 0 28 28" fill="none"><rect width="28" height="28" fill="#1a1815"/><path d="M7 20V8h6.5a6 6 0 0 1 0 12H7Z" stroke="#f6f3ee" stroke-width="2.2"/><circle cx="21" cy="20" r="2.4" fill="#d63f0a"/></svg><span>딜리버리 막내 오픈소스</span></div>
       <div class="foot-right">github.com/delivery-junior/Iris-Box</div>
     </div>
   </div>
