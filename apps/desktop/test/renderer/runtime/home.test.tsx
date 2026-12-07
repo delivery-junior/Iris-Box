@@ -157,6 +157,8 @@ describe('홈 — 정상', () => {
     });
     render(<HomeScreen client={fakeClient(happyHandlers())} />);
     await waitFor(() => expect(tag('updated').textContent).toBe('0초 전 갱신'));
+    // 글이 보여도 1초 타이머를 거는 effect 는 아직일 수 있다(느린 CI) — 남은 effect 를 먼저 끝낸 뒤 시간을 보낸다
+    await act(async () => {});
     await act(async () => {
       vi.advanceTimersByTime(3000);
     });
