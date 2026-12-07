@@ -14,7 +14,7 @@ import type { FakeSystem, FakeSystemOptions } from '@iris-box/testkit';
 import { bad, dockerArgs, fakeSys, ok, writeConfig } from './helpers.ts';
 
 const IRIS_EX_RELEASE = 'https://example.invalid/Iris-EX.apk';
-/** 고정 값이 정해진 Iris-EX APK 항목 (테스트용. 실제 목록은 아직 "미정") */
+/** 고정 값이 정해진 Iris-EX APK 항목 (테스트용 — 가짜 주소·해시) */
 const SPEC: ArtifactSpec = {
   id: 'iris-ex-apk',
   version: 'v0.36',
@@ -251,10 +251,11 @@ it('build: APK 를 주지 않으면 고정한 판을 받아 SHA-256 을 확인�
   assert.deepEqual(dockerArgs(tampered), []);
 });
 
-it('build: 고정 값이 아직 "미정"이면(지금 목록) 내려받지 않고 APK 를 직접 지정하라고 한다', async () => {
+it('build: 고정 값이 "미정"인 목록이면 내려받지 않고 APK 를 직접 지정하라고 한다', async () => {
   const sys = fakeSys({ fetch: async () => assert.fail('받으면 안 됨') });
   writeConfig(sys);
-  assert.equal(await main(['build'], sys), 1);
+  const pending = { ...SPEC, version: '미정', url: '미정', sha256: '미정' };
+  assert.equal(await main(['build'], sys, { irisApk: pending }), 1);
   assert.match(
     lastErr(sys),
     /^오류: Iris-EX APK 를 받을 고정 판과 SHA-256 이 아직 정해지지 않아 내려받지 않습니다\. APK 파일을 직접 지정하세요: iris-box build <Iris-EX\.apk>$/
