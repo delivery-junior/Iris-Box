@@ -119,8 +119,13 @@ BIN_IN=$(dirname "$(find "$WORK/destdir" -name "qemu-img$EXE" -type f | head -n1
 DATA_IN=$(dirname "$(find "$WORK/destdir" -name efi-virtio.rom -type f | head -n1)")
 DATA_REL=$(python3 -I -c 'import os, sys; print(os.path.relpath(sys.argv[2], sys.argv[1]).replace(os.sep, "/"))' "$BIN_IN" "$DATA_IN")
 PKG_BIN="$WORK/pkg/$NAME/bin"
-PKG_DATA=$(python3 -I -c 'import os, sys; print(os.path.normpath(os.path.join(sys.argv[1], sys.argv[2])).replace(os.sep, "/"))' "$PKG_BIN" "$DATA_REL")
-case "$PKG_DATA" in "$WORK/pkg/$NAME/"*) ;; *) echo "펌웨어 폴더가 묶음 밖을 가리킨다: $DATA_REL" >&2; exit 1 ;; esac
+# 경로 이어 붙이기는 bash 로만 한다 (MSYS2 의 파이썬은 경로를 Windows 모양으로 바꿀 수 있다)
+case "$DATA_REL" in
+  .) PKG_DATA="$PKG_BIN" ;;
+  ../*) PKG_DATA="$WORK/pkg/$NAME/${DATA_REL#../}" ;;
+  *) PKG_DATA="$PKG_BIN/$DATA_REL" ;;
+esac
+case "/${PKG_DATA#"$WORK/pkg/$NAME/"}/" in */../* | */./*) echo "펌웨어 폴더가 묶음 밖을 가리킨다: $DATA_REL" >&2; exit 1 ;; esac
 echo "펌웨어 폴더: bin/$DATA_REL"
 mkdir -p "$PKG_BIN" "$PKG_DATA" "$WORK/pkg/$NAME/lib"
 cp "$BIN_IN/qemu-system-$TARGET$EXE" "$BIN_IN/qemu-img$EXE" "$PKG_BIN/"
