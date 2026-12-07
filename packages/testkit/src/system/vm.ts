@@ -17,6 +17,8 @@ export type Handlers = Record<string, (args: never) => unknown>;
 export interface FakeSocket extends ControlSocket {
   emit(event: string, ...args: unknown[]): boolean;
   sent: { execute: string; arguments?: unknown; id: number }[];
+  /** 글이 아닌 바이트로 쓴 것 (게스트 에이전트를 되돌리는 0xFF) */
+  bytes: number[][];
   destroyed: boolean;
   push(text: string): void;
 }
@@ -28,14 +30,19 @@ export interface FakeSocket extends ControlSocket {
 export function fakeSocket(handlers: Handlers = {}): FakeSocket {
   const socket = new EventEmitter() as unknown as FakeSocket;
   socket.sent = [];
+  socket.bytes = [];
   socket.destroyed = false;
   socket.setEncoding = () => socket;
   socket.push = (text) => void socket.emit('data', text);
   socket.destroy = () => {
     socket.destroyed = true;
   };
-  socket.write = (text: string) => {
-    const message = JSON.parse(text) as FakeSocket['sent'][number];
+  socket.write = (data: string | Uint8Array) => {
+    if (typeof data !== 'string') {
+      socket.bytes.push([...data]);
+      return true;
+    }
+    const message = JSON.parse(data) as FakeSocket['sent'][number];
     socket.sent.push(message);
     const handler = Object.hasOwn(handlers, message.execute)
       ? handlers[message.execute]
@@ -43,8 +50,10 @@ export function fakeSocket(handlers: Handlers = {}): FakeSocket {
     if (!handler) return true;
     queueMicrotask(() => {
       try {
+        // 진짜 에이전트처럼 guest-sync-delimited 의 답 앞에는 0xFF 를 붙인다 (UTF-8 로 읽으면 U+FFFD).
+        const mark = message.execute === 'guest-sync-delimited' ? '\uFFFD' : '';
         socket.push(
-          `${JSON.stringify({ return: handler(message.arguments as never), id: message.id })}\n`
+          `${mark}${JSON.stringify({ return: handler(message.arguments as never), id: message.id })}\n`
         );
       } catch (e) {
         socket.push(
@@ -192,6 +201,11 @@ export function createVmSystem({
   return sys;
 }
 
+/** 채널을 열 때의 동기화(guest-sync-delimited)에 답하는 게스트 에이전트 — 켜져 있는 게스트 */
+export const agentUp: Handlers = {
+  'guest-sync-delimited': ({ id }: { id: number }) => id,
+};
+
 export interface ExecRun {
   code?: number;
   out?: string;
@@ -210,8 +224,8 @@ export function execAgent(
   const results = new Map<number, ExecRun>();
   let next = 100;
   return {
+    ...agentUp,
     'guest-ping': () => ({}),
-    'guest-set-time': () => ({}),
     'guest-exec': (a: {
       path: string;
       arg: string[];

@@ -25,7 +25,15 @@ import { createVmDriver, createVmRuntime } from '../../src/driver/index.ts';
 import { HVF_ENTITLEMENT, qemuVersion } from '../../src/driver/vm/tools.ts';
 import type { VmSysOptions } from '@iris-box/testkit';
 import { fakeServer, serveBytes, tar } from '../artifacts/fixtures.ts';
-import { bad, isCli, missing, ok, vmSys, writeConfig } from './helpers.ts';
+import {
+  bad,
+  execAgent,
+  isCli,
+  missing,
+  ok,
+  vmSys,
+  writeConfig,
+} from './helpers.ts';
 
 const CONFIG = { IRIS_TOKEN: 'secret-token' };
 const SHA = 'a'.repeat(64);
@@ -256,9 +264,8 @@ it('목록에 이 컴퓨터용 QEMU 가 있으면: 점검은 "처음 켤 때 받
   await driver.prepare(CONFIG);
   assert.deepEqual(store.installs, ['qemu']);
 
-  const started = make(
-    { agent: { 'guest-ping': () => ({}), 'guest-set-time': () => ({}) } },
-    (base) => fakeStore(base, [qemu], { installed: ['qemu'] })
+  const started = make({ agent: execAgent(() => ({})) }, (base) =>
+    fakeStore(base, [qemu], { installed: ['qemu'] })
   );
   await started.driver.prepare(CONFIG);
   assert.equal(await started.driver.start(CONFIG), true);

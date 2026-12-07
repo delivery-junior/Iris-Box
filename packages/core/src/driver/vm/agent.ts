@@ -4,6 +4,7 @@
 // SSH 를 쓰지 않으므로 호스트에 ssh 클라이언트나 키가 필요 없고, 게스트에 열린 로그인 경로도 없다.
 //
 // 소켓은 주입받는다 (HostSystem.connect). 여기에는 프로토콜만 있다.
+import { randomInt } from 'node:crypto';
 import type { ControlSocket } from '../../api/system.ts';
 
 export interface Channel {
@@ -52,7 +53,8 @@ export function createChannel(socket: ControlSocket): Channel {
     buffer += chunk;
     let end;
     while ((end = buffer.indexOf('\n')) >= 0) {
-      const line = buffer.slice(0, end);
+      // guest-sync-delimited 의 답 앞에는 0xFF 가 붙는다 (UTF-8 로 읽으면 U+FFFD). 떼고 읽는다.
+      const line = buffer.slice(0, end).replace(/^[\uFFFD\xFF]+/, '');
       buffer = buffer.slice(end + 1);
       let message: Reply | null;
       try {
@@ -120,14 +122,34 @@ export async function openQmp(
   return channel;
 }
 
-/** 게스트 에이전트 채널. 게스트가 아직 부팅 중이면 ping 에 답이 없어 reject 된다. */
+/** qemu-guest-agent 의 JSON 파서를 처음 상태로 되돌리는 바이트. JSON 에 나올 수 없어서 쓰다 만 요청을 버리게 한다 */
+const AGENT_RESET = Uint8Array.of(0xff);
+
+/**
+ * 게스트 에이전트 채널. 게스트가 아직 부팅 중이면 답이 없어 reject 된다.
+ *
+ * 열 때 0xFF 로 에이전트의 파서를 되돌리고 guest-sync-delimited 로 무작위 번호를 주고받는다. 앞선 연결이 쓰다 만
+ * 요청이나 시간이 지나 늦게 온 답이 이번 연결의 답과 섞이지 않는다 (답은 요청의 id 로 고르고, 동기화 번호도 맞춰 본다).
+ * 이 왕복에 답이 오면 에이전트가 명령을 받는다는 뜻이므로 따로 ping 하지 않는다.
+ */
 export async function openAgent(
   socket: ControlSocket,
-  timeoutMs = 2000
+  timeoutMs = 2000,
+  nonce: () => number = () => randomInt(1, 2 ** 31)
 ): Promise<Channel> {
   const channel = createChannel(socket);
   try {
-    await channel.call('guest-ping', undefined, timeoutMs);
+    socket.write(AGENT_RESET);
+    const id = nonce();
+    const answer = await channel.call(
+      'guest-sync-delimited',
+      { id },
+      timeoutMs
+    );
+    if (answer !== id)
+      throw new Error(
+        `게스트 에이전트가 엉뚱한 동기화 번호로 답했습니다 (${String(answer)})`
+      );
   } catch (e) {
     channel.close();
     throw e;

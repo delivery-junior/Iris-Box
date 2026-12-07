@@ -12,6 +12,7 @@ import {
 } from '@iris-box/testkit';
 
 export {
+  agentUp,
   bad,
   dockerArgs,
   execAgent,

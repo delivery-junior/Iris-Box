@@ -94,12 +94,37 @@ it('openQmp: qmp_capabilities 를 먼저 보낸다. 답이 없으면 소켓을 �
   assert.equal(silent.destroyed, true);
 });
 
-it('openAgent: ping 에 답하면 채널, 답이 없으면 소켓을 닫고 reject', async () => {
-  const up = fakeSocket({ 'guest-ping': () => ({}) });
-  await openAgent(up);
+it('openAgent: 0xFF 로 에이전트의 파서를 되돌리고 무작위 번호로 동기화한다. 답이 없거나 번호가 다르면 소켓을 닫고 reject', async () => {
+  const sync = { 'guest-sync-delimited': ({ id }: { id: number }) => id };
+  const up = fakeSocket(sync);
+  const channel = await openAgent(up);
+  assert.deepEqual(up.bytes, [[0xff]]);
+  assert.equal(up.sent[0]!.execute, 'guest-sync-delimited');
+  const { id } = up.sent[0]!.arguments as { id: number };
+  assert.ok(Number.isInteger(id) && id >= 1 && id < 2 ** 31);
   assert.equal(up.destroyed, false);
+  // 앞선 연결에 늦게 온 답(0xFF 가 붙은 동기화 답 포함)은 id 가 달라 섞이지 않는다
+  const next = channel.call('guest-info');
+  up.push('\uFFFD{"return": 7, "id": 99}\n');
+  up.push('{"return": {"version": "x"}, "id": 2}\n');
+  assert.deepEqual(await next, { version: 'x' });
+
+  const fixed = fakeSocket(sync);
+  await openAgent(fixed, 5, () => 42);
+  assert.deepEqual(fixed.sent[0]!.arguments, { id: 42 });
+
+  const wrong = fakeSocket({ 'guest-sync-delimited': () => 1 });
+  await assert.rejects(
+    openAgent(wrong, 5, () => 42),
+    /엉뚱한 동기화 번호로 답했습니다 \(1\)/
+  );
+  assert.equal(wrong.destroyed, true);
+
   const down = fakeSocket();
-  await assert.rejects(openAgent(down, 5), /응답하지 않습니다/);
+  await assert.rejects(
+    openAgent(down, 5),
+    /응답하지 않습니다 \(guest-sync-delimited\)/
+  );
   assert.equal(down.destroyed, true);
 });
 

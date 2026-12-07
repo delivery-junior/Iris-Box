@@ -103,6 +103,8 @@ const STALE_ADB_FORWARD =
 // 한 번 물을 때 최대 (ping 1초 + 쉬기 0.5초)이므로 넉넉히 3분까지 기다린다.
 const BOOT_WAIT = { tries: 120, intervalMs: 500 };
 const PING_TIMEOUT_MS = 1000;
+/** 게스트 시계 맞추기(guest-exec date)를 기다리는 시간 */
+const CLOCK_TIMEOUT_MS = 5000;
 const STOP_WAIT = { tries: 120, intervalMs: 500 };
 const UPLOAD_CHUNK = 256 * 1024;
 /** 컨테이너 이미지 참조 ([레지스트리[:포트]/]이름[:태그][@sha256:…]). 영문·숫자와 . _ - / : @ 만 */
@@ -338,6 +340,25 @@ export function createVmDriver(
       .then(fn)
       .catch(broken)
       .finally(() => agent.close());
+  }
+
+  /**
+   * 게스트 시계를 호스트에 맞춘다 (초 단위 — 그 아래는 게스트의 chronyd 가 맞춘다). 시계가 맞아야 게스트가
+   * 이미지를 받을 때 TLS 인증서 검사를 통과한다.
+   *
+   * guest-set-time 을 쓰지 않는다: qemu-ga 는 시계를 바꾼 뒤 `hwclock -w` 를 끝날 때까지 기다리는데, aarch64 게스트
+   * (iris-box-guest-1)에는 RTC 장치가 없어 늘 오류를 돌려주고, hwclock 이 멈추면 에이전트 전체가 멈춘다. guest-exec 는
+   * 에이전트가 기다리지 않고 따로 실행하므로 무엇이 잘못돼도 에이전트를 막지 않는다.
+   *
+   * 실패해도 부팅은 성공으로 본다 (최선 노력). 게스트가 인터넷에 닿으면 chronyd 가 어차피 맞춘다.
+   */
+  async function setGuestClock(agent: Channel): Promise<void> {
+    await guestExec(
+      agent,
+      '/bin/date',
+      ['-u', '-s', `@${Math.floor(Date.now() / 1000)}`],
+      { timeoutMs: CLOCK_TIMEOUT_MS, sleep: sys.sleep }
+    ).catch(() => undefined);
   }
 
   async function irisApkBytes(config: Readonly<EnvValues>): Promise<Buffer> {
@@ -675,23 +696,26 @@ export function createVmDriver(
       });
       const pid = await sys.spawnDetached(qemu.path, args, paths.log);
 
+      // 마지막으로 본 오류. 끝내 답이 없을 때 "왜"를 함께 보여 준다 (소켓에 못 붙음 / 에이전트가 답하지 않음 등).
+      let last = '';
       for (let i = 0; i < BOOT_WAIT.tries; i++) {
         if (!sys.isAlive(pid))
           fail(`QEMU 가 바로 끝났습니다. 로그를 확인하세요: ${paths.log}`);
+        let agent: Channel;
         try {
           const socket = await sys.connect(target(config, 'agent'));
-          const agent = await openAgent(socket, pingTimeoutMs);
-          // 게스트 시계를 호스트에 맞춘다 (나노초). 호스트가 잠들었다 깬 뒤에도 `up` 을 다시 부르면 맞춰진다.
-          await agent
-            .call('guest-set-time', { time: Date.now() * 1_000_000 })
-            .finally(() => agent.close());
-          return true;
-        } catch {
+          agent = await openAgent(socket, pingTimeoutMs);
+        } catch (e) {
+          last = (e as Error).message;
           await sys.sleep(BOOT_WAIT.intervalMs);
+          continue;
         }
+        // 에이전트가 답했으면 게스트는 켜진 것이다. 시계 맞추기는 그 판정에 끼지 않는다.
+        await setGuestClock(agent).finally(() => agent.close());
+        return true;
       }
       return fail(
-        `3분 가까이 기다렸지만 게스트가 응답하지 않았습니다. 콘솔 로그: ${paths.console}`
+        `3분 가까이 기다렸지만 게스트가 응답하지 않았습니다 (마지막 오류: ${last}). 콘솔 로그: ${paths.console}`
       );
     },
 
