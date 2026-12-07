@@ -6,6 +6,7 @@
 // 묻기는 관리자 권한 없이 한다 (CIM 의 Win32_OptionalFeature · Win32_ComputerSystem · Win32_Processor 는 일반 사용자도 읽는다).
 // **미검증**: 2026-12-07 기준으로 Windows 에서 이 두 명령을 아무도 실행해 보지 않았다 (docs/WINDOWS-TEST.md).
 import type { HostSystem } from '../../api/system.ts';
+import type { AsyncCapture } from '../../host/capture.ts';
 import { fail } from '../config.ts';
 
 const POWERSHELL = 'powershell.exe';
@@ -53,8 +54,12 @@ export function parseWhpxProbe(out: string): WhpxState {
   return firmware === 'False' ? 'firmware' : 'reboot';
 }
 
-export function probeWhpx(sys: Pick<HostSystem, 'capture'>): WhpxState {
-  const r = sys.capture(POWERSHELL, [...PS_ARGS, WHPX_PROBE_SCRIPT]);
+/**
+ * PowerShell 을 띄우고 CIM 을 세 번 묻는다 — 실행기·느린 PC 에서는 몇 초가 걸린다. 그래서 데스크톱 백엔드는
+ * 이벤트 루프를 막지 않고 시간 제한이 있는 capture 를 넘긴다 (시간이 지나면 unknown — 막지 않고 주의만).
+ */
+export async function probeWhpx(capture: AsyncCapture): Promise<WhpxState> {
+  const r = await capture(POWERSHELL, [...PS_ARGS, WHPX_PROBE_SCRIPT]);
   return r.ok ? parseWhpxProbe(r.out) : 'unknown';
 }
 

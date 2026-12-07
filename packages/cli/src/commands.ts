@@ -74,8 +74,8 @@ export function createCommands(deps: CommandDeps = {}): CliCommands {
     /** 두 드라이버를 모두 점검하고 어느 쪽을 쓸 수 있는지 알려 준다. 둘 다 안 되면 1. */
     async doctor({ sys, home }) {
       const config = peekConfig(home);
-      const host = createDirectDriver(sys, home).detect(config);
-      const viaVm = createVmDriver(sys, home).detect(config);
+      const host = await createDirectDriver(sys, home).detect(config);
+      const viaVm = await createVmDriver(sys, home).detect(config);
       const pick = recommendDriver({ direct: host, vm: viaVm });
       sys.out(
         '■ direct 드라이버 — 이 컴퓨터의 Docker 로 안드로이드 컨테이너를 바로 실행'
@@ -131,7 +131,7 @@ export function createCommands(deps: CommandDeps = {}): CliCommands {
     async status(ctx) {
       const { sys } = ctx;
       const config = load(ctx);
-      const s = direct(ctx).status(config);
+      const s = await direct(ctx).status(config);
       if (!s.running) {
         sys.out('컨테이너: 꺼짐');
         return 0;
