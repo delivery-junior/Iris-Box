@@ -5,7 +5,7 @@ import { it, vi } from 'vitest';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { main } from '../src/main.ts';
+import { main } from './helpers.ts';
 import type { ExecResult, EnvValues, VmStatus } from '@iris-box/core/driver';
 import type { Check } from '@iris-box/core/host';
 import type { FakeSystemOptions } from '@iris-box/testkit';
@@ -213,7 +213,10 @@ it('status: 꺼져 있을 때, 아직 안드로이드가 뜨기 전', async () =
     },
   });
   assert.equal(await vmCommands.status(off), 0);
-  assert.deepEqual(off.sys.lines.out, ['VM: 꺼짐']);
+  assert.deepEqual(off.sys.lines.out, [
+    'VM: 꺼짐',
+    'Iris-EX 주소: http://127.0.0.1:3100',
+  ]);
 
   const pulling = ctx({
     async status() {
@@ -222,8 +225,8 @@ it('status: 꺼져 있을 때, 아직 안드로이드가 뜨기 전', async () =
   });
   assert.equal(await vmCommands.status(pulling), 0);
   assert.equal(pulling.sys.lines.out[0], 'VM: 켜짐');
-  assert.match(pulling.sys.lines.out[1]!, /상태: 안드로이드 이미지를 받는 중/);
-  assert.equal(pulling.sys.lines.out.length, 2);
+  assert.match(pulling.sys.lines.out[2]!, /상태: 안드로이드 이미지를 받는 중/);
+  assert.equal(pulling.sys.lines.out.length, 3);
   assert.deepEqual(pulling.driver.log, []);
 });
 
@@ -253,6 +256,7 @@ it('status: 안드로이드가 떠 있으면 부팅·카카오톡·Iris-EX 를 �
   assert.equal(await vmCommands.status(c), 0);
   assert.deepEqual(c.sys.lines.out, [
     'VM: 켜짐',
+    'Iris-EX 주소: http://127.0.0.1:3100',
     '상태: 안드로이드 실행 중',
     '안드로이드 부팅: 완료',
     '카카오톡: 설치됨 (26.10.0)',
@@ -271,7 +275,7 @@ it('status: 부팅 중 · 카카오톡 없음 · Iris-EX 응답 없음 / HTTP �
   const exec = async () => ({ ok: true, code: 0, out: '', err: '' });
   const quiet = ctx({ exec });
   await vmCommands.status(quiet);
-  assert.deepEqual(quiet.sys.lines.out.slice(2), [
+  assert.deepEqual(quiet.sys.lines.out.slice(3), [
     '안드로이드 부팅: 진행 중',
     '카카오톡: 설치 안 됨 — iris-box install-kakao <apk>',
     '카카오톡 DB: 없음 (로그인 전)',
@@ -656,8 +660,10 @@ it('main: init --driver vm 은 설정에 남기고, 그 뒤로는 옵션 없이�
   );
 
   assert.equal(await main(['status'], sys), 0);
-  assert.deepEqual(sys.lines.out.slice(-2), [
+  // 처음 켤 때 고른 빈 포트가 설정에 남고, 상태가 그 주소를 보여 준다
+  assert.deepEqual(sys.lines.out.slice(-3), [
     'VM: 켜짐',
+    'Iris-EX 주소: http://127.0.0.1:41000 (자동으로 고른 포트)',
     '상태: 안드로이드 부팅 중',
   ]);
 
@@ -671,7 +677,7 @@ it('main: --driver vm 과 환경변수로도 고를 수 있다', async () => {
   const sys = vmSys();
   writeConfig(sys);
   assert.equal(await main(['status', '--driver', 'vm'], sys), 0);
-  assert.equal(sys.lines.out.at(-1), 'VM: 꺼짐');
+  assert.equal(sys.lines.out.at(-2), 'VM: 꺼짐');
   set(sys.env, { IRIS_BOX_DRIVER: 'vm' });
   assert.equal(await main(['down'], sys), 0);
   assert.equal(sys.lines.out.at(-1), '이미 꺼져 있습니다.');
@@ -691,8 +697,8 @@ it('doctor: binder 가 없고 VM 을 띄울 수 있으면 vm 을 권하고 고�
   assert.equal(await main(['doctor'], sys), 0);
   assert.match(sys.lines.out[1]!, /\[불가\] binder/);
   assert.match(sys.lines.out[3]!, /\[확인\] 가상화 가속: KVM/);
-  assert.match(sys.lines.out[4]!, /권장: vm —/);
-  assert.match(sys.lines.out[5]!, /iris-box init --driver vm/);
+  assert.match(sys.lines.out[5]!, /권장: vm —/);
+  assert.match(sys.lines.out[6]!, /iris-box init --driver vm/);
 });
 
 it('doctor: 설정에 적어 둔 게스트 이미지 위치를 따른다', async () => {
@@ -709,5 +715,5 @@ it('doctor: 설정에 적어 둔 게스트 이미지 위치를 따른다', async
     sys.lines.out[3]!,
     /elsewhere 에 vmlinuz, initramfs, rootfs\.qcow2 이\(가\) 없습니다/
   );
-  assert.match(sys.lines.out[4]!, /권장: direct/);
+  assert.match(sys.lines.out[5]!, /권장: direct/);
 });
