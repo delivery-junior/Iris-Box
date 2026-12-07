@@ -9,7 +9,6 @@ export {
   IRIS_EX_ARTIFACT,
   IRIS_EX_VERSION,
   PENDING,
-  PENDING_ARTIFACTS,
   SCRCPY_ARTIFACTS,
   SCRCPY_VERSION,
   isPending,
@@ -30,3 +29,15 @@ export {
   type ExtractOptions,
 } from './extract.ts';
 export { entrySegments } from './paths.ts';
+export {
+  GUEST_ARTIFACTS,
+  GUEST_TAG,
+  GUEST_VERSION,
+  QEMU_ARTIFACTS,
+  QEMU_BUILD,
+  QEMU_REVISION,
+  QEMU_TAG,
+  QEMU_VERSION,
+  guestBundleName,
+  qemuBundleName,
+} from './vm.ts';

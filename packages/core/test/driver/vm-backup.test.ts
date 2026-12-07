@@ -717,3 +717,20 @@ it('RuntimeDriver(vm): backup · restore 는 진행을 알리고 같은 일을 �
     'DATA-DISK'
   );
 });
+
+it('backup · restore: QEMU 가 아직 없으면 받지 않고 멈춘다', async () => {
+  const sys = vmSys({
+    agent: execAgent(() => ({ out: 'running' })),
+    // qemu-img 도 qemu-system 도 없는 컴퓨터 (묶음은 아직 받지 않았다)
+    capture: (_cmd, args) => (args[0] === '--version' ? bad('없음') : null),
+  });
+  writeConfig(sys, 'IRIS_TOKEN=t\n');
+  mkdirSync(sys.vmDir, { recursive: true });
+  writeFileSync(join(sys.vmDir, 'data.qcow2'), 'DATA-DISK');
+  const v = createVmDriver(sys, sys.home, { pingTimeoutMs: 5 });
+  await assert.rejects(
+    v.backup({}, join(sys.base, 'b.tar')),
+    (e: unknown) => e instanceof IrisBoxError && e.code === 'host'
+  );
+  assert.equal(existsSync(join(sys.base, 'b.tar')), false);
+});

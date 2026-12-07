@@ -5,7 +5,6 @@ import {
   IRIS_EX_ARTIFACT,
   IRIS_EX_VERSION,
   PENDING,
-  PENDING_ARTIFACTS,
   SCRCPY_ARTIFACTS,
   SCRCPY_VERSION,
   createArtifactStore,
@@ -91,12 +90,10 @@ describe('앱에 든 목록', () => {
 
   it('정하지 않은 것은 "미정" 으로 두고, 카카오톡 APK 는 없다', () => {
     expect(PENDING).toBe('미정');
-    expect(PENDING_ARTIFACTS.map((e) => e.id)).toEqual(['qemu', 'guest-image']);
-    for (const e of PENDING_ARTIFACTS) {
-      expect(e.url).toBe(PENDING);
-      expect(e.sha256).toBe(PENDING);
-      expect(isPending(e)).toBe(true);
-    }
+    // 아직 "미정"인 것: 공개 전 릴리스의 QEMU·게스트 이미지 (artifacts/vm.ts, test/artifacts/vm.test.ts)
+    expect([
+      ...new Set(DEFAULT_MANIFEST.filter(isPending).map((e) => e.id)),
+    ]).toEqual(['qemu', 'guest-image']);
     expect(new Set(DEFAULT_MANIFEST.map((e) => e.id))).toEqual(
       new Set(ARTIFACT_IDS)
     );
@@ -110,9 +107,6 @@ describe('앱에 든 목록', () => {
     ['win32', 'x64', 'scrcpy-win64-v5.0.1'],
     // 공식 미리 빌드가 없다 → PATH 의 scrcpy 를 쓴다
     ['linux', 'arm64', undefined],
-    // 앱의 대상이 아니다
-    ['win32', 'arm64', undefined],
-    ['win32', 'ia32', undefined],
   ] as const)('%s %s 의 scrcpy 는 %s', (platform, arch, prefix) => {
     const store = createArtifactStore({
       dir: '/nonexistent',
@@ -126,6 +120,22 @@ describe('앱에 든 목록', () => {
         ? ['scrcpy', 'qemu', 'guest-image', 'iris-ex-apk']
         : ['qemu', 'guest-image', 'iris-ex-apk']
     );
+  });
+
+  it.each([
+    // 앱의 대상이 아니다. QEMU 도 없고, Windows ARM64 는 vm 드라이버가 받지 않지만 게스트 이미지 항목은 CPU 구조로만 고른다
+    ['win32', 'arm64', ['guest-image', 'iris-ex-apk']],
+    ['win32', 'ia32', ['iris-ex-apk']],
+  ] as const)('%s %s 에는 scrcpy·QEMU 가 없다', (platform, arch, ids) => {
+    const store = createArtifactStore({
+      dir: '/nonexistent',
+      platform,
+      arch,
+      fetch: vi.fn(),
+    });
+    expect(store.entry('scrcpy')).toBeUndefined();
+    expect(store.entry('qemu')).toBeUndefined();
+    expect(store.required().map((e) => e.id)).toEqual(ids);
   });
 
   it('기본 목록의 "미정" 항목은 내려받기를 시작하지 않는다', async () => {
