@@ -136,7 +136,8 @@ describe('방', () => {
     expect(
       within(main.closest('tr') as HTMLElement).getByText('바뀜')
     ).toBeTruthy();
-    const admin = p.getByRole('switch', { name: '운영진 에서 켜기' });
+    // 운영진은 Iris 방 목록에서만 온다 (늦게 도착)
+    const admin = await p.findByRole('switch', { name: '운영진 에서 켜기' });
     expect(
       within(admin.closest('tr') as HTMLElement).getByText('기본값을 따름')
     ).toBeTruthy();
@@ -174,6 +175,8 @@ describe('방', () => {
     const p = tab('방');
     segment(p, '어느 방에서', '고른 방만');
     expect(p.getByText('방을 하나 이상 골라 주세요.')).toBeTruthy();
+    // 운영진은 Iris 방 목록에서만 온다 (늦게 도착)
+    await p.findByRole('checkbox', { name: /운영진/ });
     fireEvent.change(p.getByRole('searchbox', { name: '방 찾기' }), {
       target: { value: '운영' },
     });
@@ -239,8 +242,9 @@ describe('방', () => {
       },
     });
     await openEditor('인사', rpc);
+    // 운영진은 Iris 방 목록에서만 온다 (늦게 도착)
     fireEvent.click(
-      tab('방').getByRole('switch', { name: '운영진 에서 켜기' })
+      await tab('방').findByRole('switch', { name: '운영진 에서 켜기' })
     );
     fireEvent.click(screen.getByRole('button', { name: '저장' }));
     expect(
