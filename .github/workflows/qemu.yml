@@ -1,0 +1,286 @@
+name: QEMU
+
+# vm 드라이버가 내려받는 QEMU 와 게스트 이미지를 만든다 (사용자는 QEMU 를 직접 설치하지 않는다 — docs/DESIGN.md).
+#   - PR·main: vm/qemu, vm/guest, 이 파일이 바뀌면 모두 빌드하고, 사용자의 컴퓨터처럼 새 폴더에 풀어 게스트를 부팅해 본다.
+#   - 태그 qemu-v<판>-irisbox.<개정>: 위에 더해 GPL 소스(QEMU 원본 묶음 + 빌드 스크립트 + 함께 넣은 라이브러리 소스)를 모으고,
+#     SHA256SUMS 와 빌드 출처 증명(artifact attestation)을 붙여 **초안** 릴리스를 만든다. 공개는 소유자가 직접 누른다.
+# 게스트 이미지는 빌드·부팅 확인과 작업 산출물까지만 한다. 릴리스에 올리기 전에 GPL 소스를 어떻게 함께 둘지 소유자가 정한다.
+# 자세한 것은 vm/qemu/README.md.
+
+on:
+  pull_request:
+    paths:
+      - 'vm/qemu/**'
+      - 'vm/guest/**'
+      - '.github/workflows/qemu.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'vm/qemu/**'
+      - 'vm/guest/**'
+      - '.github/workflows/qemu.yml'
+    tags: ['qemu-v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: qemu-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  # 빌드에 쓰는 Ubuntu 컨테이너 (Linux 묶음을 glibc 2.35 에 맞춘다). 태그가 아니라 digest 로 고정한다
+  UBUNTU_IMAGE: ubuntu:22.04@sha256:b000e69a50ff940390233025e7a337fb8469b509e2334fa4d018ac30f3e18cdb
+
+jobs:
+  guest:
+    name: guest (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: x86_64, runner: ubuntu-24.04 }
+          - { arch: aarch64, runner: ubuntu-24.04-arm }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Tools
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends qemu-utils
+      - name: Build guest image
+        run: ARCH=${{ matrix.arch }} vm/guest/build.sh "$RUNNER_TEMP/guest"
+      - name: Pack
+        run: bash vm/qemu/guest-pack.sh "$RUNNER_TEMP/guest" ${{ matrix.arch }} "$RUNNER_TEMP/out"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: guest-${{ matrix.arch }}
+          path: ${{ runner.temp }}/out/*
+          if-no-files-found: error
+          retention-days: 14
+
+  linux:
+    name: qemu (linux ${{ matrix.arch }})
+    needs: guest
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: x64, guest: x86_64, runner: ubuntu-24.04 }
+          - { arch: arm64, guest: aarch64, runner: ubuntu-24.04-arm }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Source tarball cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/work/qemu-*.tar.xz
+          key: qemu-src-${{ hashFiles('vm/qemu/qemu.env') }}
+      - name: Build (Ubuntu 22.04 container)
+        run: |
+          mkdir -p "$RUNNER_TEMP/out" "$RUNNER_TEMP/work"
+          docker run --rm -v "$PWD:/src:ro" -v "$RUNNER_TEMP/out:/out" -v "$RUNNER_TEMP/work:/work" -e WORK=/work \
+            "$UBUNTU_IMAGE" sh /src/vm/qemu/linux-container.sh
+          sudo chown -R "$(id -u):$(id -g)" "$RUNNER_TEMP/out" "$RUNNER_TEMP/work"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: guest-${{ matrix.guest }}
+          path: ${{ runner.temp }}/guest-bundle
+      - name: Smoke test (unpack elsewhere, boot the guest)
+        run: |
+          python3 -I -c 'import sys, tarfile; tarfile.open(sys.argv[1]).extractall(sys.argv[2], filter="data")' \
+            "$RUNNER_TEMP"/guest-bundle/*.tar.gz "$RUNNER_TEMP/guest"
+          # GitHub 의 Linux 러너는 /dev/kvm 이 있지만 기본 권한으로는 열 수 없다 — 이 작업에서만 연다
+          if [ -e /dev/kvm ]; then sudo chmod 666 /dev/kvm; fi
+          bash vm/qemu/smoke.sh "$RUNNER_TEMP"/out/qemu-*.tar.gz "$RUNNER_TEMP"/guest/iris-box-guest-* kvm tcg
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: qemu-linux-${{ matrix.arch }}
+          path: ${{ runner.temp }}/out/*
+          if-no-files-found: error
+          retention-days: 14
+
+  macos:
+    name: qemu (darwin ${{ matrix.arch }})
+    needs: guest
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # 소유자의 Mac 이 Apple Silicon 이라 arm64 가 먼저다
+          - { arch: arm64, guest: aarch64, runner: macos-15 }
+          - { arch: x64, guest: x86_64, runner: macos-15-intel }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Source tarball cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/work/qemu-*.tar.xz
+          key: qemu-src-${{ hashFiles('vm/qemu/qemu.env') }}
+      - name: Tools (Homebrew)
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: '1'
+          HOMEBREW_NO_INSTALL_CLEANUP: '1'
+        run: brew install glib libslirp dtc ninja pkgconf
+      - name: Build
+        run: WORK="$RUNNER_TEMP/work" bash vm/qemu/build.sh "$RUNNER_TEMP/out"
+      - name: Third-party sources
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: '1'
+        run: bash vm/qemu/third-party-sources.sh "$RUNNER_TEMP/out"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: guest-${{ matrix.guest }}
+          path: ${{ runner.temp }}/guest-bundle
+      # GitHub 의 macOS 러너(가상 머신)는 중첩 가상화를 주지 않을 수 있다 — HVF 가 안 되면 TCG 로 부팅만 본다.
+      # 어느 쪽으로 됐는지는 작업 요약에 남는다. 권한(entitlement)과 서명은 어느 쪽이든 확인한다.
+      - name: Smoke test (unpack elsewhere, entitlement, boot the guest)
+        run: |
+          python3 -I -c 'import sys, tarfile; tarfile.open(sys.argv[1]).extractall(sys.argv[2], filter="data")' \
+            "$RUNNER_TEMP"/guest-bundle/*.tar.gz "$RUNNER_TEMP/guest"
+          sysctl kern.hv_support || true
+          bash vm/qemu/smoke.sh "$RUNNER_TEMP"/out/qemu-*.tar.gz "$RUNNER_TEMP"/guest/iris-box-guest-* hvf tcg
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: qemu-darwin-${{ matrix.arch }}
+          path: ${{ runner.temp }}/out/*
+          if-no-files-found: error
+          retention-days: 14
+
+  windows:
+    name: qemu (win32 x64)
+    needs: guest
+    runs-on: windows-2025
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: msys2/setup-msys2@3c51bf698df1e37b2261f53cb67797b97761185c # v2.34.0
+        with:
+          msystem: UCRT64
+          update: false
+          install: >-
+            make curl diffutils tar xz
+            mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-pkgconf
+            mingw-w64-ucrt-x86_64-ninja
+            mingw-w64-ucrt-x86_64-python
+            mingw-w64-ucrt-x86_64-glib2
+            mingw-w64-ucrt-x86_64-libslirp
+            mingw-w64-ucrt-x86_64-dtc
+      - name: Source tarball cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}\work\qemu-*.tar.xz
+          key: qemu-src-${{ hashFiles('vm/qemu/qemu.env') }}
+      - name: Build
+        run: WORK="$(cygpath -u '${{ runner.temp }}')/work" bash vm/qemu/build.sh "$(cygpath -u '${{ runner.temp }}')/out"
+      - name: Third-party sources
+        run: bash vm/qemu/third-party-sources.sh "$(cygpath -u '${{ runner.temp }}')/out"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: guest-x86_64
+          path: ${{ runner.temp }}\guest-bundle
+      # 러너에서 WHPX 는 쓸 수 없다고 보고 TCG 로 부팅만 본다. `-accel help` 에 whpx 가 있는지는 smoke.sh 가 확인한다.
+      - name: Smoke test (unpack elsewhere, boot the guest with TCG)
+        run: |
+          T=$(cygpath -u '${{ runner.temp }}')
+          python3 -I -c 'import sys, tarfile; tarfile.open(sys.argv[1]).extractall(sys.argv[2], filter="data")' \
+            "$T"/guest-bundle/*.tar.gz "$T/guest"
+          BOOT_TIMEOUT=600 bash vm/qemu/smoke.sh "$T"/out/qemu-*.tar.gz "$T"/guest/iris-box-guest-* whpx tcg
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: qemu-win32-x64
+          path: ${{ runner.temp }}\out\*
+          if-no-files-found: error
+          retention-days: 14
+
+  sources:
+    name: GPL sources
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: QEMU source tarball (exact, signature) and our build scripts
+        run: |
+          . vm/qemu/qemu.env
+          mkdir -p "$RUNNER_TEMP/out"
+          cd "$RUNNER_TEMP/out"
+          curl -fsSL --retry 3 -o "qemu-$QEMU_VERSION-source.tar.xz" "$QEMU_URL"
+          curl -fsSL --retry 3 -o "qemu-$QEMU_VERSION-source.tar.xz.sig" "$QEMU_URL.sig"
+          echo "$QEMU_SHA256  qemu-$QEMU_VERSION-source.tar.xz" | sha256sum -c -
+          cd "$GITHUB_WORKSPACE"
+          tar --sort=name --owner=0 --group=0 --numeric-owner --mtime=@0 \
+            -czf "$RUNNER_TEMP/out/iris-box-qemu-build-scripts.tar.gz" vm/qemu vm/guest .github/workflows/qemu.yml LICENSE
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: qemu-sources
+          path: ${{ runner.temp }}/out/*
+          if-no-files-found: error
+          retention-days: 14
+
+  release:
+    name: draft release
+    if: startsWith(github.ref, 'refs/tags/qemu-v')
+    needs: [linux, macos, windows, sources]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    # 이 작업에만 쓰기 권한을 준다 (릴리스 만들기, 출처 증명)
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Tag matches vm/qemu/qemu.env
+        run: |
+          . vm/qemu/qemu.env
+          test "$GITHUB_REF_NAME" = "qemu-v$QEMU_VERSION-irisbox.$IRISBOX_REVISION"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: qemu-*
+          path: ${{ runner.temp }}/assets
+          merge-multiple: true
+      - name: SHA256SUMS
+        working-directory: ${{ runner.temp }}/assets
+        run: |
+          rm -f ./*.sha256
+          sha256sum -- * > SHA256SUMS
+          cat SHA256SUMS
+          ls -l
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: ${{ runner.temp }}/assets/*
+      - name: Draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          . vm/qemu/qemu.env
+          {
+            echo "QEMU $QEMU_VERSION — Iris-Box vm 드라이버가 내려받는 빌드 (공식 소스를 고치지 않고 vm/qemu/build.sh 로 빌드)."
+            echo
+            echo "- 원본: $QEMU_URL (sha256 $QEMU_SHA256) — 같은 파일을 qemu-$QEMU_VERSION-source.tar.xz 로 함께 올립니다 (GPL-2.0 소스 제공)."
+            echo "- 빌드 스크립트: iris-box-qemu-build-scripts.tar.gz. 함께 넣은 라이브러리의 소스: third-party-sources-*.tar"
+            echo "- macOS 묶음은 하이퍼바이저 권한을 넣어 임시 서명(ad-hoc)했습니다. 정식 서명·공증은 하지 않았습니다."
+            echo "- 확인: sha256sum -c SHA256SUMS, gh attestation verify <파일> -R ${{ github.repository }}"
+          } > "$RUNNER_TEMP/notes.md"
+          gh release create "$GITHUB_REF_NAME" --draft --verify-tag -R "${{ github.repository }}" \
+            --title "QEMU $QEMU_VERSION (irisbox.$IRISBOX_REVISION)" --notes-file "$RUNNER_TEMP/notes.md" \
+            "$RUNNER_TEMP"/assets/*
