@@ -23,9 +23,11 @@ on:
 
 permissions: {}
 
+# 그룹에 라벨 이름을 넣어 다른 라벨을 붙여도 진행 중인 갱신이 취소되지 않게 한다. 같은 PR 의 갱신끼리도 취소하지 않고 줄을 세운다
+# (도중에 취소되면 push 뒤 검사를 다시 부르지 못하거나 라벨이 남을 수 있다)
 concurrency:
-  group: visual-update-${{ github.event.pull_request.number }}
-  cancel-in-progress: true
+  group: visual-update-${{ github.event.pull_request.number }}-${{ github.event.label.name }}
+  cancel-in-progress: false
 
 jobs:
   # 라벨을 붙인 사람의 권한 확인
@@ -77,12 +79,20 @@ jobs:
       - name: Allow the Chromium sandbox (Linux runner)
         run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       # 비교 모드로 돌린다: 달라진 그림·새 그림만 .actual/ 에 남는다 (--update 는 안 바뀐 그림까지 다시 써서 쓰지 않는다)
+      # 실패는 모든 화면을 다 찍은 뒤의 "화면이 기준 그림과 다릅니다" 일 때만 받아들인다. 도중에 멈춘 실패(일부 그림만 남음)는
+      # 그대로 실패시켜 일부만 커밋하지 않는다.
       - name: Visual comparison (Linux, xvfb)
         id: shots
         run: |
-          set -uo pipefail
-          xvfb-run -a -s '-screen 0 1920x1080x24' node apps/desktop/e2e/visual.mjs
+          # 기본 셸(bash -e)은 실패에서 바로 멈추므로 끄고 종료 코드를 직접 본다
+          set +e -uo pipefail
+          log="$RUNNER_TEMP/visual.log"
+          xvfb-run -a -s '-screen 0 1920x1080x24' node apps/desktop/e2e/visual.mjs 2>&1 | tee "$log"
           status=$?
+          if [ "$status" -ne 0 ] && ! grep -q '화면이 기준 그림과 다릅니다' "$log"; then
+            echo "::error::화면 비교가 끝까지 돌지 못했습니다 (exit $status). 그림을 커밋하지 않습니다."
+            exit 1
+          fi
           out="$RUNNER_TEMP/visual-new"
           mkdir -p "$out"
           if [ -d apps/desktop/e2e/visual/.actual ]; then
@@ -189,9 +199,16 @@ jobs:
             -m "update-visual 라벨로 CI 가 찍은 그림입니다. 찍은 커밋: $HEAD_SHA
           실행: $RUN_URL"
           git diff --stat HEAD~1 HEAD
-          # 라벨을 붙인 순간의 head 위에만 올린다. 그 뒤 새 커밋이 왔으면 fast-forward 가 아니라 거절된다
+          # 라벨을 붙인 순간의 head 위에만 올린다. 브랜치가 그 커밋에서 움직였으면(새 커밋·되돌리기 모두) 올리지 않는다.
+          # 확인과 push 사이에 새 커밋이 오면 fast-forward 가 아니라 거절된다 (강제 push 는 쓰지 않는다)
           auth=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)
           echo "::add-mask::$auth"
+          remote_sha=$(git -c "http.$SERVER_URL/.extraheader=AUTHORIZATION: basic $auth" \
+            ls-remote "$SERVER_URL/$REPO.git" "refs/heads/$HEAD_REF" | cut -f1)
+          if [ "$remote_sha" != "$HEAD_SHA" ]; then
+            echo "::error::라벨을 붙인 뒤 브랜치가 바뀌었습니다 ($HEAD_SHA → ${remote_sha:-없음}). 라벨을 다시 붙여 주세요."
+            exit 1
+          fi
           git -c "http.$SERVER_URL/.extraheader=AUTHORIZATION: basic $auth" \
             push "$SERVER_URL/$REPO.git" "HEAD:refs/heads/$HEAD_REF"
           echo "pushed=true" >> "$GITHUB_OUTPUT"
@@ -222,10 +239,18 @@ jobs:
             exit 0
           fi
           # 닫으면 자동 병합 설정이 풀리므로 켜져 있었으면 같은 방식으로 다시 켠다
-          method=$(gh pr view "$PR" -R "$REPO" --json autoMergeRequest --jq '.autoMergeRequest.mergeMethod // ""')
+          method=$(gh pr view "$PR" -R "$REPO" --json autoMergeRequest --jq '.autoMergeRequest.mergeMethod // ""' || true)
           gh api -X PATCH "repos/$REPO/pulls/$PR" -f state=closed --silent
-          sleep 3
-          gh api -X PATCH "repos/$REPO/pulls/$PR" -f state=open --silent
+          # 다시 열기는 몇 번 더 시도한다. 끝내 못 열면 실패로 알린다 (PR 이 닫힌 채 남지 않게 사람이 연다)
+          reopened=false
+          for delay in 3 5 10 20 40; do
+            sleep "$delay"
+            if gh api -X PATCH "repos/$REPO/pulls/$PR" -f state=open --silent; then reopened=true; break; fi
+          done
+          if [ "$reopened" != true ]; then
+            echo "::error::PR #$PR 을 닫은 뒤 다시 열지 못했습니다. 메인테이너가 다시 열어 주세요."
+            exit 1
+          fi
           echo "reopened #$PR"
           case "$method" in
             SQUASH) flag=--squash ;;
