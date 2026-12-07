@@ -415,7 +415,10 @@ export function runtimeDeclaration(): string {
       'studio-runtime 의 인터페이스 파일 모양이 바뀌었습니다. 이 도우미를 고쳐 주세요.'
     );
   }
-  return `${source.replace(importLine, 'type RecordedSend = unknown;')}\nexport declare const studio: StudioRuntime;\n`;
+  // 인터페이스 아래의 구현 부분(`export const studio` 와 그 import)은 빼고, studio 는 선언으로만 둔다
+  const marker = source.indexOf('// ── 구현');
+  const interfaces = marker === -1 ? source : source.slice(0, marker);
+  return `${interfaces.replace(importLine, 'type RecordedSend = unknown;')}\nexport declare const studio: StudioRuntime;\n`;
 }
 
 /**
