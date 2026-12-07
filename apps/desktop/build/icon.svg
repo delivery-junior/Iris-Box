@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="1024" height="1024">
+  <!-- Iris-Box 앱 아이콘 원본. 32 칸 격자, 모든 모양은 축에 맞춘 네모(rect)뿐 — 16px 에서 한 칸 = 픽셀 반 개가 아니라
+       두 칸 = 픽셀 하나가 되도록 짝수 좌표만 씁니다. 색은 이름(ink · paper · accent)으로 적고 값은
+       packages/ui/src/tokens.css 의 --app-ink · --app-ink-contrast · --app-accent 에서 옵니다 (build/icons.mjs).
+       뜻: 잉크 면 위의 상자 — 몸통보다 넓은 뚜껑과 몸통 앞의 주황 이름표 하나 (안드로이드 + Iris-EX 를 담은 상자). -->
+  <rect data-role="tile" data-color="ink" x="0" y="0" width="32" height="32" fill="#1a1815"/>
+  <rect data-role="lid" data-color="paper" x="4" y="6" width="24" height="6" fill="#f6f3ee"/>
+  <rect data-role="body-top" data-color="paper" x="6" y="14" width="20" height="2" fill="#f6f3ee"/>
+  <rect data-role="body-bottom" data-color="paper" x="6" y="24" width="20" height="2" fill="#f6f3ee"/>
+  <rect data-role="body-left" data-color="paper" x="6" y="14" width="2" height="12" fill="#f6f3ee"/>
+  <rect data-role="body-right" data-color="paper" x="24" y="14" width="2" height="12" fill="#f6f3ee"/>
+  <rect data-role="label" data-color="accent" x="12" y="18" width="8" height="4" fill="#d63f0a"/>
+</svg>
