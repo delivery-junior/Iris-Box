@@ -229,9 +229,24 @@ Electron main ── 창·메뉴·트레이, 파일 고르기 창, safeStorage(�
 
 - 사용자 코드가 백엔드를 죽이지 못한다. 사용자가 편집기에서 `npm run dev` 로 직접 돌릴 때와 같은 구조다.
 - **무엇으로 실행하나**: 기본은 앱에 든 Electron 을 Node 로 실행한다(`ELECTRON_RUN_AS_NODE=1`). 개발자가 아닌 사람이 Node.js 를
-  따로 설치하지 않아도 되게 하려는 것이다. 설정에서 "이 컴퓨터의 Node.js 사용"으로 바꿀 수 있다(22.12 이상을 찾았을 때만).
-  의존성 설치도 같은 방식으로 앱에 든 npm 을 실행한다. → **미확인 가정**: 이 방식으로 node-iris 프로젝트의 설치·빌드·실행이
-  세 운영체제에서 되는지는 [WP-09](WORK-BREAKDOWN.md#wp-09) 에서 확인한다. 안 되면 "Node.js 설치 안내"로 물러난다.
+  따로 설치하지 않아도 되게 하려는 것이다(소유자 결정, 2026-12-07). 설정에서 "이 컴퓨터의 Node.js 사용"으로 바꿀 수 있게
+  하는 것은 계획이다(22.12 이상을 찾았을 때만 — 아직 설정 화면에 없다).
+  - **npm**: 설치 파일의 `resources/npm` 에 npm 을 넣고(`apps/desktop/package.json` 에 판을 고정, lockfile 의 무결성 값으로 받은
+    그대로 — 고지문은 그 안의 `LICENSE` 와 각 의존성의 것, 설정 > 오픈 소스 라이선스 목록에도 나온다) `npm-cli.js` 를 앱에 든
+    Electron 으로 직접 실행한다. 포장 전 실행(`npm start`)에서는 그 npm(`npm_execpath`)을 쓴다.
+  - **스크립트가 찾는 `node`**: `npm run build` 가 부르는 `node_modules/.bin/tsc`(`#!/usr/bin/env node`, Windows 는 `tsc.cmd`)나
+    의존성의 설치 스크립트는 PATH 에서 `node` 를 찾는다. 그래서 설정 폴더의 `node-shim/<실행 파일 경로의 해시>/` 에 Electron 을
+    `ELECTRON_RUN_AS_NODE=1` 로 실행하는 작은 대리 스크립트(POSIX `node`, Windows `node.cmd`, 권한 0700, 실행 파일 경로만
+    들어간다)를 만들고 봇의 모든 자식(설치·빌드·실행)의 PATH 맨 앞에 둔다 (`packages/backend/src/bot/node-runner.ts`).
+    이 컴퓨터의 Node.js 를 쓸 때는 그 실행 파일이 있는 폴더를 PATH 맨 앞에 둔다.
+  - **확인하는 곳**: Release 워크플로(포장에 닿는 PR 과 태그)의 "Bot without system Node" 단계가 Linux · macOS(arm64 · x64) ·
+    Windows 의 포장한 앱으로, PATH 에서 node 를 모두 뺀 채 작은 TypeScript 프로젝트를 `npm install` → `npm ci` →
+    `npm run build` → 실행한다(`apps/desktop/build/packaged-bot-smoke.mjs`). 의존성은 저장소에서 묶은 파일이고, npm 저장소에서
+    작은 패키지 하나를 더 받는다(CI 에서만). Studio 가 만드는 실제 프로젝트(node-iris · ts-node · nodemon 등을 npm 저장소에서
+    받는 것)의 설치는 이 확인에 들어 있지 않다. 네이티브 모듈(node-gyp)이 필요한 의존성은 Electron 의 Node ABI 와 맞지 않을 수
+    있다 — 그런 패키지가 필요하면 "이 컴퓨터의 Node.js 사용"을 쓴다. Windows 에서 셸 없이 `spawn('node')` 하는 코드도
+    `node.cmd` 를 찾지 못한다(Windows 는 셸 없이 .exe 만 찾고, Electron 실행 파일은 옆의 DLL·자원 때문에 node.exe 로
+    복사해 쓸 수 없다). npm 스크립트와 `.cmd` shim, `process.execPath` 로 띄우는 코드는 된다.
 - **시작**: `npm run build`(프로젝트의 `tsc`) → `node dist/index.js`. 환경 변수로 접속 정보와 비밀값을 넘긴다
   (`IRIS_URL`, `IRIS_TOKEN`, `IRIS_TLS_FINGERPRINT`, 프로젝트가 쓰는 비밀값 이름들, `TZ`, `IRIS_BOX_STUDIO=1`).
   비밀값은 파일로 쓰지 않는다.
@@ -681,12 +696,13 @@ Node 는 22 · 24 · 26 (지금과 같음). 데스크톱 빌드는 Electron 이 
 | `@types/node` `@types/react` `@types/react-dom` | 전체 | 개발 | 형 | 없음 |
 | `electron-builder` (26.18.0 고정) | desktop | 개발 | 설치 파일(dmg · NSIS · deb · AppImage)과 fuse 고정, macOS 임시 서명([7장](#7-포장과-배포), [RELEASING.md](RELEASING.md)). 딸린 의존성에 npm audit 의 moderate 경고(glob · minimatch, 포장할 때만 씀)가 있다 | `electron-winstaller` 에 있음(Squirrel.Windows 용, 쓰지 않음) — `.npmrc` 로 막혀 실행되지 않는다 |
 | `@electron/fuses` (1.8.0 고정) | desktop | 개발 | 포장한 앱의 fuse 를 읽어 문서의 표와 같은지 확인(`apps/desktop/build/check-fuses.mjs`). electron-builder 가 이미 쓰는 판과 같다 | 없음 |
+| `npm` (11.21.3 고정 — Electron 45 의 Node 24.23 과 함께 나오는 판) | desktop | 런타임(파일 — `resources/npm`) | 봇 의존성 설치·빌드. 앱에 묶지 않고 `apps/desktop/build/stage.mjs` 가 설치 파일의 `resources/npm` 으로 옮긴다. Artistic-2.0, 함께 든 의존성은 각자의 고지문과 함께. 저장소의 `node_modules/.bin/npm` 이 생겨 저장소 안의 `npm run` 스크립트가 부르는 `npm` 도 이 판이 된다 | 없음 (함께 든 의존성 포함) |
 | `playwright-core` | desktop | 개발 | e2e 에서 Electron 을 띄워 조작. 브라우저를 받지 않는 `-core` 만 쓴다 | 없음 |
 | `@delivery-junior/node-iris` (1.8.3 고정) | studio-core | 개발 | 테스트에서만: 생성 코드를 실제 node-iris 의 형에 대고 형 검사한다(WP-05). 소스는 import 하지 않는다(의존 방향 규칙) | 없음 — 딸린 의존성 포함, 잠금 파일의 `hasInstallScript` 로 확인 |
 | 글꼴 파일 Pretendard 1.3.9 (가변 woff2) · JetBrains Mono (가변 woff2, latin · latin-ext) | ui | 런타임(파일) | 화면 글꼴을 앱에 넣고 CDN 을 쓰지 않는다. npm 패키지가 아니라 `pretendard@1.3.9` · `@fontsource-variable/jetbrains-mono@5.3.1` 에서 고치지 않고 꺼낸 파일과 SIL OFL 1.1 고지문(`packages/ui/src/fonts/`). sha256 은 `fonts.css` 에 적었다 | 해당 없음 |
 
 나중에 그 작업에서 더할 것(뼈대에는 없다): `electron-updater`(서명을 붙이고 자동 갱신을 켜기로 할 때 — 지금은 알림만이라 넣지 않았다, WP-14),
-`npm`(WP-09, 봇 의존성 설치용), `@delivery-junior/node-iris` 를 studio-runtime 의 peer·개발 의존성으로(WP-06).
+`@delivery-junior/node-iris` 를 studio-runtime 의 peer·개발 의존성으로(WP-06).
 
 쓰지 않기로 한 것: `express` 계열(포트를 열지 않음), `class-validator` · `class-transformer`(계약의 스키마가 대신함),
 상태 관리·UI 프레임워크·차트 라이브러리("가볍게"), `ts-morph` 같은 AST 도구(손코드를 해석하지 않음), `electron-vite` 같은
@@ -707,7 +723,7 @@ Node 는 22 · 24 · 26 (지금과 같음). 데스크톱 빌드는 Electron 이 
 | 드라이버·CLI 의 TypeScript 구현 | 있음 (`packages/core/src/{host,driver}`, `packages/cli`, [WP-02](WORK-BREAKDOWN.md#wp-02)). `bin/iris-box.mjs` 가 이것을 빌드 없이 부르고, 옛 `lib/` `test/` 는 지웠다. direct·vm 드라이버를 `RuntimeDriver` 로도 감쌌다(데스크톱용). 두 드라이버의 `openAdb`, vm 의 `backup`/`restore`, `logs` 의 흘려 읽기(`-f`)도 있고 실기에서 돌려 봤다([VERIFICATION.md](VERIFICATION.md#새-cli-로-처음-돌려-본-명령-2026-12-07-core-남은-것)). 단위 테스트 100%, 새 CLI 가 옛 `lib/cli.mjs` 로 기록한 82개 시나리오와 같은 종료 코드·출력·docker/QEMU 인자를 내는지 테스트가 비교한다(일부러 바꾼 것: Iris-EX APK 고정 해시, 바깥으로 열린 주소 경고) |
 | 최소 실행 틀: Electron 창 하나 + preload + utilityProcess 의 NestJS 백엔드 + 둘을 잇는 MessagePort 전송, 자리 표시 홈("설계 단계"), `app.ping` 왕복 | 있음. 단위 테스트 100% + CI 의 e2e(세 운영체제의 GitHub 실행기에서 포장 전 앱을 띄움). **포장한 앱으로는 확인하지 않았다** |
 | 화면 틀: 사이드바(STUDIO.md 7장의 순서), 위 막대(백엔드 상태 점, 테마), 백엔드 상태 띠(다시 시작 중·멈춤, 비밀값 보호가 약함), 상태 하나로 길 찾기 | 있음 (jsdom 테스트, e2e 에서 화면 옮기기). 홈·화면 보기·설정은 실행 화면(WP-12), 기능·샌드박스·로그는 Studio 화면(WP-13), 나머지는 자리 표시 |
-| 실행 화면(WP-12): 처음 설정 7단계, 홈, 화면 보기, 설정(테마·실행 방식·연결과 지문 확인·허용 주소·비밀값 보호·편집기·오픈 소스 라이선스) | 있음. 가짜 `RpcClient`(계약의 스키마로 입출력 검사)로 jsdom 테스트 100%, 화면 비교 그림. **실제 백엔드 처리기와 붙여 확인한 것은 e2e 의 연결·대기 안내뿐이다** — 실제 docker·VM 을 켜는 흐름은 데스크톱에서 돌려 본 적이 없다. 백엔드에 아직 없는 메서드(studio·bot 처리기, `studio.acknowledgeAllowedHosts` 등)는 "아직 없음" 안내를 보이고, 허용 주소 확인은 그때 이 앱의 localStorage 에만 남는다 |
+| 실행 화면(WP-12): 처음 설정 7단계, 홈, 화면 보기, 설정(테마·실행 방식·연결과 지문 확인·허용 주소·비밀값 보호·편집기·오픈 소스 라이선스) | 있음. 가짜 `RpcClient`(계약의 스키마로 입출력 검사)로 jsdom 테스트 100%, 화면 비교 그림. **실제 백엔드 처리기와 붙여 확인한 것은 e2e 의 연결·대기 안내뿐이다** — 실제 docker·VM 을 켜는 흐름은 데스크톱에서 돌려 본 적이 없다. 백엔드에 아직 없는 메서드는 "아직 없음" 안내를 보인다. 허용 주소 확인은 백엔드가 기억하고(`studio.acknowledgeAllowedHosts`, 확인 전이면 `bot.start` 가 거절) 화면은 `studio.project` 의 `allowedHostsAcknowledged` 로만 판단한다 |
 | 백엔드 runtime · iris 처리기와 데스크톱 연결: backend-host 가 core 의 드라이버(`createRuntimeDrivers`)·내려받기·화면 보기(scrcpy, `createProcessHost`)·Iris-EX 클라이언트를 꽂고, 고른 APK 경로는 main → backend-host 의 표로만 오가며, `runtime.up` 뒤 그 인스턴스를 `local` 접속 정보로 등록(토큰은 비밀값 통로로) | 있음. 단위 테스트 100%(가짜 드라이버, 127.0.0.1 의 가짜 Iris-EX). **실제 docker·VM·Iris-EX 로 데스크톱에서 켜 본 적은 없다.** 데스크톱이 띄운 인스턴스의 토큰은 SecretStore(main 의 safeStorage)에만 두고 드라이버에 넘긴다 — `<설정 폴더>/.env` 에는 토큰이 없고, 예전 `.env` 에 남은 토큰은 처음 쓸 때 옮긴 뒤 지운다. 비밀값을 암호화할 수 없는 컴퓨터에서는 이 인스턴스를 켤 수 없다(config 오류). 이미지 만들기·켜기·끄기의 docker 명령은 백엔드를 막지 않는 자식 프로세스로 돈다 |
 | 검증·문구 엔진·코드 생성·손수정 감지·studio·bot 처리기 | **없음** |
 | main 의 나머지: 백엔드 다시 띄우기(60초 안 3번, 1·2·4초 뒤)와 상태 채널, 앱 하나만, 창 위치 기억, 트레이(창 열기·끝내기), 비밀값(safeStorage, `secrets.json`)과 main ↔ 백엔드 제어 통로, 파일 고르기 창과 표(grant), 보낸 쪽 확인, 끝낼 때 백엔드를 기다림 | 있음. 단위 테스트 100% + e2e(포장 전 앱). `safeStorage` 는 가짜로만 확인했다 — 실제 키체인(macOS Keychain, Windows DPAPI, Linux libsecret)에 쓰고 읽어 본 적은 없다(CI 의 Linux 실행기는 암호화를 쓸 수 없는 환경). 비밀값 통로는 backend-host 가 백엔드의 저장소 자리에 `channelSecretStore` 로 잇는다. e2e 가 화면에서 넣은 접속 토큰이 main 으로만 가고 화면으로 돌아온 봉투·DOM·로그·설정 폴더의 파일·프로세스 출력에 글자 그대로 없음을 확인한다(암호화할 수 없는 환경에서는 저장하지 않고 config 오류 한 문장). 봇·안드로이드가 돌 때 트레이에 남기는 판단은 백엔드가 그 상태를 알려 줄 때(WP-08·09) |

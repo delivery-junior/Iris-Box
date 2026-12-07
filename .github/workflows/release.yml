@@ -85,6 +85,19 @@ jobs:
           CSC_FOR_PULL_REQUEST: 'true'
         run: node apps/desktop/build/package.mjs ${{ matrix.args }}
 
+      # 시스템 Node 없이 봇 설치·빌드·실행 (화면 확인보다 먼저 — 그 결과에 묶이지 않게): PATH 에서 node 를 모두 뺀 채로 앱에 든 Electron(ELECTRON_RUN_AS_NODE=1)과
+      # resources/npm 만으로 작은 TypeScript 프로젝트를 npm install → npm ci → npm run build → 실행한다.
+      # 의존성은 저장소의 node_modules 에서 묶은 파일이고, --online 은 npm 저장소에서 작은 패키지 하나를 더 받는다 (CI 에서만).
+      - name: Bot without system Node (packaged app)
+        shell: bash
+        run: |
+          case "$RUNNER_OS" in
+            Linux) dir=apps/desktop/out/release/linux-unpacked; exe="$dir/iris-box"; res="$dir/resources" ;;
+            macOS) app="$(ls -d apps/desktop/out/release/mac*/Iris-Box.app)"; exe="$app/Contents/MacOS/Iris-Box"; res="$app/Contents/Resources" ;;
+            Windows) dir=apps/desktop/out/release/win-unpacked; exe="$dir/Iris-Box.exe"; res="$dir/resources" ;;
+          esac
+          node apps/desktop/build/packaged-bot-smoke.mjs "$exe" "$res" --online
+
       # ── 확인 ──────────────────────────────────────────────────────────────
       - name: Check fuses and ad-hoc signature (macOS)
         if: runner.os == 'macOS'
@@ -118,6 +131,8 @@ jobs:
           test -f /etc/apparmor.d/iris-box
           test -f /opt/Iris-Box/resources/iris-box/compose.yaml
           test -f /opt/Iris-Box/resources/iris-box/image/Dockerfile
+          test -f /opt/Iris-Box/resources/npm/bin/npm-cli.js
+          test -f /opt/Iris-Box/resources/npm/LICENSE
           xvfb-run -a node apps/desktop/build/packaged-smoke.mjs /opt/Iris-Box/iris-box "${{ steps.version.outputs.version }}"
           sudo apt-get remove -y iris-box
       # AppImage 를 풀어 한 번 띄운다. 풀어 낸 실행 파일에는 AppArmor 프로필이 없으므로 이 실행기에서만 네임스페이스 제한을 푼다

@@ -1,6 +1,7 @@
 // backend-host/assemble.ts: 진짜 createBackend 에 진짜 구현을 꽂아 조립되는지, 비밀값이 통로로만 가는지,
 // 고른 경로 표가 이어지는지. 드라이버를 부르는 호출(runtime.status 등)은 하지 않는다 — docker 를 부르지 않게.
 import {
+  mkdirSync,
   mkdtempSync,
   readFileSync,
   readdirSync,
@@ -19,8 +20,12 @@ import {
 } from '@iris-box/backend';
 import { IrisBoxError } from '@iris-box/core';
 import type { ProcessLike } from '@iris-box/core/host';
+import { bundledNode } from '@iris-box/backend/bot';
 import {
+  STUDIO_RUNTIME_VERSION,
   backendOptions,
+  botRunner,
+  bundledNpmCli,
   hostApkGrants,
   localInstance,
   systemRoot,
@@ -56,6 +61,111 @@ describe('systemRoot', () => {
     expect(seen).toEqual([join('/r', 'iris-box', 'compose.yaml')]);
     expect(systemRoot('/r', '/dev', () => false)).toBe('/dev');
     expect(systemRoot(scratch(), '/dev')).toBe('/dev');
+  });
+});
+
+describe('botRunner', () => {
+  const base = {
+    execPath: '/app/iris-box',
+    resourcesDir: '/app/resources',
+    platform: 'linux' as const,
+  };
+  const packagedNpm = bundledNpmCli('/app/resources');
+
+  it('앱에 든 Electron 을 Node 로(ELECTRON_RUN_AS_NODE=1), npm 은 resources/npm 의 npm-cli.js', () => {
+    expect(packagedNpm).toBe(
+      join('/app/resources', 'npm', 'bin', 'npm-cli.js')
+    );
+    const seen: string[] = [];
+    const runner = botRunner({
+      ...base,
+      env: { npm_execpath: '/usr/lib/node_modules/npm/bin/npm-cli.js' },
+      exists: (path) => {
+        seen.push(path);
+        return true;
+      },
+    });
+    expect(seen).toEqual([packagedNpm]);
+    expect(runner.kind).toBe('bundled');
+    expect(runner.platform).toBe('linux');
+    expect(runner.node(['dist/index.js'])).toEqual({
+      cmd: '/app/iris-box',
+      args: ['dist/index.js'],
+      env: { ELECTRON_RUN_AS_NODE: '1' },
+    });
+    expect(runner.npm(['run', 'build'])).toEqual(
+      bundledNode({
+        execPath: '/app/iris-box',
+        npmCli: packagedNpm,
+        platform: 'linux',
+      }).npm(['run', 'build'])
+    );
+  });
+
+  it('포장 전 실행에서 resources 에 npm 이 없으면 npm start 의 npm-cli.js 를, 그것도 아니면 resources 의 자리를 쓴다', () => {
+    const missing = () => false;
+    const devNpm = '/usr/lib/node_modules/npm/bin/npm-cli.js';
+    expect(
+      botRunner({
+        ...base,
+        env: { npm_execpath: devNpm },
+        exists: missing,
+      }).npm(['ci']).args
+    ).toEqual([devNpm, 'ci']);
+    // npm 이 아닌 도구(npx-cli.js, pnpm 등)나 없음 → resources 의 자리 (설치 단계가 실패하고 봇 로그에 남는다)
+    for (const env of [
+      { npm_execpath: '/usr/lib/node_modules/npm/bin/npx-cli.js' },
+      {},
+    ]) {
+      expect(
+        botRunner({ ...base, env, exists: missing }).npm(['ci']).args
+      ).toEqual([packagedNpm, 'ci']);
+    }
+    // 기본 exists 는 진짜 파일 시스템
+    expect(botRunner({ ...base, resourcesDir: scratch(), env: {} }).kind).toBe(
+      'bundled'
+    );
+  });
+
+  it('nodePath 를 주면 이 컴퓨터의 Node.js 와 그 옆의 npm', () => {
+    const runner = botRunner({
+      ...base,
+      env: {},
+      nodePath: '/usr/local/bin/node',
+    });
+    expect(runner.kind).toBe('system');
+    expect(runner.node(['x.js'])).toEqual({
+      cmd: '/usr/local/bin/node',
+      args: ['x.js'],
+      env: {},
+    });
+    expect(runner.npm(['ci']).args).toEqual([
+      join(
+        '/usr/local/bin',
+        '..',
+        'lib',
+        'node_modules',
+        'npm',
+        'bin',
+        'npm-cli.js'
+      ),
+      'ci',
+    ]);
+  });
+});
+
+describe('STUDIO_RUNTIME_VERSION', () => {
+  it('packages/studio-runtime 의 판과 같다', () => {
+    const pkg = JSON.parse(
+      readFileSync(
+        new URL(
+          '../../../packages/studio-runtime/package.json',
+          import.meta.url
+        ),
+        'utf8'
+      )
+    ) as { version: string };
+    expect(STUDIO_RUNTIME_VERSION).toBe(pkg.version);
   });
 });
 
@@ -200,14 +310,17 @@ describe('localInstance', () => {
 });
 
 /** main(safeStorage) 대신 요청을 기록하고 답하는 통로 */
-function fakeServices(answer: (request: SecretRequest) => Promise<unknown>) {
+function fakeServices(
+  answer: (request: SecretRequest) => Promise<unknown>,
+  resolveGrant: HostServices['resolveGrant'] = () => undefined
+) {
   const requests: SecretRequest[] = [];
   const services: HostServices = {
     requestSecret: (request) => {
       requests.push(request);
       return answer(request);
     },
-    resolveGrant: () => undefined,
+    resolveGrant,
     consumeGrant: () => {},
   };
   return { services, requests };
@@ -242,7 +355,10 @@ function port() {
   };
 }
 
-async function assembled(answer: (request: SecretRequest) => Promise<unknown>) {
+async function assembled(
+  answer: (request: SecretRequest) => Promise<unknown>,
+  resolveGrant?: HostServices['resolveGrant']
+) {
   const home = scratch();
   const environment: BackendEnvironment = {
     version: '1.2.3',
@@ -251,10 +367,19 @@ async function assembled(answer: (request: SecretRequest) => Promise<unknown>) {
     platform: process.platform,
     arch: process.arch,
   };
-  const { services, requests } = fakeServices(answer);
+  const { services, requests } = fakeServices(answer, resolveGrant);
   const backend = await createBackend(
     environment,
-    backendOptions(environment, services, { proc, root: home })
+    backendOptions(environment, services, {
+      proc,
+      root: home,
+      runner: botRunner({
+        execPath: process.execPath,
+        resourcesDir: environment.resourcesDir,
+        platform: process.platform,
+        env: {},
+      }),
+    })
   );
   onTestFinished(() => backend.close());
   const client = port();
@@ -263,7 +388,7 @@ async function assembled(answer: (request: SecretRequest) => Promise<unknown>) {
 }
 
 describe('backendOptions + createBackend', () => {
-  it('runtime · iris 를 꽂아 뜨고, 접속 토큰은 비밀값 통로로만 간다', async () => {
+  it('runtime · iris · studio · bot 을 꽂아 뜨고, 접속 토큰은 비밀값 통로로만 간다', async () => {
     const stored = new Map<string, string>();
     const { backend, client, requests, home } = await assembled(
       async (request) => {
@@ -276,7 +401,7 @@ describe('backendOptions + createBackend', () => {
       }
     );
     expect(backend.missing()).toEqual([]);
-    expect(backend.placeholders).toEqual(['studio', 'bot']);
+    expect(backend.placeholders).toEqual([]);
 
     // 닫힌 포트: 저장은 되고 상태는 unreachable
     const saved = await client.call('iris.saveConnection', {
@@ -317,6 +442,130 @@ describe('backendOptions + createBackend', () => {
       ok: false,
       error: { code: 'config', message },
     });
+    expect(JSON.stringify(client.sent)).not.toContain(TOKEN);
+  });
+});
+
+/** get · set 을 기억하는 main(safeStorage) 대신 */
+function rememberingMain() {
+  const stored = new Map<string, string>();
+  return async (request: SecretRequest) => {
+    if (request.op === 'set') stored.set(request.name, request.value);
+    if (request.op === 'get') {
+      const value = stored.get(request.name);
+      return value === undefined ? {} : { value };
+    }
+    if (request.op === 'list') return { names: [...stored.keys()] };
+    return {};
+  };
+}
+
+describe('studio · bot 영역 (backendOptions)', () => {
+  it('폴더 고르기 표(project-dir)로 프로젝트를 만들고, 프로젝트 표·허용 주소 확인은 설정 폴더에 남는다', async () => {
+    const dir = join(scratch(), 'my-bot');
+    mkdirSync(dir);
+    const kinds: string[] = [];
+    const { client, home } = await assembled(
+      rememberingMain(),
+      (grant, kind) => {
+        kinds.push(kind);
+        return grant === 'g1' && kind === 'project-dir' ? dir : undefined;
+      }
+    );
+    // 모르는 표는 만들지 않는다
+    expect(
+      await client.call('studio.createProject', {
+        dir: 'nope',
+        name: '봇',
+        connectionProfile: 'local',
+      })
+    ).toMatchObject({ ok: false });
+    const created = await client.call('studio.createProject', {
+      dir: 'g1',
+      name: '우리 방 봇',
+      connectionProfile: 'local',
+    });
+    expect(created).toMatchObject({ ok: true });
+    expect(kinds).toEqual(['project-dir', 'project-dir']);
+    const { projectId } = (created as { result: { projectId: string } }).result;
+    const registry = JSON.parse(
+      readFileSync(join(home, 'studio-projects.json'), 'utf8')
+    ) as { projects: { id: string; dir: string }[] };
+    expect(registry.projects).toEqual([{ id: projectId, dir }]);
+    const pkg = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8')) as {
+      dependencies: Record<string, string>;
+    };
+    expect(pkg.dependencies['@iris-box/studio-runtime']).toBe(
+      STUDIO_RUNTIME_VERSION
+    );
+    // 허용 주소: 저장 → 확인 → <설정 폴더>/studio-allowed-hosts.json
+    const opened = (await client.call('studio.project', { projectId })) as {
+      result: { project: Record<string, unknown> };
+    };
+    const allowedHosts = [{ host: '192.168.0.10', ports: [8080] }];
+    const project = {
+      ...opened.result.project,
+      network: { allowedHosts },
+    };
+    expect(
+      await client.call('studio.saveProject', { projectId, project })
+    ).toMatchObject({ ok: true });
+    expect(await client.call('studio.project', { projectId })).toMatchObject({
+      result: { allowedHostsAcknowledged: false },
+    });
+    expect(
+      await client.call('studio.acknowledgeAllowedHosts', {
+        projectId,
+        allowedHosts,
+        confirm: true,
+      })
+    ).toMatchObject({ ok: true, result: { acknowledged: true } });
+    const acks = JSON.parse(
+      readFileSync(join(home, 'studio-allowed-hosts.json'), 'utf8')
+    ) as Record<string, string>;
+    expect(Object.keys(acks)).toEqual([projectId]);
+    expect(await client.call('studio.project', { projectId })).toMatchObject({
+      result: { allowedHostsAcknowledged: true },
+    });
+
+    // 봇 영역이 떠 있다 (실행하지는 않는다 — npm 을 부르지 않게)
+    expect(await client.call('bot.status', { projectId })).toMatchObject({
+      ok: true,
+      result: { state: 'stopped' },
+    });
+  });
+
+  it('시험 전송은 iris 영역의 IrisService 로 간다 (닫힌 127.0.0.1 포트: iris 오류, 토큰은 응답에 없다)', async () => {
+    const dir = join(scratch(), 'bot');
+    mkdirSync(dir);
+    const { client } = await assembled(rememberingMain(), () => dir);
+    const saved = (await client.call('iris.saveConnection', {
+      name: '집',
+      url: 'http://127.0.0.1:1',
+      token: TOKEN,
+    })) as { result: { connection: { profileId: string } } };
+    const profileId = saved.result.connection.profileId;
+    const { result } = (await client.call('studio.createProject', {
+      dir: 'g',
+      name: '봇',
+      connectionProfile: profileId,
+    })) as { result: { projectId: string } };
+    const projectId = result.projectId;
+    const opened = (await client.call('studio.project', { projectId })) as {
+      result: { project: { bot: Record<string, unknown> } };
+    };
+    const project = {
+      ...opened.result.project,
+      bot: { ...opened.result.project.bot, testRoomIds: ['18470000000000001'] },
+    };
+    await client.call('studio.saveProject', { projectId, project });
+    const sent = await client.call('studio.testSend', {
+      projectId,
+      roomId: '18470000000000001',
+      text: '안녕',
+      confirm: true,
+    });
+    expect(sent).toMatchObject({ ok: false, error: { code: 'iris' } });
     expect(JSON.stringify(client.sent)).not.toContain(TOKEN);
   });
 });

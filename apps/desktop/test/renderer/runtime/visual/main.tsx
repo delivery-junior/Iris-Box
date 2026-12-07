@@ -118,6 +118,8 @@ const COMMON: Partial<Record<MethodName, unknown>> = {
     },
     rooms: { schemaVersion: 1, rooms: {} },
     issues: [],
+    // 허용 주소 목록은 이미 확인한 것으로 (처음 연 프로젝트의 확인 카드는 단위 테스트가 본다)
+    allowedHostsAcknowledged: true,
   },
   'app.editors': {
     editors: [
@@ -162,12 +164,6 @@ function client(scenario: Scenario): RpcClient {
 // "N초 전 갱신" 이 찍는 순간에 따라 바뀌지 않게 시계를 멈춘다
 const FIXED_NOW = Date.UTC(2026, 11, 7, 5, 0, 0);
 Date.now = () => FIXED_NOW;
-
-// 허용 주소 목록은 이미 확인한 것으로 (처음 연 프로젝트의 확인 카드는 단위 테스트가 본다)
-window.localStorage.setItem(
-  'iris-box.allowedHosts.ack.p1',
-  'nas.home.arpa|5000'
-);
 
 const hash = window.location.hash.slice(1);
 const scenario: Scenario = (
