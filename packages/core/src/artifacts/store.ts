@@ -15,12 +15,11 @@ import {
   mkdir,
   mkdtemp,
   open,
-  readFile,
   readdir,
   rename,
   rm,
-  stat,
 } from 'node:fs/promises';
+import { existsSync, readFileSync } from 'node:fs';
 import { randomBytes } from 'node:crypto';
 import { join } from 'node:path';
 import type {
@@ -50,6 +49,8 @@ export interface ArtifactStoreOptions {
 export interface LocalArtifactStore extends ArtifactStore {
   /** 이 컴퓨터에 맞는 목록 항목 (압축 형식·실행 파일 이름 포함) */
   entry(id: ArtifactId): ArtifactEntry | undefined;
+  /** state() 와 같은 판정을 동기로 (vm 드라이버의 점검이 쓴다) */
+  stateSync(id: ArtifactId): ArtifactState;
 }
 
 /** 버전·파일 이름으로 쓸 수 있는 글자. 경로 구분자와 `..` 로 시작하는 것을 막는다 */
@@ -83,15 +84,6 @@ function sameSpec(a: ArtifactSpec, b: ArtifactSpec): boolean {
     a.sha256 === b.sha256 &&
     a.bytes === b.bytes
   );
-}
-
-async function exists(path: string): Promise<boolean> {
-  try {
-    await stat(path);
-    return true;
-  } catch {
-    return false;
-  }
 }
 
 export function createArtifactStore(
@@ -143,12 +135,13 @@ export function createArtifactStore(
     return item.format === 'file' ? join(base, item.stripPrefix) : base;
   }
 
-  async function state(id: ArtifactId): Promise<ArtifactState> {
+  /** current.json 을 읽어 설치 상태를 판정한다. 동기 — 드라이버의 점검(doctor)이 동기라서 */
+  function stateSync(id: ArtifactId): ArtifactState {
     const item = entry(id);
     let current: { version?: unknown; sha256?: unknown; folder?: unknown };
     try {
       current = JSON.parse(
-        await readFile(join(dir, id, 'current.json'), 'utf8')
+        readFileSync(join(dir, id, 'current.json'), 'utf8')
       ) as typeof current;
     } catch {
       return { id, installed: false };
@@ -165,10 +158,12 @@ export function createArtifactStore(
       return { id, installed: false };
     const path = installedPath(item, folder);
     const installed =
-      version === item.version &&
-      sha256 === item.sha256 &&
-      (await exists(path));
+      version === item.version && sha256 === item.sha256 && existsSync(path);
     return { id, installed, version, path };
+  }
+
+  async function state(id: ArtifactId): Promise<ArtifactState> {
+    return stateSync(id);
   }
 
   async function install(
@@ -269,5 +264,5 @@ export function createArtifactStore(
     }
   }
 
-  return { required, state, install, remove, entry };
+  return { required, state, stateSync, install, remove, entry };
 }

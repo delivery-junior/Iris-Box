@@ -34,7 +34,7 @@ export const ARCHES: Readonly<Record<string, ArchSpec>> = {
 
 /**
  * 가속 확인 방법. device: 장치 파일이 있고 읽고 쓸 수 있는가 · command: 명령 출력에 expect 낱말이 있는가 ·
- * qemu: QEMU 자신에게 같은 것을 묻는다 (`qemu-system-… -accel help`).
+ * whpx: Windows 하이퍼바이저 플랫폼 기능이 켜져 있고 하이퍼바이저가 돌고 있는가 (accel.ts — 관리자 권한 없이 묻는다).
  */
 export type AccelProbe =
   | { kind: 'device'; path: string; missing: string; denied: string }
@@ -45,7 +45,7 @@ export type AccelProbe =
       expect: string;
       missing: string;
     }
-  | { kind: 'qemu'; args: string[]; expect: string; missing: string };
+  | { kind: 'whpx' };
 
 /** 호스트 운영체제(`process.platform`)별 */
 export interface HostSpec {
@@ -62,9 +62,12 @@ export interface HostSpec {
   control: 'unix' | 'tcp';
   /** 실행 파일 확장자 */
   exe: string;
-  /** PATH 에 없을 때 QEMU 를 더 찾아볼 폴더 */
+  /** Iris-Box 가 받은 QEMU 를 쓸 수 없을 때(이 판에 아직 없음) PATH 다음으로 이미 설치된 QEMU 를 찾아볼 폴더 */
   searchDirs: string[];
-  /** QEMU 가 없을 때 보여 줄 안내 */
+  /**
+   * 받은 QEMU 도, 이미 설치된 QEMU 도 없을 때의 안내. 사용자가 QEMU 를 손으로 설치하게 하지 않는 것이 원칙이라(소유자 결정)
+   * macOS·Windows 에는 설치 방법을 적지 않는다. Linux 만 배포판 패키지를 대신 쓸 수 있다고 알려 준다.
+   */
   install: string;
   /** 가속 방식 이름 (안내문용) */
   accelLabel: string;
@@ -101,7 +104,8 @@ export const HOSTS: Readonly<Record<string, HostSpec>> = {
     control: 'unix',
     exe: '',
     searchDirs: ['/opt/homebrew/bin', '/usr/local/bin'],
-    install: 'QEMU 를 설치하세요: `brew install qemu`',
+    install:
+      '이 판의 Iris-Box 에는 macOS 용 QEMU 내려받기가 아직 들어 있지 않습니다. QEMU 를 받아 오는 새 판을 기다려 주세요.',
     accelLabel: 'Hypervisor.framework(HVF)',
     probe: {
       kind: 'command',
@@ -122,15 +126,9 @@ export const HOSTS: Readonly<Record<string, HostSpec>> = {
     exe: '.exe',
     searchDirs: ['C:\\Program Files\\qemu'],
     install:
-      'QEMU 를 설치하세요: https://www.qemu.org/download/#windows (설치 뒤 "Windows 하이퍼바이저 플랫폼" 기능을 켜고 다시 시작)',
+      '이 판의 Iris-Box 에는 Windows 용 QEMU 내려받기가 아직 들어 있지 않습니다. QEMU 를 받아 오는 새 판을 기다려 주세요.',
     accelLabel: 'Windows 하이퍼바이저 플랫폼(WHPX)',
-    // QEMU 가 whpx 를 지원하도록 빌드되었는지만 본다. 기능이 실제로 켜져 있는지는 관리자 권한 없이 알 수 없어 띄워 봐야 안다.
-    probe: {
-      kind: 'qemu',
-      args: ['-accel', 'help'],
-      expect: 'whpx',
-      missing: '설치된 QEMU 가 WHPX 가속을 지원하지 않습니다.',
-    },
+    probe: { kind: 'whpx' },
     tcpPorts: { qmp: 47610, agent: 47611 },
   },
 };
@@ -139,15 +137,10 @@ export const HOSTS: Readonly<Record<string, HostSpec>> = {
 export const GUEST_FILES = ['vmlinuz', 'initramfs', 'rootfs.qcow2'] as const;
 
 /**
- * 게스트 이미지를 받을 곳. 아직 배포하지 않았으므로 비어 있다 — 배포 여부는 재배포 조건(GPL 소스 제공)을 정한 뒤에 결정한다.
- * 그때까지는 `vm/guest/build.sh` 로 만든 폴더를 IRIS_BOX_VM_GUEST 로 지정한다.
+ * 이미 설치된(Iris-Box 가 받지 않은) QEMU 를 쓸 때의 최소 판. 실제로 돌려 본 가장 낮은 판이 8.2(Ubuntu 24.04)다.
+ * 판을 읽지 못하면(이름이 다른 빌드) 막지 않는다.
  */
-export const GUEST_RELEASES: Readonly<
-  Record<
-    ArchSpec['guest'],
-    { url: string; sha256: Record<string, string> } | null
-  >
-> = { x86_64: null, aarch64: null };
+export const MIN_SYSTEM_QEMU: readonly [number, number] = [8, 2];
 
 /** 게스트 안에서 "안드로이드 안에서 실행"을 맡는 명령 (vm/guest/rootfs/usr/local/bin/iris-android). 호스트는 게스트의 컨테이너 런타임을 모른다. */
 export const GUEST_ANDROID_EXEC = '/usr/local/bin/iris-android';
