@@ -244,7 +244,9 @@ Electron main ── 창·메뉴·트레이, 파일 고르기 창, safeStorage(�
     `npm run build` → 실행한다(`apps/desktop/build/packaged-bot-smoke.mjs`). 의존성은 저장소에서 묶은 파일이고, npm 저장소에서
     작은 패키지 하나를 더 받는다(CI 에서만). Studio 가 만드는 실제 프로젝트(node-iris · ts-node · nodemon 등을 npm 저장소에서
     받는 것)의 설치는 이 확인에 들어 있지 않다. 네이티브 모듈(node-gyp)이 필요한 의존성은 Electron 의 Node ABI 와 맞지 않을 수
-    있다 — 그런 패키지가 필요하면 "이 컴퓨터의 Node.js 사용"을 쓴다.
+    있다 — 그런 패키지가 필요하면 "이 컴퓨터의 Node.js 사용"을 쓴다. Windows 에서 셸 없이 `spawn('node')` 하는 코드도
+    `node.cmd` 를 찾지 못한다(Windows 는 셸 없이 .exe 만 찾고, Electron 실행 파일은 옆의 DLL·자원 때문에 node.exe 로
+    복사해 쓸 수 없다). npm 스크립트와 `.cmd` shim, `process.execPath` 로 띄우는 코드는 된다.
 - **시작**: `npm run build`(프로젝트의 `tsc`) → `node dist/index.js`. 환경 변수로 접속 정보와 비밀값을 넘긴다
   (`IRIS_URL`, `IRIS_TOKEN`, `IRIS_TLS_FINGERPRINT`, 프로젝트가 쓰는 비밀값 이름들, `TZ`, `IRIS_BOX_STUDIO=1`).
   비밀값은 파일로 쓰지 않는다.
