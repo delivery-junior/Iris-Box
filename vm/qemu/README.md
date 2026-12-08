@@ -88,21 +88,30 @@ QEMU 는 GPL-2.0 이다(일부 LGPL·BSD 등). 우리가 바이너리를 배포�
 
 ### 커널 (linux-irisbox)
 
-게스트 커널은 Alpine 의 `linux-lts` 바이너리가 아니라, 같은 APKBUILD 로 설정 하나만 더해 직접 빌드한다([`vm/guest/kernel/`](../guest/kernel)).
+게스트 커널은 Alpine 의 `linux-lts` 바이너리가 아니라, 같은 APKBUILD·소스·패치로 설정만 바꿔 직접 빌드한다([`vm/guest/kernel/`](../guest/kernel)).
+바꾸는 것은 둘이다: 쓰지 않는 하드웨어 드라이버를 끄고(`trim.config`), dma-buf heap 을 더한다(`irisbox.config`).
 Alpine `linux-lts` 설정에는 `CONFIG_DMABUF_HEAPS` 가 없어 게스트에 `/dev/dma_heap/system` 이 생기지 않는다. redroid 는 이것(또는
 `/dev/ion`)이 있을 때만 Codec2 를 켜는데(`/vendor/bin/redroid.c2.sh` → `debug.stagefright.ccodec=4`), 64비트 전용 ARM64 이미지에는
 32비트 OMX 인코더도 없어서 영상 인코더가 하나도 없게 되고 화면 보기(scrcpy)가 바로 끝난다(Apple Silicon).
 
 - [`kernel.env`](../guest/kernel/kernel.env): 바탕 aports 커밋(3.23-stable 의 `main/linux-lts: upgrade to 6.18.67`), 그 APKBUILD 의 판, 그 커밋 시각.
-- [`irisbox.config`](../guest/kernel/irisbox.config): 더하는 설정 — `CONFIG_DMABUF_HEAPS=y`, `CONFIG_DMABUF_HEAPS_SYSTEM=y`. 나머지(binder·binderfs 등)는 linux-lts 그대로.
+- [`trim.config`](../guest/kernel/trim.config): 끄는 설정 — 게스트가 쓰지 않는 하드웨어 드라이버 묶음의 메뉴 스위치(소리·영상·GPU, 실제 네트워크 카드·무선·블루투스,
+  SCSI·SATA HBA·NVMe·RAID, USB·Thunderbolt, 센서·hwmon·staging, 노트북 제조사 장치, Hyper-V·Xen·VMware 게스트 드라이버, 게스트 안의 KVM,
+  쓰지 않는 파일시스템, aarch64 의 SoC 보드 지원). 게스트는 QEMU(q35·virt)에서 virtio 장치와 직렬 콘솔만 받는다. 커널 기능(이름공간·cgroup·bpf·
+  binder·netfilter·브리지·veth·tun·overlayfs·fuse·ext4 등)과 `net/`·`crypto/` 는 건드리지 않는다. 항목마다 왜 끄는지 주석이 있다.
+- [`irisbox.config`](../guest/kernel/irisbox.config): 더하는 설정 — `CONFIG_DMABUF_HEAPS=y`, `CONFIG_DMABUF_HEAPS_SYSTEM=y`, `CONFIG_FUSE_FS=y`(linux-lts 는 모듈.
+  안드로이드 vold 가 외부 저장소 `/storage/emulated` 를 `/dev/fuse` 로 붙이는데, 게스트가 모듈을 올리지 않아 장치가 없었다). binder·binderfs 는 linux-lts 그대로.
 - [`build-apk.sh`](../guest/kernel/build-apk.sh): 게스트와 같은 alpine 컨테이너에서 그 커밋의 `main/linux-lts` 를 git 으로 받아 원래 `source=` 를
-  sha512sums 로 확인하고, `irisbox.<구조>.config = lts.<구조>.config + irisbox.config` 를 더해 APKBUILD 가 열어 둔 `FLAVOR=irisbox` 로 빌드한다
-  (패키지 `linux-irisbox`, `/boot/vmlinuz-irisbox`, 커널 판 `6.18.67-0-irisbox`). 빌드된 `.config` 에 위 두 값과 binder·binderfs 가 켜졌는지 확인한다.
+  sha512sums 로 확인한다. `lts.<구조>.config` 를 그 소스로 `olddefconfig` 해 펼친 뒤 `trim.config`·`irisbox.config` 를 붙여 `irisbox.<구조>.config` 를 만들고
+  (Alpine 설정은 savedefconfig 라 select 로만 켜진 INET·UNIX 등이 줄에 없다 — 펼치지 않고 끄면 함께 꺼진다), APKBUILD 가 열어 둔 `FLAVOR=irisbox` 로 빌드한다
+  (패키지 `linux-irisbox`, `/boot/vmlinuz-irisbox`, 커널 판 `6.18.67-0-irisbox`). 빌드 전과 빌드된 `.config` 에서 확인한다: `MUST_Y`(dma-buf heap·binder) 는 `=y`,
+  `MUST_YM`(게스트 2 에서 안드로이드를 켠 채 올라와 있던 모듈과 podman·안드로이드가 쓰는 기능) 은 `=y`/`=m`, `trim.config` 에서 끈 것은 꺼져 있어야 한다.
   시각(`SOURCE_DATE_EPOCH` = aports 커밋 시각)·사용자·호스트 이름을 고정한다. 모듈 서명 키는 빌드마다 새로 만들어지므로(Alpine 과 같음) 바이트 단위로
   같은 결과가 나오지는 않는다. 빌드 도구(gcc 등)는 빌드할 때의 Alpine 3.23 저장소 판이다.
 - `vm/guest/build.sh` 가 먼저 이것을 돌려 `KERNEL_DIR` 에 패키지를 두고(재료의 해시가 같으면 다시 빌드하지 않음), `provision.sh` 가 그 파일 하나만
   서명 확인 없이(`--allow-untrusted`) 넣는다 — 빌드에서 만든 일회용 키로 서명돼 있다. CI 는 PR·main 에서 `KERNEL_DIR` 을 캐시하고, 태그(릴리스)에서는 새로 빌드한다.
-- 모듈까지 linux-lts 전체를 빌드하므로 처음 빌드는 오래 걸린다 — GitHub 4코어 러너에서 x86_64 약 3시간 20분, aarch64 약 1시간 50분(8코어 x86_64 시험 서버 1시간 23분).
+- 커널 빌드 시간: `trim.config` 전(linux-lts 전체, 모듈 x86_64 3595·aarch64 3393개)에는 GitHub 4코어 러너에서 x86_64 약 3시간 20분, aarch64 약 1시간 50분
+  (8코어 x86_64 시험 서버 1시간 23분)이었다. 뒤(모듈 1189·1054개)에는 8코어 x86_64 시험 서버 24분, 4코어 aarch64 시험 서버 24분.
 
 커널·busybox 등이 GPL 이라 그 판의 소스를 같은 릴리스에 둔다(`guest-sources` 작업):
 

@@ -37,7 +37,8 @@ jobs:
   guest:
     name: guest (${{ matrix.arch }})
     runs-on: ${{ matrix.runner }}
-    # 커널(vm/guest/kernel)을 새로 빌드하면 모듈까지 linux-lts 전체라 오래 걸린다(4코어 러너 x86_64 약 3시간 20분, aarch64 약 1시간 50분).
+    # 커널(vm/guest/kernel)을 새로 빌드하면 오래 걸린다. linux-lts 전체일 때 4코어 러너 x86_64 약 3시간 20분, aarch64 약 1시간 50분이었고
+    # trim.config 로 쓰지 않는 드라이버를 끈 뒤로는 그보다 훨씬 짧다(8코어 x86_64·4코어 aarch64 시험 서버에서 각 24분).
     # 재료가 같으면 캐시에서 꺼내 몇 분이면 끝난다. 360분은 GitHub 호스트 러너의 상한
     timeout-minutes: 360
     strategy:
@@ -69,7 +70,8 @@ jobs:
           mkdir -p "$RUNNER_TEMP/srclist"
           python3 -I vm/qemu/guest-srclist.py "$RUNNER_TEMP/guest/apk-installed" > "$RUNNER_TEMP/srclist/guest-srclist-${{ matrix.arch }}.txt"
           cat "$RUNNER_TEMP/srclist/guest-srclist-${{ matrix.arch }}.txt"
-          # 빌드된 커널의 최종 설정 — GPL 소스 묶음에 함께 넣는다 (guest-sources.sh)
+          # 빌드된 커널의 입력 설정과 최종 설정 — GPL 소스 묶음에 함께 넣는다 (guest-sources.sh)
+          cp "$RUNNER_TEMP/kernel/irisbox.${{ matrix.arch }}.config" "$RUNNER_TEMP/srclist/kernel-input-config-${{ matrix.arch }}"
           cp "$RUNNER_TEMP/kernel/config-irisbox-${{ matrix.arch }}" "$RUNNER_TEMP/srclist/kernel-config-${{ matrix.arch }}"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -333,7 +335,7 @@ jobs:
             echo
             echo "- 원본: $QEMU_URL (sha256 $QEMU_SHA256) — 같은 파일을 qemu-$QEMU_VERSION-source.tar.xz 로 함께 올립니다 (GPL-2.0 소스 제공)."
             echo "- 빌드 스크립트: iris-box-qemu-build-scripts.tar.gz. 함께 넣은 라이브러리의 소스: third-party-sources-*.tar"
-            echo "- 게스트 이미지(iris-box-guest-$GUEST_VERSION-*.tar.gz, Alpine Linux + Alpine linux-lts 에 dma-buf heap 설정만 더해 빌드한 커널 linux-irisbox): 든 패키지와 커널(설정 조각·최종 설정 포함)의 소스는 iris-box-guest-$GUEST_VERSION-sources.tar"
+            echo "- 게스트 이미지(iris-box-guest-$GUEST_VERSION-*.tar.gz, Alpine Linux + Alpine linux-lts 에서 쓰지 않는 하드웨어 드라이버를 끄고 dma-buf heap 을 더해 빌드한 커널 linux-irisbox): 든 패키지와 커널(설정 조각·입력 설정·최종 설정 포함)의 소스는 iris-box-guest-$GUEST_VERSION-sources.tar"
             echo "- macOS 묶음은 하이퍼바이저 권한을 넣어 임시 서명(ad-hoc)했습니다. 정식 서명·공증은 하지 않았습니다."
             echo "- 확인: sha256sum -c SHA256SUMS, gh attestation verify <파일> -R ${{ github.repository }}"
           } > "$RUNNER_TEMP/notes.md"

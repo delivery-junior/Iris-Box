@@ -8,8 +8,8 @@
 #   1. 그 커밋의 aports 폴더(APKBUILD 와 패치)를 git 으로 받고 (기본: GitHub 미러), APKBUILD 의 판이 목록과 같은지 확인한다
 #   2. abuild 로 APKBUILD 의 source= 를 받는다 (Alpine 의 distfiles 미러를 먼저, 없으면 원래 주소) — sha512sums 로 확인한다
 # 게스트 커널(linux-irisbox)은 Alpine 패키지가 아니라 vm/guest/kernel/ 이 linux-lts 의 APKBUILD 로 빌드한 것이다.
-# 그 줄은 linux-lts 폴더(같은 aports 커밋)를 받고, 거기에 더한 것(KERNEL_DIR = vm/guest/kernel 의 설정 조각·빌드 스크립트,
-# 그것으로 만든 irisbox.<구조>.config)과 빌드된 최종 설정(목록 옆의 kernel-config-<구조>, 있으면)을 iris-box/ 에 함께 둔다.
+# 그 줄은 linux-lts 폴더(같은 aports 커밋)를 받고, 거기에 더한 것(KERNEL_DIR = vm/guest/kernel 의 설정 조각·빌드 스크립트)과
+# 빌드의 입력 설정·최종 설정(목록 옆의 kernel-input-config-<구조>·kernel-config-<구조>, 있으면)을 iris-box/ 에 함께 둔다.
 # 출력: iris-box-guest-<판>-sources.tar (압축하지 않음 — 안의 소스 묶음이 이미 압축돼 있다)
 set -eu
 HERE=$(cd "$(dirname "$0")" && pwd)
@@ -80,10 +80,11 @@ while read -r origin version commit arch; do
     : "${KERNEL_DIR:?linux-irisbox 의 소스에는 KERNEL_DIR(vm/guest/kernel)이 필요합니다}"
     mkdir -p "$target/iris-box"
     cp "$KERNEL_DIR"/* "$target/iris-box/"
-    # build-apk.sh 가 만드는 것과 같은 설정 (lts.<구조>.config + irisbox.config)
-    cat "$target/lts.$arch.config" "$KERNEL_DIR/irisbox.config" > "$target/iris-box/irisbox.$arch.config"
+    # build-apk.sh 가 만든 입력 설정(펼친 lts.<구조>.config + trim.config + irisbox.config)과 빌드된 최종 설정
     for list in "$@"; do
+      input="$(dirname "$list")/kernel-input-config-$arch"
       built="$(dirname "$list")/kernel-config-$arch"
+      if [ -f "$input" ]; then cp "$input" "$target/iris-box/irisbox.$arch.config"; fi
       if [ -f "$built" ]; then cp "$built" "$target/iris-box/config-irisbox-$arch"; fi
     done
   fi
@@ -97,8 +98,9 @@ done < "$TMP/want"
   echo "어느 패키지가 어느 origin 에서 왔는지는 guest-srclist-<구조>.txt."
   echo "파일이 없는 메타 패키지(alpine-base, linux-firmware-none 등)는 배포하는 바이너리가 없어 뺐다."
   echo "커널 linux-irisbox 는 main/linux-irisbox-<판>/ 이다: Alpine linux-lts 의 APKBUILD·패치·커널 소스 그대로에,"
-  echo "iris-box/ 의 설정 조각(irisbox.config)을 더한 irisbox.<구조>.config 로 FLAVOR=irisbox 빌드한 것"
-  echo "(iris-box/build-apk.sh, iris-box/kernel.env). 빌드된 최종 설정은 iris-box/config-irisbox-<구조>."
+  echo "lts.<구조>.config 를 펼친 뒤 iris-box/ 의 설정 조각(trim.config — 끄는 드라이버, irisbox.config — 더하는 것)을 붙인"
+  echo "irisbox.<구조>.config 로 FLAVOR=irisbox 빌드한 것 (iris-box/build-apk.sh, iris-box/kernel.env)."
+  echo "빌드된 최종 설정은 iris-box/config-irisbox-<구조>."
   echo "Iris-Box 가 얹은 파일(vm/guest/rootfs/)과 빌드 스크립트는 iris-box-qemu-build-scripts.tar.gz 에 있다."
 } > "$DEST/README.txt"
 
