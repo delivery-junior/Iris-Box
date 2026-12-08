@@ -3,6 +3,7 @@ import {
   CHANNEL_BACKEND_STATE,
   CHANNEL_PICK,
   CHANNEL_PORT,
+  CHANNEL_QUIT_BEHAVIOR,
   CHANNEL_WINDOW,
   PORT_MESSAGE,
   installBridge,
@@ -44,13 +45,15 @@ function harness() {
 const ready: BackendStatePayload = { state: 'ready', secretProtection: 'os' };
 
 describe('preload', () => {
-  it('화면에 내놓는 것은 irisBox의 네 함수뿐이고, 채널은 main의 표와 같다', () => {
+  it('화면에 내놓는 것은 irisBox의 여섯 함수뿐이고, 채널은 main의 표와 같다', () => {
     const { exposed, listeners } = harness();
     expect(Object.keys(exposed)).toEqual(['irisBox']);
     expect(Object.keys(exposed.irisBox ?? {}).sort()).toEqual([
       'connect',
       'onBackendState',
       'pick',
+      'quitBehavior',
+      'setQuitBehavior',
       'windowControl',
     ]);
     expect([
@@ -58,6 +61,7 @@ describe('preload', () => {
       CHANNEL_BACKEND_STATE,
       CHANNEL_PICK,
       CHANNEL_WINDOW,
+      CHANNEL_QUIT_BEHAVIOR,
     ]).toEqual([...CHANNELS]);
     // 듣는 채널은 main → 화면 둘뿐
     expect(Object.keys(listeners).sort()).toEqual([
@@ -111,9 +115,14 @@ describe('preload', () => {
     await expect(
       api.windowControl({ action: 'theme', theme: 'dark' })
     ).resolves.toBeUndefined();
+    invoke.mockResolvedValueOnce('ask').mockResolvedValueOnce('background');
+    await expect(api.quitBehavior()).resolves.toBe('ask');
+    await expect(api.setQuitBehavior('background')).resolves.toBe('background');
     expect(invoke.mock.calls).toEqual([
       [CHANNEL_PICK, 'apk'],
       [CHANNEL_WINDOW, { action: 'theme', theme: 'dark' }],
+      [CHANNEL_QUIT_BEHAVIOR],
+      [CHANNEL_QUIT_BEHAVIOR, { behavior: 'background' }],
     ]);
   });
 });
@@ -140,6 +149,8 @@ describe('진입 파일 (preload/preload.ts)', () => {
       onBackendState: expect.any(Function),
       pick: expect.any(Function),
       windowControl: expect.any(Function),
+      quitBehavior: expect.any(Function),
+      setQuitBehavior: expect.any(Function),
     });
   });
 });

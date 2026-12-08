@@ -1,11 +1,12 @@
-// preload 의 몸통. main 과 화면(격리된 바깥 세계) 사이에서 정해진 네 채널만 잇는다 (docs/ARCHITECTURE.md "preload 가 내놓는 것").
-// 화면에 내놓는 것은 window.irisBox 의 네 함수뿐이다 — Node 도 Electron 도, ipcRenderer 자체도 넘기지 않는다.
+// preload 의 몸통. main 과 화면(격리된 바깥 세계) 사이에서 정해진 다섯 채널만 잇는다 (docs/ARCHITECTURE.md "preload 가 내놓는 것").
+// 화면에 내놓는 것은 window.irisBox 의 여섯 함수뿐이다 — Node 도 Electron 도, ipcRenderer 자체도 넘기지 않는다.
 
 /** main 의 채널 이름 (main/ipc.ts 와 같은 값) */
 export const CHANNEL_PORT = 'iris-box:port';
 export const CHANNEL_BACKEND_STATE = 'iris-box:backend-state';
 export const CHANNEL_PICK = 'iris-box:pick';
 export const CHANNEL_WINDOW = 'iris-box:window';
+export const CHANNEL_QUIT_BEHAVIOR = 'iris-box:quit-behavior';
 /** preload → 화면으로 포트를 넘길 때 쓰는 표식 */
 export const PORT_MESSAGE = 'iris-box:port';
 
@@ -29,7 +30,9 @@ export interface PostWindowLike {
   ): void;
 }
 
-export type BackendState = 'starting' | 'ready' | 'restarting' | 'failed';
+/** stopping: 모두 중지하고 종료하는 중 (main 이 정한다) */
+export type BackendState =
+  'starting' | 'ready' | 'restarting' | 'failed' | 'stopping';
 export type SecretProtection = 'os' | 'weak' | 'unavailable';
 export interface BackendStatePayload {
   state: BackendState;
@@ -41,6 +44,8 @@ export type WindowRequest =
   | { action: 'minimize' }
   | { action: 'close' }
   | { action: 'theme'; theme: 'light' | 'dark' | 'system' };
+/** 끝낼 때 실행 중인 것이 있으면: 묻기 / 백그라운드에서 계속 / 모두 중지 */
+export type QuitBehavior = 'ask' | 'background' | 'stop';
 
 /** 화면이 보는 API (window.irisBox) */
 export interface IrisBoxBridge {
@@ -52,6 +57,10 @@ export interface IrisBoxBridge {
   pick(kind: PickKind): Promise<PickResult>;
   /** 창 최소화·닫기·테마 */
   windowControl(request: WindowRequest): Promise<void>;
+  /** 끝낼 때 실행 중인 것이 있으면 어떻게 할지 (설정) */
+  quitBehavior(): Promise<QuitBehavior>;
+  /** 바꾸고, 바뀐 값을 돌려받는다 */
+  setQuitBehavior(behavior: QuitBehavior): Promise<QuitBehavior>;
 }
 
 export function installBridge(
@@ -95,6 +104,10 @@ export function installBridge(
     windowControl: async (request) => {
       await ipc.invoke(CHANNEL_WINDOW, request);
     },
+    quitBehavior: () =>
+      ipc.invoke(CHANNEL_QUIT_BEHAVIOR) as Promise<QuitBehavior>,
+    setQuitBehavior: (behavior) =>
+      ipc.invoke(CHANNEL_QUIT_BEHAVIOR, { behavior }) as Promise<QuitBehavior>,
   };
   bridge.exposeInMainWorld('irisBox', { ...api });
 }

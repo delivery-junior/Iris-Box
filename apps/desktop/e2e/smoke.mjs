@@ -108,6 +108,18 @@ try {
   await page.getByRole('button', { name: '설정', exact: true }).click();
   await page.getByRole('heading', { name: '설정', exact: true }).waitFor();
   assert.ok(page.url().startsWith('app://iris-box/index.html'));
+  // 1-1-1. 설정 → 앱 종료: main 의 설정(기본 묻기)을 읽어 보여 준다
+  const quitChoice = page.getByRole('radiogroup', {
+    name: '종료할 때 동작 선택',
+  });
+  await quitChoice.waitFor();
+  assert.equal(
+    await quitChoice
+      .getByRole('radio', { name: '묻기' })
+      .getAttribute('aria-checked'),
+    'true'
+  );
+  console.log('ok  설정 → 앱 종료: 기본은 묻기');
   // 1-2. 설정 → 실행 방식의 가상화 가속 칸: 진짜 백엔드가 이 운영체제에서 가속을 물어 본 답 (단추는 누르지 않는다)
   const accel = page.getByTestId('accelerator');
   await accel.waitFor({ timeout: 60_000 });
@@ -160,7 +172,7 @@ try {
   await page.getByText('초기 설정이 아직 완료되지 않았습니다').waitFor();
   console.log('ok  화면 틀: 사이드바로 화면을 옮긴다');
 
-  // 2. 화면에는 Node 도 Electron 도 없다. 내놓은 것은 irisBox 의 네 함수뿐이다
+  // 2. 화면에는 Node 도 Electron 도 없다. 내놓은 것은 irisBox 의 여섯 함수뿐이다
   const exposed = await page.evaluate(() => ({
     require: typeof globalThis.require,
     process: typeof globalThis.process,
@@ -172,7 +184,14 @@ try {
     require: 'undefined',
     process: 'undefined',
     module: 'undefined',
-    bridge: ['connect', 'onBackendState', 'pick', 'windowControl'],
+    bridge: [
+      'connect',
+      'onBackendState',
+      'pick',
+      'quitBehavior',
+      'setQuitBehavior',
+      'windowControl',
+    ],
     origin: 'app://iris-box',
   });
   console.log('ok  화면에 require / process가 없다');
@@ -207,6 +226,18 @@ try {
   );
   assert.equal(refused, 'refused');
   console.log('ok  고르기 창은 정해진 종류만 받는다');
+
+  // 2-3. 끝낼 때 동작 설정: 기본은 묻기, 정해진 값만 받는다. 설정 화면에 보인다
+  const quit = await page.evaluate(async () => ({
+    initial: await globalThis.irisBox.quitBehavior(),
+    bad: await globalThis.irisBox.setQuitBehavior('never').then(
+      () => 'allowed',
+      () => 'refused'
+    ),
+    set: await globalThis.irisBox.setQuitBehavior('ask'),
+  }));
+  assert.deepEqual(quit, { initial: 'ask', bad: 'refused', set: 'ask' });
+  console.log('ok  끝낼 때 동작 설정은 정해진 값만 받는다 (기본: 묻기)');
 
   // 3. CSP: 인라인 스크립트와 바깥 요청이 막힌다
   const blocked = await page.evaluate(async () => {

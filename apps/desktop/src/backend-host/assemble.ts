@@ -285,6 +285,8 @@ export function backendOptions(
           store: artifacts,
         }),
         apkGrants: hostApkGrants(services),
+        // 끝낼 때 안드로이드도 중지할지는 main 이 정한다 (묻기 창의 답, 설정, 운영체제 종료)
+        stopOnShutdown: services.stopAndroidOnShutdown,
         instance,
         accelerator,
         controlChannel,

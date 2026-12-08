@@ -1,4 +1,4 @@
-// 화면 9 — 설정: 화면(테마) · 실행 방식 · 연결(Iris 프로필) · 비밀값 보호 · 봇 실행(Node) · 편집기 · 정보(오픈 소스 라이선스).
+// 화면 9 — 설정: 화면(테마) · 실행 방식 · 연결(Iris 프로필) · 비밀값 보호 · 봇 실행(Node) · 편집기 · 앱 종료 · 정보(오픈 소스 라이선스).
 // 프로젝트·봇 실행은 Studio(WP-13), 갱신은 WP-14 의 것이라 여기에 없다. docs/STUDIO.md 7장 "화면 9".
 import { Button } from '@iris-box/ui';
 import {
@@ -14,7 +14,7 @@ import {
   type Theme,
   SkelGroup,
 } from '@iris-box/ui/components';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { AllowedHostsSection } from './AllowedHosts.tsx';
 import { ConnectionForm, type ConnectionSummary } from './Connections.tsx';
 import { AcceleratorPanel } from './Accelerator.tsx';
@@ -43,6 +43,13 @@ import { LoadError, StateTag, SupportMatrix, WaitingNote } from './parts.tsx';
 import { useAction, useCall } from './rpc.ts';
 
 export type SecretProtection = 'os' | 'weak' | 'unavailable';
+/** 끝낼 때 실행 중인 것이 있으면: 묻기 / 백그라운드에서 계속 / 모두 중지 (main 의 quit.json) */
+export type QuitBehavior = 'ask' | 'background' | 'stop';
+
+export interface QuitBehaviorControl {
+  get(): Promise<QuitBehavior>;
+  set(behavior: QuitBehavior): Promise<QuitBehavior>;
+}
 
 /** 고른 편집기를 두는 곳 (Studio 의 "편집기로 열기"가 읽는다). 없으면 자동 */
 export const EDITOR_STORAGE_KEY = 'iris-box.editor';
@@ -56,6 +63,8 @@ export interface SettingsScreenProps extends RuntimeScreenProps {
   store?: Pick<Storage, 'getItem' | 'setItem'>;
   /** "설정 → 허용 주소" 로 왔으면 그 자리로 옮기고 포커스를 둔다 */
   focusAllowedHosts?: boolean;
+  /** 끝낼 때 동작 설정 (main). 앱 밖이면 없음 — 그 칸을 그리지 않는다 */
+  quitBehavior?: QuitBehaviorControl;
 }
 
 export function SettingsScreen(props: SettingsScreenProps) {
@@ -76,6 +85,7 @@ function SettingsView({
   secretProtection,
   store = window.localStorage,
   focusAllowedHosts = false,
+  quitBehavior,
   onLicenses,
 }: SettingsScreenProps & { onLicenses: () => void }) {
   const ping = useCall(client, 'app.ping', { nonce: 'settings' });
@@ -123,6 +133,7 @@ function SettingsView({
       </SettingSection>
       <RunnerSection client={client} />
       <EditorSection client={client} store={store} />
+      {quitBehavior ? <QuitSection control={quitBehavior} /> : null}
       <SettingSection
         title={SETTINGS.about}
         description={SETTINGS.aboutDescription}
@@ -393,6 +404,52 @@ function EditorSection({
                 label: e.name,
                 meta: e.id,
               })),
+            ]}
+          />
+        </SettingRow>
+      ) : null}
+    </SettingSection>
+  );
+}
+
+/** 앱을 끝낼 때 안드로이드·봇이 실행 중이면 어떻게 할지. 값은 main 이 쥔다 (끝내기 묻기 창의 "다시 묻지 않기"도 여기에 남는다) */
+function QuitSection({ control }: { control: QuitBehaviorControl }) {
+  const [value, setValue] = useState<QuitBehavior | null>(null);
+  useEffect(() => {
+    let live = true;
+    control.get().then(
+      (behavior) => {
+        if (live) setValue(behavior);
+      },
+      () => {}
+    );
+    return () => {
+      live = false;
+    };
+  }, [control]);
+  const choose = (next: QuitBehavior) => {
+    setValue(next);
+    void control.set(next).then(setValue, () => {});
+  };
+  return (
+    <SettingSection
+      title={SETTINGS.quit}
+      description={SETTINGS.quitDescription}
+    >
+      {value ? (
+        <SettingRow
+          title={SETTINGS.quitChoice}
+          description={SETTINGS.quitHelp[value]}
+          layout="stack"
+        >
+          <SettingSegment
+            label={SETTINGS.quitChoiceLabel}
+            value={value}
+            onChange={choose}
+            options={[
+              { value: 'ask', label: SETTINGS.quitAsk },
+              { value: 'background', label: SETTINGS.quitBackground },
+              { value: 'stop', label: SETTINGS.quitStop },
             ]}
           />
         </SettingRow>

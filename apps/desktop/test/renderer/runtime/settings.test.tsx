@@ -258,6 +258,70 @@ describe('설정', () => {
     window.localStorage.clear();
   });
 
+  it('앱 종료: main의 설정을 보여 주고, 바꾸면 알린다. 앱 밖이면 그 칸이 없다', async () => {
+    let saved = 'ask' as 'ask' | 'background' | 'stop';
+    const control = {
+      get: vi.fn(async () => saved),
+      set: vi.fn(async (next: typeof saved) => {
+        saved = next;
+        return next;
+      }),
+    };
+    settings({}, { quitBehavior: control });
+    const group = await screen.findByRole('radiogroup', {
+      name: '종료할 때 동작 선택',
+    });
+    const radios = within(group).getAllByRole('radio');
+    expect(radios.map((r) => r.textContent)).toEqual([
+      '묻기',
+      '백그라운드에서 계속',
+      '모두 중지',
+    ]);
+    expect(radios[0]?.getAttribute('aria-checked')).toBe('true');
+    expect(
+      within(section('앱 종료')).getByText(/백그라운드에서 계속 실행할지/)
+    ).toBeTruthy();
+    fireEvent.click(radios[2] as HTMLElement);
+    await waitFor(() => expect(control.set).toHaveBeenCalledWith('stop'));
+    expect(
+      within(section('앱 종료')).getByText(/묻지 않고 봇과 안드로이드를 중지/)
+    ).toBeTruthy();
+    // 저장하지 못해도 화면은 고른 값 그대로
+    control.set.mockRejectedValueOnce(new Error('EACCES'));
+    fireEvent.click(radios[1] as HTMLElement);
+    await waitFor(() => expect(control.set).toHaveBeenCalledTimes(2));
+    expect(radios[1]?.getAttribute('aria-checked')).toBe('true');
+    cleanup();
+
+    // 읽지 못하면 고르는 칸을 그리지 않는다
+    settings(
+      {},
+      {
+        quitBehavior: {
+          get: () => Promise.reject(new Error('없음')),
+          set: vi.fn(),
+        },
+      }
+    );
+    await screen.findByTestId('driver-selected');
+    expect(within(section('앱 종료')).queryByRole('radiogroup')).toBeNull();
+    cleanup();
+
+    settings();
+    await screen.findByTestId('driver-selected');
+    expect(screen.queryByRole('region', { name: '앱 종료' })).toBeNull();
+  });
+
+  it('앱 종료: 읽기가 끝나기 전에 화면을 떠나면 늦은 답을 버린다', async () => {
+    const answer = deferred<'ask' | 'background' | 'stop'>();
+    const { view } = settings(
+      {},
+      { quitBehavior: { get: () => answer.promise, set: vi.fn() } }
+    );
+    view.unmount();
+    await act(async () => answer.resolve('stop'));
+  });
+
   it('정보: 백엔드 판, 연결 전이면 —', async () => {
     const { view } = settings();
     const about = section('정보');

@@ -82,8 +82,12 @@ const RUNTIME_SHOTS = [
     name: 'settings',
     hash: '#settings',
     fullPage: true,
-    ready: (page) =>
-      page.getByRole('radiogroup', { name: '편집기 선택' }).waitFor(),
+    ready: async (page) => {
+      await page.getByRole('radiogroup', { name: '편집기 선택' }).waitFor();
+      await page
+        .getByRole('radiogroup', { name: '종료할 때 동작 선택' })
+        .waitFor();
+    },
   },
 ];
 

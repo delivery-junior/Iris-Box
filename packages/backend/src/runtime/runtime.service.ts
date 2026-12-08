@@ -543,12 +543,42 @@ export class RuntimeService {
     await session?.close();
   }
 
+  /**
+   * 진행 중인 켜기를 기다리지 않고 안드로이드를 중지한다 (트레이의 "안드로이드 중지").
+   * 첫 부팅은 안드로이드를 기다리는 데 수십 분이 걸리고, 그동안 runtime.down 은 "다른 작업이 진행 중"으로 거절된다.
+   * 진행 중인 일이 없으면 runtime.down 과 같다.
+   */
+  async stopNow(): Promise<void> {
+    if (!this.running) {
+      await this.down();
+      return;
+    }
+    this.log.info('진행 중인 작업을 기다리지 않고 안드로이드를 중지합니다');
+    await this.downDuring();
+  }
+
+  /**
+   * 진행 중인 일과 겹쳐 드라이버의 down 을 부른다. vm 드라이버는 안드로이드를 기다리는 동안 작업 잠금을 풀어 두므로
+   * 그사이에도 끌 수 있다(켜기는 "VM 이 꺼졌습니다"로 끝난다). 잠금을 쥔 단계(준비·VM 켜기·설치)라 거절되면
+   * 그 일이 끝난 뒤 한 번 더 시도한다.
+   */
+  private async downDuring(): Promise<void> {
+    const driver = this.chosen;
+    if (!driver) return;
+    try {
+      await driver.down();
+    } catch (error) {
+      this.log.warn('진행 중인 작업 때문에 중지를 미룹니다', { error });
+      await this.running;
+      await driver.down();
+    }
+  }
+
   private async stopOnShutdown(): Promise<void> {
-    // 진행 중인 켜기·끄기·설치가 끝난 뒤에 판단한다 (드라이버를 동시에 두 갈래로 부르지 않게)
-    await this.running;
     const stop = (await this.deps.stopOnShutdown?.()) ?? false;
-    if (!stop || !this.chosen) return;
-    await this.chosen.down();
+    if (!stop) return;
+    // 진행 중인 켜기(첫 부팅은 수십 분)를 기다리지 않는다 — 기다리면 끝내기의 시간 제한에 걸려 VM 이 남는다
+    await this.downDuring();
   }
 
   /** 드라이버의 로그를 줄마다. 비밀값은 가리고 길이는 자른다. 구독이 끊기면 읽기를 멈춘다 */

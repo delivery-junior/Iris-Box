@@ -355,6 +355,15 @@ export class BotManager implements BotLink {
     return ACTIVE.includes(this.state(projectId).status.state);
   }
 
+  /** 설치·시작·실행·정지 중인 봇의 수 (앱을 끝낼 때 묻는 데 쓴다) */
+  activeCount(): number {
+    let count = 0;
+    for (const state of this.states.values()) {
+      if (ACTIVE.includes(state.status.state)) count += 1;
+    }
+    return count;
+  }
+
   codeCommands(projectId: string): CodeCommand[] {
     return this.state(projectId).codeCommands;
   }
