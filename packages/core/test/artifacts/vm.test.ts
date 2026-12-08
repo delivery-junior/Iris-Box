@@ -33,10 +33,14 @@ function qemuEnv(): Record<string, string> {
 const RELEASES = 'https://github.com/delivery-junior/Iris-Box/releases';
 
 describe('QEMU 항목 (우리 CI가 빌드해 올리는 것)', () => {
-  it('판은 빌드 스크립트의 고정 값(vm/qemu/qemu.env)과 같다', () => {
+  it('판은 빌드 스크립트의 고정 값(vm/qemu/qemu.env)과 같다 — 새 릴리스를 공개하기 전에는 개정 하나 뒤', () => {
     const env = qemuEnv();
     expect(QEMU_VERSION).toBe(env.QEMU_VERSION);
-    expect(String(QEMU_REVISION)).toBe(env.IRISBOX_REVISION);
+    // 목록은 공개된 릴리스만 가리킨다. qemu.env 는 다음 릴리스(초안)를 만들려고 먼저 하나 올라가 있을 수 있다 (vm/qemu/README.md)
+    expect(Number(env.IRISBOX_REVISION) - QEMU_REVISION).toBeGreaterThanOrEqual(
+      0
+    );
+    expect(Number(env.IRISBOX_REVISION) - QEMU_REVISION).toBeLessThanOrEqual(1);
     expect(QEMU_BUILD).toBe(`${QEMU_VERSION}-irisbox.${QEMU_REVISION}`);
     expect(QEMU_TAG).toBe(`qemu-v${QEMU_BUILD}`);
     expect(env.QEMU_URL).toBe(
@@ -83,8 +87,13 @@ describe('QEMU 항목 (우리 CI가 빌드해 올리는 것)', () => {
       ['any', 'arm64'],
     ]);
     expect(VM_SOURCE_URL).toBe(`${RELEASES}/tag/${QEMU_TAG}`);
-    // vm/qemu/guest-pack.sh 가 묶음 이름에 쓰는 값과 같다
-    expect(GUEST_VERSION).toBe(qemuEnv().GUEST_VERSION);
+    // vm/qemu/guest-pack.sh 가 묶음 이름에 쓰는 값과 같다 (새 릴리스를 공개하기 전에는 하나 뒤일 수 있다 — 위와 같은 이유)
+    const env = qemuEnv();
+    const ahead = Number(env.GUEST_VERSION) - Number(GUEST_VERSION);
+    expect(ahead).toBeGreaterThanOrEqual(0);
+    expect(ahead).toBeLessThanOrEqual(1);
+    // 게스트만 올라가고 릴리스 개정이 그대로면 새 게스트를 올릴 릴리스가 없다
+    if (ahead) expect(Number(env.IRISBOX_REVISION)).toBe(QEMU_REVISION + 1);
     for (const e of GUEST_ARTIFACTS) {
       const name = guestBundleName(e.arch === 'x64' ? 'x86_64' : 'aarch64');
       expect(e).toMatchObject({

@@ -3,6 +3,19 @@
 판마다 사용자에게 보이는 변화를 적습니다. 릴리스 초안의 "바뀐 것"은 여기서 옮깁니다([docs/RELEASING.md](docs/RELEASING.md)).
 아무 판도 실제 카카오톡으로는 확인하지 않았습니다. 실기에서 확인한 범위는 [docs/VERIFICATION.md](docs/VERIFICATION.md) 에 있습니다.
 
+## 다음 판
+
+### 고친 것
+
+- **vm 방식에서 Apple Silicon(ARM64) Mac의 화면 보기가 열리자마자 닫히던 문제** — ARM64에서 쓰는 64비트 전용 안드로이드 이미지는
+  화면 인코더(Codec2)가 `/dev/dma_heap/system`이 있을 때만 켜지는데, 게스트 VM의 커널(Alpine `linux-lts`)에는 이 장치가 없어
+  영상 인코더가 하나도 없었습니다(scrcpy: "Could not create default video encoder for h264"). x86_64 이미지는 32비트 인코더로 동작해 드러나지 않았습니다.
+  **게스트 이미지 2**부터 커널을 Alpine `linux-lts`와 같은 소스·패치·설정에 dma-buf heap 설정만 더해 직접 빌드합니다(`vm/guest/kernel/`).
+  커널 소스와 더한 설정·최종 설정은 GPL 소스 묶음에 함께 올립니다. direct 방식은 호스트 커널에 따르며 바뀌지 않았습니다.
+
+게스트 이미지 2는 QEMU와 같은 릴리스 `qemu-v11.1.4-irisbox.2`로 나갑니다(QEMU는 같은 11.1.4를 다시 빌드). 앱은 그 릴리스가 공개되고
+목록에 값이 들어간 뒤부터 새 게스트와 QEMU를 받습니다. 받으면 OS 디스크만 새로 만들고 데이터 디스크(안드로이드 데이터)는 그대로입니다.
+
 ## 0.0.1-rc.5 — 시험판 (태그 `app-v0.0.1-rc.5`, rc.4 이후 #135–#149)
 
 ### 주의 — 동작이 바뀐 것
