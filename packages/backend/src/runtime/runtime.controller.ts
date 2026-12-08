@@ -10,7 +10,6 @@ import { MessagePattern } from '@nestjs/microservices';
 import type { Observable } from 'rxjs';
 import { FOUNDATION } from '../foundation.ts';
 import type { EventBus } from '../events/event-bus.ts';
-import { notImplemented } from '../transport/errors.ts';
 import { RuntimeService } from './runtime.service.ts';
 
 @Controller()
@@ -97,27 +96,36 @@ export class RuntimeController {
     return this.runtime.setControlChannel(params.allowed);
   }
 
-  // Iris-EX 업데이트와 다시 시작: 계약만 먼저 (처리기는 자리 표시)
+  /** 계약이 confirm: true 를 요구한다 (봇이 잠시 멈추므로 화면에서 확인한 뒤에만) */
   @MessagePattern('runtime.restart')
-  restart(): never {
-    throw notImplemented('runtime.restart');
+  restart(): Promise<MethodOutput<'runtime.restart'>> {
+    return this.runtime.restart();
   }
 
   @MessagePattern('runtime.irisExUpdate')
-  irisExUpdate(): never {
-    throw notImplemented('runtime.irisExUpdate');
+  irisExUpdate(
+    params: MethodInput<'runtime.irisExUpdate'>
+  ): Promise<MethodOutput<'runtime.irisExUpdate'>> {
+    return this.runtime.irisExUpdate(params.refresh);
   }
 
+  /** 화면에서 사용자가 고른 뒤에만 부른다 */
   @MessagePattern('runtime.setIrisExUpdateMode')
-  setIrisExUpdateMode(): never {
-    throw notImplemented('runtime.setIrisExUpdateMode');
+  setIrisExUpdateMode(
+    params: MethodInput<'runtime.setIrisExUpdateMode'>
+  ): Promise<MethodOutput<'runtime.setIrisExUpdateMode'>> {
+    return this.runtime.setIrisExUpdateMode(params.mode);
   }
 
+  /** 계약이 confirm: true 를 요구한다 (실행 중이면 안드로이드를 다시 시작한다) */
   @MessagePattern('runtime.updateIrisEx')
-  updateIrisEx(): never {
-    throw notImplemented('runtime.updateIrisEx');
+  updateIrisEx(
+    params: MethodInput<'runtime.updateIrisEx'>
+  ): Promise<MethodOutput<'runtime.updateIrisEx'>> {
+    return this.runtime.updateIrisEx(params.version);
   }
 
+  /** 늦게 구독한 화면·트레이도 마지막 상태를 바로 받는다 (retain) */
   @MessagePattern('runtime.irisExUpdateChanged')
   irisExUpdateChanged(): Observable<
     EventPayload<'runtime.irisExUpdateChanged'>

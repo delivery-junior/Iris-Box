@@ -42,6 +42,7 @@ import {
 } from '@iris-box/backend/studio';
 import { createArtifactStore } from '@iris-box/core/artifacts';
 import {
+  createIrisUpdater,
   createRuntimeDrivers,
   dropConfigToken,
   initConfig,
@@ -55,6 +56,8 @@ import {
 import { createIrisExClientFactory } from '@iris-box/core/iris';
 import { createScreenViewer } from '@iris-box/core/screen';
 import { IrisBoxError, type SecretStore } from '@iris-box/core';
+import { nodeFiles as mainFiles, type SmallFiles } from '../main/files.ts';
+import { loadUpdateSettings } from '../main/update/notifier.ts';
 import type { HostServices } from './host.ts';
 
 /**
@@ -193,6 +196,19 @@ export function studioRuntimePackages(
   };
 }
 
+/**
+ * Iris-EX 새 판을 GitHub 에 물어도 되는가. 앱의 새 버전 확인과 같은 규칙이다: 포장한 앱이고(개발·e2e 실행은 묻지 않는다),
+ * 트레이의 "새 버전 확인"(<설정 폴더>/update.json)이 켜져 있을 때. 끄고 켜는 것을 바로 따르게 부를 때마다 읽는다
+ */
+export function irisChecksAllowed(
+  home: string,
+  packaged: boolean,
+  files: SmallFiles = mainFiles
+): () => Promise<boolean> {
+  return async () =>
+    packaged && (await loadUpdateSettings(home, files)).enabled;
+}
+
 /** 포장한 앱에 함께 넣는 npm 의 자리 (resources/npm/bin/npm-cli.js) */
 export function bundledNpmCli(resourcesDir: string): string {
   return join(resourcesDir, 'npm', 'bin', 'npm-cli.js');
@@ -294,6 +310,13 @@ export function backendOptions(
         instance,
         accelerator,
         controlChannel,
+        irisUpdates: {
+          updater: createIrisUpdater(system, home),
+          checksAllowed: irisChecksAllowed(
+            home,
+            host.root === join(environment.resourcesDir, 'iris-box')
+          ),
+        },
       }),
       iris: IrisModule.register({
         clients: createIrisExClientFactory(),

@@ -139,6 +139,49 @@ export const HOME = {
   project: (name: string) => `프로젝트 ${name}`,
 } as const;
 
+/** Iris-EX 업데이트 — 홈의 알림과 설정의 "Iris-EX 업데이트" 칸 */
+export const IRIS_UPDATE = {
+  title: 'Iris-EX 업데이트',
+  available: (version: string) => `Iris-EX 새 버전이 있습니다: ${version}`,
+  major:
+    '큰 변경이 포함된 버전입니다. 릴리스 노트를 확인한 뒤 업데이트해 주세요. 자동 업데이트에서도 이 버전은 직접 업데이트해야 합니다.',
+  update: '업데이트',
+  updating: '업데이트 중…',
+  confirmTitle: 'Iris-EX 업데이트',
+  confirmLead: (version: string) =>
+    `Iris-EX ${version} 버전을 다운로드하고 SHA-256을 확인한 뒤 적용합니다.`,
+  confirmRestart:
+    '안드로이드가 실행 중이면 다시 시작합니다. 그동안 봇이 잠시 중지됩니다.',
+  cancel: '취소',
+  mismatch: (running: string, installed: string) =>
+    `실행 중인 Iris-EX(${running})와 다음에 시작할 때 사용할 버전(${installed})이 다릅니다. 안드로이드를 다시 시작하면 적용됩니다.`,
+  restart: '안드로이드 다시 시작',
+  restarting: '다시 시작하는 중…',
+  restartTitle: '안드로이드 다시 시작',
+  restartLead:
+    '안드로이드를 중지한 뒤 다시 시작합니다. 그동안 봇이 잠시 중지됩니다.',
+  section: 'Iris-EX 업데이트',
+  sectionDescription:
+    'Iris-EX 새 버전은 GitHub의 Iris-EX 릴리스에서 확인합니다. 다운로드한 파일은 릴리스의 SHA-256과 같을 때만 사용합니다.',
+  modeRow: '업데이트 방식',
+  modeDescription:
+    '자동으로 업데이트하면 안드로이드를 시작할 때 새 버전을 다운로드해 바로 사용합니다. 실행 중인 안드로이드를 자동으로 다시 시작하지는 않습니다.',
+  modeLabel: 'Iris-EX 업데이트 방식',
+  modeNotify: '알림만 (기본)',
+  modeAuto: '자동으로 업데이트',
+  running: '실행 중인 버전',
+  installed: '다음 시작에 사용할 버전',
+  latest: '최신 버전',
+  upToDate: '최신 버전입니다',
+  notChecked: '확인 불가',
+  own: '직접 지정한 APK',
+  ownDescription:
+    '직접 지정한 Iris-EX APK를 사용 중이라 업데이트하지 않습니다.',
+  checksOff:
+    '새 버전 확인이 꺼져 있습니다. 트레이 메뉴의 "새 버전 확인"을 켜면 Iris-EX 새 버전도 확인합니다.',
+  recheck: '다시 확인',
+} as const;
+
 export const SETUP = {
   title: '초기 설정',
   stepsLabel: '설정 단계',

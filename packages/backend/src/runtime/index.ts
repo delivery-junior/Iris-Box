@@ -14,6 +14,13 @@ import { RuntimeController } from './runtime.controller.ts';
 import { RuntimeService, type RuntimeDeps } from './runtime.service.ts';
 
 export { ApkGrantTable, noApkGrants, type ApkGrants } from './grants.ts';
+export {
+  IRIS_CHECK_INTERVAL_MS,
+  IRIS_UPDATE_MESSAGES,
+  IrisUpdates,
+  type IrisExUpdateState,
+  type IrisUpdateDeps,
+} from './iris-updates.ts';
 export { RuntimeController } from './runtime.controller.ts';
 export {
   MAX_LOG_LINE_CHARS,

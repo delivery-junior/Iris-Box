@@ -33,6 +33,7 @@ export const HELP = `Iris-Box — 카카오톡 봇 환경(안드로이드 + Iris
   iris-box shell                 안드로이드 root 셸
   iris-box screen                안드로이드 화면 보기 (scrcpy 창 — 보는 동안만 adb를 127.0.0.1에, Ctrl+C로 종료)
   iris-box iris-restart          Iris-EX만 다시 시작
+  iris-box update-iris [--check] Iris-EX 새 버전 확인(--check) / 다운로드해 SHA-256 확인 (다시 시작하면 적용)
   iris-box backup <파일.tar>     로그인 상태 포함 전체 백업 (컨테이너·VM을 잠시 중지합니다)
   iris-box restore <파일.tar>    백업 복원 (현재 데이터는 삭제됩니다)
   iris-box bot <폴더>            이 환경에 연결된 봇 프로젝트 만들기 (create-node-iris-app)

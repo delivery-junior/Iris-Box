@@ -8,6 +8,7 @@ export * from './direct-backup.ts';
 export * from './host-ports.ts';
 export * from './iris-apk.ts';
 export * from './iris-info.ts';
+export * from './iris-update.ts';
 export * from './kakao/axml.ts';
 export * from './kakao/bundle.ts';
 export * from './kakao/install.ts';

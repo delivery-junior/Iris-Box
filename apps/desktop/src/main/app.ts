@@ -18,6 +18,7 @@ import {
   activityLines,
   androidRunning,
   backgroundNotice,
+  irisUpdateLine,
   isBusy,
   loadQuitBehavior,
   planClose,
@@ -503,6 +504,15 @@ export function startMain(electron: ElectronLike, config: MainConfig): boolean {
           enabled: false,
         },
         { label: botLine, enabled: false },
+        // Iris-EX 새 판이 있으면 한 줄 — 누르면 창을 연다 (업데이트는 홈 화면에서 확인을 받고 한다)
+        ...(activity.irisExUpdate
+          ? [
+              {
+                label: irisUpdateLine(activity.irisExUpdate),
+                click: showWindow,
+              },
+            ]
+          : []),
         {
           label: stoppingAndroid
             ? QUIT_COPY.stoppingAndroid

@@ -21,7 +21,8 @@ import {
   sealDirectBackup,
   startDirectBackup,
 } from './direct-backup.ts';
-import { ensureIrisApk, irisApkSpec } from './iris-apk.ts';
+import { ensureIrisApk } from './iris-apk.ts';
+import { irisApkCache, irisApkSpecFor } from './iris-update.ts';
 import { redroidBuildArgs, redroidImage } from './redroid.ts';
 import { backupMismatches, META_NAME } from './vm/backup.ts';
 import {
@@ -327,7 +328,13 @@ export function createDirectDriver(
         if (!existsSync(apkArg)) fail(`파일이 없습니다: ${apkArg}`, 'input');
         writeFileSync(target, readFileSync(apkArg));
       } else {
-        await ensureIrisApk(sys, options.irisApk ?? irisApkSpec(), target);
+        // 쓸 판: 고정 판, 또는 사용자가 업데이트한 더 새 판. 업데이트가 받아 둔 파일이 같으면 다시 받지 않고 복사한다
+        await ensureIrisApk(
+          sys,
+          options.irisApk ?? irisApkSpecFor(home),
+          target,
+          irisApkCache(home)
+        );
       }
       // ARM64 는 64비트 전용 바탕 이미지로 만든다 (redroid.ts). x86_64 는 Dockerfile 의 기본값 그대로
       return runLong(
