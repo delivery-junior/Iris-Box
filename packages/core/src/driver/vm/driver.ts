@@ -437,8 +437,12 @@ export function createVmDriver(
         fail(`Iris-EX APK 파일이 없습니다: ${own}`, 'config');
       return readFileSync(own);
     }
-    if (!(existsSync(paths.apkMine) && existsSync(paths.apk)))
-      await ensureIrisApk(sys, apkSpec, paths.apk);
+    if (existsSync(paths.apkMine)) {
+      if (existsSync(paths.apk)) return readFileSync(paths.apk);
+      // 사용자가 넣은 APK 가 없어졌으면 표시도 지운다 — 남겨 두면 이제 받을 고정 판을 사용자 것으로 보고 다시는 맞춰 보지 않는다
+      rmSync(paths.apkMine, { force: true });
+    }
+    await ensureIrisApk(sys, apkSpec, paths.apk);
     return readFileSync(paths.apk);
   }
 

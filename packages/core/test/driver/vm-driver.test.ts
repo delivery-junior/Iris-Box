@@ -745,6 +745,8 @@ it('prepare: 사용자가 고른 APK(`iris-box build <파일>` 표시)와 고정
   rmSync(gone.driver.paths.apk);
   await gone.driver.prepare(CONFIG);
   assert.equal(readFileSync(gone.driver.paths.apk, 'utf8'), DOWNLOADED);
+  // 남은 표시는 지운다 — 받은 고정 판은 다음 업데이트 때 다시 맞춰 본다
+  assert.equal(existsSync(gone.driver.paths.apkMine), false);
 
   const pending = make(
     { apk: false, ...noFetch },
