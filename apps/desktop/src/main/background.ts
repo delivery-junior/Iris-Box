@@ -13,20 +13,32 @@ export interface Activity {
   android: string | null;
   /** 설치·시작·실행·정지 중인 봇의 수 */
   bots: number;
+  /** Iris-EX 의 새 판. 없으면 없다 */
+  irisExUpdate?: string;
 }
 
 export const IDLE: Activity = { android: null, bots: 0 };
 
+const IRIS_VERSION = /^\d{1,6}\.\d{1,6}\.\d{1,6}$/;
+
 /** 백엔드가 보낸 값의 모양을 확인한다. 틀리면 undefined (버린다) */
 export function parseActivity(value: unknown): Activity | undefined {
   if (typeof value !== 'object' || value === null) return undefined;
-  const { android, bots } = value as Record<string, unknown>;
+  const { android, bots, irisExUpdate } = value as Record<string, unknown>;
   if (android !== null && typeof android !== 'string') return undefined;
   if (typeof bots !== 'number' || !Number.isInteger(bots) || bots < 0) {
     return undefined;
   }
-  return { android, bots };
+  const activity: Activity = { android, bots };
+  // 트레이에 그대로 적으므로 판 번호 모양일 때만
+  if (typeof irisExUpdate === 'string' && IRIS_VERSION.test(irisExUpdate))
+    activity.irisExUpdate = irisExUpdate;
+  return activity;
 }
+
+/** 트레이의 Iris-EX 새 판 한 줄 (누르면 창을 연다) */
+export const irisUpdateLine = (version: string): string =>
+  `Iris-EX 새 버전 ${version} 업데이트…`;
 
 /** 안드로이드가 실행 중으로 보이는지: 중지됨·준비 전·모름이 아니면 모두 (오류여도 VM 은 살아 있을 수 있다) */
 export function androidRunning(activity: Activity): boolean {

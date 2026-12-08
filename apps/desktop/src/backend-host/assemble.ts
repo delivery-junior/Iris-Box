@@ -42,6 +42,7 @@ import {
 } from '@iris-box/backend/studio';
 import { createArtifactStore } from '@iris-box/core/artifacts';
 import {
+  createIrisUpdater,
   createRuntimeDrivers,
   dropConfigToken,
   initConfig,
@@ -55,6 +56,8 @@ import {
 import { createIrisExClientFactory } from '@iris-box/core/iris';
 import { createScreenViewer } from '@iris-box/core/screen';
 import { IrisBoxError, type SecretStore } from '@iris-box/core';
+import { nodeFiles as mainFiles, type SmallFiles } from '../main/files.ts';
+import { loadUpdateSettings } from '../main/update/notifier.ts';
 import type { HostServices } from './host.ts';
 
 /**
@@ -72,17 +75,21 @@ export function systemRoot(
 
 /**
  * main 이 알려 준 고른 경로로 카카오톡 APK 표를 바꾼다. 모르는 표·다른 종류의 표·같은 표 두 번이면 undefined 이고
- * 아무것도 잊지 않는다. 모두 알면 쓴 표를 잊는다 (같은 표로 두 번 설치하지 않는다).
+ * 아무것도 잊지 않는다. take 는 모두 알면 쓴 표를 잊는다 (같은 표로 두 번 설치하지 않는다). peek 은 잊지 않는다.
  */
 export function hostApkGrants(
   services: Pick<HostServices, 'resolveGrant' | 'consumeGrant'>
 ): ApkGrants {
+  const peek = (grants: readonly string[]): string[] | undefined => {
+    if (new Set(grants).size !== grants.length) return undefined;
+    const paths = grants.map((grant) => services.resolveGrant(grant, 'apk'));
+    return paths.every((path) => path !== undefined) ? paths : undefined;
+  };
   return {
+    peek,
     take(grants) {
-      if (new Set(grants).size !== grants.length) return undefined;
-      const paths = grants.map((grant) => services.resolveGrant(grant, 'apk'));
-      if (!paths.every((path) => path !== undefined)) return undefined;
-      for (const grant of grants) services.consumeGrant(grant);
+      const paths = peek(grants);
+      if (paths) for (const grant of grants) services.consumeGrant(grant);
       return paths;
     },
   };
@@ -189,6 +196,19 @@ export function studioRuntimePackages(
   };
 }
 
+/**
+ * Iris-EX 새 판을 GitHub 에 물어도 되는가. 앱의 새 버전 확인과 같은 규칙이다: 포장한 앱이고(개발·e2e 실행은 묻지 않는다),
+ * 트레이의 "새 버전 확인"(<설정 폴더>/update.json)이 켜져 있을 때. 끄고 켜는 것을 바로 따르게 부를 때마다 읽는다
+ */
+export function irisChecksAllowed(
+  home: string,
+  packaged: boolean,
+  files: SmallFiles = mainFiles
+): () => Promise<boolean> {
+  return async () =>
+    packaged && (await loadUpdateSettings(home, files)).enabled;
+}
+
 /** 포장한 앱에 함께 넣는 npm 의 자리 (resources/npm/bin/npm-cli.js) */
 export function bundledNpmCli(resourcesDir: string): string {
   return join(resourcesDir, 'npm', 'bin', 'npm-cli.js');
@@ -290,6 +310,13 @@ export function backendOptions(
         instance,
         accelerator,
         controlChannel,
+        irisUpdates: {
+          updater: createIrisUpdater(system, home),
+          checksAllowed: irisChecksAllowed(
+            home,
+            host.root === join(environment.resourcesDir, 'iris-box')
+          ),
+        },
       }),
       iris: IrisModule.register({
         clients: createIrisExClientFactory(),

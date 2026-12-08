@@ -97,7 +97,7 @@
 | 설계 문서 ([DESIGN](docs/DESIGN.md), [HOSTS](docs/HOSTS.md), [ROADMAP](docs/ROADMAP.md)) | 있음. 조사한 사실에는 출처를 적었습니다 |
 | 이미지 정의 ([`image/`](image), [`compose.yaml`](compose.yaml)) — redroid 14 + Iris-EX + init 서비스 | Linux x86_64 한 곳에서 빌드·부팅·자동 실행 확인 ([검증 현황](docs/VERIFICATION.md)). ARM64 미확인 |
 | CLI 시제품 ([`bin/`](bin), [`packages/cli`](packages/cli), [`packages/core`](packages/core)) — *direct 드라이버*: 호스트 Linux 커널에 binder가 있을 때 docker로 직접 실행 | 단위 테스트(커버리지 100%) + 같은 곳에서 모든 명령을 실제로 실행(옮기기 전의 `lib/`로). 옮긴 CLI로는 `doctor`·`up`·`status`·`down`만 다시 돌림([기록](docs/VERIFICATION.md)). **카카오톡 설치·로그인은 미확인** |
-| *vm 드라이버* — binder가 있는 작은 Linux VM을 CLI가 직접 띄워 그 안에서 같은 컨테이너 실행 (Windows·macOS·binder 없는 Linux용) | **시제품** (`--driver vm`으로 직접 골라야 켜짐). Linux x86_64 + KVM 한 곳에서 확인 항목 1~5 통과 ([검증 현황](docs/VERIFICATION.md)). QEMU·게스트 이미지는 처음 켤 때 [릴리스](https://github.com/delivery-junior/Iris-Box/releases/tag/qemu-v11.1.4-irisbox.1)에서 받음(SHA-256 확인, [`vm/guest/build.sh`](vm/guest/build.sh)로 직접 만들 수도 있음). macOS·Windows 미검증 — 앱으로 확인하는 절차: [macOS](docs/MACOS-TEST.md), [Windows](docs/WINDOWS-TEST.md) |
+| *vm 드라이버* — binder가 있는 작은 Linux VM을 CLI가 직접 띄워 그 안에서 같은 컨테이너 실행 (Windows·macOS·binder 없는 Linux용) | **시제품** (`--driver vm`으로 직접 골라야 켜짐). Linux x86_64 + KVM 한 곳에서 확인 항목 1~5 통과 ([검증 현황](docs/VERIFICATION.md)). QEMU·게스트 이미지는 처음 켤 때 [릴리스](https://github.com/delivery-junior/Iris-Box/releases/tag/qemu-v11.1.4-irisbox.2)에서 받음(SHA-256 확인, [`vm/guest/build.sh`](vm/guest/build.sh)로 직접 만들 수도 있음). macOS·Windows 미검증 — 앱으로 확인하는 절차: [macOS](docs/MACOS-TEST.md), [Windows](docs/WINDOWS-TEST.md) |
 | `iris-box mcp` — AI 도구용 MCP 서버 (stdio, 기본 읽기 전용) | 있음. 단위 테스트(가짜 Iris-EX)와 Claude Code 실제 연결로 확인. **실제 Iris-EX·카카오톡으로는 미확인** |
 | `iris-box screen` — scrcpy 창으로 안드로이드 화면 보기 (adbd는 보는 동안만 켜고, 호스트에는 `127.0.0.1`로만 넘기며, 붙으려면 이 설치의 키가 있어야 함. direct에서는 그동안 같은 Docker 네트워크의 컨테이너와 이 호스트의 프로세스도 컨테이너 주소로 닿지만 키 없이는 `unauthorized` — [docs/SECURITY.md](docs/SECURITY.md#adb)) | 있음. Linux x86_64의 두 드라이버에서 화면 없이(offscreen) 띄워 확인 ([기록](docs/VERIFICATION.md)). scrcpy는 CLI에서는 PATH의 것, 앱은 고정한 판을 받고 받아 둔 것이 없으면 PATH의 것(그때는 해시를 확인하지 않음). 사람이 화면을 보며 로그인하는 것은 **미확인** |
 | `iris-box accel [enable]` — vm 드라이버의 가상화 가속 상태 / Windows에서 켜기 | 있음. Linux(WSL2, 중첩 가상화 없음)와 Linux + KVM에서만 실행. **Windows·macOS 미검증** |
@@ -149,15 +149,18 @@ iris-box doctor                       # 이 컴퓨터에서 direct 드라이버�
 iris-box init                         # 설정과 접속 토큰 만들기 (~/.iris-box)
 iris-box build                        # redroid + Iris-EX 이미지 만들기 (Iris-EX 0.3.0 APK 를 받아 고정한 SHA-256 으로 확인. 직접 받은 APK 를 줄 수도 있음: build Iris-EX.apk)
 iris-box up                           # 안드로이드 켜기 (Iris-EX 는 부팅 때 자동 실행)
-iris-box install-kakao KakaoTalk.apk  # 내가 받은 카카오톡 APK 설치
+iris-box install-kakao KakaoTalk.apk  # 내가 받은 카카오톡 설치 (APK, 분할 APK 여러 개, 묶음 파일 .apkm·.xapk·.apks 모두 가능)
 iris-box open                         # 대시보드 주소
 iris-box screen                       # 안드로이드 화면 보기 (PATH 의 scrcpy, Ctrl+C 로 끝)
 iris-box bot my-bot                   # 이 환경에 연결된 봇 프로젝트 만들기
 ```
 
-그 밖에 `status`, `token`, `logs`, `shell`, `iris-restart`, `backup`, `restore`, `down`, `restart`, `accel`, `mcp`가 있습니다
+그 밖에 `status`, `token`, `logs`, `shell`, `iris-restart`, `update-iris`, `backup`, `restore`, `down`, `restart`, `accel`, `mcp`가 있습니다
 (전체 목록과 옵션: `iris-box help`). 상태를 바꾸는 명령(`build` · `up` · `down` · `restart` · `iris-restart` · `install-kakao` · `backup` · `restore`)은
 같은 설정 폴더에서 데스크톱 앱까지 통틀어 한 번에 하나만 돕니다 — 다른 작업이 하고 있으면 기다리지 않고 거절합니다.
+`iris-box update-iris --check`는 Iris-EX 새 버전이 있는지 GitHub 릴리스에 묻고, `--check` 없이 실행하면 그 판을 받아 릴리스의 SHA-256 두 곳
+(`Iris-EX.apk.SHA256` 파일과 GitHub 이 보여 주는 자산 digest)과 맞춰 본 뒤 설정 폴더에 둡니다. 안드로이드를 다시 시작할 때 적용됩니다
+(vm: `restart`, direct: `build` 뒤 `down`·`up`). 큰 변경(0.x 의 minor, 그 밖의 major)은 `--yes`를 붙여야 받습니다.
 `iris-box accel`은 vm 드라이버의 가상화 가속(KVM · WHPX · HVF)을 쓸 수 있는지, 없으면 왜인지 알려 주고, Windows에서는
 `iris-box accel enable`이 관리자 권한 창(UAC)을 띄워 "Windows 하이퍼바이저 플랫폼"을 켭니다(켠 뒤 다시 시작).
 `accel`은 Linux(WSL2의 중첩 가상화 없는 환경, KVM이 있는 호스트)에서만 실행해 봤고, Windows·macOS에서는 아직 아무도 실행해 보지 않았습니다.
@@ -218,7 +221,7 @@ CLI와 같은 core 위에 **데스크톱 앱 하나**를 만들고 있습니다(
 - **실행 화면** — 초기 설정(점검, 다운로드할 파일과 라이선스 고지, 안드로이드 시작, 카카오톡 설치, 로그인 안내), 홈, 화면 보기, 설정.
   설정에는 실행 방식, **가상화 가속** 칸(Windows에서 "가속 켜기" — 관리자 권한 창), **제어 채널** 칸(Windows에서만, 체크 하나로 허용 —
   CLI의 `init --tcp-control`과 같은 값), 연결·지문, 허용 주소, 비밀값 보호, 편집기, **봇 실행**(앱에 든 Node / 이 컴퓨터의 Node.js), 화면 테마가 있습니다.
-- **vm이 받을 것을 스스로 받음** — QEMU·게스트 이미지는 [`qemu-v11.1.4-irisbox.1`](https://github.com/delivery-junior/Iris-Box/releases/tag/qemu-v11.1.4-irisbox.1) 릴리스에서,
+- **vm이 받을 것을 스스로 받음** — QEMU·게스트 이미지는 [`qemu-v11.1.4-irisbox.2`](https://github.com/delivery-junior/Iris-Box/releases/tag/qemu-v11.1.4-irisbox.2) 릴리스에서,
   scrcpy·Iris-EX는 각 공식 릴리스에서, 모두 고정한 SHA-256으로 확인한 뒤 씁니다. 다만 받아 둔 scrcpy가 없으면 화면 보기는 PATH의 scrcpy를 쓰고,
   그 파일은 Iris-Box가 확인하지 않습니다. 받기 전 화면에 항목마다 라이선스·소스 고지를 보여 줍니다.
 - **Studio** — 빈 화면의 "새 봇 만들기"·"프로젝트 열기", 기능 편집, 보내지 않고 시험하는 샌드박스, 로그. 새 프로젝트에는 앱에 든 Studio 런타임 묶음(`.tgz`)을
@@ -286,7 +289,7 @@ Iris-Box가 바탕으로 삼거나 함께 쓰거나 참고한 프로젝트입니
 | [delivery-junior/Iris-EX](https://github.com/delivery-junior/Iris-EX) | Iris의 fork. Iris-Box가 안드로이드 안에서 자동 실행하는 데몬입니다(고정한 0.3.0 APK) |
 | [delivery-junior/node-iris](https://github.com/delivery-junior/node-iris) | Studio가 만드는 봇 프로젝트의 Node.js 라이브러리 |
 | [redroid](https://github.com/remote-android/redroid-doc) (`redroid/redroid:14.0.0`) | 안드로이드 컨테이너 이미지(Apache-2.0). Iris-Box 이미지의 바탕 |
-| [QEMU](https://www.qemu.org) | vm 드라이버의 가상 머신(GPL-2.0). Iris-Box가 빌드한 판을 [`qemu-v11.1.4-irisbox.1`](https://github.com/delivery-junior/Iris-Box/releases/tag/qemu-v11.1.4-irisbox.1) 릴리스로 소스와 함께 배포합니다 |
+| [QEMU](https://www.qemu.org) | vm 드라이버의 가상 머신(GPL-2.0). Iris-Box가 빌드한 판을 [`qemu-v11.1.4-irisbox.2`](https://github.com/delivery-junior/Iris-Box/releases/tag/qemu-v11.1.4-irisbox.2) 릴리스로 소스와 함께 배포합니다 |
 | [Alpine Linux](https://alpinelinux.org) · [Podman](https://podman.io) | vm 게스트 이미지의 바탕과 그 안의 컨테이너 실행기([`vm/guest/build.sh`](vm/guest/build.sh)) |
 | [scrcpy](https://github.com/Genymobile/scrcpy) | 안드로이드 화면 보기·조작(Apache-2.0) |
 | [Model Context Protocol](https://modelcontextprotocol.io) | `iris-box mcp`가 따르는 규격 |

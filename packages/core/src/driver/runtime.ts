@@ -9,6 +9,7 @@ import {
   type AdbLease,
   type ControlChannelStatus,
   type EnableAcceleratorResult,
+  type InstallApkOptions,
   type LogOptions,
   type LogSource,
   type Progress,
@@ -39,7 +40,12 @@ import {
   irisLogTail,
   type AndroidShell,
 } from './logs.ts';
-import { sh } from './vm/flows.ts';
+import { sh, vmKakaoTarget } from './vm/flows.ts';
+import {
+  inspectKakao,
+  installKakaoApks,
+  type KakaoInstallOptions,
+} from './kakao/install.ts';
 
 const ANDROID_LOG = 'logcat -d -t 300';
 const CONSOLE_TAIL_LINES = 200;
@@ -54,6 +60,17 @@ const GUEST_LOG = [
   "echo '=== 게스트: 커널 메시지 (dmesg) ==='",
   'dmesg | tail -n 80',
 ].join('; ');
+
+/** 카카오톡 설치의 진행을 RuntimeDriver 의 진행 알림으로 */
+function kakaoOptions(
+  onProgress: ProgressListener | undefined,
+  options: InstallApkOptions = {}
+): KakaoInstallOptions {
+  return {
+    reinstall: options.reinstall === true,
+    onStep: (message) => onProgress?.({ step: 'install-kakao', message }),
+  };
+}
 
 /** 접속 토큰을 어디서 읽는지. 주면 설정 파일의 IRIS_TOKEN 대신 이것을 쓴다 (데스크톱: SecretStore) */
 export type TokenSource = () => Promise<string>;
@@ -223,9 +240,15 @@ export function createDirectRuntime(
     },
     endpoints: async () => endpoints(home),
     android: async (shellCommand) => d.android(await load(), shellCommand),
-    installApk: (files) =>
+    inspectApk: async (files) =>
+      inspectKakao(d.kakaoTarget(await load()), files),
+    installApk: (files, onProgress, options) =>
       withDriverLock(home, 'install-kakao', async () =>
-        d.installKakao(await load(), files)
+        installKakaoApks(
+          d.kakaoTarget(await load()),
+          files,
+          kakaoOptions(onProgress, options)
+        )
       ),
     async *logs(
       source: LogSource,
@@ -446,9 +469,15 @@ export function createVmRuntime(
       const r = await v.exec(await load(), sh(shellCommand));
       return { ok: r.ok, out: r.out, err: r.err, missing: false };
     },
-    installApk: (files) =>
+    inspectApk: async (files) =>
+      inspectKakao(vmKakaoTarget(sys, v, await load()), files),
+    installApk: (files, onProgress, options) =>
       withDriverLock(home, 'install-kakao', async () =>
-        v.installKakao(await load(), files)
+        installKakaoApks(
+          vmKakaoTarget(sys, v, await load()),
+          files,
+          kakaoOptions(onProgress, options)
+        )
       ),
     async *logs(
       source: LogSource,

@@ -50,11 +50,21 @@ export class RuntimeController {
     return this.runtime.down();
   }
 
+  @MessagePattern('runtime.inspectKakaoTalk')
+  inspectKakaoTalk(
+    params: MethodInput<'runtime.inspectKakaoTalk'>
+  ): Promise<MethodOutput<'runtime.inspectKakaoTalk'>> {
+    return this.runtime.inspectKakaoTalk(params.files);
+  }
+
   @MessagePattern('runtime.installKakaoTalk')
   installKakaoTalk(
     params: MethodInput<'runtime.installKakaoTalk'>
   ): Promise<MethodOutput<'runtime.installKakaoTalk'>> {
-    return this.runtime.installKakaoTalk(params.files);
+    return this.runtime.installKakaoTalk(
+      params.files,
+      params.reinstall === true
+    );
   }
 
   @MessagePattern('runtime.openScreen')
@@ -84,6 +94,43 @@ export class RuntimeController {
     params: MethodInput<'runtime.setControlChannel'>
   ): Promise<MethodOutput<'runtime.setControlChannel'>> {
     return this.runtime.setControlChannel(params.allowed);
+  }
+
+  /** 계약이 confirm: true 를 요구한다 (봇이 잠시 멈추므로 화면에서 확인한 뒤에만) */
+  @MessagePattern('runtime.restart')
+  restart(): Promise<MethodOutput<'runtime.restart'>> {
+    return this.runtime.restart();
+  }
+
+  @MessagePattern('runtime.irisExUpdate')
+  irisExUpdate(
+    params: MethodInput<'runtime.irisExUpdate'>
+  ): Promise<MethodOutput<'runtime.irisExUpdate'>> {
+    return this.runtime.irisExUpdate(params.refresh);
+  }
+
+  /** 화면에서 사용자가 고른 뒤에만 부른다 */
+  @MessagePattern('runtime.setIrisExUpdateMode')
+  setIrisExUpdateMode(
+    params: MethodInput<'runtime.setIrisExUpdateMode'>
+  ): Promise<MethodOutput<'runtime.setIrisExUpdateMode'>> {
+    return this.runtime.setIrisExUpdateMode(params.mode);
+  }
+
+  /** 계약이 confirm: true 를 요구한다 (실행 중이면 안드로이드를 다시 시작한다) */
+  @MessagePattern('runtime.updateIrisEx')
+  updateIrisEx(
+    params: MethodInput<'runtime.updateIrisEx'>
+  ): Promise<MethodOutput<'runtime.updateIrisEx'>> {
+    return this.runtime.updateIrisEx(params.version);
+  }
+
+  /** 늦게 구독한 화면·트레이도 마지막 상태를 바로 받는다 (retain) */
+  @MessagePattern('runtime.irisExUpdateChanged')
+  irisExUpdateChanged(): Observable<
+    EventPayload<'runtime.irisExUpdateChanged'>
+  > {
+    return this.events.on('runtime.irisExUpdateChanged');
   }
 
   @MessagePattern('runtime.progress')

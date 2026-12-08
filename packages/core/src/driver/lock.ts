@@ -33,6 +33,7 @@ const OPERATION_TEXT: Readonly<Record<string, string>> = {
   down: '중지',
   restart: '다시 시작',
   'iris-restart': 'Iris-EX 다시 시작',
+  'update-iris': 'Iris-EX 업데이트',
   'install-kakao': '카카오톡 설치',
   backup: '백업',
   restore: '복원',

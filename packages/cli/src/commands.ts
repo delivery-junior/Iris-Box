@@ -22,6 +22,7 @@ import {
   chooseDriver,
   createAcceleratorControl,
   createDirectDriver,
+  createIrisUpdater,
   createDirectRuntime,
   createVmDriver,
   createVmRuntime,
@@ -311,7 +312,7 @@ export function createCommands(deps: CommandDeps = {}): CliCommands {
     },
 
     async 'install-kakao'(ctx, ...files) {
-      await direct(ctx).installKakao(load(ctx), files);
+      await direct(ctx).installKakao(load(ctx), files, ctx.yes);
       for (const line of KAKAO_DONE) ctx.sys.out(line);
       return 0;
     },
@@ -399,6 +400,58 @@ export function createCommands(deps: CommandDeps = {}): CliCommands {
         stop();
       }
       sys.out('화면 보기를 닫았습니다.');
+      return 0;
+    },
+
+    /**
+     * Iris-EX 새 버전 확인(--check)과 업데이트. 받은 판은 SHA-256 을 확인한 뒤 설정 폴더에 두고, 안드로이드를 다시 시작할 때 쓴다.
+     * 큰 변경(0.x 의 minor, 그 밖의 major)은 --yes 를 붙여야 받는다.
+     */
+    async 'update-iris'(ctx, ...flags) {
+      const { sys, home } = ctx;
+      const unknown = flags.filter((flag) => flag !== '--check');
+      if (unknown.length > 0)
+        fail(
+          `알 수 없는 옵션입니다: ${unknown.join(' ')} (사용법: iris-box update-iris [--check])`
+        );
+      const updater = createIrisUpdater(
+        sys,
+        home,
+        deps.irisApk ? { pin: deps.irisApk } : {}
+      );
+      const now = updater.installed();
+      if (now.own) {
+        sys.out(
+          '직접 지정한 Iris-EX APK(설정의 IRIS_BOX_IRIS_APK 또는 `iris-box build <파일>`)를 사용 중이라 업데이트하지 않습니다.'
+        );
+        return 0;
+      }
+      sys.out(`사용할 Iris-EX: ${now.version}`);
+      const offer = await updater.check();
+      if (!offer) {
+        sys.out('최신 버전입니다.');
+        return 0;
+      }
+      sys.out(
+        `새 버전: ${offer.version}${offer.major ? ' (큰 변경)' : ''}. 릴리스 노트: ${offer.url}`
+      );
+      if (flags.includes('--check')) return 0;
+      if (offer.major && !ctx.yes) {
+        sys.out(
+          '큰 변경이 포함된 버전입니다. 릴리스 노트를 확인한 뒤 --yes를 붙여 다시 실행하세요.'
+        );
+        return 1;
+      }
+      await updater.install(offer.version);
+      const vm =
+        chooseDriver(ctx.driverFlag, sys.env, peekConfig(home)) === 'vm';
+      sys.out(
+        `Iris-EX ${offer.version} 버전을 다운로드하고 SHA-256을 확인했습니다. 안드로이드를 다시 시작하면 적용됩니다: ${
+          vm
+            ? '`iris-box restart`'
+            : '`iris-box build`, `iris-box down`, `iris-box up`'
+        }. 그동안 봇이 잠시 중지됩니다.`
+      );
       return 0;
     },
 

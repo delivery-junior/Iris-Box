@@ -16,6 +16,7 @@ import {
   type ControlChannelStatus,
   type EnableAcceleratorResult,
   isIrisBoxError,
+  type KakaoInstallResult,
   type ArtifactStore,
   type DriverId,
   type DriverSelector,
@@ -33,6 +34,12 @@ import type { SourceLogger } from '../logging/logger.ts';
 import type { Redactor } from '../logging/redact.ts';
 import { notImplemented } from '../transport/errors.ts';
 import { noApkGrants, type ApkGrants } from './grants.ts';
+import {
+  IRIS_UPDATE_MESSAGES,
+  IrisUpdates,
+  type IrisExUpdateState,
+  type IrisUpdateDeps,
+} from './iris-updates.ts';
 
 /**
  * 이 앱이 띄우는 인스턴스의 설정과 접속 토큰. 데스크톱은 설정을 <설정 폴더>/.env(토큰 없음)에, 토큰을 SecretStore 에 둔다
@@ -85,6 +92,8 @@ export interface RuntimeDeps {
   accelerator?: AcceleratorControl;
   /** 없으면 runtime.controlChannel · runtime.setControlChannel 은 "아직 만들지 않은 기능" */
   controlChannel?: ControlChannelControl;
+  /** 없으면 Iris-EX 업데이트(runtime.irisExUpdate 등)는 "아직 만들지 않은 기능"이고, 시작할 때 새 판을 묻지 않는다 */
+  irisUpdates?: IrisUpdateDeps;
 }
 
 /** 로그 한 줄의 최대 글자 수 (화면으로 가는 값) */
@@ -102,6 +111,7 @@ export const RUNTIME_MESSAGES = {
   notReady: '안드로이드가 실행 중일 때만 할 수 있습니다.',
   denied: '선택한 파일이 아닙니다. 파일을 다시 선택해 주세요.',
   installFailed: '카카오톡을 설치하지 못했습니다. 로그를 확인해 주세요.',
+  inspectFailed: '설치 파일을 확인하지 못했습니다. 로그를 확인해 주세요.',
   closing: '앱을 종료하는 중입니다.',
   driverUnusable: (driver: string) =>
     `이 컴퓨터에서는 ${driver} 방식을 사용할 수 없습니다. 점검 결과를 확인해 주세요.`,
@@ -123,6 +133,14 @@ function oneLine(error: unknown, fallback: string): string {
   return isIrisBoxError(error) ? firstLine(error.message) : fallback;
 }
 
+/** 설치 오류: 파일 문제(input — 카카오톡이 아님, 암호화됨 …)는 그대로, 나머지는 runtime 한 줄로 */
+function installError(error: unknown, fallback: string): IrisBoxError {
+  return new IrisBoxError(
+    isIrisBoxError(error) && error.code === 'input' ? 'input' : 'runtime',
+    oneLine(error, fallback)
+  );
+}
+
 export class RuntimeService {
   private readonly deps: RuntimeDeps;
   private readonly events: EventBus;
@@ -142,6 +160,7 @@ export class RuntimeService {
   private configuring: Promise<void> | undefined;
   /** 진행 중인 가속 켜기 (UAC 창을 두 번 띄우지 않는다) */
   private enabling: Promise<EnableAcceleratorResult> | undefined;
+  private readonly iris: IrisUpdates | undefined;
 
   constructor(
     deps: RuntimeDeps,
@@ -157,6 +176,14 @@ export class RuntimeService {
     this.log = log;
     this.redactor = redactor;
     this.lifecycle = lifecycle;
+    this.iris =
+      deps.irisUpdates &&
+      new IrisUpdates(
+        deps.irisUpdates,
+        events,
+        log,
+        () => this.last?.irisEx.version
+      );
     lifecycle.onShutdown({
       name: 'screen',
       order: SHUTDOWN_ORDER.screen,
@@ -265,10 +292,14 @@ export class RuntimeService {
 
   /** 상태를 기억하고, 바뀌었으면 runtime.statusChanged 로 알린다 */
   private remember(status: RuntimeStatus): RuntimeStatus {
-    if (JSON.stringify(status) !== JSON.stringify(this.last)) {
+    const before = this.last;
+    if (JSON.stringify(status) !== JSON.stringify(before)) {
       this.events.publish('runtime.statusChanged', status, { retain: true });
     }
     this.last = status;
+    // 실행 중인 Iris-EX 의 판이 바뀌면(켜짐·꺼짐·업데이트 적용) 업데이트 상태도 다시 알린다
+    if (this.iris && status.irisEx.version !== before?.irisEx.version)
+      void this.iris.publish().catch(() => {});
     return status;
   }
 
@@ -315,48 +346,53 @@ export class RuntimeService {
   }
 
   up(prefer?: DriverId): Promise<RuntimeStatus> {
-    return this.exclusive(async () => {
-      const driver = await this.driver(prefer);
-      const before = this.remember(await driver.status());
-      if (before.phase === 'ready') {
-        await this.registerLocal(driver);
-        return before;
-      }
-      let step = 'download';
-      const onProgress = (progress: Progress) => {
-        step = progress.step;
-        this.progress(progress);
-      };
-      try {
-        this.withPhase(before, 'starting');
-        await this.download(onProgress);
-        step = 'prepare';
-        await driver.prepare(onProgress);
-        step = 'up';
-        await driver.up(onProgress);
-      } catch (error) {
-        this.log.error('안드로이드를 시작하지 못했습니다', { step, error });
-        return this.withPhase(
-          before,
-          'error',
-          oneLine(error, RUNTIME_MESSAGES.upFailed(step))
-        );
-      }
+    return this.exclusive(() => this.start(prefer));
+  }
+
+  /** 켜기 (exclusive 안에서) */
+  private async start(prefer?: DriverId): Promise<RuntimeStatus> {
+    const driver = await this.driver(prefer);
+    const before = this.remember(await driver.status());
+    if (before.phase === 'ready') {
       await this.registerLocal(driver);
-      try {
-        return this.remember(await driver.status());
-      } catch (error) {
-        // 켠 뒤 상태를 읽지 못해도 starting 에 머물지 않게 error 로 알린다
-        this.log.error('안드로이드를 시작한 뒤 상태를 읽지 못했습니다', {
-          error,
-        });
-        return this.withPhase(
-          before,
-          'error',
-          oneLine(error, RUNTIME_MESSAGES.upFailed('status'))
-        );
-      }
-    });
+      return before;
+    }
+    let step = 'download';
+    const onProgress = (progress: Progress) => {
+      step = progress.step;
+      this.progress(progress);
+    };
+    try {
+      this.withPhase(before, 'starting');
+      // Iris-EX 새 판 확인 (자동이면 여기서 받는다 — 아래 prepare 가 그 판을 넣는다). 실패해도 지금 판으로 켠다
+      await this.iris?.beforeStart();
+      await this.download(onProgress);
+      step = 'prepare';
+      await driver.prepare(onProgress);
+      step = 'up';
+      await driver.up(onProgress);
+    } catch (error) {
+      this.log.error('안드로이드를 시작하지 못했습니다', { step, error });
+      return this.withPhase(
+        before,
+        'error',
+        oneLine(error, RUNTIME_MESSAGES.upFailed(step))
+      );
+    }
+    await this.registerLocal(driver);
+    try {
+      return this.remember(await driver.status());
+    } catch (error) {
+      // 켠 뒤 상태를 읽지 못해도 starting 에 머물지 않게 error 로 알린다
+      this.log.error('안드로이드를 시작한 뒤 상태를 읽지 못했습니다', {
+        error,
+      });
+      return this.withPhase(
+        before,
+        'error',
+        oneLine(error, RUNTIME_MESSAGES.upFailed('status'))
+      );
+    }
   }
 
   /** 아직 받지 않은 것을 받는다 (처음 실행 화면이 동의를 받은 뒤에만 up 을 부른다) */
@@ -378,49 +414,144 @@ export class RuntimeService {
   }
 
   down(): Promise<RuntimeStatus> {
+    return this.exclusive(() => this.stop());
+  }
+
+  /** 끄기 (exclusive 안에서) */
+  private async stop(): Promise<RuntimeStatus> {
+    const driver = await this.driver();
+    const before = this.remember(await driver.status());
+    if (before.phase === 'absent' || before.phase === 'stopped') {
+      return before;
+    }
+    try {
+      this.withPhase(before, 'stopping');
+      await this.closeScreen();
+      await driver.down();
+      return this.remember(await driver.status());
+    } catch (error) {
+      this.log.error('안드로이드를 중지하지 못했습니다', { error });
+      return this.withPhase(
+        before,
+        'error',
+        oneLine(error, RUNTIME_MESSAGES.downFailed)
+      );
+    }
+  }
+
+  /** 끄고 다시 켠다. 끄지 못했으면 켜지 않고 그 상태(error)를 돌려준다 */
+  restart(): Promise<RuntimeStatus> {
+    return this.exclusive(() => this.restartNow());
+  }
+
+  private async restartNow(): Promise<RuntimeStatus> {
+    const stopped = await this.stop();
+    if (stopped.phase === 'error') return stopped;
+    return this.start();
+  }
+
+  private requireIris(method: string): IrisUpdates {
+    if (!this.iris) throw notImplemented(method);
+    return this.iris;
+  }
+
+  /** Iris-EX 업데이트 상태. refresh 면 바로 다시 확인한다 */
+  irisExUpdate(refresh = false): Promise<IrisExUpdateState> {
+    return this.requireIris('runtime.irisExUpdate').refresh(refresh);
+  }
+
+  setIrisExUpdateMode(mode: 'notify' | 'auto'): Promise<IrisExUpdateState> {
+    return this.requireIris('runtime.setIrisExUpdateMode').setMode(mode);
+  }
+
+  /**
+   * 그 판을 받아 둔다. 안드로이드가 켜져 있으면(또는 켜는 중·오류) 다시 시작해 바로 적용한다 — 컨테이너 안의 APK 만 바꾸지 않는
+   * 까닭은 docs/ARCHITECTURE.md "갱신". 켜기·끄기와 한 줄로 세운다
+   */
+  updateIrisEx(version: string): Promise<IrisExUpdateState> {
+    const iris = this.requireIris('runtime.updateIrisEx');
+    return this.exclusive(async () => {
+      await iris.install(version);
+      const driver = await this.driver();
+      const now = this.remember(await driver.status());
+      if (now.phase !== 'absent' && now.phase !== 'stopped') {
+        // 받기는 됐어도 다시 시작이 실패하면 성공으로 돌려주지 않는다 (상태의 오류 한 줄은 런타임 상태에 이미 실렸다)
+        const after = await this.restartNow();
+        if (after.phase === 'error')
+          throw new IrisBoxError('runtime', IRIS_UPDATE_MESSAGES.restartFailed);
+      }
+      return iris.snapshot();
+    });
+  }
+
+  /** 고른 설치 파일로 무엇이 바뀌는지. 표는 지우지 않는다 (사용자가 본 뒤 같은 표로 설치한다) */
+  inspectKakaoTalk(
+    grants: readonly string[]
+  ): Promise<MethodOutput<'runtime.inspectKakaoTalk'>> {
     return this.exclusive(async () => {
       const driver = await this.driver();
-      const before = this.remember(await driver.status());
-      if (before.phase === 'absent' || before.phase === 'stopped') {
-        return before;
-      }
+      const files = await this.grantedApks(driver, grants);
       try {
-        this.withPhase(before, 'stopping');
-        await this.closeScreen();
-        await driver.down();
-        return this.remember(await driver.status());
+        return await driver.inspectApk(files);
       } catch (error) {
-        this.log.error('안드로이드를 중지하지 못했습니다', { error });
-        return this.withPhase(
-          before,
-          'error',
-          oneLine(error, RUNTIME_MESSAGES.downFailed)
-        );
+        throw installError(error, RUNTIME_MESSAGES.inspectFailed);
       }
     });
   }
 
-  installKakaoTalk(grants: readonly string[]): Promise<RuntimeStatus> {
+  /**
+   * 설치·버전 바꾸기. 지우고 다시 설치해야 하는데 reinstall 이 아니면(needsReinstall) 표를 남겨 둔다 —
+   * 사용자가 "데이터가 지워진다"를 확인한 뒤 같은 표로 다시 부른다. 그 밖에는(성공·실패) 쓴 표를 지운다.
+   */
+  installKakaoTalk(
+    grants: readonly string[],
+    reinstall = false
+  ): Promise<MethodOutput<'runtime.installKakaoTalk'>> {
     return this.exclusive(async () => {
       const driver = await this.driver();
-      const before = this.remember(await driver.status());
-      if (before.phase !== 'ready') {
-        throw new IrisBoxError('runtime', RUNTIME_MESSAGES.notReady);
-      }
-      // 표는 켜져 있을 때만 쓴다 (꺼져 있어 못 한 설치 때문에 사용자가 파일을 다시 고르지 않게)
-      const files = (this.deps.apkGrants ?? noApkGrants).take(grants);
-      if (!files) throw new IrisBoxError('denied', RUNTIME_MESSAGES.denied);
+      const files = await this.grantedApks(driver, grants);
+      let outcome: KakaoInstallResult;
       try {
-        await driver.installApk(files, (progress) => this.progress(progress));
-      } catch (error) {
-        this.log.error('카카오톡을 설치하지 못했습니다', { error });
-        throw new IrisBoxError(
-          'runtime',
-          oneLine(error, RUNTIME_MESSAGES.installFailed)
+        outcome = await driver.installApk(
+          files,
+          (progress) => {
+            this.progress(progress);
+          },
+          { reinstall }
         );
+      } catch (error) {
+        this.apkGrants.take(grants);
+        this.log.error('카카오톡을 설치하지 못했습니다', { error });
+        throw installError(error, RUNTIME_MESSAGES.installFailed);
       }
-      return this.remember(await driver.status());
+      if (outcome.result !== 'needsReinstall') this.apkGrants.take(grants);
+      return {
+        ...outcome,
+        status: this.remember(await driver.status()),
+      };
     });
+  }
+
+  /** 표를 받는 곳. 아직 없으면(데스크톱 연결 전, headless) 모든 표를 모른다 */
+  private get apkGrants(): ApkGrants {
+    return this.deps.apkGrants ?? noApkGrants;
+  }
+
+  /**
+   * 켜져 있을 때만 표를 경로로 바꾼다 (꺼져 있어 못 한 설치 때문에 사용자가 파일을 다시 고르지 않게).
+   * 표는 아직 지우지 않는다 (peek) — 지우는 것은 설치를 마친 뒤
+   */
+  private async grantedApks(
+    driver: RuntimeDriver,
+    grants: readonly string[]
+  ): Promise<string[]> {
+    const before = this.remember(await driver.status());
+    if (before.phase !== 'ready') {
+      throw new IrisBoxError('runtime', RUNTIME_MESSAGES.notReady);
+    }
+    const files = this.apkGrants.peek(grants);
+    if (!files) throw new IrisBoxError('denied', RUNTIME_MESSAGES.denied);
+    return files;
   }
 
   async artifacts(): Promise<MethodOutput<'runtime.artifacts'>> {

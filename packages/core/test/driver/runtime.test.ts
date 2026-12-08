@@ -1,5 +1,5 @@
 // direct · vm 드라이버를 RuntimeDriver(데스크톱이 쓰는 모양)로 감싼 것. 가짜 System 으로 무엇을 부르고 무엇을 돌려주는지 본다.
-import { fakePorts } from '@iris-box/testkit';
+import { fakeApk, fakePorts } from '@iris-box/testkit';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs';
@@ -306,12 +306,20 @@ it('direct: android · installApk · logs · backup · restore', async () => {
   const d = createDirectRuntime(sys, sys.home);
   assert.deepEqual(await d.android('getprop ro.product.model'), ok('SM-T970'));
 
+  // 카카오톡이 아닌 APK 는 보기(inspect)·설치 모두 설치하기 전에 거절한다. 진행은 runtime 의 진행 알림으로
   const apk = join(sys.base, 'k.apk');
-  writeFileSync(apk, 'k');
+  writeFileSync(apk, fakeApk({ package: 'org.example' }));
+  const notKakao = isCli(/카카오톡\(com\.kakao\.talk\) 설치 파일이 아닙니다/);
+  await assert.rejects(d.inspectApk([apk]), notKakao);
+  await assert.rejects(d.installApk([apk]), notKakao);
+  const progress: unknown[] = [];
   await assert.rejects(
-    d.installApk([apk]),
-    isCli(/카카오톡\(com\.kakao\.talk\)이 아닙니다/)
+    d.installApk([apk], (p) => progress.push(p), { reinstall: true }),
+    notKakao
   );
+  assert.deepEqual(progress, [
+    { step: 'install-kakao', message: '설치 파일을 확인하는 중' },
+  ]);
 
   assert.deepEqual(await collect(d, 'iris-ex'), ['a', 'b', 'c']);
   assert.deepEqual(await collect(d, 'android'), ['L1']);
@@ -666,7 +674,8 @@ it('vm: android · installApk · logs · backup · restore', async () => {
     '-c',
     'getprop ro.product.model',
   ]);
-  await assert.rejects(v.installApk([]), isCli(/APK 파일을 지정하세요/));
+  await assert.rejects(v.installApk([]), isCli(/설치 파일을 지정하세요/));
+  await assert.rejects(v.inspectApk([]), isCli(/설치 파일을 지정하세요/));
   assert.deepEqual(await collect(v, 'iris-ex'), ['i1', 'i2']);
   assert.deepEqual(await collect(v, 'android'), ['L']);
 

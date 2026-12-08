@@ -10,6 +10,7 @@ import {
   isBusy,
   isQuitBehavior,
   loadQuitBehavior,
+  irisUpdateLine,
   parseActivity,
   planClose,
   planQuit,
@@ -40,6 +41,15 @@ describe('실행 중인 것', () => {
       bots: 1,
     });
     expect(parseActivity({ android: null, bots: 0 })).toEqual(IDLE);
+    // Iris-EX 새 판은 판 번호 모양일 때만 (아니면 그 칸만 버린다)
+    expect(
+      parseActivity({ android: null, bots: 0, irisExUpdate: '0.3.1' })
+    ).toEqual({ android: null, bots: 0, irisExUpdate: '0.3.1' });
+    for (const odd of ['0.3.1\n악성', 3, '1.0'])
+      expect(
+        parseActivity({ android: null, bots: 0, irisExUpdate: odd })
+      ).toEqual(IDLE);
+    expect(irisUpdateLine('0.3.1')).toBe('Iris-EX 새 버전 0.3.1 업데이트…');
     for (const bad of [
       null,
       undefined,

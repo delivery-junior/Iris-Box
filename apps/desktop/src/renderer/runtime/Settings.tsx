@@ -1,4 +1,4 @@
-// 화면 9 — 설정: 화면(테마) · 실행 방식 · 연결(Iris 프로필) · 비밀값 보호 · 봇 실행(Node) · 편집기 · 앱 종료 · 정보(오픈 소스 라이선스).
+// 화면 9 — 설정: 화면(테마) · 실행 방식 · 연결(Iris 프로필) · 비밀값 보호 · 봇 실행(Node) · 편집기 · 앱 종료 · Iris-EX 업데이트 · 정보(오픈 소스 라이선스).
 // 프로젝트·봇 실행은 Studio(WP-13), 갱신은 WP-14 의 것이라 여기에 없다. docs/STUDIO.md 7장 "화면 9".
 import { Button } from '@iris-box/ui';
 import {
@@ -16,6 +16,8 @@ import {
 } from '@iris-box/ui/components';
 import { useEffect, useState } from 'react';
 import { AllowedHostsSection } from './AllowedHosts.tsx';
+import { KakaoSection } from './KakaoInstall.tsx';
+import type { PickApk } from './Setup.tsx';
 import { ConnectionForm, type ConnectionSummary } from './Connections.tsx';
 import { AcceleratorPanel } from './Accelerator.tsx';
 import { ControlChannelPanel } from './ControlChannel.tsx';
@@ -37,6 +39,7 @@ import {
   writeDriverChoice,
   type DriverChoice,
 } from './driver-choice.ts';
+import { IrisUpdateSection } from './IrisUpdate.tsx';
 import { LicensesView } from './Licenses.tsx';
 import { DRIVER_CHOICES } from './setup-steps.tsx';
 import { LoadError, StateTag, SupportMatrix, WaitingNote } from './parts.tsx';
@@ -65,6 +68,8 @@ export interface SettingsScreenProps extends RuntimeScreenProps {
   focusAllowedHosts?: boolean;
   /** 끝낼 때 동작 설정 (main). 앱 밖이면 없음 — 그 칸을 그리지 않는다 */
   quitBehavior?: QuitBehaviorControl;
+  /** 파일 선택 창 (카카오톡 버전 변경). 앱 밖이면 없음 — 그 칸을 그리지 않는다 */
+  pick?: PickApk;
 }
 
 export function SettingsScreen(props: SettingsScreenProps) {
@@ -86,6 +91,7 @@ function SettingsView({
   store = window.localStorage,
   focusAllowedHosts = false,
   quitBehavior,
+  pick,
   onLicenses,
 }: SettingsScreenProps & { onLicenses: () => void }) {
   const ping = useCall(client, 'app.ping', { nonce: 'settings' });
@@ -111,6 +117,7 @@ function SettingsView({
         </SettingRow>
       </SettingSection>
       <DriverSection client={client} store={store} />
+      {client && pick ? <KakaoSection client={client} pick={pick} /> : null}
       <ConnectionsSection client={client} />
       <AllowedHostsSection client={client} focus={focusAllowedHosts} />
       <SettingSection
@@ -134,6 +141,7 @@ function SettingsView({
       <RunnerSection client={client} />
       <EditorSection client={client} store={store} />
       {quitBehavior ? <QuitSection control={quitBehavior} /> : null}
+      <IrisUpdateSection client={client} />
       <SettingSection
         title={SETTINGS.about}
         description={SETTINGS.aboutDescription}

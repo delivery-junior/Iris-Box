@@ -1,6 +1,9 @@
 // 가짜 드라이버·고르기·내려받기·화면. 진짜 docker·QEMU·scrcpy 를 부르지 않는다.
 import type {
   AdbLease,
+  InstallApkOptions,
+  KakaoApkPlan,
+  KakaoInstallResult,
   ArtifactSpec,
   ArtifactState,
   ArtifactStore,
@@ -38,8 +41,14 @@ export interface FakeDriver extends RuntimeDriver {
   /** 단계마다 낼 진행 */
   steps: { prepare: Progress[]; up: Progress[]; install: Progress[] };
   fail: Partial<
-    Record<'prepare' | 'up' | 'down' | 'install' | 'logs', unknown>
+    Record<'prepare' | 'up' | 'down' | 'install' | 'inspect' | 'logs', unknown>
   >;
+  /** inspectApk·installApk 가 돌려줄 계획 */
+  plan: KakaoApkPlan;
+  /** 이 차례만큼 installApk 가 needsReinstall 을 돌려준다 (reinstall 이 아니면) */
+  needsReinstall: 'downgrade' | 'signature' | null;
+  /** installApk 가 받은 options */
+  installOptions: (InstallApkOptions | undefined)[];
   logLines: string[];
   installed: (readonly string[])[];
   /** up 을 붙잡아 둔다 (진행 중에 또 부르는 경우) */
@@ -67,6 +76,16 @@ export function fakeDriver(initial = status()): FakeDriver {
     fail: {},
     logLines: [],
     installed: [],
+    plan: {
+      format: 'apk',
+      file: { versionName: '25.1.0', versionCode: 2 },
+      installed: null,
+      change: 'install',
+      parts: ['base.apk'],
+      skipped: [],
+    },
+    needsReinstall: null,
+    installOptions: [],
     async probe(): Promise<DriverProbe> {
       return { driver: 'direct', usable: true, checks: [] };
     },
@@ -97,14 +116,31 @@ export function fakeDriver(initial = status()): FakeDriver {
     async android() {
       throw new Error('시험에서 android 셸을 부르지 않는다');
     },
-    async installApk(files: readonly string[], onProgress?: ProgressListener) {
+    async inspectApk(files: readonly string[]) {
+      driver.calls.push('inspectApk');
+      if (driver.fail.inspect) throw driver.fail.inspect;
+      return { ...driver.plan, parts: files.map((f) => f.split('/').at(-1)!) };
+    },
+    async installApk(
+      files: readonly string[],
+      onProgress?: ProgressListener,
+      options?: InstallApkOptions
+    ): Promise<KakaoInstallResult> {
       driver.calls.push('installApk');
+      driver.installOptions.push(options);
       for (const p of driver.steps.install) onProgress?.(p);
       if (driver.fail.install) throw driver.fail.install;
+      const reason = driver.needsReinstall;
+      if (reason && !options?.reinstall)
+        return { result: 'needsReinstall', reason, plan: driver.plan };
       driver.installed.push(files);
       driver.current = {
         ...driver.current,
         kakaoTalk: { installed: true, version: '25.1.0', loggedIn: false },
+      };
+      return {
+        result: reason ? 'reinstalled' : 'installed',
+        plan: driver.plan,
       };
     },
     async *logs(source: LogSource, signal: AbortSignal) {

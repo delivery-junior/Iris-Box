@@ -44,7 +44,7 @@ redroid 는 가상 머신이 아니라 호스트 커널을 그대로 쓰는 컨�
   앱·CLI 의 vm 드라이버가 처음 켤 때 앱에 든 주소·SHA-256 으로 받아 `~/.iris-box/artifacts/qemu` 에 둔다. macOS 묶음은 하이퍼바이저 권한을
   넣어 임시 서명한 것이고, 받은 뒤에도 권한을 확인한다. Linux 도 판을 고정하려고 이것을 먼저 쓰고, 이 판의 앱에 받을 것이 없을 때만 이미
   설치된 QEMU(8.2 이상)를 쓴다. Windows 의 "Windows 하이퍼바이저 플랫폼" 기능은 QEMU 와 별개로 처음 한 번 켜야 하며(관리자 권한 + 다시 시작,
-  피할 수 없음), 앱이 사용자의 동의를 받아 UAC 창으로 대신 켠다. 지금 목록은 공개된 릴리스 `qemu-v11.1.4-irisbox.1` 의 SHA-256·크기를
+  피할 수 없음), 앱이 사용자의 동의를 받아 UAC 창으로 대신 켠다. 지금 목록은 공개된 릴리스 `qemu-v11.1.4-irisbox.2` 의 SHA-256·크기를
   쓰고, 게스트 이미지도 같은 릴리스에서 받는다.
 - **넘기는 파일**: 설정·토큰·`image/`·Iris-EX APK 를 tar 하나로 묶어 읽기 전용 디스크로 붙인다. 안드로이드 이미지는 게스트가 받고, Iris-EX 를 얹은 이미지는 VM 안에서만 만든다.
 - **데이터와 포트**: `~/.iris-box/vm/data.qcow2` 하나에 안드로이드 `/data` 와 받은 이미지가 들어간다. 호스트로 늘 넘기는 포트는 `127.0.0.1` 의 Iris-EX 포트 하나.
@@ -103,8 +103,10 @@ redroid 는 SELinux 를 무력화해 두어서
 ### 2. 조작은 `docker exec` 로 한다
 
 이미지에 `USER` 선언이 없어 `docker exec <컨테이너> sh` 가 root 셸이고 `pm`·`am`·`getprop`·`logcat` 이 있다.
-카카오톡 설치는 APK 를 표준 입력으로 흘려 넣는다(`pm install -S <크기>`, 분할 APK 는
-`install-create`/`install-write`/`install-commit`). 파일을 마운트하거나 복사하지 않는다.
+카카오톡 설치는 APK 를 표준 입력으로 흘려 넣는다(`pm install-create -r` → `install-write -S <크기>` → `install-commit`, APK 하나도 같은 세션으로).
+파일을 마운트하거나 복사하지 않는다. 묶음 파일(APKM·XAPK·APKS·zip)은 호스트의 임시 폴더에 풀어 이 기기에 맞는 분할만 고르고, 설치하기 전에
+AndroidManifest.xml 로 패키지(`com.kakao.talk`)와 버전을 확인한다. 낮은 버전·서명이 다른 파일은 사용자가 확인한 뒤에만
+Iris-EX 를 멈추고(`setprop ctl.stop iris-ex`) `pm uninstall` 후 다시 설치한다 — 컨테이너는 다시 시작하지 않는다 (`packages/core/src/driver/kakao`).
 
 adb(5555)는 안드로이드의 root 셸로 가는 길이다(redroid 는 `ro.debuggable=1` 이라 `adb root` 가 된다). 그래서 **기본으로 꺼 두고,
 화면을 보는 동안만, `127.0.0.1` 에만, 이 설치의 키로만** 연다(`RuntimeDriver.openAdb`). 왜 이렇게 정했는지와 무엇을 막는지는

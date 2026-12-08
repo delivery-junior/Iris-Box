@@ -3,8 +3,10 @@
 import {
   ACCEL_REASONS,
   ACCELERATORS,
+  APK_FORMATS,
   ARTIFACT_IDS,
   DRIVER_IDS,
+  KAKAO_CHANGES,
   RUNTIME_PHASES,
 } from '@iris-box/core';
 import { Type } from 'typebox';
@@ -72,6 +74,24 @@ export const RuntimeStatus = Type.Object({
   }),
 });
 
+const KakaoVersion = Type.Object({
+  versionName: Type.String(),
+  versionCode: Type.Number(),
+});
+
+/** 고른 카카오톡 설치 파일로 무엇이 바뀌는지 (core 의 KakaoApkPlan). 설치 전에 보여 준다 */
+export const KakaoApkPlan = Type.Object({
+  format: Type.Enum(APK_FORMATS),
+  file: KakaoVersion,
+  installed: Type.Union([KakaoVersion, Type.Null()]),
+  change: Type.Enum(KAKAO_CHANGES),
+  parts: Type.Array(Type.String()),
+  skipped: Type.Array(Type.String()),
+});
+
+/** 고른 파일의 표 (runtime.installKakaoTalk 참고) */
+const ApkGrantList = Type.Array(Type.String(), { minItems: 1, maxItems: 20 });
+
 export const Progress = Type.Object({
   step: Type.String(),
   message: Type.String(),
@@ -87,6 +107,31 @@ export const ArtifactInfo = Type.Object({
   /** 라이선스·소스 고지 (짧게, 소스 주소 포함). 받기 전에 보여 준다 */
   notice: Type.String(),
   installed: Type.Boolean(),
+});
+
+/**
+ * Iris-EX 업데이트 상태. 새 판 확인은 GitHub 의 Iris-EX 릴리스 목록을 묻는다 — 앱의 "새 버전 확인"을 끄면(또는 포장 전 실행이면)
+ * 묻지 않는다(checks: false). 받은 판은 안드로이드를 다시 시작할 때 쓰인다.
+ */
+export const IrisExUpdate = Type.Object({
+  /** 다음에 시작할 때 쓸 판. 사용자가 직접 지정한 APK 를 쓰면 null (그동안은 업데이트하지 않는다) */
+  installed: Type.Union([Type.String(), Type.Null()]),
+  /** 실행 중인 Iris-EX 의 판 (/ex/info). 꺼져 있거나 모르면 없다 */
+  running: Type.Optional(Type.String()),
+  /** installed 보다 새 정식 판. major 면 큰 변경이라 자동으로 올리지 않는다 */
+  latest: Type.Optional(
+    Type.Object({
+      version: Type.String(),
+      major: Type.Boolean(),
+      url: Type.String(),
+    })
+  ),
+  /** notify: 알림만(기본) · auto: 안드로이드를 시작할 때 큰 변경이 아닌 새 판을 받아 바로 쓴다 */
+  mode: Type.Enum(['notify', 'auto']),
+  /** 새 판을 확인할 수 있는가 (앱의 "새 버전 확인" 설정) */
+  checks: Type.Boolean(),
+  /** 마지막 확인·업데이트가 실패했으면 한 줄 */
+  error: Type.Optional(Type.String()),
 });
 
 export const runtimeMethods = {
@@ -118,16 +163,34 @@ export const runtimeMethods = {
   ),
   'runtime.down': method(Empty, RuntimeStatus),
   /**
-   * 사용자가 고른 카카오톡 APK 파일을 설치한다.
+   * 고른 카카오톡 설치 파일로 무엇이 바뀌는지 본다 (설치된 버전 → 파일의 버전). 아무것도 바꾸지 않고 표도 지우지 않는다.
+   * 카카오톡이 아니거나 읽을 수 없는 파일(암호화된 APKM 등)이면 'input' 오류.
+   */
+  'runtime.inspectKakaoTalk': method(
+    Type.Object({ files: ApkGrantList }, { additionalProperties: false }),
+    KakaoApkPlan
+  ),
+  /**
+   * 사용자가 고른 카카오톡 설치 파일(APK, 분할 APK 여러 개, 묶음 APKM·XAPK·APKS·zip 하나)로 설치·버전 바꾸기.
    * files 는 경로가 아니라 "고른 것"을 가리키는 표(grant)다: 파일 고르기 창은 main 프로세스가 띄우고,
    * 고른 경로는 main 이 백엔드에 직접 알려 준다. 화면이 임의의 경로를 넘길 수 없다.
+   * 낮은 버전·서명이 달라 지우고 다시 설치해야 하면(데이터가 지워진다) reinstall: true 일 때만 한다 — 아니면 아무것도 바꾸지 않고
+   * result: 'needsReinstall' 이고 표도 남겨 둔다(사용자가 확인한 뒤 같은 표로 다시 부른다). 그 밖에는 쓴 표를 지운다.
    */
   'runtime.installKakaoTalk': method(
     Type.Object(
-      { files: Type.Array(Type.String(), { minItems: 1, maxItems: 20 }) },
+      {
+        files: ApkGrantList,
+        reinstall: Type.Optional(Type.Boolean()),
+      },
       { additionalProperties: false }
     ),
-    RuntimeStatus
+    Type.Object({
+      status: RuntimeStatus,
+      result: Type.Enum(['installed', 'reinstalled', 'needsReinstall']),
+      reason: Type.Optional(Type.Enum(['downgrade', 'signature'])),
+      plan: KakaoApkPlan,
+    })
   ),
   /** scrcpy 창을 연다 */
   'runtime.openScreen': method(Empty, Type.Object({ opened: Type.Boolean() })),
@@ -156,12 +219,54 @@ export const runtimeMethods = {
     Type.Object({ allowed: Type.Boolean() }, { additionalProperties: false }),
     ControlChannelStatus
   ),
+  /**
+   * Iris-EX 업데이트 상태. refresh 면 바로 다시 확인한다(확인할 수 있을 때만). 아니면 마지막 확인이 오래됐을 때만 묻는다
+   */
+  'runtime.irisExUpdate': method(
+    Type.Object(
+      { refresh: Type.Optional(Type.Boolean()) },
+      { additionalProperties: false }
+    ),
+    IrisExUpdate
+  ),
+  /** 업데이트 방식을 바꾼다 (<설정 폴더>/.env 의 IRIS_BOX_IRIS_EX_UPDATE). 사용자가 화면에서 고른 뒤에만 */
+  'runtime.setIrisExUpdateMode': method(
+    Type.Object(
+      { mode: Type.Enum(['notify', 'auto']) },
+      { additionalProperties: false }
+    ),
+    IrisExUpdate
+  ),
+  /**
+   * 그 판을 받아(릴리스의 SHA-256 두 곳과 맞춰 본 뒤) 다음 시작부터 쓴다. 안드로이드가 실행 중이면 바로 다시 시작해 적용한다 —
+   * 그동안 봇이 잠시 멈추므로 화면에서 확인을 받은 뒤에만 부른다(confirm: true)
+   */
+  'runtime.updateIrisEx': method(
+    Type.Object(
+      {
+        confirm: Type.Literal(true),
+        version: Type.String({ pattern: '^\\d{1,6}\\.\\d{1,6}\\.\\d{1,6}$' }),
+      },
+      { additionalProperties: false }
+    ),
+    IrisExUpdate
+  ),
+  /** 안드로이드를 중지했다가 다시 시작한다 (받아 둔 Iris-EX 를 적용할 때). 봇이 잠시 멈추므로 확인을 받은 뒤에만 */
+  'runtime.restart': method(
+    Type.Object(
+      { confirm: Type.Literal(true) },
+      { additionalProperties: false }
+    ),
+    RuntimeStatus
+  ),
 } as const;
 
 export const runtimeEvents = {
   'runtime.progress': event(Empty, Progress),
   /** 상태가 바뀔 때마다 */
   'runtime.statusChanged': event(Empty, RuntimeStatus),
+  /** Iris-EX 업데이트 상태가 바뀔 때마다 (새 판을 찾음, 받음, 방식 바꿈) */
+  'runtime.irisExUpdateChanged': event(Empty, IrisExUpdate),
   'runtime.log': event(
     Type.Object(
       { source: Type.Enum(['iris-ex', 'android', 'vm']) },

@@ -29,6 +29,7 @@ import {
   botRunner,
   bundledNpmCli,
   hostApkGrants,
+  irisChecksAllowed,
   localInstance,
   studioRuntimePackages,
   systemRoot,
@@ -305,6 +306,16 @@ describe('hostApkGrants', () => {
     expect(s.consumed).toEqual([]);
     expect(grants.take(['a'])).toEqual(['/x/base.apk']);
   });
+
+  it('peek 은 경로를 돌려주되 잊지 않는다 (설치 전에 버전을 볼 때)', () => {
+    const s = services({ a: '/x/k.apkm' });
+    const grants = hostApkGrants(s.value);
+    expect(grants.peek(['a'])).toEqual(['/x/k.apkm']);
+    expect(grants.peek(['a', 'a'])).toBeUndefined();
+    expect(grants.peek(['nope'])).toBeUndefined();
+    expect(s.consumed).toEqual([]);
+    expect(grants.take(['a'])).toEqual(['/x/k.apkm']);
+  });
 });
 
 describe('localInstance', () => {
@@ -492,7 +503,26 @@ async function assembled(
   return { backend, client, requests, home, services };
 }
 
+describe('irisChecksAllowed', () => {
+  it('포장한 앱이고 새 버전 확인(update.json)이 켜져 있을 때만', async () => {
+    const home = scratch();
+    expect(await irisChecksAllowed(home, true)()).toBe(true);
+    expect(await irisChecksAllowed(home, false)()).toBe(false);
+    writeFileSync(join(home, 'update.json'), '{"enabled":false}');
+    expect(await irisChecksAllowed(home, true)()).toBe(false);
+  });
+});
+
 describe('backendOptions + createBackend', () => {
+  it('Iris-EX 업데이트 상태: 포장 전 실행은 묻지 않는다 (checks: false)', async () => {
+    const { client } = await assembled(async () => ({}));
+    const res = await client.call('runtime.irisExUpdate', { refresh: true });
+    expect(res).toMatchObject({
+      ok: true,
+      result: { mode: 'notify', checks: false },
+    });
+  });
+
   it('runtime · iris · studio · bot을 꽂아 뜨고, 접속 토큰은 비밀값 통로로만 간다', async () => {
     const stored = new Map<string, string>();
     const { backend, client, requests, home, services } = await assembled(

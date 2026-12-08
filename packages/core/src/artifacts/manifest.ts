@@ -11,7 +11,7 @@
 // 다시 계산해도 같았다. GitHub 빌드 출처 증명(release.yml, 태그 ex-v0.3.0 의 커밋 030c5e4)을
 // `gh attestation verify` 로 확인했다 (2026-12-08).
 //
-// QEMU·게스트 이미지는 vm.ts 에 있다 (공개된 릴리스 qemu-v11.1.4-irisbox.1 의 값).
+// QEMU·게스트 이미지는 vm.ts 에 있다 (공개된 릴리스 qemu-v11.1.4-irisbox.2 의 값).
 //
 // 값이 아직 없는 항목은 해시를 비워 두지 않고 PENDING 으로 둔다. 설치하려 하면 실패한다
 // (검증된 값이 생길 때까지 내려받기가 실수로 돌지 않게 — docs/WORK-BREAKDOWN.md WP-03). 지금 기본 목록에는 없다.
@@ -116,35 +116,54 @@ export const SCRCPY_ARTIFACTS: readonly ArtifactEntry[] = Object.freeze([
 ]);
 
 export const IRIS_EX_VERSION = '0.3.0';
-const IRIS_EX_TAG = `ex-v${IRIS_EX_VERSION}`;
-const IRIS_EX_SOURCE = `https://github.com/delivery-junior/Iris-EX/tree/${IRIS_EX_TAG}`;
+/** Iris-EX 의 릴리스가 올라가는 저장소. 태그는 ex-v<판> */
+export const IRIS_EX_REPOSITORY = 'delivery-junior/Iris-EX';
+
+/**
+ * Iris-EX 릴리스 한 판의 목록 항목. 주소·소스 주소는 판 번호로 우리가 만든다 (받은 응답의 주소를 쓰지 않는다).
+ * 고정 판(IRIS_EX_ARTIFACT)과, 사용자가 고른 더 새 판(driver/iris-update.ts)이 같은 모양을 쓴다.
+ */
+export function irisExArtifact(
+  version: string,
+  sha256: string,
+  bytes: number
+): ArtifactEntry {
+  const tag = `ex-v${version}`;
+  const source = `https://github.com/${IRIS_EX_REPOSITORY}/tree/${tag}`;
+  return Object.freeze({
+    id: 'iris-ex-apk',
+    version,
+    platform: 'any',
+    arch: 'any',
+    url: `https://github.com/${IRIS_EX_REPOSITORY}/releases/download/${tag}/Iris-EX.apk`,
+    sha256,
+    bytes,
+    license: 'MIT',
+    sourceUrl: source,
+    format: 'file',
+    stripPrefix: 'Iris-EX.apk',
+    executables: Object.freeze([]),
+    // 'file' 형식은 풀지 않으므로 쓰지 않는 값
+    maxUnpackedBytes: 0,
+    maxEntries: 0,
+    notice:
+      'Iris-EX(MIT) 공식 릴리스를 수정 없이 그대로 사용합니다. 원본 Iris(dolidolih/Iris, MIT)를 바탕으로 합니다. ' +
+      `소스: ${source}`,
+  });
+}
 
 /**
  * Iris-EX 릴리스 0.3.0. 안드로이드 안에서 app_process 로 도는 APK 하나라 운영체제·CPU 와 상관없다.
  * 0.2.0·0.3.0 에서 더한 기능(보낸 결과 확인, 파일 로그, 전체 방 목록·멤버 역할, 닉네임 변경 이벤트 등)은
  * Iris-EX 쪽에서도 아직 실제 카카오톡으로 확인하지 않았다(릴리스 노트).
- * 이 APK 는 root 로 돌므로 고정한 SHA-256 과 같을 때만 쓴다.
+ * 이 APK 는 root 로 돌므로 고정한 SHA-256 과 같을 때만 쓴다. 이 고정 판은 "확인된 가장 낮은 판"이다 —
+ * 사용자가 앱에서 더 새 판으로 업데이트하면(driver/iris-update.ts) 더 높은 고정 판이 든 Iris-Box 가 올 때까지 그 판을 쓴다.
  */
-export const IRIS_EX_ARTIFACT: ArtifactEntry = Object.freeze({
-  id: 'iris-ex-apk',
-  version: IRIS_EX_VERSION,
-  platform: 'any',
-  arch: 'any',
-  url: `https://github.com/delivery-junior/Iris-EX/releases/download/${IRIS_EX_TAG}/Iris-EX.apk`,
-  sha256: '2c23a64e4f85d3c6660b02f7c494f6f957534b0dd4e95855604ce6d81f0d550f',
-  bytes: 20_457_217,
-  license: 'MIT',
-  sourceUrl: IRIS_EX_SOURCE,
-  format: 'file',
-  stripPrefix: 'Iris-EX.apk',
-  executables: Object.freeze([]),
-  // 'file' 형식은 풀지 않으므로 쓰지 않는 값
-  maxUnpackedBytes: 0,
-  maxEntries: 0,
-  notice:
-    'Iris-EX(MIT) 공식 릴리스를 수정 없이 그대로 사용합니다. 원본 Iris(dolidolih/Iris, MIT)를 바탕으로 합니다. ' +
-    `소스: ${IRIS_EX_SOURCE}`,
-});
+export const IRIS_EX_ARTIFACT: ArtifactEntry = irisExArtifact(
+  IRIS_EX_VERSION,
+  '2c23a64e4f85d3c6660b02f7c494f6f957534b0dd4e95855604ce6d81f0d550f',
+  20_457_217
+);
 
 export const DEFAULT_MANIFEST: readonly ArtifactEntry[] = Object.freeze([
   ...SCRCPY_ARTIFACTS,
