@@ -11,6 +11,8 @@
 // - Iris-EX 포트를 고정 값(3000)으로 적지 않고 처음 켤 때 빈 포트를 고른다: init 이 포트를 적지 않고, init·doctor·status 가
 //   Iris-EX 주소를 한 줄로 알리고, doctor 의 두 드라이버에 "포트" 줄이 생기고, direct up 이 켜기 전에 켜져 있는지 묻는다.
 // - logs 가 표준 출력 파일(iris.log, 한 번 실행에 8 MiB 까지) 대신 Iris-EX 가 스스로 돌리는 작업 폴더의 로그를 읽는다 (irisLogTail).
+// - install-kakao 가 설치하기 전에 설치 파일을 읽는다 (패키지·버전 확인, 묶음 파일, 분할 고르기). 대본의 파일은 APK 가 아닌
+//   가짜 글이라, 기기 값을 물은 뒤 "APK나 묶음 파일이 아닙니다"로 멈춘다. 설치가 되는 흐름은 cli.test.ts · vm-commands.test.ts 가 본다.
 // - bot 의 npx 가 사용자의 ~/.npm 대신 설정 폴더의 npm-cache/ 를 쓰고(환경 변수), 실패하면 흔한 원인을 한 줄 알린다.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -184,8 +186,47 @@ const npxAppCache = (o: Outcome): Outcome => ({
   })) as Outcome['calls'],
 });
 
+/** install-kakao 가 기기 값(분할 고르기)을 물은 뒤 설치 파일을 읽고 거절한다 (대본의 파일은 APK 가 아니다) */
+const notApk =
+  (file: string) =>
+  (o: Outcome): Outcome => ({
+    ...o,
+    code: 1,
+    out: [],
+    err: [`오류: APK나 묶음 파일(APKM·XAPK·APKS·zip)이 아닙니다: ${file}`],
+    calls: [
+      o.calls[0]!,
+      ...((o.calls[0] as { kind: string }).kind === 'connect'
+        ? []
+        : [
+            {
+              kind: 'capture',
+              cmd: 'docker',
+              args: [
+                'exec',
+                'box1',
+                '/system/bin/sh',
+                '-c',
+                'getprop ro.product.cpu.abilist; getprop ro.sf.lcd_density; getprop persist.sys.locale',
+              ],
+            },
+          ]),
+    ] as Outcome['calls'],
+  });
+
 /** 일부러 바꾼 것: 옛 기록 → 새 기대값 */
 const CHANGES: Record<string, (o: Outcome) => Outcome> = {
+  'install-kakao single': notApk('k.apk'),
+  'install-kakao split': notApk('a.apk'),
+  'install-kakao not kakao': notApk('k.apk'),
+  'install-kakao pm fails': notApk('k.apk'),
+  'vm install-kakao': notApk('k.apk'),
+  'install-kakao no files': (o) => ({
+    ...o,
+    err: [
+      '오류: 카카오톡 설치 파일을 지정하세요. 예: iris-box install-kakao KakaoTalk.apk',
+    ],
+  }),
   bot: npxAppCache,
   'bot fails': (o) => ({
     ...npxAppCache(o),
@@ -352,7 +393,11 @@ const COPY_LINES = new Map<string, string>([
   ],
   [
     '  iris-box install-kakao <apk…>  카카오톡 APK 설치 (여러 파일이면 분할 APK 로 설치)',
-    '  iris-box install-kakao <apk…>  카카오톡 APK 설치 (여러 파일이면 분할 APK로 설치)',
+    // 묶음 파일과 버전 바꾸기(낮은 버전은 --yes)가 생겼다
+    [
+      '  iris-box install-kakao <파일…> 카카오톡 설치·버전 변경 (APK, 분할 APK 여러 개, 묶음 파일 APKM·XAPK·APKS)',
+      '                                 낮은 버전은 삭제한 뒤 다시 설치하므로 --yes가 필요합니다 (카카오톡 데이터가 삭제됩니다)',
+    ].join('\n'),
   ],
   [
     '  iris-box logs [--android] [-f] Iris-EX 로그 (--android 는 logcat, -f 는 새 줄을 이어서 — Ctrl+C 로 끝)',
@@ -583,14 +628,6 @@ const COPY_LINES = new Map<string, string>([
     '카카오톡: 미설치 (iris-box install-kakao <apk>로 설치)',
   ],
   ['카카오톡 DB: 없음 (로그인 전)', '카카오톡 DB: 없음 (로그인 필요)'],
-  [
-    '카카오톡을 설치했습니다. 화면에서 로그인하세요 — 반드시 "서브로 사용하기"(보조 기기)를 고르세요.',
-    '카카오톡을 설치했습니다. 화면에서 로그인하세요. 반드시 "서브로 사용하기"(보조 기기)를 선택하세요.',
-  ],
-  [
-    '오류: APK 는 설치됐지만 카카오톡(com.kakao.talk)이 아닙니다. 파일을 확인하세요.',
-    '오류: APK는 설치됐지만 카카오톡(com.kakao.talk)이 아닙니다. 파일을 확인하세요.',
-  ],
   [
     '오류: 컨테이너가 꺼져 있습니다. `iris-box up` 으로 켜세요.',
     '오류: 컨테이너가 중지되어 있습니다. `iris-box up`으로 시작하세요.',

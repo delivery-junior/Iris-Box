@@ -61,7 +61,8 @@ redroid 14 (`redroid/redroid@sha256:a3e654ca…0092f1c`, 2024-05-27 빌드), Iri
 
 - **APK 흘려 넣기**: `docker exec -i … pm install -r -S <크기>` 로 F-Droid 클라이언트(12.8 MB)를 약 1초에 설치.
   분할 APK 경로의 명령(`pm install-create` → `install-write -S … -` → `install-commit`)도 같은 APK 한 개로 실행해 성공.
-  **실제 분할 APK 묶음(여러 파일)은 구하지 못해 시험하지 못했습니다.**
+  **실제 분할 APK 묶음(여러 파일)은 구하지 못해 시험하지 못했습니다.** 묶음 파일(APKM·XAPK·APKS·zip) 읽기·분할 고르기·버전 비교·삭제 후 다시 설치는
+  작은 가짜 APK(테스트가 만든 AndroidManifest.xml)로만 확인했습니다 — 실제 카카오톡 파일과 실기의 `pm` 으로는 아직 확인하지 않았습니다.
 - **ARM 번역기**: arm64 전용 APK(VLC 3.7.2 arm64-v8a, F-Droid)가 `primaryCpuAbi=arm64-v8a` 로 설치되고 첫 화면까지 뜸
   (`ndk_translation: Initialized NDK translation (aarch64)`). 카카오톡 자체는 시험하지 못했습니다.
 - **Iris-EX 쪽**(inotify 지연, TLS, 인증, 대시보드)은 Iris-EX 저장소의

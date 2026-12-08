@@ -23,6 +23,8 @@ import {
   fakeClient,
   FakeRpcError,
   happyHandlers,
+  kakaoInstalled,
+  kakaoPlan,
   PROBE,
   status,
   type FakeClient,
@@ -79,11 +81,12 @@ describe('처음 설정 — 흐름', () => {
       {
         'runtime.status': () => state,
         'runtime.up': () => up.promise,
+        'runtime.inspectKakaoTalk': () => kakaoPlan(),
         'runtime.installKakaoTalk': () => {
           state = status({
             kakaoTalk: { installed: true, loggedIn: false, version: '26.10.0' },
           });
-          return state;
+          return kakaoInstalled(state);
         },
         'runtime.openScreen': () => ({ opened: true }),
       },
@@ -184,16 +187,29 @@ describe('처음 설정 — 흐름', () => {
     // 5. 카카오톡 설치: 받기 단추가 없다, 고른 표(grant)를 그대로 넘긴다
     await screen.findByRole('heading', { name: '카카오톡 설치' });
     expect(screen.queryByRole('button', { name: /받기/ })).toBeNull();
-    fireEvent.click(button('APK 파일 선택'));
+    // 파일을 고르면 설치하기 전에 무엇이 바뀌는지 보여 준다
+    fireEvent.click(button('설치 파일 선택'));
+    expect(
+      await screen.findByText(
+        '선택한 파일: 카카오톡 26.10.0 (2610000) · 분할 APK · APK 2개'
+      )
+    ).toBeTruthy();
+    expect(screen.getByText('현재 설치된 버전: 미설치')).toBeTruthy();
+    expect(screen.getByText('이 버전을 설치합니다.')).toBeTruthy();
+    expect(client.calls).toContainEqual({
+      method: 'runtime.inspectKakaoTalk',
+      params: { files: ['grant-1', 'grant-2'] },
+    });
+    expect(client.count('runtime.installKakaoTalk')).toBe(0);
+    fireEvent.click(button('설치'));
     expect(
       await screen.findByText('카카오톡 26.10.0 버전을 설치했습니다.')
     ).toBeTruthy();
     expect(pick).toHaveBeenCalledWith('apk');
     expect(client.calls).toContainEqual({
       method: 'runtime.installKakaoTalk',
-      params: { files: ['grant-1', 'grant-2'] },
+      params: { files: ['grant-1', 'grant-2'], reinstall: false },
     });
-    expect(screen.getByText('파일 2개를 선택했습니다.')).toBeTruthy();
     fireEvent.click(button('다음'));
 
     // 6. 로그인: "서브로 사용하기" 경고
@@ -248,7 +264,7 @@ describe('처음 설정 — 흐름', () => {
     fireEvent.click(button('이전'));
     await screen.findByRole('heading', { name: '카카오톡 설치' });
     expect(screen.getByText('카카오톡을 설치했습니다.')).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'APK 파일 선택' })).toBeNull();
+    expect(screen.queryByRole('button', { name: '설치 파일 선택' })).toBeNull();
     fireEvent.click(button('이전'));
     expect(
       await screen.findByText('안드로이드가 시작되었습니다.')
@@ -685,7 +701,7 @@ describe('처음 설정 — 오류와 진행 중', () => {
   });
 
   it('카카오톡 설치: 고르기 취소, 진행 표시', async () => {
-    const install = deferred<Status>();
+    const install = deferred<MethodOutput<'runtime.installKakaoTalk'>>();
     const pick = vi
       .fn()
       .mockResolvedValueOnce({ canceled: true })
@@ -694,18 +710,20 @@ describe('처음 설정 — 오류와 진행 중', () => {
       {
         'runtime.status': () =>
           status({ kakaoTalk: { installed: false, loggedIn: false } }),
+        'runtime.inspectKakaoTalk': () => kakaoPlan(),
         'runtime.installKakaoTalk': () => install.promise,
       },
       pick
     );
     await screen.findByRole('heading', { name: '카카오톡 설치' });
     expect(screen.getByText(/앱이 다운로드해 주지 않습니다/)).toBeTruthy();
-    fireEvent.click(button('APK 파일 선택'));
+    fireEvent.click(button('설치 파일 선택'));
     await waitFor(() => expect(pick).toHaveBeenCalledTimes(1));
-    expect(client.count('runtime.installKakaoTalk')).toBe(0);
-    await waitFor(() => expect(button('APK 파일 선택').disabled).toBe(false));
+    expect(client.count('runtime.inspectKakaoTalk')).toBe(0);
+    await waitFor(() => expect(button('설치 파일 선택').disabled).toBe(false));
 
-    fireEvent.click(button('APK 파일 선택'));
+    fireEvent.click(button('설치 파일 선택'));
+    fireEvent.click(await screen.findByRole('button', { name: '설치' }));
     expect(await screen.findByText('설치 중')).toBeTruthy();
     act(() =>
       client.emit('runtime.progress', {
@@ -716,7 +734,9 @@ describe('처음 설정 — 오류와 진행 중', () => {
     expect(screen.getByText('분할 APK 쓰는 중')).toBeTruthy();
     await act(async () => {
       install.resolve(
-        status({ kakaoTalk: { installed: true, loggedIn: false } })
+        kakaoInstalled(
+          status({ kakaoTalk: { installed: true, loggedIn: false } })
+        )
       );
       await install.promise;
     });
@@ -729,25 +749,68 @@ describe('처음 설정 — 오류와 진행 중', () => {
       {
         'runtime.status': () =>
           status({ kakaoTalk: { installed: false, loggedIn: false } }),
+        'runtime.inspectKakaoTalk': () => kakaoPlan(),
         'runtime.installKakaoTalk': () => {
           if (mode === 'fail')
             throw new FakeRpcError('runtime', '파일 형식이 맞지 않습니다.');
-          return status({ kakaoTalk: { installed: false, loggedIn: false } });
+          return kakaoInstalled(
+            status({ kakaoTalk: { installed: false, loggedIn: false } })
+          );
         },
       },
       async () => ({ grants: ['g'] })
     );
     await screen.findByRole('heading', { name: '카카오톡 설치' });
-    fireEvent.click(button('APK 파일 선택'));
+    fireEvent.click(button('설치 파일 선택'));
+    fireEvent.click(await screen.findByRole('button', { name: '설치' }));
     expect((await screen.findByRole('alert')).textContent).toContain(
       '파일 형식이 맞지 않습니다.'
     );
     mode = 'wrong';
-    fireEvent.click(button('APK 파일 선택'));
+    fireEvent.click(button('설치'));
     expect((await screen.findByRole('alert')).textContent).toContain(
       '카카오톡 APK 파일이 맞는지'
     );
     expect(button('다음').disabled).toBe(true);
+  });
+
+  it('카카오톡 설치: 이전 버전으로 바꾸면 다시 설치하고 다시 로그인하라고 안내', async () => {
+    const { client } = wizard(
+      {
+        'runtime.status': () =>
+          status({ kakaoTalk: { installed: false, loggedIn: false } }),
+        'runtime.inspectKakaoTalk': () =>
+          kakaoPlan({
+            change: 'downgrade',
+            installed: { versionName: '26.11.0', versionCode: 2611000 },
+          }),
+        'runtime.installKakaoTalk': () =>
+          kakaoInstalled(
+            status({ kakaoTalk: { installed: true, loggedIn: false } }),
+            'reinstalled'
+          ),
+      },
+      async () => ({ grants: ['g'] })
+    );
+    await screen.findByRole('heading', { name: '카카오톡 설치' });
+    fireEvent.click(button('설치 파일 선택'));
+    fireEvent.click(
+      await screen.findByRole('button', { name: '삭제 후 다시 설치' })
+    );
+    const dialog = await screen.findByRole('dialog');
+    expect(dialog.textContent).toContain(
+      '설치된 버전(26.11.0 (2611000))보다 낮은 버전(26.10.0 (2610000))은 덮어 설치할 수 없습니다.'
+    );
+    fireEvent.click(within(dialog).getByRole('button', { name: '계속' }));
+    expect(
+      await screen.findByText(
+        "카카오톡을 다시 설치했습니다. '화면 보기'에서 다시 로그인하세요."
+      )
+    ).toBeTruthy();
+    expect(client.calls).toContainEqual({
+      method: 'runtime.installKakaoTalk',
+      params: { files: ['g'], reinstall: true },
+    });
   });
 
   it('카카오톡 설치: 앱 밖이면 고를 수 없다고 안내', async () => {
@@ -759,7 +822,7 @@ describe('처음 설정 — 오류와 진행 중', () => {
     expect(
       screen.getByText('파일 선택은 Iris-Box 앱에서만 할 수 있습니다.')
     ).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'APK 파일 선택' })).toBeNull();
+    expect(screen.queryByRole('button', { name: '설치 파일 선택' })).toBeNull();
   });
 
   it('로그인: 화면이 안 열리면 대체 방법, 호출 실패, 상태 이벤트로 끝남', async () => {

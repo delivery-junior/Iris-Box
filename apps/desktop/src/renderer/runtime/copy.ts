@@ -278,8 +278,43 @@ export const SETUP = {
       '안드로이드가 시작되지 않았습니다. 로그를 확인한 뒤 다시 시도해 주세요.',
   },
   kakao: {
-    lead: '직접 받은 카카오톡 APK 파일을 선택합니다. 분할 APK라면 파일을 모두 선택합니다.',
-    pick: 'APK 파일 선택',
+    lead: '직접 다운로드한 카카오톡 설치 파일을 선택합니다. APK 파일, 분할 APK(파일 여러 개), 묶음 파일(APKM·XAPK·APKS) 모두 사용할 수 있습니다.',
+    pick: '설치 파일 선택',
+    repick: '다른 파일 선택',
+    checking: '설치 파일을 확인하는 중…',
+    format: {
+      apk: 'APK',
+      split: '분할 APK',
+      apkm: 'APKM',
+      xapk: 'XAPK',
+      apks: 'APKS',
+      zip: '묶음 파일(zip)',
+    },
+    fileLine: (version: string, format: string, parts: number) =>
+      `선택한 파일: 카카오톡 ${version} · ${format} · APK ${parts}개`,
+    installedLine: (version: string | null) =>
+      version ? `현재 설치된 버전: ${version}` : '현재 설치된 버전: 미설치',
+    change: {
+      install: '이 버전을 설치합니다.',
+      upgrade:
+        '새 버전으로 업데이트합니다. 카카오톡 데이터와 로그인은 유지됩니다.',
+      same: '같은 버전을 다시 설치합니다. 카카오톡 데이터와 로그인은 유지됩니다.',
+      downgrade:
+        '이전 버전으로 변경하려면 카카오톡을 삭제한 뒤 다시 설치해야 합니다.',
+    },
+    skipped: (count: number) =>
+      `이 기기에 필요 없는 분할 APK ${count}개는 설치하지 않습니다.`,
+    install: '설치',
+    reinstall: '삭제 후 다시 설치',
+    confirmTitle: '카카오톡 다시 설치',
+    confirm: '계속',
+    confirmBody:
+      "카카오톡을 삭제하고 다시 설치합니다. 카카오톡 데이터가 지워져 다시 로그인해야 합니다. 로그인은 '화면 보기'에서 합니다.",
+    reasonDowngrade: (installed: string, file: string) =>
+      `설치된 버전(${installed})보다 낮은 버전(${file})은 덮어 설치할 수 없습니다.`,
+    reasonSignature: '설치된 카카오톡과 서명이 달라 덮어 설치할 수 없습니다.',
+    reinstalled:
+      "카카오톡을 다시 설치했습니다. '화면 보기'에서 다시 로그인하세요.",
     picking: '파일을 선택하는 중입니다.',
     installing: '설치 중',
     installed: (version?: string) =>
@@ -289,9 +324,11 @@ export const SETUP = {
     notInstalled:
       '설치를 마쳤지만 카카오톡을 찾을 수 없습니다. 카카오톡 APK 파일이 맞는지 확인해 주세요.',
     noPick: '파일 선택은 Iris-Box 앱에서만 할 수 있습니다.',
-    picked: (count: number) => `파일 ${count}개를 선택했습니다.`,
     noDownload:
       '카카오톡 APK는 앱이 다운로드해 주지 않습니다. 공식 배포처에서 직접 받은 파일을 사용하세요.',
+    settingsTitle: '카카오톡',
+    settingsDescription:
+      '설치 파일을 선택해 카카오톡을 설치하거나 버전을 변경합니다. 안드로이드가 실행 중일 때만 할 수 있습니다.',
   },
   login: {
     lead: '안드로이드 화면을 열어 카카오톡에 로그인합니다. 휴대폰 카카오톡에 표시되는 인증번호가 필요합니다.',

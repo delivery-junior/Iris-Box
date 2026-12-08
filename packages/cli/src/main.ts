@@ -25,7 +25,8 @@ export const HELP = `Iris-Box — 카카오톡 봇 환경(안드로이드 + Iris
   iris-box build [Iris-EX.apk]   이미지 만들기 (APK를 지정하지 않으면 고정 버전을 다운로드해 SHA-256 확인)
   iris-box up | down | restart   안드로이드 컨테이너 시작 / 중지 / 다시 시작
   iris-box status                부팅·카카오톡·Iris-EX 상태
-  iris-box install-kakao <apk…>  카카오톡 APK 설치 (여러 파일이면 분할 APK로 설치)
+  iris-box install-kakao <파일…> 카카오톡 설치·버전 변경 (APK, 분할 APK 여러 개, 묶음 파일 APKM·XAPK·APKS)
+                                 낮은 버전은 삭제한 뒤 다시 설치하므로 --yes가 필요합니다 (카카오톡 데이터가 삭제됩니다)
   iris-box open                  대시보드 주소 보기
   iris-box token                 접속 토큰 보기
   iris-box logs [--android] [-f] Iris-EX 로그 (--android는 logcat, -f는 새 줄을 이어서 — Ctrl+C로 종료)

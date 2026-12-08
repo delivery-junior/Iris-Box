@@ -306,6 +306,16 @@ describe('hostApkGrants', () => {
     expect(s.consumed).toEqual([]);
     expect(grants.take(['a'])).toEqual(['/x/base.apk']);
   });
+
+  it('peek 은 경로를 돌려주되 잊지 않는다 (설치 전에 버전을 볼 때)', () => {
+    const s = services({ a: '/x/k.apkm' });
+    const grants = hostApkGrants(s.value);
+    expect(grants.peek(['a'])).toEqual(['/x/k.apkm']);
+    expect(grants.peek(['a', 'a'])).toBeUndefined();
+    expect(grants.peek(['nope'])).toBeUndefined();
+    expect(s.consumed).toEqual([]);
+    expect(grants.take(['a'])).toEqual(['/x/k.apkm']);
+  });
 });
 
 describe('localInstance', () => {

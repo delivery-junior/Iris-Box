@@ -121,9 +121,14 @@ export interface OpenDialogOptions {
 
 export const PICK_DIALOGS: Record<PickKind, OpenDialogOptions> = {
   apk: {
-    title: '카카오톡 APK 선택',
+    title: '카카오톡 설치 파일 선택',
     properties: ['openFile', 'multiSelections'],
-    filters: [{ name: '안드로이드 앱 (APK)', extensions: ['apk'] }],
+    filters: [
+      {
+        name: '카카오톡 설치 파일 (APK·APKM·XAPK·APKS)',
+        extensions: ['apk', 'apkm', 'xapk', 'apks', 'zip'],
+      },
+    ],
   },
   'project-dir': {
     title: '봇 프로젝트 폴더 선택',

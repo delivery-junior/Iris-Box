@@ -43,6 +43,11 @@ import {
   type PortProbe,
 } from './host-ports.ts';
 import { irisEndpoint } from '../host/paths.ts';
+import {
+  installKakaoCli,
+  requireFiles,
+  type KakaoTarget,
+} from './kakao/install.ts';
 
 const VOLUME = 'iris-box_android-data';
 // backup/restore 의 도우미 컨테이너. 태그가 아니라 digest(여러 CPU 구조를 담은 목록의 digest)로 고정한다.
@@ -54,7 +59,7 @@ export const HELPER_IMAGE =
 const SHUTDOWN_REQUEST = 'sleep 2; setprop sys.powerctl shutdown';
 // 정상 종료를 기다리는 최대 시간(초). 넘으면 docker 가 강제로 끝낸다.
 const SHUTDOWN_TIMEOUT_S = '30';
-export const KAKAO_PACKAGE = 'com.kakao.talk';
+export { KAKAO_PACKAGE } from './kakao/bundle.ts';
 // `up` 직후 토큰을 넣을 때: 0.5초 간격으로 최대 30초.
 const TOKEN_PUT_ATTEMPTS = 60;
 const TOKEN_PUT_INTERVAL_MS = 500;
@@ -240,6 +245,40 @@ export function createDirectDriver(
     return existsSync(dockerfile) ? readFileSync(dockerfile, 'utf8') : '';
   }
 
+  /**
+   * 카카오톡을 설치할 안드로이드 (kakao/install.ts). 셸은 docker exec, 설치는 pm 세션에 파일을 흘려 넣는다.
+   * 파일은 우리가 고른 경로(사용자가 고른 파일, 묶음을 푼 임시 파일)이고 셸 문자열에는 숫자만 들어간다.
+   */
+  function kakaoTarget(config: Readonly<EnvValues>): KakaoTarget {
+    requireRunning(config);
+    return {
+      sh: async (command) => android(config, command),
+      async install(parts) {
+        const total = parts.reduce((n, p) => n + p.size, 0);
+        const created = android(config, `pm install-create -r -S ${total}`);
+        const session = /\[(\d+)\]/.exec(created.out)?.[1];
+        if (!session)
+          fail(`설치 세션을 만들지 못했습니다: ${created.out || created.err}`);
+        for (const [i, part] of parts.entries()) {
+          const code = await sys.pipeFile(part.path, 'docker', [
+            'exec',
+            '-i',
+            containerName(config),
+            '/system/bin/sh',
+            '-c',
+            `pm install-write -S ${part.size} ${session} part${i}.apk -`,
+          ]);
+          if (code !== 0) {
+            android(config, `pm install-abandon ${session}`);
+            fail(`${part.label}을(를) 올리지 못했습니다.`);
+          }
+        }
+        const commit = android(config, `pm install-commit ${session}`);
+        return { ok: commit.ok, out: commit.out || commit.err };
+      },
+    };
+  }
+
   /** 이 데이터를 쓰는 안드로이드 바탕 이미지: image/Dockerfile 의 고정 값 중 이 CPU 구조의 것 (vm 드라이버와 같은 규칙, redroid.ts). 읽지 못하면 빈 문자열 */
   function androidImage(): string {
     return redroidImage(dockerfileText(), sys.arch);
@@ -397,65 +436,21 @@ export function createDirectDriver(
       };
     },
 
-    /** 카카오톡 APK 를 설치하고, 설치된 것이 카카오톡인지 확인한다 */
+    /** CLI 의 install-kakao: 카카오톡 설치·버전 바꾸기. 지우고 다시 설치해야 하면 yes(--yes)가 있어야 한다 */
     async installKakao(
       config: Readonly<EnvValues>,
-      files: readonly string[]
+      files: readonly string[],
+      yes = false
     ): Promise<void> {
-      if (files.length === 0)
-        fail(
-          '카카오톡 APK 파일을 지정하세요. 예: iris-box install-kakao KakaoTalk.apk',
-          'input'
-        );
+      requireFiles(files);
       for (const f of files)
         if (!existsSync(f)) fail(`파일이 없습니다: ${f}`, 'input');
-      requireRunning(config);
-      const pipeInto = (file: string, shellCommand: string) =>
-        sys.pipeFile(file, 'docker', [
-          'exec',
-          '-i',
-          containerName(config),
-          '/system/bin/sh',
-          '-c',
-          shellCommand,
-        ]);
-
-      if (files.length === 1) {
-        const [only] = files as [string];
-        const code = await pipeInto(
-          only,
-          `pm install -r -S ${statSync(only).size}`
-        );
-        if (code !== 0) fail('설치에 실패했습니다.');
-      } else {
-        const total = files.reduce((n, f) => n + statSync(f).size, 0);
-        const created = android(config, `pm install-create -r -S ${total}`);
-        const session = /\[(\d+)\]/.exec(created.out)?.[1];
-        if (!session)
-          fail(`설치 세션을 만들지 못했습니다: ${created.out || created.err}`);
-        for (const [i, f] of files.entries()) {
-          const code = await pipeInto(
-            f,
-            `pm install-write -S ${statSync(f).size} ${session} part${i}.apk -`
-          );
-          if (code !== 0) fail(`${f}를 올리지 못했습니다.`);
-        }
-        const commit = android(config, `pm install-commit ${session}`);
-        if (!commit.ok)
-          fail(`설치에 실패했습니다: ${commit.out || commit.err}`);
-      }
-      // 설치는 성공했어도 다른 앱의 APK 였을 수 있다.
-      if (
-        !android(config, `pm list packages ${KAKAO_PACKAGE}`)
-          .out.split('\n')
-          .includes(`package:${KAKAO_PACKAGE}`)
-      ) {
-        fail(
-          `APK는 설치됐지만 카카오톡(${KAKAO_PACKAGE})이 아닙니다. 파일을 확인하세요.`,
-          'input'
-        );
-      }
+      await installKakaoCli(kakaoTarget(config), files, yes, (line) => {
+        sys.out(line);
+      });
     },
+
+    kakaoTarget,
 
     /** 로그를 화면에 그대로 내보낸다 (docker exec 의 종료 코드). android: logcat */
     logs(config: Readonly<EnvValues>, android_: boolean): number {

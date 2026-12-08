@@ -44,13 +44,7 @@ import {
   type EnvValues,
 } from '../config.ts';
 import { withDriverLock } from '../lock.ts';
-import {
-  androidStatus,
-  bringUp,
-  installKakao,
-  sh,
-  type AndroidStatus,
-} from './flows.ts';
+import { androidStatus, bringUp, sh, type AndroidStatus } from './flows.ts';
 import { ensureIrisApk } from '../iris-apk.ts';
 import { irisApkSpecFor } from '../iris-update.ts';
 import { redroidImage } from '../redroid.ts';
@@ -925,12 +919,6 @@ export function createVmDriver(
         )
       );
     },
-
-    /** 카카오톡 APK 를 게스트로 올려 설치하고 카카오톡인지 확인한다 (flows.ts) */
-    installKakao: (
-      config: Readonly<EnvValues>,
-      files: readonly string[]
-    ): Promise<void> => installKakao(sys, driver, config, files),
 
     /** 안드로이드 부팅·카카오톡·로그인 상태 (flows.ts) */
     androidStatus: (config: Readonly<EnvValues>): Promise<AndroidStatus> =>

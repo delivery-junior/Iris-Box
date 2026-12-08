@@ -42,6 +42,7 @@ import {
 } from './parts.tsx';
 import { useAction, useCall, useEvent } from './rpc.ts';
 import type { PickApk } from './Setup.tsx';
+import { KakaoInstall, type KakaoInstallOutcome } from './KakaoInstall.tsx';
 
 type Status = MethodOutput<'runtime.status'>;
 type Progress = EventPayload<'runtime.progress'>;
@@ -454,30 +455,18 @@ export function KakaoStep({
   onDone: () => void;
 }) {
   const k = SETUP.kakao;
-  const action = useAction();
-  const [picked, setPicked] = useState<number | null>(null);
   const [result, setResult] = useState<string | null>(null);
-  const [progress, setProgress] = useState<string | null>(null);
-  useEvent(client, 'runtime.progress', action.busy ? {} : null, (p) =>
-    setProgress(p.message)
-  );
-
-  const install = async (choose: PickApk) => {
-    setResult(null);
-    setProgress(null);
-    const status = await action.run(async () => {
-      const chosen = await choose('apk');
-      if ('canceled' in chosen) return undefined;
-      setPicked(chosen.grants.length);
-      return client.call('runtime.installKakaoTalk', { files: chosen.grants });
-    });
-    if (!status) return;
-    if (status.kakaoTalk.installed) {
-      setResult(k.installed(status.kakaoTalk.version));
-      onDone();
-    } else {
-      action.setError(k.notInstalled);
+  const installed = (outcome: KakaoInstallOutcome) => {
+    if (!outcome.status.kakaoTalk.installed) {
+      setResult(k.notInstalled);
+      return;
     }
+    setResult(
+      outcome.result === 'reinstalled'
+        ? k.reinstalled
+        : k.installed(outcome.status.kakaoTalk.version)
+    );
+    onDone();
   };
 
   return (
@@ -485,26 +474,10 @@ export function KakaoStep({
       <p className="dj-lead">{k.lead}</p>
       <p className="dj-note">{k.noDownload}</p>
       {done ? <p role="status">{result ?? k.installed()}</p> : null}
-      {picked !== null ? <p className="dj-note">{k.picked(picked)}</p> : null}
+      {!done && result ? <ErrorLine message={result} /> : null}
       {!done && !pick ? <p className="dj-note">{k.noPick}</p> : null}
       {!done && pick ? (
-        <>
-          {action.busy ? (
-            <p className="dj-note" aria-live="polite">
-              {progress ?? k.installing}
-            </p>
-          ) : null}
-          {action.error ? <ErrorLine message={action.error} /> : null}
-          <div className="dj-row">
-            <Button
-              variant="ink"
-              disabled={action.busy}
-              onClick={() => void install(pick)}
-            >
-              {k.pick}
-            </Button>
-          </div>
-        </>
+        <KakaoInstall client={client} pick={pick} onInstalled={installed} />
       ) : null}
     </div>
   );
