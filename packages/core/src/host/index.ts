@@ -3,6 +3,7 @@
 export * from './capture.ts';
 export * from './doctor.ts';
 export * from './envfile.ts';
+export * from './npm.ts';
 export * from './paths.ts';
 export * from './process.ts';
 export * from './redact.ts';

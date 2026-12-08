@@ -148,6 +148,7 @@ export function harness(
         ? { url: 'http://127.0.0.1:9', token: TOKEN, tlsFingerprint: 'AA:BB' }
         : undefined,
   };
+  const npmCaches: string[] = [];
   const manager = new BotManager({
     runner: systemNode({
       nodePath: '/opt/node/bin/node',
@@ -166,6 +167,7 @@ export function harness(
     },
     files,
     homeDir: '/home/test',
+    npmCache: (home) => npmCaches.push(home),
     clock: () => 5_000,
     baseEnv: {
       PATH: '/usr/bin',
@@ -193,6 +195,7 @@ export function harness(
   return {
     dir,
     manager,
+    npmCaches,
     host,
     pilot,
     events,

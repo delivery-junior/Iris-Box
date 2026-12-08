@@ -716,6 +716,9 @@ export const LOGS = {
   startFailed: '봇을 시작하지 못했습니다',
   stderr: '오류',
   stdout: '출력',
+  /** 표준 오류로 나왔지만 npm 의 안내·경고인 줄 (npm notice · npm warn) */
+  notice: '알림',
+  warning: '경고',
 } as const;
 
 export const BOT_STATE_LABEL = {

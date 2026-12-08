@@ -11,6 +11,7 @@
 // - Iris-EX 포트를 고정 값(3000)으로 적지 않고 처음 켤 때 빈 포트를 고른다: init 이 포트를 적지 않고, init·doctor·status 가
 //   Iris-EX 주소를 한 줄로 알리고, doctor 의 두 드라이버에 "포트" 줄이 생기고, direct up 이 켜기 전에 켜져 있는지 묻는다.
 // - logs 가 표준 출력 파일(iris.log, 한 번 실행에 8 MiB 까지) 대신 Iris-EX 가 스스로 돌리는 작업 폴더의 로그를 읽는다 (irisLogTail).
+// - bot 의 npx 가 사용자의 ~/.npm 대신 설정 폴더의 npm-cache/ 를 쓰고(환경 변수), 실패하면 흔한 원인을 한 줄 알린다.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { it, vi } from 'vitest';
@@ -161,8 +162,31 @@ const directRestoreRefused = (o: Outcome): Outcome => ({
   calls: [],
 });
 
+/** bot 의 npx 는 사용자의 ~/.npm 대신 설정 폴더의 npm 캐시를 쓴다 (core/host/npm.ts) */
+const NPX_ENV = {
+  IRIS_BOX_HOME: '<base>/home',
+  npm_config_cache: '<base>/home/npm-cache',
+  npm_config_update_notifier: 'false',
+  npm_config_fund: 'false',
+  npm_config_audit: 'false',
+};
+const npxAppCache = (o: Outcome): Outcome => ({
+  ...o,
+  calls: (o.calls as { options?: object }[]).map((c) => ({
+    ...c,
+    options: { ...c.options, env: NPX_ENV },
+  })) as Outcome['calls'],
+});
+
 /** 일부러 바꾼 것: 옛 기록 → 새 기대값 */
 const CHANGES: Record<string, (o: Outcome) => Outcome> = {
+  bot: npxAppCache,
+  'bot fails': (o) => ({
+    ...npxAppCache(o),
+    err: [
+      '봇 프로젝트를 만들지 못했습니다(종료 코드 9). 위에 표시된 npm 오류를 확인해 주세요: 인터넷 연결과 프록시 설정, 디스크 공간, 폴더 권한(EACCES)이 흔한 원인입니다.',
+    ],
+  }),
   help: helpChanged,
   'no args': helpChanged,
   '--yes only': helpChanged,

@@ -60,6 +60,7 @@ async function start() {
         connections: {
           connection: async () => ({ url: 'http://127.0.0.1:9' }),
         },
+        npmCache: () => undefined,
       }),
       studio: StudioAreaModule.register({
         registry,

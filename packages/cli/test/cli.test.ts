@@ -15,7 +15,12 @@ import { join } from 'node:path';
 import { createHash } from 'node:crypto';
 import type { ArtifactSpec } from '@iris-box/core';
 import { HELPER_IMAGE, irisLogTail, tarEntry } from '@iris-box/core/driver';
-import { irisEndpoint as endpoint, resolveHome } from '@iris-box/core/host';
+import {
+  irisEndpoint as endpoint,
+  npmCacheDir,
+  resolveHome,
+  withAppNpm,
+} from '@iris-box/core/host';
 import { HELP } from '../src/main.ts';
 import { main } from './helpers.ts';
 import {
@@ -1092,21 +1097,34 @@ it('bot: create-node-iris-app을 실행하고 접속 주소를 알려 준다', a
   assert.equal(await main(['bot'], sys), 1);
   assert.match(lastErr(sys), /폴더 이름을 지정하세요/);
   assert.equal(await main(['bot', 'my-bot'], sys), 0);
+  // npm 캐시는 사용자의 ~/.npm 이 아니라 설정 폴더의 npm-cache (0700)
   assert.deepEqual(sys.calls, [
     {
       kind: 'run',
       cmd: 'npx',
       args: ['--yes', '@delivery-junior/create-node-iris-app@latest', 'my-bot'],
-      options: { shell: false },
+      options: { shell: false, env: withAppNpm(sys.env, sys.home) },
     },
   ]);
+  assert.ok(statSync(npmCacheDir(sys.home)).isDirectory());
   assert.equal(sys.lines.out[0], '\n이 환경의 Iris-EX 주소: 127.0.0.1:3000');
 
-  const win = fakeSys({ run: () => 5, props: { platform: 'win32' } });
+  const win = fakeSys({
+    run: () => 5,
+    props: { platform: 'win32' },
+    env: { NPM_CONFIG_CACHE: 'C:\\root-owned' },
+  });
   writeConfig(win);
   assert.equal(await main(['bot', 'my-bot'], win), 5);
-  assert.deepEqual(win.calls[0]!.options, { shell: true });
+  const options = win.calls[0]!.options as {
+    shell: boolean;
+    env: Record<string, string>;
+  };
+  assert.equal(options.shell, true);
+  assert.equal(options.env.NPM_CONFIG_CACHE, undefined);
+  assert.equal(options.env.npm_config_cache, npmCacheDir(win.home));
   assert.deepEqual(win.lines.out, []);
+  assert.match(lastErr(win), /종료 코드 5\).*폴더 권한\(EACCES\)/);
 });
 
 it('오류 글에 접속 토큰이 섞여 있으면 가린다 (설정 파일·환경 변수의 토큰)', async () => {
