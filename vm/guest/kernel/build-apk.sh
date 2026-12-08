@@ -49,8 +49,10 @@ grep -qF "$sum" APKBUILD
 apk add --no-cache -q $(sh -c '. ./APKBUILD >/dev/null 2>&1; echo "$makedepends"')
 
 # 패키지 서명 키: 이 빌드에서만 쓰고 버린다 (게스트는 이 파일 하나만 --allow-untrusted 로 설치한다).
-# -i: 이 컨테이너의 /etc/apk/keys 에도 넣는다 — abuild 가 마지막에 만드는 저장소 색인이 서명을 확인한다
-abuild-keygen -a -i -n
+# 공개 키는 이 컨테이너의 /etc/apk/keys 에도 넣는다 — abuild 가 마지막에 만드는 저장소 색인이 서명을 확인한다
+# (abuild-keygen -i 는 doas 를 불러 컨테이너에서는 쓸 수 없다)
+abuild-keygen -a -n
+cp "$HOME"/.abuild/*.rsa.pub /etc/apk/keys/
 # 시각·사용자·호스트 이름을 고정한다 (커널 판 문자열과 패키지에 남는 값). 커밋 = 바탕 aports 커밋
 export FLAVOR SOURCE_DATE_EPOCH ABUILD_LAST_COMMIT="$APORTS_COMMIT" KBUILD_BUILD_USER=iris-box KBUILD_BUILD_HOST=iris-box
 # -K: 빌드 폴더(src/)를 지우지 않는다 — 아래에서 최종 .config 를 읽는다
