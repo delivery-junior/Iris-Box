@@ -210,6 +210,7 @@ describe.skipIf(process.platform === 'win32')(
         resolveGrant: (grant, kind) =>
           grant === 'parent' && kind === 'project-dir' ? parent : undefined,
         consumeGrant: () => {},
+        stopAndroidOnShutdown: () => false,
       };
       const backend = await createBackend(
         environment,

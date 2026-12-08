@@ -12,12 +12,16 @@ type PortListener = (event: {
 
 /** main 이 알려 주는 백엔드 상태 (preload 의 BackendStatePayload 와 같은 모양) */
 export interface BackendStatus {
-  state: 'starting' | 'ready' | 'restarting' | 'failed';
+  /** stopping: 모두 중지하고 종료하는 중 */
+  state: 'starting' | 'ready' | 'restarting' | 'failed' | 'stopping';
   /** 비밀값이 어떻게 지켜지는지. 값·이름은 오지 않는다 */
   secretProtection: 'os' | 'weak' | 'unavailable';
 }
 
 export type ThemeChoice = 'light' | 'dark' | 'system';
+
+/** 끝낼 때 실행 중인 것이 있으면: 묻기 / 백그라운드에서 계속 / 모두 중지 (preload 의 QuitBehavior) */
+export type QuitBehavior = 'ask' | 'background' | 'stop';
 
 /** 고르기 창의 종류 (preload 의 PickKind) */
 export type PickKind = 'apk' | 'project-dir' | 'backup-file';
@@ -34,6 +38,8 @@ export interface IrisBoxApi {
     action: 'theme';
     theme: ThemeChoice;
   }): Promise<void>;
+  quitBehavior(): Promise<QuitBehavior>;
+  setQuitBehavior(behavior: QuitBehavior): Promise<QuitBehavior>;
 }
 
 export interface BridgedWindow {

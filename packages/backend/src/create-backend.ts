@@ -20,8 +20,14 @@ import {
 } from '@iris-box/core';
 import { Module, type DynamicModule, type Type } from '@nestjs/common';
 import { APP_FILTER, NestFactory } from '@nestjs/core';
+import {
+  activityWatch,
+  type ActivitySources,
+  type BackendActivity,
+} from './activity.ts';
 import type { Backend, BackendEnvironment } from './api/backend.ts';
 import { AppAreaModule } from './app/index.ts';
+import { BOT_MANAGER } from './bot/tokens.ts';
 import { nodeEditorHost, type EditorHost } from './app/editors.ts';
 import { nodeFiles, type BackendFiles } from './config/files.ts';
 import { EventBus } from './events/event-bus.ts';
@@ -38,6 +44,7 @@ import { FileLogSink } from './logging/file-sink.ts';
 import { LogHub } from './logging/log-hub.ts';
 import { Logger, type LogLevel, type LogSink } from './logging/logger.ts';
 import { Redactor } from './logging/redact.ts';
+import { RuntimeService } from './runtime/runtime.service.ts';
 import { rememberSecrets } from './secrets/remembering.ts';
 import { unavailableSecretStore } from './secrets/unavailable.ts';
 import {
@@ -89,6 +96,15 @@ export interface RunningBackend extends Backend {
   readonly placeholders: readonly DomainArea[];
   readonly logger: Logger;
   readonly events: EventBus;
+  /**
+   * 지금 무엇이 실행 중인가 (안드로이드 단계, 실행 중인 봇 수). 드라이버에게 새로 묻는다 — 예전 실행이 남긴 VM·컨테이너도 찾는다.
+   * 데스크톱 main 이 창을 닫거나 앱을 끝낼 때 묻는다 (activity.ts)
+   */
+  activity(): Promise<BackendActivity>;
+  /** 실행 중인 것이 바뀔 때마다. 돌려준 함수로 그만 듣는다 */
+  onActivity(listener: (activity: BackendActivity) => void): () => void;
+  /** 안드로이드를 중지한다 (진행 중인 켜기를 기다리지 않는 runtime.down — RuntimeService.stopNow). runtime 영역이 없으면 아무 일도 하지 않는다 */
+  stopAndroid(): Promise<void>;
 }
 
 @Module({})
@@ -217,6 +233,19 @@ export async function createBackend(
     server.addHandler(name, () => Promise.reject(notImplemented(name)));
   }
   const placeholders = DOMAIN_AREAS.filter((area) => !supplied.includes(area));
+  // 꽂은 영역이 진짜 runtime·bot 모듈이면 그 서비스를 쓴다 (시험의 가짜 영역 모듈에는 없다)
+  const optional = <T>(token: unknown): T | undefined => {
+    try {
+      return app.get<T>(token as never, { strict: false });
+    } catch {
+      return undefined;
+    }
+  };
+  const activity = activityWatch({
+    events,
+    runtime: optional<ActivitySources['runtime']>(RuntimeService),
+    bots: optional<ActivitySources['bots']>(BOT_MANAGER),
+  });
   logger.for('app').info('백엔드를 시작했습니다', {
     version: environment.version,
     placeholders,
@@ -229,6 +258,9 @@ export async function createBackend(
     placeholders,
     logger,
     events,
+    activity: () => activity.refresh(),
+    onActivity: (listener) => activity.watch(listener),
+    stopAndroid: () => activity.stopAndroid(),
     close: () =>
       (closing ??= (async () => {
         logger.for('app').info('백엔드를 종료합니다');

@@ -183,6 +183,8 @@ describe('listenForPort', () => {
               onBackendState: () => () => {},
               windowControl: async () => {},
               pick: async () => ({ canceled: true }) as const,
+              quitBehavior: async () => 'ask' as const,
+              setQuitBehavior: async (behavior) => behavior,
             },
           }
         : {}),

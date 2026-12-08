@@ -16,6 +16,7 @@ import {
   type MainConfig,
   type WindowOptions,
 } from '../src/main/app.ts';
+import { backgroundNotice, quitDetail } from '../src/main/background.ts';
 import type { SmallFiles } from '../src/main/files.ts';
 import type { InvokeEventLike } from '../src/main/ipc.ts';
 import {
@@ -195,12 +196,22 @@ function fakeElectron(options: { locked?: boolean } = {}) {
         filePaths: ['/x/a.apk'],
       })
     ),
+    showMessageBox: vi.fn(
+      async (
+        _options: unknown
+      ): Promise<{ response: number; checkboxChecked: boolean }> => ({
+        response: 2,
+        checkboxChecked: false,
+      })
+    ),
   };
+  const powerListeners: Record<string, Listener> = {};
   const nativeTheme = { themeSource: 'system' as string };
   let menu: {
     label?: string;
     type?: string;
     checked?: boolean;
+    enabled?: boolean;
     click?: () => void;
   }[] = [];
   const notices: {
@@ -210,9 +221,12 @@ function fakeElectron(options: { locked?: boolean } = {}) {
   let notificationsSupported = true;
   const shell = { openExternal: vi.fn(async () => {}) };
   const images: Record<string, boolean> = {};
+  const trayListeners: Record<string, Listener> = {};
   const tray = {
     setToolTip: vi.fn(),
     setContextMenu: vi.fn(),
+    on: (event: string, listener: Listener) =>
+      void (trayListeners[event] = listener),
     destroy: vi.fn(),
   };
 
@@ -223,6 +237,7 @@ function fakeElectron(options: { locked?: boolean } = {}) {
       on: (event: string, listener: Listener) =>
         void (appListeners[event] = listener),
       quit: vi.fn(() => log.push('quit')),
+      focus: vi.fn(),
     },
     BrowserWindow: class {
       constructor(options: WindowOptions) {
@@ -254,6 +269,10 @@ function fakeElectron(options: { locked?: boolean } = {}) {
         void (ipcHandlers[channel] = handler),
     },
     dialog,
+    powerMonitor: {
+      on: (event: string, listener: Listener) =>
+        void (powerListeners[event] = listener),
+    },
     nativeTheme,
     screen: {
       getAllDisplays: () => [
@@ -325,6 +344,8 @@ function fakeElectron(options: { locked?: boolean } = {}) {
     dialog,
     nativeTheme,
     tray,
+    trayListeners,
+    powerListeners,
     images,
     notices,
     shell,
@@ -343,6 +364,36 @@ function fakeElectron(options: { locked?: boolean } = {}) {
 }
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+const IDLE = { android: null, bots: 0 };
+const BUSY = { android: 'ready', bots: 2 };
+
+/** 백엔드가 실행 중인 것을 알린다 (backend-host 의 activity 보고) */
+function report(
+  fake: ReturnType<typeof fakeElectron>,
+  activity: { android: string | null; bots: number }
+) {
+  fake.child().emit('message', { type: 'activity', activity });
+}
+
+/** 끝내기(before-quit)를 보내고, main 이 새로 묻는 것에 activity 로 답한다 */
+async function quitWith(
+  fake: ReturnType<typeof fakeElectron>,
+  activity: { android: string | null; bots: number } = IDLE
+) {
+  const event = { preventDefault: vi.fn() };
+  fake.appListeners['before-quit']!(event as never);
+  report(fake, activity);
+  await settle();
+  return event;
+}
+
+/** 보낸 shutdown 메시지들 */
+const shutdowns = (fake: ReturnType<typeof fakeElectron>) =>
+  fake
+    .child()
+    .postMessage.mock.calls.map(([message]) => message as { type: string })
+    .filter((message) => message.type === 'shutdown');
 
 function memoryFiles(initial: Record<string, string> = {}) {
   const store = new Map(Object.entries(initial));
@@ -515,7 +566,10 @@ describe('startMain', () => {
     expect(
       JSON.parse(store.get(join(environment.homeDir, 'window-state.json'))!)
     ).toEqual({ x: 10, y: 20, width: 1000, height: 700, maximized: false });
-    expect(event.preventDefault).not.toHaveBeenCalled();
+    // 아무것도 실행 중이 아니면 앱을 끝낸다. 창은 끝내기 판단(before-quit)을 거칠 때까지 남겨 둔다
+    expect(event.preventDefault).toHaveBeenCalled();
+    expect(fake.win.hide).not.toHaveBeenCalled();
+    expect(fake.log.at(-1)).toBe('quit');
 
     const failing = await started({
       files: {
@@ -527,17 +581,49 @@ describe('startMain', () => {
     await settle();
   });
 
-  it('트레이에 남아야 하면 창을 닫지 않고 숨긴다. 끝내는 중에는 남지 않는다', async () => {
-    const fake = await started({ stayInTray: () => true });
+  it('창 닫기: 안드로이드나 봇이 실행 중이면 숨기고 백그라운드에서 계속한다. 알림은 처음 한 번, 누르면 창이 열린다', async () => {
+    const fake = await started();
+    report(fake, BUSY);
     const first = { preventDefault: vi.fn() };
     fake.windowListeners.close!(first as never);
     expect(first.preventDefault).toHaveBeenCalled();
     expect(fake.win.hide).toHaveBeenCalledTimes(1);
+    expect(fake.log).not.toContain('quit');
+    expect(fake.notices.map((notice) => notice.options)).toEqual([
+      {
+        title: 'Iris-Box가 백그라운드에서 계속 실행됩니다',
+        body: backgroundNotice('linux'),
+      },
+    ]);
+    fake.notices[0]!.click!();
+    expect(fake.win.show).toHaveBeenCalledTimes(1);
 
+    fake.windowListeners.close!({ preventDefault: vi.fn() } as never);
+    expect(fake.win.hide).toHaveBeenCalledTimes(2);
+    expect(fake.notices).toHaveLength(1);
+  });
+
+  it('창 닫기: 알림을 지원하지 않으면 숨기기만 한다', async () => {
+    const fake = await started();
+    fake.unsupportNotifications();
+    report(fake, { android: null, bots: 1 });
+    fake.windowListeners.close!({ preventDefault: vi.fn() } as never);
+    expect(fake.win.hide).toHaveBeenCalledTimes(1);
+    expect(fake.notices).toHaveLength(0);
+  });
+
+  it('창 닫기: 끝내기를 정하는 중에는 닫히지 않고, 끝내는 중에는 닫힌다', async () => {
+    const fake = await started();
     fake.appListeners['before-quit']!({ preventDefault: vi.fn() } as never);
-    const second = { preventDefault: vi.fn() };
-    fake.windowListeners.close!(second as never);
-    expect(second.preventDefault).not.toHaveBeenCalled();
+    const deciding = { preventDefault: vi.fn() };
+    fake.windowListeners.close!(deciding as never);
+    expect(deciding.preventDefault).toHaveBeenCalled();
+    expect(fake.win.hide).not.toHaveBeenCalled();
+    report(fake, IDLE);
+    await settle();
+    const ending = { preventDefault: vi.fn() };
+    fake.windowListeners.close!(ending as never);
+    expect(ending.preventDefault).not.toHaveBeenCalled();
   });
 
   it('app:// 처리기는 화면 폴더의 파일을 Electron의 net.fetch로 읽는다', async () => {
@@ -677,10 +763,11 @@ describe('startMain', () => {
     expect(JSON.stringify(fake.ipcHandlers)).not.toContain('sekret');
   });
 
-  it('화면 → main 채널은 iris-box:pick · iris-box:window 둘뿐이다', async () => {
+  it('화면 → main 채널은 iris-box:pick · iris-box:quit-behavior · iris-box:window 셋뿐이다', async () => {
     const fake = await started();
     expect(Object.keys(fake.ipcHandlers).sort()).toEqual([
       'iris-box:pick',
+      'iris-box:quit-behavior',
       'iris-box:window',
     ]);
   });
@@ -809,21 +896,44 @@ describe('startMain', () => {
     expect(fake.nativeTheme.themeSource).toBe('dark');
   });
 
-  it('트레이: 창 열기 · 새 버전 확인 · 끝내기', async () => {
+  it('트레이: 열기 · 상태 두 줄 · 안드로이드 중지 · 새 버전 확인 · 종료', async () => {
     const updates = fakeUpdates();
     const fake = await started({ updates: updates.create });
     expect(fake.log).toContain('tray:image:1024:16x16');
     expect(fake.tray.setToolTip).toHaveBeenCalledWith('Iris-Box');
     expect(fake.tray.setContextMenu).toHaveBeenCalledWith('menu');
     expect(updates.state.started).toBe(1);
-    const [open, separator, check, separator2, quit] = fake.menu();
+    // Windows 가 아니면 아이콘 클릭은 메뉴를 연다 (따로 듣지 않는다)
+    expect(fake.trayListeners.click).toBeUndefined();
+    const [
+      open,
+      separator,
+      android,
+      bots,
+      stop,
+      separator2,
+      check,
+      separator3,
+      quit,
+    ] = fake.menu();
     expect([open?.label, check?.label, quit?.label]).toEqual([
-      '창 열기',
+      'Iris-Box 열기',
       '새 버전 확인',
       '종료',
     ]);
-    expect(separator).toEqual({ type: 'separator' });
-    expect(separator2).toEqual({ type: 'separator' });
+    expect([separator, separator2, separator3]).toEqual([
+      { type: 'separator' },
+      { type: 'separator' },
+      { type: 'separator' },
+    ]);
+    // 아직 아무것도 실행 중이 아니다: 상태 줄은 누를 수 없고, 중지할 것도 없다
+    expect(android).toMatchObject({
+      label: '안드로이드 중지됨',
+      enabled: false,
+    });
+    expect(bots).toMatchObject({ label: '실행 중인 봇 없음', enabled: false });
+    expect(stop).toMatchObject({ label: '안드로이드 중지', enabled: false });
+    expect(quit).toMatchObject({ enabled: true });
     expect(check).toMatchObject({ type: 'checkbox', checked: true });
     open!.click!();
     expect(fake.win.show).toHaveBeenCalledTimes(1);
@@ -832,18 +942,67 @@ describe('startMain', () => {
     check!.click!();
     await settle();
     expect(updates.state.enabled).toBe(false);
-    expect(fake.menu()[2]).toMatchObject({
+    expect(fake.menu()[6]).toMatchObject({
       label: '새 버전 확인',
       checked: false,
     });
     // 설정을 쓰지 못해도 앱은 그대로
     updates.state.failSetEnabled = true;
-    fake.menu()[2]!.click!();
+    fake.menu()[6]!.click!();
     await settle();
-    expect(fake.menu()[2]).toMatchObject({ checked: false });
+    expect(fake.menu()[6]).toMatchObject({ checked: false });
 
     fake.menu().at(-1)!.click!();
     expect(fake.log.at(-1)).toBe('quit');
+  });
+
+  it('트레이: 백엔드가 알려 준 상태를 보이고, 안드로이드 중지를 누르면 백엔드에 보낸다', async () => {
+    const fake = await started();
+    report(fake, BUSY);
+    expect(fake.tray.setToolTip).toHaveBeenLastCalledWith(
+      'Iris-Box · 안드로이드 실행 중 · 봇 2개 실행 중'
+    );
+    expect(fake.menu().slice(2, 5)).toMatchObject([
+      { label: '안드로이드 실행 중', enabled: false },
+      { label: '실행 중인 봇 2개', enabled: false },
+      { label: '안드로이드 중지', enabled: true },
+    ]);
+    fake.menu()[4]!.click!();
+    expect(fake.child().postMessage).toHaveBeenLastCalledWith({
+      type: 'stop-android',
+    });
+    expect(fake.menu()[4]).toMatchObject({
+      label: '안드로이드 중지 중…',
+      enabled: false,
+    });
+    // 중지하는 동안 백엔드가 알린 단계 (중지 중이면 다시 누를 수 없다)
+    report(fake, { android: 'stopping', bots: 0 });
+    expect(fake.menu().slice(2, 5)).toMatchObject([
+      { label: '안드로이드 중지 중' },
+      { label: '실행 중인 봇 없음' },
+      { label: '안드로이드 중지', enabled: false },
+    ]);
+    report(fake, { android: 'stopped', bots: 0 });
+    expect(fake.menu()[2]).toMatchObject({ label: '안드로이드 중지됨' });
+    expect(fake.tray.setToolTip).toHaveBeenLastCalledWith('Iris-Box');
+    // 모양이 틀린 보고는 버린다
+    report(fake, { android: 'ready', bots: -1 });
+    expect(fake.menu()[2]).toMatchObject({ label: '안드로이드 중지됨' });
+  });
+
+  it('트레이: Windows는 아이콘을 클릭하면 창을 연다', async () => {
+    const fake = await started({
+      environment: { ...environment, platform: 'win32' },
+    });
+    fake.trayListeners.click!();
+    expect(fake.win.show).toHaveBeenCalledTimes(1);
+  });
+
+  it('Dock 아이콘을 누르면(macOS) 숨긴 창을 다시 연다', async () => {
+    const fake = await started();
+    fake.appListeners.activate!();
+    expect(fake.win.show).toHaveBeenCalledTimes(1);
+    expect(fake.win.focus).toHaveBeenCalledTimes(1);
   });
 
   it('새 버전을 찾으면 트레이와 운영체제 알림으로 알리고, 누르면 릴리스 페이지만 연다', async () => {
@@ -856,7 +1015,7 @@ describe('startMain', () => {
       'Iris-Box — 새 버전 1.3.0'
     );
     expect(fake.log).toContain('notice:Iris-Box 새 버전 1.3.0');
-    const download = fake.menu()[2]!;
+    const download = fake.menu()[6]!;
     expect(download.label).toBe('새 버전 1.3.0 다운로드…');
     download.click!();
     fake.notices[0]!.click!();
@@ -865,14 +1024,14 @@ describe('startMain', () => {
 
     // 우리 릴리스 페이지가 아닌 주소는 열지 않는다
     updates.found({ version: '9.9.9', url: 'https://example.com/x' });
-    fake.menu()[2]!.click!();
+    fake.menu()[6]!.click!();
     expect(fake.shell.openExternal).toHaveBeenCalledTimes(2);
 
     // 알림을 지원하지 않는 곳에서는 트레이만
     fake.unsupportNotifications();
     updates.found({ version: '1.4.0', url });
     expect(fake.notices).toHaveLength(2);
-    expect(fake.menu()[2]!.label).toBe('새 버전 1.4.0 다운로드…');
+    expect(fake.menu()[6]!.label).toBe('새 버전 1.4.0 다운로드…');
   });
 
   it('트레이를 만들기 전에 새 버전을 찾아도 알림만 한다', async () => {
@@ -900,7 +1059,7 @@ describe('startMain', () => {
     };
     const fake = await started({ updates: create });
     await settle();
-    expect(fake.menu()[2]).toMatchObject({
+    expect(fake.menu()[6]).toMatchObject({
       label: '새 버전 확인',
       checked: false,
     });
@@ -914,8 +1073,11 @@ describe('startMain', () => {
     });
     expect(updates.state.started).toBe(0);
     expect(fake.menu().map((item) => item.label)).toEqual([
-      '창 열기',
+      'Iris-Box 열기',
       undefined,
+      '안드로이드 중지됨',
+      '실행 중인 봇 없음',
+      '안드로이드 중지',
       undefined,
       '종료',
     ]);
@@ -924,7 +1086,7 @@ describe('startMain', () => {
   it('끝낼 때 새 버전 확인을 멈춘다', async () => {
     const updates = fakeUpdates();
     const fake = await started({ updates: updates.create });
-    fake.appListeners['before-quit']!({ preventDefault: vi.fn() } as never);
+    await quitWith(fake);
     expect(updates.state.stopped).toBe(1);
   });
 
@@ -1001,6 +1163,13 @@ describe('startMain', () => {
     const first = { preventDefault: vi.fn() };
     fake.appListeners['before-quit']!(first as never);
     expect(first.preventDefault).toHaveBeenCalled();
+    // 먼저 무엇이 실행 중인지 새로 묻는다. 아무것도 없으면 안드로이드는 건드리지 않고 끝낸다
+    expect(fake.child().postMessage).toHaveBeenLastCalledWith({
+      type: 'activity',
+    });
+    report(fake, IDLE);
+    await settle();
+    expect(fake.dialog.showMessageBox).not.toHaveBeenCalled();
     expect(fake.child().postMessage).toHaveBeenLastCalledWith({
       type: 'shutdown',
     });
@@ -1045,7 +1214,7 @@ describe('startMain', () => {
           }),
       },
     });
-    fake.appListeners['before-quit']!({ preventDefault: vi.fn() } as never);
+    await quitWith(fake);
     fake.child().emit('exit', 0);
     await settle();
     const quits = fake.log.filter((entry) => entry === 'quit').length;
@@ -1062,6 +1231,271 @@ describe('startMain', () => {
     fake.appListeners['before-quit']!({ preventDefault: vi.fn() } as never);
     await settle();
     expect(fake.log.at(-1)).toBe('quit');
+  });
+
+  it('끝낼 때 실행 중이면 묻는다: 취소하면 그대로, 다시 끝내면 또 묻는다', async () => {
+    const fake = await started();
+    fake.loaded();
+    const event = await quitWith(fake, BUSY);
+    expect(event.preventDefault).toHaveBeenCalled();
+    expect(fake.raw.app.focus).toHaveBeenCalledWith({ steal: true });
+    expect(fake.dialog.showMessageBox).toHaveBeenCalledWith({
+      type: 'question',
+      title: 'Iris-Box 종료',
+      message: '안드로이드와 봇이 실행 중입니다.',
+      detail: quitDetail('linux'),
+      buttons: ['백그라운드에서 계속 실행', '모두 중지하고 종료', '취소'],
+      defaultId: 0,
+      cancelId: 2,
+      checkboxLabel: '다시 묻지 않기',
+      checkboxChecked: false,
+      noLink: true,
+    });
+    expect(shutdowns(fake)).toEqual([]);
+    expect(fake.win.hide).not.toHaveBeenCalled();
+    // 묻기 창이 실패해도(창을 띄우지 못함) 취소와 같다
+    fake.dialog.showMessageBox.mockRejectedValueOnce(new Error('창 없음'));
+    await quitWith(fake, BUSY);
+    expect(fake.dialog.showMessageBox).toHaveBeenCalledTimes(2);
+    expect(shutdowns(fake)).toEqual([]);
+    // 모르는 답도 취소
+    fake.dialog.showMessageBox.mockResolvedValueOnce({
+      response: 7,
+      checkboxChecked: true,
+    });
+    await quitWith(fake, BUSY);
+    expect(shutdowns(fake)).toEqual([]);
+  });
+
+  it('끝낼 때 "백그라운드에서 계속 실행": 창만 숨기고 끝내지 않는다', async () => {
+    const fake = await started();
+    fake.dialog.showMessageBox.mockResolvedValueOnce({
+      response: 0,
+      checkboxChecked: false,
+    });
+    await quitWith(fake, { android: null, bots: 3 });
+    expect(
+      (fake.dialog.showMessageBox.mock.calls[0]![0] as { message: string })
+        .message
+    ).toBe('봇 3개가 실행 중입니다.');
+    expect(fake.win.hide).toHaveBeenCalledTimes(1);
+    expect(shutdowns(fake)).toEqual([]);
+    expect(fake.notices).toHaveLength(1);
+  });
+
+  it('끝낼 때 "모두 중지하고 종료": 창에 진행 띠를 보이고 안드로이드까지 중지한 뒤 끝난다 (늦으면 90초 뒤 강제)', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      const fake = fakeElectron();
+      startMain(fake.electron, configWith());
+      const ready = fake.ready();
+      await vi.advanceTimersByTimeAsync(0);
+      await ready;
+      fake.loaded();
+      fake.dialog.showMessageBox.mockResolvedValueOnce({
+        response: 1,
+        checkboxChecked: false,
+      });
+      fake.appListeners['before-quit']!({ preventDefault: vi.fn() } as never);
+      report(fake, { android: 'booting', bots: 0 });
+      await vi.advanceTimersByTimeAsync(0);
+      expect(shutdowns(fake)).toEqual([
+        { type: 'shutdown', stopAndroid: true },
+      ]);
+      expect(fake.win.show).toHaveBeenCalledTimes(1);
+      expect(fake.contents.send).toHaveBeenLastCalledWith(
+        'iris-box:backend-state',
+        { state: 'stopping', secretProtection: 'os' }
+      );
+      expect(fake.menu()[2]).toMatchObject({
+        label: '모두 중지하고 종료하는 중…',
+      });
+      expect(fake.menu()[4]).toMatchObject({ enabled: false });
+      expect(fake.menu().at(-1)).toMatchObject({ enabled: false });
+      // 끝내는 중에 다시 끝내라고 해도 한 번만
+      fake.appListeners['before-quit']!({ preventDefault: vi.fn() } as never);
+      expect(fake.dialog.showMessageBox).toHaveBeenCalledTimes(1);
+
+      await vi.advanceTimersByTimeAsync(89_000);
+      expect(fake.child().kill).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(fake.child().kill).toHaveBeenCalledTimes(1);
+      expect(fake.log.at(-1)).toBe('quit');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('"다시 묻지 않기": 고른 답을 설정에 남기고 다음부터 묻지 않는다', async () => {
+    const { files, store } = memoryFiles();
+    const background = await started({ files });
+    background.dialog.showMessageBox.mockResolvedValueOnce({
+      response: 0,
+      checkboxChecked: true,
+    });
+    await quitWith(background, BUSY);
+    expect(store.get(join(environment.homeDir, 'quit.json'))).toBe(
+      '{"behavior":"background"}\n'
+    );
+    await quitWith(background, BUSY);
+    expect(background.dialog.showMessageBox).toHaveBeenCalledTimes(1);
+    expect(background.win.hide).toHaveBeenCalledTimes(2);
+    expect(shutdowns(background)).toEqual([]);
+
+    // 다음 실행은 파일에서 읽는다. 실행 중인 것이 없으면 설정과 상관없이 그냥 끝낸다
+    const next = await started({ files });
+    await quitWith(next, IDLE);
+    expect(shutdowns(next)).toEqual([{ type: 'shutdown' }]);
+
+    const stop = await started({ files: memoryFiles().files });
+    stop.dialog.showMessageBox.mockResolvedValueOnce({
+      response: 1,
+      checkboxChecked: true,
+    });
+    await quitWith(stop, { android: 'error', bots: 0 });
+    expect(shutdowns(stop)).toEqual([{ type: 'shutdown', stopAndroid: true }]);
+
+    const again = await started({
+      files: memoryFiles({
+        [join(environment.homeDir, 'quit.json')]: '{"behavior":"stop"}',
+      }).files,
+    });
+    await quitWith(again, BUSY);
+    expect(again.dialog.showMessageBox).not.toHaveBeenCalled();
+    expect(shutdowns(again)).toEqual([{ type: 'shutdown', stopAndroid: true }]);
+  });
+
+  it('끝낼 때 백엔드가 답하지 않으면 3초 뒤 마지막으로 받은 값으로 정한다', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      const fake = fakeElectron();
+      startMain(fake.electron, configWith());
+      const ready = fake.ready();
+      await vi.advanceTimersByTimeAsync(0);
+      await ready;
+      report(fake, BUSY);
+      fake.appListeners['before-quit']!({ preventDefault: vi.fn() } as never);
+      await vi.advanceTimersByTimeAsync(2_999);
+      expect(fake.dialog.showMessageBox).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1);
+      expect(fake.dialog.showMessageBox).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('운영체제 종료(macOS·Linux): 묻지 않고 창도 띄우지 않고 모두 중지를 10초까지만 기다린다', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      const fake = fakeElectron();
+      startMain(fake.electron, configWith());
+      const ready = fake.ready();
+      await vi.advanceTimersByTimeAsync(0);
+      await ready;
+      report(fake, BUSY);
+      const event = { preventDefault: vi.fn() };
+      fake.powerListeners.shutdown!(event as never);
+      expect(event.preventDefault).toHaveBeenCalled();
+      expect(fake.log.at(-1)).toBe('quit');
+      const posted = fake.child().postMessage.mock.calls.length;
+      fake.appListeners['before-quit']!({ preventDefault: vi.fn() } as never);
+      await vi.advanceTimersByTimeAsync(0);
+      // 새로 묻지 않는다
+      expect(fake.child().postMessage.mock.calls[posted]).toEqual([
+        { type: 'shutdown', stopAndroid: true },
+      ]);
+      expect(fake.dialog.showMessageBox).not.toHaveBeenCalled();
+      expect(fake.win.show).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(fake.child().kill).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('세션 종료(Windows): 운영체제 종료와 같다', async () => {
+    const fake = await started();
+    report(fake, BUSY);
+    fake.windowListeners['session-end']!();
+    expect(fake.log.at(-1)).toBe('quit');
+    fake.appListeners['before-quit']!({ preventDefault: vi.fn() } as never);
+    await settle();
+    expect(shutdowns(fake)).toEqual([{ type: 'shutdown', stopAndroid: true }]);
+  });
+
+  it('실행 중인 것이 있는 동안만 30초마다 다시 묻는다', async () => {
+    vi.useFakeTimers({
+      toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'],
+    });
+    try {
+      const fake = fakeElectron();
+      startMain(fake.electron, configWith());
+      const ready = fake.ready();
+      await vi.advanceTimersByTimeAsync(0);
+      await ready;
+      const asks = () =>
+        fake
+          .child()
+          .postMessage.mock.calls.filter(
+            ([message]) => (message as { type: string }).type === 'activity'
+          ).length;
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(asks()).toBe(0);
+      report(fake, BUSY);
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(asks()).toBe(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('설정: 끝낼 때 어떻게 할지 읽고 바꾼다 (보낸 쪽과 값을 확인한다)', async () => {
+    const { files, store } = memoryFiles();
+    const fake = await started({ files });
+    await expect(
+      fake.invoke('iris-box:quit-behavior', fake.trusted)
+    ).resolves.toBe('ask');
+    await expect(
+      fake.invoke('iris-box:quit-behavior', fake.trusted, {
+        behavior: 'stop',
+      })
+    ).resolves.toBe('stop');
+    expect(store.get(join(environment.homeDir, 'quit.json'))).toBe(
+      '{"behavior":"stop"}\n'
+    );
+    for (const bad of [
+      null,
+      'stop',
+      { behavior: 'never' },
+      { behavior: 'stop', extra: 1 },
+    ]) {
+      await expect(
+        fake.invoke('iris-box:quit-behavior', fake.trusted, bad)
+      ).rejects.toThrow(REFUSED);
+    }
+    await expect(
+      fake.invoke(
+        'iris-box:quit-behavior',
+        { sender: {}, senderFrame: { url: 'app://iris-box/' } },
+        { behavior: 'ask' }
+      )
+    ).rejects.toThrow(REFUSED);
+
+    // 쓰지 못해도 이번 실행에는 바꾼 값으로
+    const failing = await started({
+      files: {
+        read: async () => '{"behavior":"background"}',
+        write: () => Promise.reject(new Error('EACCES')),
+      },
+    });
+    await expect(
+      failing.invoke('iris-box:quit-behavior', failing.trusted)
+    ).resolves.toBe('background');
+    await expect(
+      failing.invoke('iris-box:quit-behavior', failing.trusted, {
+        behavior: 'ask',
+      })
+    ).resolves.toBe('ask');
   });
 
   it('트레이 그림은 16×16 불투명 잉크색이다', () => {

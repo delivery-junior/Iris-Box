@@ -6,6 +6,7 @@ import {
   listenForPort,
   type BackendStatus,
   type BridgedWindow,
+  type QuitBehavior,
   type ThemeChoice,
 } from '../rpc/connect.ts';
 import { Shell, type Connection } from './Shell.tsx';
@@ -25,6 +26,17 @@ export function Root({ target }: { target: BridgedWindow }) {
             void bridge
               .windowControl({ action: 'theme', theme })
               .catch(() => {})
+        : undefined,
+    [bridge]
+  );
+
+  const quitBehavior = useMemo(
+    () =>
+      bridge
+        ? {
+            get: () => bridge.quitBehavior(),
+            set: (behavior: QuitBehavior) => bridge.setQuitBehavior(behavior),
+          }
         : undefined,
     [bridge]
   );
@@ -75,6 +87,7 @@ export function Root({ target }: { target: BridgedWindow }) {
       status={status}
       onTheme={onTheme}
       pick={bridge?.pick}
+      quitBehavior={quitBehavior}
       version={APP_VERSION}
     />
   );

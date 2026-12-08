@@ -5,6 +5,7 @@
 // - 비밀값 요청은 그 요청을 보낸 프로세스에게만 답한다.
 import type { BackendEnvironment } from '@iris-box/backend';
 import type { HostMessage, HostReport } from '../backend-host/protocol.ts';
+import { parseActivity, type Activity } from './background.ts';
 
 export type BackendState = 'starting' | 'ready' | 'restarting' | 'failed';
 
@@ -31,6 +32,8 @@ export interface SupervisorDeps {
   onSpawn(): void;
   /** 비밀값 요청 하나에 답한다. 거절하면 그 오류의 message 만 돌려보낸다 */
   answerSecret(request: unknown): Promise<unknown>;
+  /** 백엔드가 알려 준 실행 중인 것 (모양을 확인한 값) */
+  onActivity(activity: Activity): void;
   now?: () => number;
   setTimer?: (run: () => void, ms: number) => () => void;
 }
@@ -74,8 +77,14 @@ export class BackendSupervisor {
     return true;
   }
 
-  /** 끝내라고 알리고 끝날 때까지 기다린다. 늦으면 강제로 끝낸다. 다시 띄우지 않는다 */
-  stop(timeoutMs = SHUTDOWN_TIMEOUT_MS): Promise<void> {
+  /**
+   * 끝내라고 알리고 끝날 때까지 기다린다. 늦으면 강제로 끝낸다. 다시 띄우지 않는다.
+   * stopAndroid: 안드로이드(VM·컨테이너)도 중지하라고 함께 알린다 ("모두 중지하고 종료")
+   */
+  stop(
+    timeoutMs = SHUTDOWN_TIMEOUT_MS,
+    options: { stopAndroid?: boolean } = {}
+  ): Promise<void> {
     this.stopping ??= new Promise<void>((resolve) => {
       this.cancelRestart?.();
       this.cancelRestart = undefined;
@@ -89,7 +98,11 @@ export class BackendSupervisor {
         cancelTimeout();
         resolve();
       });
-      child.postMessage({ type: 'shutdown' });
+      child.postMessage(
+        options.stopAndroid
+          ? { type: 'shutdown', stopAndroid: true }
+          : { type: 'shutdown' }
+      );
     });
     return this.stopping;
   }
@@ -113,6 +126,9 @@ export class BackendSupervisor {
     const report = raw as HostReport | { type?: undefined } | null;
     if (report?.type === 'ready') {
       this.setState('ready');
+    } else if (report?.type === 'activity') {
+      const activity = parseActivity(report.activity);
+      if (activity) this.deps.onActivity(activity);
     } else if (report?.type === 'secret' && Number.isInteger(report.id)) {
       const { id } = report;
       this.deps.answerSecret(report.request).then(

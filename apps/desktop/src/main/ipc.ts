@@ -1,8 +1,9 @@
-// 화면 ↔ main 의 채널 (docs/ARCHITECTURE.md "preload 가 내놓는 것"). 이 넷 밖의 채널은 없다.
+// 화면 ↔ main 의 채널 (docs/ARCHITECTURE.md "preload 가 내놓는 것"). 이 다섯 밖의 채널은 없다.
 //   iris-box:port           main → 화면  백엔드와 이어진 MessagePort
-//   iris-box:backend-state  main → 화면  백엔드 상태
+//   iris-box:backend-state  main → 화면  백엔드 상태 (모두 중지하고 종료하는 중이면 stopping)
 //   iris-box:pick           화면 → main  고르기 창. 경로가 아니라 표(grant)를 돌려준다
 //   iris-box:window         화면 → main  창 최소화·닫기·테마
+//   iris-box:quit-behavior  화면 → main  끝낼 때 실행 중인 것이 있으면 어떻게 할지 (설정 화면) 읽기·바꾸기
 // 화면 → main 의 처리기는 보낸 쪽이 우리 창의 최상위 프레임(app://iris-box)인지 먼저 확인한다.
 import { randomUUID } from 'node:crypto';
 import {
@@ -10,6 +11,7 @@ import {
   PICK_KINDS,
   type PickKind,
 } from '../backend-host/protocol.ts';
+import { isQuitBehavior, type QuitBehavior } from './background.ts';
 import type { BackendState } from './backend-supervisor.ts';
 import type { SecretProtection } from './secrets.ts';
 import { isAppUrl } from './security.ts';
@@ -18,16 +20,18 @@ export const CHANNEL_PORT = 'iris-box:port';
 export const CHANNEL_BACKEND_STATE = 'iris-box:backend-state';
 export const CHANNEL_PICK = 'iris-box:pick';
 export const CHANNEL_WINDOW = 'iris-box:window';
+export const CHANNEL_QUIT_BEHAVIOR = 'iris-box:quit-behavior';
 export const CHANNELS = [
   CHANNEL_PORT,
   CHANNEL_BACKEND_STATE,
   CHANNEL_PICK,
   CHANNEL_WINDOW,
+  CHANNEL_QUIT_BEHAVIOR,
 ] as const;
 
-/** 화면이 받는 백엔드 상태. 비밀값은 "어떻게 지켜지는지"만 간다 */
+/** 화면이 받는 백엔드 상태. 비밀값은 "어떻게 지켜지는지"만 간다. stopping: 모두 중지하고 종료하는 중 (main 이 정한다) */
 export interface BackendStatePayload {
-  state: BackendState;
+  state: BackendState | 'stopping';
   secretProtection: SecretProtection;
 }
 
@@ -89,6 +93,19 @@ export function parseWindowRequest(value: unknown): WindowRequest | undefined {
     return { action: 'theme', theme: request.theme };
   }
   return undefined;
+}
+
+/** iris-box:quit-behavior 의 인자: 없으면 읽기, { behavior } 면 바꾸기. 그 밖의 모양은 undefined (거절) */
+export function parseQuitBehaviorRequest(
+  value: unknown
+): { action: 'get' } | { action: 'set'; behavior: QuitBehavior } | undefined {
+  if (value === undefined) return { action: 'get' };
+  if (typeof value !== 'object' || value === null) return undefined;
+  const request = value as Record<string, unknown>;
+  if (Object.keys(request).join(',') !== 'behavior') return undefined;
+  return isQuitBehavior(request.behavior)
+    ? { action: 'set', behavior: request.behavior }
+    : undefined;
 }
 
 /** 고르기 창의 설정 (Electron dialog.showOpenDialog 의 옵션) */

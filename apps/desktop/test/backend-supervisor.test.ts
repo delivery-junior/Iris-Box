@@ -43,6 +43,7 @@ function harness(overrides: Partial<SupervisorDeps> = {}) {
   const timers: { run: () => void; ms: number; cancelled: boolean }[] = [];
   let now = 1_000_000;
   const onSpawn = vi.fn();
+  const onActivity = vi.fn();
   const supervisor = new BackendSupervisor({
     fork: () => {
       const next = fakeChild();
@@ -53,6 +54,7 @@ function harness(overrides: Partial<SupervisorDeps> = {}) {
     onState: (state) => states.push(state),
     onSpawn,
     answerSecret: async () => ({ names: [] }),
+    onActivity,
     now: () => now,
     setTimer: (run, ms) => {
       const timer = { run, ms, cancelled: false };
@@ -67,6 +69,7 @@ function harness(overrides: Partial<SupervisorDeps> = {}) {
     states,
     timers,
     onSpawn,
+    onActivity,
     advance: (ms: number) => void (now += ms),
     /** 걸려 있는 가장 최근 타이머를 돌린다 */
     fire: () => {
@@ -209,6 +212,46 @@ describe('BackendSupervisor', () => {
     expect(h.supervisor.state).toBe('starting');
   });
 
+  it('stop: stopAndroid를 주면 안드로이드도 중지하라고 함께 알리고, 준 시간만큼 기다린다', async () => {
+    const h = harness();
+    h.supervisor.start();
+    const child = h.children[0]!;
+    const stopped = h.supervisor.stop(90_000, { stopAndroid: true });
+    expect(child.posted.at(-1)).toEqual([
+      { type: 'shutdown', stopAndroid: true },
+      undefined,
+    ]);
+    expect(h.timers.at(-1)!.ms).toBe(90_000);
+    child.exit(0);
+    await stopped;
+  });
+
+  it('activity 보고는 모양을 확인한 뒤에만 넘긴다 (지난 프로세스의 것은 버린다)', () => {
+    const h = harness();
+    h.supervisor.start();
+    const first = h.children[0]!;
+    first.send({ type: 'activity', activity: { android: 'ready', bots: 2 } });
+    expect(h.onActivity).toHaveBeenLastCalledWith({
+      android: 'ready',
+      bots: 2,
+    });
+    for (const activity of [
+      undefined,
+      { android: 3, bots: 0 },
+      { android: null, bots: -1 },
+      { android: null, bots: 1.5 },
+      { android: null, bots: '1' },
+    ]) {
+      first.send({ type: 'activity', activity });
+    }
+    expect(h.onActivity).toHaveBeenCalledTimes(1);
+    first.send({ type: 'activity', activity: { android: null, bots: 0 } });
+    expect(h.onActivity).toHaveBeenLastCalledWith({ android: null, bots: 0 });
+    first.exit();
+    first.send({ type: 'activity', activity: { android: 'ready', bots: 0 } });
+    expect(h.onActivity).toHaveBeenCalledTimes(2);
+  });
+
   it('stop: 늦으면 강제로 끝낸다', async () => {
     const h = harness();
     h.supervisor.start();
@@ -249,6 +292,7 @@ describe('BackendSupervisor', () => {
         onState: () => {},
         onSpawn: () => {},
         answerSecret: async () => ({}),
+        onActivity: () => {},
       });
       supervisor.start();
       children[0]!.exit();

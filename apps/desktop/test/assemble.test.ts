@@ -426,6 +426,7 @@ function fakeServices(
     },
     resolveGrant,
     consumeGrant: () => {},
+    stopAndroidOnShutdown: vi.fn(() => false),
   };
   return { services, requests };
 }
@@ -488,13 +489,13 @@ async function assembled(
   onTestFinished(() => backend.close());
   const client = port();
   backend.attach(client.value);
-  return { backend, client, requests, home };
+  return { backend, client, requests, home, services };
 }
 
 describe('backendOptions + createBackend', () => {
   it('runtime · iris · studio · bot을 꽂아 뜨고, 접속 토큰은 비밀값 통로로만 간다', async () => {
     const stored = new Map<string, string>();
-    const { backend, client, requests, home } = await assembled(
+    const { backend, client, requests, home, services } = await assembled(
       async (request) => {
         if (request.op === 'set') stored.set(request.name, request.value);
         if (request.op === 'get') {
@@ -522,6 +523,8 @@ describe('backendOptions + createBackend', () => {
     expect(stored.get(name)).toBe(TOKEN);
     expect(JSON.stringify(client.sent)).not.toContain(TOKEN);
     await backend.close();
+    // 끝낼 때 안드로이드도 중지할지는 main 이 shutdown 에 실어 보낸 값으로 (runtime 영역의 stopOnShutdown)
+    expect(services.stopAndroidOnShutdown).toHaveBeenCalled();
     const logs = readFileSync(
       join(home, 'logs', readdirSync(join(home, 'logs'))[0]!),
       'utf8'
