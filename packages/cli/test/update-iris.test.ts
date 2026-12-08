@@ -20,18 +20,22 @@ const release = (version: string) => ({
 });
 
 function sysWith(versions: string[]) {
-  const routes: Record<string, () => Response> = {
-    [IRIS_EX_RELEASES_URL]: () =>
-      new Response(JSON.stringify(versions.map(release))),
-  };
+  const routes = new Map<string, () => Response>([
+    [
+      IRIS_EX_RELEASES_URL,
+      () => new Response(JSON.stringify(versions.map(release))),
+    ],
+  ]);
   for (const v of versions) {
-    routes[`${DOWNLOAD}/ex-v${v}/Iris-EX.apk.SHA256`] = () =>
-      new Response(`${SHA}  Iris-EX.apk\n`);
-    routes[`${DOWNLOAD}/ex-v${v}/Iris-EX.apk`] = () => new Response(APK);
+    routes.set(
+      `${DOWNLOAD}/ex-v${v}/Iris-EX.apk.SHA256`,
+      () => new Response(`${SHA}  Iris-EX.apk\n`)
+    );
+    routes.set(`${DOWNLOAD}/ex-v${v}/Iris-EX.apk`, () => new Response(APK));
   }
   const sys = fakeSys({
     fetch: async (url) => {
-      const route = routes[String(url)];
+      const route = routes.get(String(url));
       if (!route) throw new TypeError('fetch failed');
       return route();
     },

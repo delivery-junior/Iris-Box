@@ -149,7 +149,9 @@ export function IrisUpdateNotice({
                 variant="ink"
                 size="sm"
                 disabled={action.busy}
-                onClick={() => setConfirm('update')}
+                onClick={() => {
+                  setConfirm('update');
+                }}
               >
                 {action.busy ? IRIS_UPDATE.updating : IRIS_UPDATE.update}
               </Button>
@@ -170,7 +172,9 @@ export function IrisUpdateNotice({
             <Button
               size="sm"
               disabled={action.busy}
-              onClick={() => setConfirm('restart')}
+              onClick={() => {
+                setConfirm('restart');
+              }}
             >
               {action.busy ? IRIS_UPDATE.restarting : IRIS_UPDATE.restart}
             </Button>
@@ -187,8 +191,12 @@ export function IrisUpdateNotice({
             ...(latest.major ? [IRIS_UPDATE.major] : []),
           ]}
           accept={IRIS_UPDATE.update}
-          onAccept={() => run('update')}
-          onClose={() => setConfirm(null)}
+          onAccept={() => {
+            run('update');
+          }}
+          onClose={() => {
+            setConfirm(null);
+          }}
         />
       ) : null}
       {confirm === 'restart' ? (
@@ -196,8 +204,12 @@ export function IrisUpdateNotice({
           title={IRIS_UPDATE.restartTitle}
           lines={[IRIS_UPDATE.restartLead]}
           accept={IRIS_UPDATE.restart}
-          onAccept={() => run('restart')}
-          onClose={() => setConfirm(null)}
+          onAccept={() => {
+            run('restart');
+          }}
+          onClose={() => {
+            setConfirm(null);
+          }}
         />
       ) : null}
     </Card>

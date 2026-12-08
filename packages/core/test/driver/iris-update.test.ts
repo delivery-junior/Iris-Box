@@ -71,7 +71,7 @@ function fakeFetch(routes: Routes, seen: string[] = []) {
   return (async (input: string | URL) => {
     const url = String(input);
     seen.push(url);
-    const route = routes[url];
+    const route = new Map(Object.entries(routes)).get(url);
     if (!route) throw new TypeError(`fetch failed: ${url}`);
     return route();
   }) as typeof globalThis.fetch;
