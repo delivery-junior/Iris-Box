@@ -89,6 +89,31 @@ export const ArtifactInfo = Type.Object({
   installed: Type.Boolean(),
 });
 
+/**
+ * Iris-EX 업데이트 상태. 새 판 확인은 GitHub 의 Iris-EX 릴리스 목록을 묻는다 — 앱의 "새 버전 확인"을 끄면(또는 포장 전 실행이면)
+ * 묻지 않는다(checks: false). 받은 판은 안드로이드를 다시 시작할 때 쓰인다.
+ */
+export const IrisExUpdate = Type.Object({
+  /** 다음에 시작할 때 쓸 판. 사용자가 직접 지정한 APK 를 쓰면 null (그동안은 업데이트하지 않는다) */
+  installed: Type.Union([Type.String(), Type.Null()]),
+  /** 실행 중인 Iris-EX 의 판 (/ex/info). 꺼져 있거나 모르면 없다 */
+  running: Type.Optional(Type.String()),
+  /** installed 보다 새 정식 판. major 면 큰 변경이라 자동으로 올리지 않는다 */
+  latest: Type.Optional(
+    Type.Object({
+      version: Type.String(),
+      major: Type.Boolean(),
+      url: Type.String(),
+    })
+  ),
+  /** notify: 알림만(기본) · auto: 안드로이드를 시작할 때 큰 변경이 아닌 새 판을 받아 바로 쓴다 */
+  mode: Type.Enum(['notify', 'auto']),
+  /** 새 판을 확인할 수 있는가 (앱의 "새 버전 확인" 설정) */
+  checks: Type.Boolean(),
+  /** 마지막 확인·업데이트가 실패했으면 한 줄 */
+  error: Type.Optional(Type.String()),
+});
+
 export const runtimeMethods = {
   /** 이 컴퓨터에서 무엇으로 돌릴 수 있는지 (doctor). 아무것도 바꾸지 않는다 */
   'runtime.probe': method(
@@ -156,12 +181,54 @@ export const runtimeMethods = {
     Type.Object({ allowed: Type.Boolean() }, { additionalProperties: false }),
     ControlChannelStatus
   ),
+  /**
+   * Iris-EX 업데이트 상태. refresh 면 바로 다시 확인한다(확인할 수 있을 때만). 아니면 마지막 확인이 오래됐을 때만 묻는다
+   */
+  'runtime.irisExUpdate': method(
+    Type.Object(
+      { refresh: Type.Optional(Type.Boolean()) },
+      { additionalProperties: false }
+    ),
+    IrisExUpdate
+  ),
+  /** 업데이트 방식을 바꾼다 (<설정 폴더>/.env 의 IRIS_BOX_IRIS_EX_UPDATE). 사용자가 화면에서 고른 뒤에만 */
+  'runtime.setIrisExUpdateMode': method(
+    Type.Object(
+      { mode: Type.Enum(['notify', 'auto']) },
+      { additionalProperties: false }
+    ),
+    IrisExUpdate
+  ),
+  /**
+   * 그 판을 받아(릴리스의 SHA-256 두 곳과 맞춰 본 뒤) 다음 시작부터 쓴다. 안드로이드가 실행 중이면 바로 다시 시작해 적용한다 —
+   * 그동안 봇이 잠시 멈추므로 화면에서 확인을 받은 뒤에만 부른다(confirm: true)
+   */
+  'runtime.updateIrisEx': method(
+    Type.Object(
+      {
+        confirm: Type.Literal(true),
+        version: Type.String({ pattern: '^\\d{1,6}\\.\\d{1,6}\\.\\d{1,6}$' }),
+      },
+      { additionalProperties: false }
+    ),
+    IrisExUpdate
+  ),
+  /** 안드로이드를 중지했다가 다시 시작한다 (받아 둔 Iris-EX 를 적용할 때). 봇이 잠시 멈추므로 확인을 받은 뒤에만 */
+  'runtime.restart': method(
+    Type.Object(
+      { confirm: Type.Literal(true) },
+      { additionalProperties: false }
+    ),
+    RuntimeStatus
+  ),
 } as const;
 
 export const runtimeEvents = {
   'runtime.progress': event(Empty, Progress),
   /** 상태가 바뀔 때마다 */
   'runtime.statusChanged': event(Empty, RuntimeStatus),
+  /** Iris-EX 업데이트 상태가 바뀔 때마다 (새 판을 찾음, 받음, 방식 바꿈) */
+  'runtime.irisExUpdateChanged': event(Empty, IrisExUpdate),
   'runtime.log': event(
     Type.Object(
       { source: Type.Enum(['iris-ex', 'android', 'vm']) },

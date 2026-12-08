@@ -10,6 +10,7 @@ import { MessagePattern } from '@nestjs/microservices';
 import type { Observable } from 'rxjs';
 import { FOUNDATION } from '../foundation.ts';
 import type { EventBus } from '../events/event-bus.ts';
+import { notImplemented } from '../transport/errors.ts';
 import { RuntimeService } from './runtime.service.ts';
 
 @Controller()
@@ -84,6 +85,34 @@ export class RuntimeController {
     params: MethodInput<'runtime.setControlChannel'>
   ): Promise<MethodOutput<'runtime.setControlChannel'>> {
     return this.runtime.setControlChannel(params.allowed);
+  }
+
+  // Iris-EX 업데이트와 다시 시작: 계약만 먼저 (처리기는 자리 표시)
+  @MessagePattern('runtime.restart')
+  restart(): never {
+    throw notImplemented('runtime.restart');
+  }
+
+  @MessagePattern('runtime.irisExUpdate')
+  irisExUpdate(): never {
+    throw notImplemented('runtime.irisExUpdate');
+  }
+
+  @MessagePattern('runtime.setIrisExUpdateMode')
+  setIrisExUpdateMode(): never {
+    throw notImplemented('runtime.setIrisExUpdateMode');
+  }
+
+  @MessagePattern('runtime.updateIrisEx')
+  updateIrisEx(): never {
+    throw notImplemented('runtime.updateIrisEx');
+  }
+
+  @MessagePattern('runtime.irisExUpdateChanged')
+  irisExUpdateChanged(): Observable<
+    EventPayload<'runtime.irisExUpdateChanged'>
+  > {
+    return this.events.on('runtime.irisExUpdateChanged');
   }
 
   @MessagePattern('runtime.progress')

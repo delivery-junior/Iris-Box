@@ -58,6 +58,22 @@ describe('runtime 영역 — 조립', () => {
     expect(backend.missing()).toEqual([]);
     await backend.close();
   });
+
+  it('Iris-EX 업데이트·다시 시작은 아직 자리 표시 (not-implemented)', async () => {
+    const h = await start(fakeDriver());
+    for (const [method, params] of [
+      ['runtime.restart', { confirm: true }],
+      ['runtime.irisExUpdate', {}],
+      ['runtime.setIrisExUpdateMode', { mode: 'auto' }],
+      ['runtime.updateIrisEx', { confirm: true, version: '0.3.1' }],
+    ] as const)
+      expect(errorOf(await h.call(method, params)).code).toBe(
+        'not-implemented'
+      );
+    const id = await h.subscribe('runtime.irisExUpdateChanged');
+    expect(h.events(id)).toEqual([]);
+    await h.backend.close();
+  });
 });
 
 describe('runtime.controlChannel · runtime.setControlChannel', () => {
