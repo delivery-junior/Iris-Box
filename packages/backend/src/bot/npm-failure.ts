@@ -48,8 +48,8 @@ export function npmFailure(
     return { kind: 'permission', path: deniedPath(lines) };
   }
   if (/\bENOSPC\b/.test(text)) return { kind: 'disk' };
-  const network = NETWORK.exec(text);
-  if (network) return { kind: 'network', code: network[1]! };
+  const network = NETWORK.exec(text)?.[0];
+  if (network !== undefined) return { kind: 'network', code: network };
   if (NO_NODE.test(text)) return { kind: 'noNode' };
   return { kind: 'other', line: causeLine(lines) };
 }
