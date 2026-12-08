@@ -1,4 +1,4 @@
-// 화면 9 — 설정: 화면(테마) · 실행 방식 · Iris-EX 업데이트 · 연결(Iris 프로필) · 비밀값 보호 · 봇 실행(Node) · 편집기 · 앱 종료 · 정보(오픈 소스 라이선스).
+// 화면 9 — 설정: 화면(테마) · 실행 방식 · 연결(Iris 프로필) · 비밀값 보호 · 봇 실행(Node) · 편집기 · 앱 종료 · Iris-EX 업데이트 · 정보(오픈 소스 라이선스).
 // 프로젝트·봇 실행은 Studio(WP-13), 갱신은 WP-14 의 것이라 여기에 없다. docs/STUDIO.md 7장 "화면 9".
 import { Button } from '@iris-box/ui';
 import {
@@ -112,7 +112,6 @@ function SettingsView({
         </SettingRow>
       </SettingSection>
       <DriverSection client={client} store={store} />
-      <IrisUpdateSection client={client} />
       <ConnectionsSection client={client} />
       <AllowedHostsSection client={client} focus={focusAllowedHosts} />
       <SettingSection
@@ -136,6 +135,7 @@ function SettingsView({
       <RunnerSection client={client} />
       <EditorSection client={client} store={store} />
       {quitBehavior ? <QuitSection control={quitBehavior} /> : null}
+      <IrisUpdateSection client={client} />
       <SettingSection
         title={SETTINGS.about}
         description={SETTINGS.aboutDescription}
