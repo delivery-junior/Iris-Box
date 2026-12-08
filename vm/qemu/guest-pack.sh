@@ -22,7 +22,8 @@ $NAME — Iris-Box vm driver guest image (https://github.com/delivery-junior/Iri
 
 Built by vm/guest/build.sh from Alpine Linux $BRANCH packages (signed by Alpine, verified by apk).
 The kernel (linux-irisbox) is built by vm/guest/kernel/ from the Alpine linux-lts APKBUILD, sources and patches,
-with one config fragment added (vm/guest/kernel/irisbox.config: dma-buf heaps).
+with two config fragments added: vm/guest/kernel/trim.config (hardware drivers QEMU never offers, turned off)
+and vm/guest/kernel/irisbox.config (dma-buf heaps, FUSE built in).
 The package list with exact versions is in manifest.txt. Main licences: Linux kernel GPL-2.0-only,
 busybox GPL-2.0-only, e2fsprogs GPL-2.0, podman Apache-2.0, qemu-guest-agent GPL-2.0.
 Sources of these exact versions (the aports APKBUILD and patches at the commit each package was built from,
