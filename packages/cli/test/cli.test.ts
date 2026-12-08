@@ -252,6 +252,21 @@ it('build: APK를 주지 않으면 고정한 판을 받아 SHA-256을 확인한�
     ['build', '-t', 'iris-box:local', join(sys.root, 'image')],
   ]);
 
+  // 이미 고정 판이 있으면 다시 받지 않는다
+  assert.equal(await main(['build'], sys, { irisApk: SPEC }), 0);
+  assert.equal(sys.calls.filter((c) => c.kind === 'fetch').length, 1);
+  // 옛 판(또는 전에 직접 준 APK)이 있으면 고정 판으로 바꾼다
+  writeFileSync(join(sys.root, 'image', 'Iris-EX.apk'), 'OLD-APK');
+  assert.equal(await main(['build'], sys, { irisApk: SPEC }), 0);
+  assert.equal(sys.calls.filter((c) => c.kind === 'fetch').length, 2);
+  assert.equal(
+    readFileSync(join(sys.root, 'image', 'Iris-EX.apk'), 'utf8'),
+    'DOWNLOADED'
+  );
+  assert.ok(
+    sys.lines.out.includes('Iris-EX를 v0.36 버전으로 업데이트했습니다.')
+  );
+
   const notFound = fakeSys({
     fetch: async () => new Response(null, { status: 404 }),
   });
