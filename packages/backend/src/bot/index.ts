@@ -97,6 +97,8 @@ export interface BotAreaOptions {
   timing?: Partial<BotTiming>;
   /** 프로젝트 폴더의 파일 시스템. 기본 node:fs */
   fs?: ProjectFs;
+  /** 앱의 npm 캐시 폴더를 만든다. 기본 ensureNpmCache — 테스트는 진짜 설정 폴더를 건드리지 않게 바꾼다 */
+  npmCache?: (homeDir: string) => void;
 }
 
 export function connectionsProvider(

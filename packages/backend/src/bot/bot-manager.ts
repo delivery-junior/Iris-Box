@@ -19,6 +19,7 @@ import {
   type ProcessHost,
   type SecretStore,
 } from '@iris-box/core';
+import { ensureNpmCache, withAppNpm } from '@iris-box/core/host';
 import type { EventPayload, MethodOutput } from '@iris-box/contract';
 import {
   BOT_ENV,
@@ -51,6 +52,11 @@ import {
 } from './bot-messages.ts';
 import { AllowedHostsAcks } from './allowed-hosts.ts';
 import { withNodeFirst, type NodeRunner } from './node-runner.ts';
+import {
+  NPM_FAILURE_LINES,
+  npmFailure,
+  npmFailureHint,
+} from './npm-failure.ts';
 
 export type BotStatus = MethodOutput<'bot.status'>;
 export type BotLogLine = EventPayload<'bot.log'>;
@@ -163,6 +169,8 @@ export interface BotManagerDeps {
   timing?: Partial<BotTiming>;
   /** 허용 주소 확인 기록. 기본은 files 의 <homeDir>/studio-allowed-hosts.json */
   acks?: AllowedHostsAcks;
+  /** 설치·빌드 전에 앱의 npm 캐시 폴더(<homeDir>/npm-cache)를 만든다. 기본 ensureNpmCache (core/host/npm.ts) */
+  npmCache?: (homeDir: string) => void;
 }
 
 /** 프로젝트의 비밀값이 SecretStore 에 있는 이름 */
@@ -601,7 +609,7 @@ export class BotManager implements BotLink {
     stage: 'install' | 'build',
     prepared: Prepared,
     owner: 'bot' | 'sandbox'
-  ): Promise<{ exit: ChildExit; lastLine: string }> {
+  ): Promise<{ exit: ChildExit; lastLine: string; lines: string[] }> {
     const state = this.state(projectId);
     const command =
       stage === 'install'
@@ -613,10 +621,14 @@ export class BotManager implements BotLink {
         : prepared.runner.npm(['run', 'build']);
     // 준비하는 사이에 정지가 들어왔으면 띄우지 않는다 (sequence 가 stopped 로 마무리한다)
     if (owner === 'bot' && state.stopRequested) {
-      return { exit: { code: null, signal: null }, lastLine: '' };
+      return { exit: { code: null, signal: null }, lastLine: '', lines: [] };
     }
     let lastLine = '';
+    // 설치가 실패하면 까닭을 고르려고 남기는 최근 줄 (npm-failure.ts)
+    const lines: string[] = [];
     const run = async () => {
+      // npm 캐시는 사용자의 ~/.npm 이 아니라 앱의 것 (그쪽 권한이 틀어져 있어도 설치되게. core/host/npm.ts)
+      (this.deps.npmCache ?? ensureNpmCache)(this.deps.homeDir);
       const { child } = this.spawn(
         projectId,
         stage,
@@ -624,18 +636,24 @@ export class BotManager implements BotLink {
         command,
         {
           cwd: prepared.dir,
-          env: this.baseEnv(prepared.project, {}),
+          env: withAppNpm(
+            this.baseEnv(prepared.project, {}),
+            this.deps.homeDir
+          ),
           ipc: false,
         },
         { signalGraceMs: this.timing.stopGraceMs },
         (_stream, line) => {
-          if (line.trim() !== '') lastLine = line;
+          if (line.trim() === '') return;
+          lastLine = line;
+          lines.push(line);
+          if (lines.length > NPM_FAILURE_LINES) lines.shift();
         }
       );
       if (owner === 'bot') state.child = child;
       const exit = await child.exited;
       if (owner === 'bot') state.child = undefined;
-      return { exit, lastLine };
+      return { exit, lastLine, lines };
     };
     // 빌드·설치는 프로젝트마다 하나씩 (같은 node_modules/ · dist/ 에 쓴다)
     const queued = state.buildQueue.then(run);
@@ -655,7 +673,7 @@ export class BotManager implements BotLink {
       return true;
     };
     if (!prepared.installed) {
-      const { exit, lastLine } = await this.step(
+      const { exit, lines } = await this.step(
         projectId,
         'install',
         prepared,
@@ -666,7 +684,9 @@ export class BotManager implements BotLink {
         this.update(projectId, {
           state: 'crashed',
           exitCode: exit.code,
-          lastError: BOT_MESSAGES.installFailed(lastLine),
+          lastError: BOT_MESSAGES.installFailed(
+            npmFailureHint(npmFailure(lines, exit), prepared.runner.platform)
+          ),
         });
         return;
       }

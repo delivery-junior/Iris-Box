@@ -250,6 +250,14 @@ Electron main ── 창·메뉴·트레이, 파일 고르기 창, safeStorage(�
     `ELECTRON_RUN_AS_NODE=1` 로 실행하는 작은 대리 스크립트(POSIX `node`, Windows `node.cmd`, 권한 0700, 실행 파일 경로만
     들어간다)를 만들고 봇의 모든 자식(설치·빌드·실행)의 PATH 맨 앞에 둔다 (`packages/backend/src/bot/node-runner.ts`).
     이 컴퓨터의 Node.js 를 쓸 때는 그 실행 파일이 있는 폴더를 PATH 맨 앞에 둔다.
+  - **npm 캐시**: 설치·빌드 단계의 npm 은 사용자의 `~/.npm` 이 아니라 설정 폴더의 `npm-cache/`(0700)를 캐시로 쓴다.
+    `~/.npm` 에 예전 `sudo npm` 이 남긴 root 소유 파일이 있으면 npm 이 EACCES 로 멈추기 때문이다. 환경 변수
+    (`npm_config_cache`, 업데이트 알림·fund·audit 끔)로만 바꾸고 사용자의 `~/.npmrc` 는 건드리지 않는다. 부모 환경의 같은 설정은
+    대소문자와 상관없이 앱의 값으로 바꾼다 (`packages/core/src/host/npm.ts`). CLI 의 `iris-box bot`(npx create-node-iris-app)도 같다.
+  - **설치 실패 안내**: npm 출력에서 흔한 원인(권한 EACCES·EPERM, 네트워크·프록시, 디스크 공간 ENOSPC, Node.js·npm 실행 불가)을
+    골라 봇 상태의 마지막 오류에 한 줄 안내를 둔다. 권한이면 npm 이 적은 경로와 `chown` 명령을 보여 준다. 전체 출력은 봇 로그에
+    그대로 남는다 (`packages/backend/src/bot/npm-failure.ts`). 로그 화면은 표준 오류로 나온 `npm notice`·`npm warn` 줄에 "오류" 대신
+    "알림"·"경고"를 붙인다.
   - **확인하는 곳**: Release 워크플로(포장에 닿는 PR 과 태그)의 "Bot without system Node" 단계가 Linux · macOS(arm64 · x64) ·
     Windows 의 포장한 앱으로, PATH 에서 node 를 모두 뺀 채 작은 TypeScript 프로젝트를 `npm install` → `npm ci` →
     `npm run build` → 실행한다(`apps/desktop/build/packaged-bot-smoke.mjs`). 의존성은 저장소에서 묶은 파일이고, npm 저장소에서

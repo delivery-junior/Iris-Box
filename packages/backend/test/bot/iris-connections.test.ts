@@ -131,6 +131,7 @@ describe('bot 영역 + iris 영역 (connections: { useExisting: IrisService })',
           }),
           connections: { useExisting: IrisService },
           baseEnv: {},
+          npmCache: () => undefined,
         }),
       },
     });

@@ -3,11 +3,13 @@ import { realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { IrisBoxError } from '@iris-box/core';
+import { npmEnv } from '@iris-box/core/host';
 import {
   BOT_LOG_LINES,
   BOT_MESSAGES,
   projectSecretName,
 } from '../../src/bot/index.ts';
+import { NPM_FAILURE_LINES } from '../../src/bot/npm-failure.ts';
 import { until } from './fake-process-host.ts';
 import {
   PROJECT_ID,
@@ -27,6 +29,9 @@ function setup(...args: Parameters<typeof harness>) {
 afterEach(() => {
   for (const cleanup of cleanups.splice(0)) cleanup();
 });
+
+/** 설치·빌드 단계에 더해지는 npm 설정 (앱의 캐시 폴더 등. harness 의 homeDir 은 /home/test) */
+const NPM = npmEnv('/home/test');
 
 const idle = (h: ReturnType<typeof harness>, state: string) =>
   until(() => h.statuses.at(-1) === state, state);
@@ -71,7 +76,10 @@ describe('시작', () => {
     await h.manager.start(PROJECT_ID);
     await idle(h, 'running');
     const [build, run] = h.host.children;
-    expect(build?.spec.env).toEqual({ PATH: '/opt/node/bin:/usr/bin' });
+    expect(build?.spec.env).toEqual({
+      PATH: '/opt/node/bin:/usr/bin',
+      ...NPM,
+    });
     expect(run?.spec.env).toEqual({
       PATH: '/opt/node/bin:/usr/bin',
       SCORE_API_KEY: SCORE_KEY,
@@ -129,7 +137,9 @@ describe('시작', () => {
     // 설치 단계에도 비밀값을 넘기지 않는다
     expect(h.host.children[0]?.spec.env).toEqual({
       PATH: '/opt/node/bin:/usr/bin',
+      ...NPM,
     });
+    expect(h.npmCaches).toEqual(['/home/test', '/home/test']);
 
     const locked = setup({
       dir: tempProject({ installed: false, lock: true }),
@@ -197,6 +207,100 @@ describe('시작', () => {
     expect((await quiet.manager.status(PROJECT_ID)).lastError).toBe(
       BOT_MESSAGES.installFailed('')
     );
+  });
+
+  it('설치 실패의 까닭을 npm 출력에서 골라 안내한다 (권한 · 실행 불가)', async () => {
+    const h = setup({
+      dir: tempProject({ installed: false }),
+      pilot: { installExit: null },
+    });
+    await h.manager.start(PROJECT_ID);
+    await until(() => h.host.children.length === 1);
+    h.host.last.line(
+      'stderr',
+      'npm notice New major version of npm available!'
+    );
+    h.host.last.line('stderr', 'npm error code EACCES');
+    h.host.last.line('stderr', 'npm error syscall mkdir');
+    h.host.last.line('stderr', 'npm error path /work/bot/node_modules/x');
+    h.host.last.line(
+      'stderr',
+      'npm error A complete log of this run can be found in: /x.log'
+    );
+    h.host.last.exit(243);
+    await idle(h, 'crashed');
+    expect((await h.manager.status(PROJECT_ID)).lastError).toBe(
+      BOT_MESSAGES.installFailed(
+        `이 폴더에 쓸 권한이 없습니다: /work/bot/node_modules/x. 터미널에서 다음 명령을 실행한 뒤 다시 시작해 주세요: sudo chown -R "$(id -u):$(id -g)" '/work/bot/node_modules/x'`
+      )
+    );
+
+    // 아무것도 출력하지 않고 신호 없이 끝남 = 실행 파일을 띄우지 못함
+    const gone = setup({
+      dir: tempProject({ installed: false }),
+      pilot: { installExit: null },
+    });
+    await gone.manager.start(PROJECT_ID);
+    await until(() => gone.host.children.length === 1);
+    gone.host.last.exit(null);
+    await idle(gone, 'crashed');
+    expect((await gone.manager.status(PROJECT_ID)).lastError).toMatch(
+      /Node\.js 또는 npm을 실행할 수 없습니다/
+    );
+
+    // 까닭은 최근 줄(NPM_FAILURE_LINES)에서만 고른다: 오래전 줄의 EACCES 는 보지 않는다
+    const long = setup({
+      dir: tempProject({ installed: false }),
+      pilot: { installExit: null },
+    });
+    await long.manager.start(PROJECT_ID);
+    await until(() => long.host.children.length === 1);
+    long.host.last.line('stderr', 'npm error code EACCES');
+    for (let i = 0; i < NPM_FAILURE_LINES; i += 1) {
+      long.host.last.line('stdout', `npm http fetch GET 200 /p${i}`);
+    }
+    long.host.last.line('stderr', 'npm error 404 Not Found - GET /nope');
+    long.host.last.exit(1);
+    await idle(long, 'crashed');
+    expect((await long.manager.status(PROJECT_ID)).lastError).toBe(
+      BOT_MESSAGES.installFailed('npm error 404 Not Found - GET /nope')
+    );
+  });
+
+  it('부모 환경의 npm 캐시 설정은 대소문자와 상관없이 앱의 것으로 바꾼다. 캐시 폴더를 만들지 못하면 crashed', async () => {
+    const h = setup({
+      deps: {
+        baseEnv: {
+          PATH: '/usr/bin',
+          NPM_CONFIG_CACHE: '/root-owned/.npm',
+          npm_config_update_notifier: 'true',
+          npm_config_registry: 'https://registry.example',
+        },
+      },
+    });
+    await h.manager.start(PROJECT_ID);
+    await idle(h, 'running');
+    expect(h.host.children[0]?.spec.env).toEqual({
+      PATH: '/opt/node/bin:/usr/bin',
+      npm_config_registry: 'https://registry.example',
+      ...NPM,
+    });
+    // 실행 단계에는 더하지 않는다
+    expect(h.host.last.spec.env?.npm_config_cache).toBeUndefined();
+
+    const broken = setup({
+      deps: {
+        npmCache: () => {
+          throw new IrisBoxError('host', 'npm 캐시 폴더 자리에 …');
+        },
+      },
+    });
+    await broken.manager.start(PROJECT_ID);
+    await idle(broken, 'crashed');
+    expect((await broken.manager.status(PROJECT_ID)).lastError).toBe(
+      'npm 캐시 폴더 자리에 …'
+    );
+    expect(broken.host.children).toHaveLength(0);
   });
 
   it('이미 떠 있거나 준비 중이면 다시 띄우지 않는다', async () => {
@@ -774,6 +878,7 @@ describe('틈새', () => {
     expect(h.host.children[0]?.spec.env).toEqual({
       PATH: '/opt/node/bin:/usr/bin',
       SCORE_API_KEY: 'from-parent',
+      ...NPM,
     });
   });
 

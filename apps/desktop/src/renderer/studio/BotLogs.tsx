@@ -24,6 +24,24 @@ import { ErrorBlock } from './states.tsx';
 import { IrisLogs } from './IrisLogs.tsx';
 import { traceLabel } from './trace.ts';
 
+/**
+ * npm 은 안내(notice)와 경고(warn)도 표준 오류로 쓴다. 그런 줄을 "오류"로 붙이면 실패의 까닭처럼 보이므로 따로 붙인다
+ * (샌드박스 빌드의 줄은 앞에 "[샌드박스] "가 붙는다)
+ */
+const NPM_LEVEL = /^(?:\[샌드박스\] )?npm (notice|warn)\b/;
+
+function StreamTag({ line }: { line: LogLine }) {
+  if (line.stream === 'stdout') {
+    return <span className="dj-muted">{LOGS.stdout}</span>;
+  }
+  const level = NPM_LEVEL.exec(line.line)?.[1];
+  if (level === 'notice') {
+    return <span className="dj-muted">{LOGS.notice}</span>;
+  }
+  if (level === 'warn') return <ToneTag tone="warn" text={LOGS.warning} />;
+  return <ToneTag tone="bad" text={LOGS.stderr} />;
+}
+
 /** 화면에 남기는 줄 수 (docs/STUDIO.md 5.5) */
 export const MAX_LINES = 5000;
 
@@ -257,12 +275,7 @@ export function BotLogs() {
                     {shown.map((line) => (
                       <li key={line.seq}>
                         <span className="dj-muted">{clock(line.timeMs)}</span>{' '}
-                        {line.stream === 'stderr' ? (
-                          <ToneTag tone="bad" text={LOGS.stderr} />
-                        ) : (
-                          <span className="dj-muted">{LOGS.stdout}</span>
-                        )}{' '}
-                        {line.line}
+                        <StreamTag line={line} /> {line.line}
                       </li>
                     ))}
                   </ol>
