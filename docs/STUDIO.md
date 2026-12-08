@@ -933,7 +933,8 @@ node-iris 에는 프레임을 실제 수신과 같은 경로로 흘려보내는 
 상태: `stopped` → `installing`(처음 한 번, 의존성 설치) → `starting`(빌드 + 실행) → `running` ⇄ `stopping`, 그리고 `crashed`.
 
 - 시작: 의존성이 없으면 설치 → `npm run build` → `node dist/index.js`. 빌드 오류(대개 손코드의 형 오류)는 로그 탭에 그대로 보여 주고
-  `crashed` 로 둔다.
+  `crashed` 로 둔다. 설치 실패는 npm 출력에서 흔한 원인(폴더 권한, 인터넷·프록시, 디스크 공간, Node.js·npm 실행 불가)을 골라
+  할 일을 한 줄로 보여 준다. npm 캐시는 앱 설정 폴더의 `npm-cache/` 를 쓴다([ARCHITECTURE.md](ARCHITECTURE.md)의 봇 실행).
 - 런타임이 `ready` 를 보고하면 `running`. 15초 안에 보고가 없으면 "봇은 떠 있지만 Studio 런타임이 시작되지 않았습니다 —
   `app.ts` 에 `studio.start()` 가 있는지 확인하세요" 를 띄운다(프로세스는 그대로 둔다).
 - 죽으면 자동으로 다시 띄우지 않는다([ARCHITECTURE.md](ARCHITECTURE.md#사용자-봇은-항상-별도-프로세스)).

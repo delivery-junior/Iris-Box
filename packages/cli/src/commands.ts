@@ -9,8 +9,10 @@ import {
 } from '@iris-box/core';
 import {
   createProcessHost,
+  ensureNpmCache,
   formatChecks,
   irisEndpoint,
+  withAppNpm,
 } from '@iris-box/core/host';
 import {
   createScreenViewer,
@@ -428,12 +430,22 @@ export function createCommands(deps: CommandDeps = {}): CliCommands {
         fail(
           '봇 프로젝트를 만들 폴더 이름을 지정하세요. 예: iris-box bot my-bot'
         );
+      // npm 캐시는 사용자의 ~/.npm 이 아니라 설정 폴더의 npm-cache/ (그쪽 권한이 틀어져 있어도 되게. core/host/npm.ts)
+      ensureNpmCache(ctx.home);
       const code = sys.run(
         'npx',
         ['--yes', '@delivery-junior/create-node-iris-app@latest', dir],
-        { shell: sys.platform === 'win32' }
+        {
+          shell: sys.platform === 'win32',
+          env: withAppNpm(sys.env, ctx.home),
+        }
       );
-      if (code !== 0) return code;
+      if (code !== 0) {
+        sys.err(
+          `봇 프로젝트를 만들지 못했습니다(종료 코드 ${String(code)}). 위에 표시된 npm 오류를 확인해 주세요: 인터넷 연결과 프록시 설정, 디스크 공간, 폴더 권한(EACCES)이 흔한 원인입니다.`
+        );
+        return code;
+      }
       const { host, port } = irisEndpoint(config);
       sys.out(`\n이 환경의 Iris-EX 주소: ${host}:${port}`);
       sys.out(

@@ -86,6 +86,7 @@ async function start(
           }),
         },
         baseEnv: options.baseEnv ?? { PATH: process.env.PATH },
+        npmCache: () => undefined,
         timing: { readyMs: 5_000, stopGraceMs: 2_000 },
       }),
     },

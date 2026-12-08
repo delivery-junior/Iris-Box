@@ -73,6 +73,36 @@ describe('봇 로그', () => {
     expect(screen.getByText('아직 로그가 없습니다.')).toBeTruthy();
   });
 
+  it('표준 오류로 나온 npm notice · warn 줄은 오류가 아니라 알림 · 경고로 붙인다', async () => {
+    const { rpc } = renderStudio('logs');
+    await screen.findByText('아직 로그가 없습니다.');
+    await subscribed(rpc);
+    act(() => {
+      for (const line of [
+        'npm notice New major version of npm available!',
+        'npm warn deprecated inflight@1.0.6',
+        'npm error code EACCES',
+        'npm noticed nothing',
+      ]) {
+        rpc.emit('bot.log', { timeMs: at(9, 0, 0), stream: 'stderr', line });
+      }
+    });
+    const log = screen.getByRole('log', { name: '봇 로그' });
+    const items = within(log).getAllByRole('listitem');
+    expect(items.map((li) => li.textContent)).toEqual([
+      '09:00:00 알림 npm notice New major version of npm available!',
+      '09:00:00 경고 npm warn deprecated inflight@1.0.6',
+      '09:00:00 오류 npm error code EACCES',
+      '09:00:00 오류 npm noticed nothing',
+    ]);
+    expect(within(items[0] as HTMLElement).getByText('알림').className).toBe(
+      'dj-muted'
+    );
+    expect(within(items[1] as HTMLElement).getByText('경고').className).toBe(
+      'dj-tag dj-tag-warn'
+    );
+  });
+
   it('따라가기: 켜져 있으면 새 줄에 맨 아래로, 끄면 그대로', async () => {
     const { rpc } = renderStudio('logs');
     await screen.findByText('아직 로그가 없습니다.');
