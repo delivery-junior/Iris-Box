@@ -119,33 +119,33 @@ describe('QEMU 항목 (우리 CI가 빌드해 올리는 것)', () => {
       ])
     );
     expect(published).toEqual({
-      'qemu-11.1.4-irisbox.1-darwin-arm64.tar.gz': [
-        7_789_726,
-        '9599ac9e85b0e31cb6e655bd00a13d8b399c8cbaca58aca31207313585238f27',
+      'qemu-11.1.4-irisbox.2-darwin-arm64.tar.gz': [
+        7_790_090,
+        '2c60fcee27ba9dcaefcdba1a0bde2b0da55259b0d29de7d45cb89ea8a85b6f2d',
       ],
-      'qemu-11.1.4-irisbox.1-darwin-x64.tar.gz': [
-        6_320_585,
-        '7dfe5c1d588a1a1123589f92dc14f29213e046f29f5c2ff5b4357b2f09da4ee8',
+      'qemu-11.1.4-irisbox.2-darwin-x64.tar.gz': [
+        6_320_475,
+        '3a3182acd0d40a682ee01f686628bb8c1c9ed32a42d985c20e64f9ae0720510b',
       ],
-      'qemu-11.1.4-irisbox.1-win32-x64.tar.gz': [
-        30_494_037,
-        '5c2b6db739950e72dceda8d4e7ff730976748ecb0bd89e1d116f4f9d04d31f73',
+      'qemu-11.1.4-irisbox.2-win32-x64.tar.gz': [
+        30_494_074,
+        '9f8cb958c74b9627a63d296010806fd8be1c860cf630072186d7dcac3f70c5ca',
       ],
-      'qemu-11.1.4-irisbox.1-linux-x64.tar.gz': [
-        30_651_568,
-        'd8224b37c9a1f8471585adbb5defd4f09020389a1adc947b875a17824d73aa93',
+      'qemu-11.1.4-irisbox.2-linux-x64.tar.gz': [
+        30_651_582,
+        '8795933b42f7a1ee6f68391133a559d8672b1c3d7efe1563181a09c00b7d5b94',
       ],
-      'qemu-11.1.4-irisbox.1-linux-arm64.tar.gz': [
-        43_973_464,
-        '519867ae2d430d1cbe5947473780d6aa29f6bd46e75c4ba4d50db148c98894dd',
+      'qemu-11.1.4-irisbox.2-linux-arm64.tar.gz': [
+        43_995_545,
+        '8c3e81ab59d0826ff00647e27630e58b1ffee526c254ef478aa260ac1652b6ec',
       ],
-      'iris-box-guest-1-x86_64.tar.gz': [
-        87_681_970,
-        'f0624a4c780549e97924b1d882a5272ea638753545bc085d540349ce6ac2aa62',
+      'iris-box-guest-2-x86_64.tar.gz': [
+        87_726_793,
+        'ea9f7d07311f3b9cc16d3b652450847754c2dcd126e5a532afd9104ceed484f2',
       ],
-      'iris-box-guest-1-aarch64.tar.gz': [
-        78_726_223,
-        '462058e05ddaad212d7d0e0276ef5a049d4a7ece02bf6211f435a4a3f7a34a97',
+      'iris-box-guest-2-aarch64.tar.gz': [
+        78_772_686,
+        '35a8cb3b05f5f3de5e284d212295475bf67cad634518861fa5a3d30bb6ffd6ca',
       ],
     });
     // 앱에 든 목록 전체에 "미정"이 하나도 없다 — 모든 항목이 고정된 주소·해시·크기로 받는다

@@ -97,7 +97,7 @@
 | 설계 문서 ([DESIGN](docs/DESIGN.md), [HOSTS](docs/HOSTS.md), [ROADMAP](docs/ROADMAP.md)) | 있음. 조사한 사실에는 출처를 적었습니다 |
 | 이미지 정의 ([`image/`](image), [`compose.yaml`](compose.yaml)) — redroid 14 + Iris-EX + init 서비스 | Linux x86_64 한 곳에서 빌드·부팅·자동 실행 확인 ([검증 현황](docs/VERIFICATION.md)). ARM64 미확인 |
 | CLI 시제품 ([`bin/`](bin), [`packages/cli`](packages/cli), [`packages/core`](packages/core)) — *direct 드라이버*: 호스트 Linux 커널에 binder가 있을 때 docker로 직접 실행 | 단위 테스트(커버리지 100%) + 같은 곳에서 모든 명령을 실제로 실행(옮기기 전의 `lib/`로). 옮긴 CLI로는 `doctor`·`up`·`status`·`down`만 다시 돌림([기록](docs/VERIFICATION.md)). **카카오톡 설치·로그인은 미확인** |
-| *vm 드라이버* — binder가 있는 작은 Linux VM을 CLI가 직접 띄워 그 안에서 같은 컨테이너 실행 (Windows·macOS·binder 없는 Linux용) | **시제품** (`--driver vm`으로 직접 골라야 켜짐). Linux x86_64 + KVM 한 곳에서 확인 항목 1~5 통과 ([검증 현황](docs/VERIFICATION.md)). QEMU·게스트 이미지는 처음 켤 때 [릴리스](https://github.com/delivery-junior/Iris-Box/releases/tag/qemu-v11.1.4-irisbox.1)에서 받음(SHA-256 확인, [`vm/guest/build.sh`](vm/guest/build.sh)로 직접 만들 수도 있음). macOS·Windows 미검증 — 앱으로 확인하는 절차: [macOS](docs/MACOS-TEST.md), [Windows](docs/WINDOWS-TEST.md) |
+| *vm 드라이버* — binder가 있는 작은 Linux VM을 CLI가 직접 띄워 그 안에서 같은 컨테이너 실행 (Windows·macOS·binder 없는 Linux용) | **시제품** (`--driver vm`으로 직접 골라야 켜짐). Linux x86_64 + KVM 한 곳에서 확인 항목 1~5 통과 ([검증 현황](docs/VERIFICATION.md)). QEMU·게스트 이미지는 처음 켤 때 [릴리스](https://github.com/delivery-junior/Iris-Box/releases/tag/qemu-v11.1.4-irisbox.2)에서 받음(SHA-256 확인, [`vm/guest/build.sh`](vm/guest/build.sh)로 직접 만들 수도 있음). macOS·Windows 미검증 — 앱으로 확인하는 절차: [macOS](docs/MACOS-TEST.md), [Windows](docs/WINDOWS-TEST.md) |
 | `iris-box mcp` — AI 도구용 MCP 서버 (stdio, 기본 읽기 전용) | 있음. 단위 테스트(가짜 Iris-EX)와 Claude Code 실제 연결로 확인. **실제 Iris-EX·카카오톡으로는 미확인** |
 | `iris-box screen` — scrcpy 창으로 안드로이드 화면 보기 (adbd는 보는 동안만 켜고, 호스트에는 `127.0.0.1`로만 넘기며, 붙으려면 이 설치의 키가 있어야 함. direct에서는 그동안 같은 Docker 네트워크의 컨테이너와 이 호스트의 프로세스도 컨테이너 주소로 닿지만 키 없이는 `unauthorized` — [docs/SECURITY.md](docs/SECURITY.md#adb)) | 있음. Linux x86_64의 두 드라이버에서 화면 없이(offscreen) 띄워 확인 ([기록](docs/VERIFICATION.md)). scrcpy는 CLI에서는 PATH의 것, 앱은 고정한 판을 받고 받아 둔 것이 없으면 PATH의 것(그때는 해시를 확인하지 않음). 사람이 화면을 보며 로그인하는 것은 **미확인** |
 | `iris-box accel [enable]` — vm 드라이버의 가상화 가속 상태 / Windows에서 켜기 | 있음. Linux(WSL2, 중첩 가상화 없음)와 Linux + KVM에서만 실행. **Windows·macOS 미검증** |
@@ -221,7 +221,7 @@ CLI와 같은 core 위에 **데스크톱 앱 하나**를 만들고 있습니다(
 - **실행 화면** — 초기 설정(점검, 다운로드할 파일과 라이선스 고지, 안드로이드 시작, 카카오톡 설치, 로그인 안내), 홈, 화면 보기, 설정.
   설정에는 실행 방식, **가상화 가속** 칸(Windows에서 "가속 켜기" — 관리자 권한 창), **제어 채널** 칸(Windows에서만, 체크 하나로 허용 —
   CLI의 `init --tcp-control`과 같은 값), 연결·지문, 허용 주소, 비밀값 보호, 편집기, **봇 실행**(앱에 든 Node / 이 컴퓨터의 Node.js), 화면 테마가 있습니다.
-- **vm이 받을 것을 스스로 받음** — QEMU·게스트 이미지는 [`qemu-v11.1.4-irisbox.1`](https://github.com/delivery-junior/Iris-Box/releases/tag/qemu-v11.1.4-irisbox.1) 릴리스에서,
+- **vm이 받을 것을 스스로 받음** — QEMU·게스트 이미지는 [`qemu-v11.1.4-irisbox.2`](https://github.com/delivery-junior/Iris-Box/releases/tag/qemu-v11.1.4-irisbox.2) 릴리스에서,
   scrcpy·Iris-EX는 각 공식 릴리스에서, 모두 고정한 SHA-256으로 확인한 뒤 씁니다. 다만 받아 둔 scrcpy가 없으면 화면 보기는 PATH의 scrcpy를 쓰고,
   그 파일은 Iris-Box가 확인하지 않습니다. 받기 전 화면에 항목마다 라이선스·소스 고지를 보여 줍니다.
 - **Studio** — 빈 화면의 "새 봇 만들기"·"프로젝트 열기", 기능 편집, 보내지 않고 시험하는 샌드박스, 로그. 새 프로젝트에는 앱에 든 Studio 런타임 묶음(`.tgz`)을
@@ -289,7 +289,7 @@ Iris-Box가 바탕으로 삼거나 함께 쓰거나 참고한 프로젝트입니
 | [delivery-junior/Iris-EX](https://github.com/delivery-junior/Iris-EX) | Iris의 fork. Iris-Box가 안드로이드 안에서 자동 실행하는 데몬입니다(고정한 0.3.0 APK) |
 | [delivery-junior/node-iris](https://github.com/delivery-junior/node-iris) | Studio가 만드는 봇 프로젝트의 Node.js 라이브러리 |
 | [redroid](https://github.com/remote-android/redroid-doc) (`redroid/redroid:14.0.0`) | 안드로이드 컨테이너 이미지(Apache-2.0). Iris-Box 이미지의 바탕 |
-| [QEMU](https://www.qemu.org) | vm 드라이버의 가상 머신(GPL-2.0). Iris-Box가 빌드한 판을 [`qemu-v11.1.4-irisbox.1`](https://github.com/delivery-junior/Iris-Box/releases/tag/qemu-v11.1.4-irisbox.1) 릴리스로 소스와 함께 배포합니다 |
+| [QEMU](https://www.qemu.org) | vm 드라이버의 가상 머신(GPL-2.0). Iris-Box가 빌드한 판을 [`qemu-v11.1.4-irisbox.2`](https://github.com/delivery-junior/Iris-Box/releases/tag/qemu-v11.1.4-irisbox.2) 릴리스로 소스와 함께 배포합니다 |
 | [Alpine Linux](https://alpinelinux.org) · [Podman](https://podman.io) | vm 게스트 이미지의 바탕과 그 안의 컨테이너 실행기([`vm/guest/build.sh`](vm/guest/build.sh)) |
 | [scrcpy](https://github.com/Genymobile/scrcpy) | 안드로이드 화면 보기·조작(Apache-2.0) |
 | [Model Context Protocol](https://modelcontextprotocol.io) | `iris-box mcp`가 따르는 규격 |
