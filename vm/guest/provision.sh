@@ -47,6 +47,8 @@ rm -rf "$M/sound" "$M/drivers/gpu" "$M/drivers/media" "$M/drivers/net/wireless" 
   "$M/fs/btrfs" "$M/fs/xfs" "$M/fs/ocfs2" "$M/fs/gfs2" "$M/fs/ceph" "$M/fs/smb" "$M/fs/nfs" "$M/fs/nfsd" \
   "$M/fs/f2fs" "$M/fs/bcachefs" "$M/fs/jfs" "$M/fs/ntfs3" "$M/fs/ubifs" "$M/fs/afs" "$M/fs/orangefs"
 chroot "$R" depmod "$KVER"
+# FUSE 는 커널 안에 있어야 한다 (안드로이드 외부 저장소의 /dev/fuse — vm/guest/kernel/irisbox.config)
+grep -qx 'kernel/fs/fuse/fuse.ko' "$R/lib/modules/$KVER/modules.builtin" || { echo "커널에 FUSE 가 들어 있지 않습니다 (CONFIG_FUSE_FS=y)" >&2; exit 1; }
 chroot "$R" mkinitfs "$KVER"
 
 for s in devfs dmesg mdev hwdrivers; do chroot "$R" rc-update -q add $s sysinit; done

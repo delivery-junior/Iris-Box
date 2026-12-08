@@ -35,8 +35,9 @@ redroid 는 가상 머신이 아니라 호스트 커널을 그대로 쓰는 컨�
 시제품에서 정한 것 (시제품 단계의 결정이라 바뀔 수 있다):
 
 - **게스트**: Alpine 3.23 + 커널 `linux-irisbox` + podman/crun. 약 89 MB(x86_64). 커널은 배포판의 `linux-lts`(binder·binderfs 가 켜져 있음.
-  `linux-virt` 에는 없음)를 같은 APKBUILD 로, dma-buf heap(`/dev/dma_heap/system`) 설정만 더해 직접 빌드한다 — 게스트 2부터,
-  redroid 의 화면 인코더(Codec2)에 필요하다 ([`vm/qemu/README.md`](../vm/qemu/README.md#커널-linux-irisbox)).
+  `linux-virt` 에는 없음)를 같은 APKBUILD 로, dma-buf heap(`/dev/dma_heap/system`) 설정을 더해 직접 빌드한다 — 게스트 2부터,
+  redroid 의 화면 인코더(Codec2)에 필요하다. 다음 게스트부터는 QEMU 가 주지 않는 하드웨어의 드라이버를 끄고(`trim.config`, 빌드 약 1/3)
+  FUSE 를 커널에 넣는다(안드로이드 외부 저장소) ([`vm/qemu/README.md`](../vm/qemu/README.md#커널-linux-irisbox)).
   커널을 직접 부팅(`-kernel`)해서 부트로더·UEFI 가 필요 없고, 로그인 경로(SSH·getty)는 없으며 조작은 QEMU 게스트 에이전트로만 한다.
 - **QEMU**: **사용자가 설치하지 않는다** (소유자 결정 — Homebrew·설치 프로그램·PATH 를 손으로 다루게 하면 처음 쓰는 사람이 틀린다).
   이 저장소의 CI 가 공식 소스로 운영체제·구조마다 빌드해([`vm/qemu/`](../vm/qemu/README.md)) 이 저장소의 릴리스에 GPL 소스와 함께 올리고,
