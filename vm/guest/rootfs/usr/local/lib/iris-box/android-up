@@ -16,6 +16,7 @@ set -u
 . /usr/local/lib/iris-box/image
 state() { echo "$1" > "$RUN/state"; echo "$(date -Iseconds) $1"; }
 
+net_restore
 rm -rf "$RUN/files"
 mkdir -p "$RUN/files" "$TMPDIR"
 chmod 700 "$RUN/files"
@@ -91,12 +92,14 @@ rm -rf "$build_dir"
 
 state starting
 $PODMAN rm -f "$NAME" >/dev/null 2>&1
+net_restore
 # --systemd=false: podman 은 명령이 /init 이면 systemd 컨테이너로 보고 /run 등을 덮는데, 안드로이드의 /init 은 systemd 가 아니다.
 $PODMAN run -d --name "$NAME" --privileged --network host --systemd=false \
 	-v "$DATA:/data" \
 	"$tag" \
 	"androidboot.redroid_width=$WIDTH" "androidboot.redroid_height=$HEIGHT" "androidboot.redroid_dpi=$DPI" \
 	androidboot.redroid_gpu_mode=guest androidboot.use_memfd=1 \
+	androidboot.redroid_net_ndns=1 "androidboot.redroid_net_dns1=$DNS" \
 	"ro.product.model=$MODEL" "ro.product.brand=$BRAND" ro.build.characteristics=tablet ro.adb.secure=1 \
 	|| { state "error: could not start the Android container"; exit 1; }
 
@@ -107,5 +110,6 @@ while :; do
 	[ -e "$RUN/stopping" ] && exit 0
 	state restarting
 	sleep 2
+	net_restore
 	$PODMAN start "$NAME" >/dev/null 2>&1 || { state "error: could not restart the Android container"; exit 1; }
 done
