@@ -3,6 +3,7 @@
 export * from './api/backend.ts';
 export * from './api/tokens.ts';
 export * from './create-backend.ts';
+export type { BackendActivity } from './activity.ts';
 export {
   FOUNDATION,
   type Foundation,

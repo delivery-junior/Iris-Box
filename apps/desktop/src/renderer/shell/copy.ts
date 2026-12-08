@@ -46,6 +46,7 @@ export const BACKEND_STATE: Record<
   ready: { tone: 'good', text: '백엔드 실행 중' },
   restarting: { tone: 'bad', text: '백엔드 다시 시작 중' },
   failed: { tone: 'bad', text: '백엔드 중지됨' },
+  stopping: { tone: 'warn', text: '종료 중' },
 };
 
 /** 상태 띠 — 무슨 일인지 → 무엇을 하면 되는지 */
@@ -53,6 +54,8 @@ export const BAND = {
   restarting: '백엔드가 중지되어 다시 시작하는 중입니다. 잠시 기다려 주세요.',
   failed:
     '백엔드가 1분 안에 여러 번 중지되어 더 이상 다시 시작하지 않습니다. 앱을 종료한 뒤 다시 실행해 주세요.',
+  stopping:
+    '봇과 안드로이드를 중지하고 있습니다. 완료되면 앱이 종료됩니다. 1분 정도 걸릴 수 있습니다.',
   weak: '이 컴퓨터에는 운영체제 키체인이 없어 비밀값 파일을 파일 권한(0600)으로만 보호합니다.',
   unavailable:
     '이 컴퓨터에서는 비밀값을 암호화해 저장할 수 없습니다. 토큰 저장 기능을 사용할 수 없습니다.',

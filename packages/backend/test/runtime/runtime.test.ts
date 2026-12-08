@@ -575,7 +575,7 @@ describe('runtime.up', () => {
     await h.backend.close();
   });
 
-  it('끝낼 때 진행 중인 켜기가 끝난 뒤에 끈다', async () => {
+  it('끝낼 때 안드로이드도 중지하라고 했으면 진행 중인 켜기(첫 부팅)를 기다리지 않고 끈다', async () => {
     const driver = fakeDriver();
     let release!: () => void;
     driver.hold = new Promise<void>((resolve) => (release = resolve));
@@ -583,13 +583,25 @@ describe('runtime.up', () => {
     void h.call('runtime.up');
     await h.until(() => driver.calls.includes('up'));
     const closing = h.backend.close();
-    await new Promise((resolve) => setTimeout(resolve, 20));
-    expect(driver.calls).not.toContain('down');
+    await h.until(() => driver.calls.includes('down'));
     release();
     await closing;
-    expect(driver.calls.indexOf('down')).toBeGreaterThan(
-      driver.calls.indexOf('up')
-    );
+  });
+
+  it('드라이버가 진행 중인 일 때문에 거절하면 그 일이 끝난 뒤 한 번 더 끈다', async () => {
+    const driver = fakeDriver();
+    let release!: () => void;
+    driver.hold = new Promise<void>((resolve) => (release = resolve));
+    driver.fail.down = new Error('다른 작업이 진행 중');
+    const h = await start(driver, { stopOnShutdown: () => true });
+    void h.call('runtime.up');
+    await h.until(() => driver.calls.includes('up'));
+    const closing = h.backend.close();
+    await h.until(() => driver.calls.includes('down'));
+    delete driver.fail.down;
+    release();
+    await closing;
+    expect(driver.calls.filter((call) => call === 'down')).toHaveLength(2);
   });
 });
 
@@ -973,5 +985,51 @@ describe('끝낼 때', () => {
     });
     expect(await service.openScreen()).toEqual({ opened: false });
     expect(screen.opens).toBe(0);
+  });
+});
+
+describe('실행 중인 것 (activity)', () => {
+  it('새로 물으면 이미 켜져 있던 안드로이드도 찾고, 바뀔 때마다 알리고, 중지할 수 있다', async () => {
+    // 예전 실행이 남긴 VM 처럼: 이 백엔드가 켜지 않았지만 드라이버는 켜져 있다고 본다
+    const driver = fakeDriver(READY);
+    const h = await start(driver);
+    const seen: unknown[] = [];
+    const stop = h.backend.onActivity((activity) => seen.push(activity));
+    expect(await h.backend.activity()).toEqual({ android: 'ready', bots: 0 });
+    expect(seen).toEqual([{ android: 'ready', bots: 0 }]);
+
+    await h.backend.stopAndroid();
+    expect(driver.calls).toContain('down');
+    expect(seen.at(-1)).toEqual({ android: 'stopped', bots: 0 });
+
+    stop();
+    await h.backend.stopAndroid();
+    expect(seen.at(-1)).toEqual({ android: 'stopped', bots: 0 });
+    await h.backend.close();
+  });
+
+  it('중지는 진행 중인 켜기(첫 부팅)를 기다리지 않는다 — runtime.down은 그동안 거절된다', async () => {
+    const driver = fakeDriver();
+    let release!: () => void;
+    driver.hold = new Promise<void>((resolve) => (release = resolve));
+    const h = await start(driver);
+    void h.call('runtime.up');
+    await h.until(() => driver.calls.includes('up'));
+    expect(errorOf(await h.call('runtime.down')).message).toBe(
+      RUNTIME_MESSAGES.busy
+    );
+    await h.backend.stopAndroid();
+    expect(driver.calls).toContain('down');
+    expect(h.records.map((r) => r.message)).toContain(
+      '진행 중인 작업을 기다리지 않고 안드로이드를 중지합니다'
+    );
+    release();
+    await h.backend.close();
+  });
+
+  it('실행 방식이 없어 상태를 읽지 못하면 null (오류를 던지지 않는다)', async () => {
+    const h = await start(null);
+    expect(await h.backend.activity()).toEqual({ android: null, bots: 0 });
+    await h.backend.close();
   });
 });

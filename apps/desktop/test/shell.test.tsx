@@ -63,6 +63,8 @@ function fakeWindow() {
       },
       windowControl,
       pick: vi.fn(async () => ({ canceled: true }) as const),
+      quitBehavior: vi.fn(async () => 'background' as const),
+      setQuitBehavior: vi.fn(async (behavior) => behavior),
     },
     addEventListener: (_type, listener) => void listeners.add(listener),
     removeEventListener: (_type, listener) => void listeners.delete(listener),
@@ -321,6 +323,37 @@ describe('Root의 백엔드 상태 · 테마', () => {
     expect(topbar()).toBe('백엔드 다시 시작 중');
     expect(screen.getByRole('alert').textContent).toContain(
       '백엔드가 중지되어'
+    );
+  });
+
+  it('모두 중지하고 종료하는 중이면 위 막대와 띠에 보여 준다 (연결은 끊지 않는다)', () => {
+    const fake = fakeWindow();
+    render(<Root target={fake.target} />);
+    fake.status({ state: 'stopping', secretProtection: 'os' });
+    expect(screen.getByTestId('topbar-status').textContent).toBe('종료 중');
+    expect(screen.getByTestId('band-warn').textContent).toContain(
+      '봇과 안드로이드를 중지하고 있습니다'
+    );
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('설정의 앱 종료는 main의 설정을 읽고 바꾼다', async () => {
+    const fake = fakeWindow();
+    render(<Root target={fake.target} />);
+    act(() => screen.getByRole('button', { name: '설정' }).click());
+    const group = await screen.findByRole('radiogroup', {
+      name: '종료할 때 동작 선택',
+    });
+    await waitFor(() =>
+      expect(
+        within(group)
+          .getByRole('radio', { name: '백그라운드에서 계속' })
+          .getAttribute('aria-checked')
+      ).toBe('true')
+    );
+    fireEvent.click(within(group).getByRole('radio', { name: '묻기' }));
+    await waitFor(() =>
+      expect(fake.target.irisBox!.setQuitBehavior).toHaveBeenCalledWith('ask')
     );
   });
 

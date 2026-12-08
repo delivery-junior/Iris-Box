@@ -22,7 +22,12 @@ import {
 import { Fragment, useEffect, useState } from 'react';
 import { ToneTag } from '../icons.tsx';
 import { Glyph } from '../icons.tsx';
-import type { BackendStatus, PickKind, PickResult } from '../rpc/connect.ts';
+import type {
+  BackendStatus,
+  PickKind,
+  PickResult,
+  QuitBehavior,
+} from '../rpc/connect.ts';
 import {
   HomeScreen,
   newSetupRun,
@@ -62,6 +67,11 @@ export interface ShellProps {
   initialRoute?: Route;
   /** 사이드바 이름 아래에 적는 앱 자신의 판 (빌드 때 넣은 APP_VERSION). 없으면 이름만 */
   version?: string;
+  /** 끝낼 때 동작 설정 읽기·바꾸기 (preload 의 irisBox.quitBehavior). 앱 밖이면 없음 */
+  quitBehavior?: {
+    get(): Promise<QuitBehavior>;
+    set(behavior: QuitBehavior): Promise<QuitBehavior>;
+  };
 }
 
 /** 백엔드가 멈췄거나 비밀값을 제대로 지킬 수 없을 때만 보이는 띠 */
@@ -72,6 +82,8 @@ export function BackendBand({ status }: { status: BackendStatus | undefined }) {
     lines.push({ tone: 'bad', tag: '다시 시작 중', text: BAND.restarting });
   } else if (status.state === 'failed') {
     lines.push({ tone: 'bad', tag: '중지됨', text: BAND.failed });
+  } else if (status.state === 'stopping') {
+    lines.push({ tone: 'warn', tag: '종료 중', text: BAND.stopping });
   }
   if (status.secretProtection !== 'os') {
     lines.push({
@@ -106,6 +118,7 @@ export function Shell({
   pick,
   initialRoute = 'home',
   version,
+  quitBehavior,
 }: ShellProps) {
   const [route, setRoute] = useState<Route>(initialRoute);
   /** Studio 의 "설정 → 허용 주소" 로 왔으면 설정을 그 자리에서 연다. 메뉴로 옮기면 지운다 */
@@ -187,6 +200,7 @@ export function Shell({
               theme={theme}
               onTheme={setTheme}
               secretProtection={status?.secretProtection}
+              quitBehavior={quitBehavior}
               focusAllowedHosts={focusAllowedHosts}
             />
           ) : (

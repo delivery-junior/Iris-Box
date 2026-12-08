@@ -216,8 +216,11 @@ describe('bot 영역 (node로 만든 가짜 봇)', () => {
       projectId: PROJECT_ID,
     });
     expect(second.pid).not.toBe(first.pid);
+    // 실행 중인 봇 수 (앱을 끝낼 때 main 이 묻는다). runtime 영역이 없으므로 안드로이드는 null
+    expect(await area.backend.activity()).toEqual({ android: null, bots: 1 });
     const logs = area.subscribe('bot.log', { projectId: PROJECT_ID });
     await area.backend.close();
+    expect(await area.backend.activity()).toEqual({ android: null, bots: 0 });
     expect((logs.got as { line: string }[]).map((l) => l.line)).toContain(
       'graceful bye'
     );

@@ -485,3 +485,20 @@ describe('headless와 기본 보고', () => {
     await backend.close();
   });
 });
+
+describe('실행 중인 것 (activity)', () => {
+  it('runtime·bot 영역이 없거나 가짜 모듈이면 안드로이드는 null, 봇은 0, 중지는 아무 일도 하지 않는다', async () => {
+    for (const areas of [
+      {},
+      {
+        runtime: fullArea('runtime', () => ({})),
+        bot: fullArea('bot', () => ({})),
+      },
+    ]) {
+      const { backend } = await start({ areas });
+      expect(await backend.activity()).toEqual({ android: null, bots: 0 });
+      await expect(backend.stopAndroid()).resolves.toBeUndefined();
+      await backend.close();
+    }
+  });
+});

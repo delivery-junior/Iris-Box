@@ -3,6 +3,7 @@
 import { IrisBoxError } from '@iris-box/core';
 import type {
   Backend,
+  BackendActivity,
   BackendEnvironment,
   BackendPort,
 } from '@iris-box/backend';
@@ -33,8 +34,21 @@ export interface ParentPortLike {
   postMessage(message: HostReport): void;
 }
 
+/** 이 프로세스가 띄우는 백엔드 (createBackend 의 RunningBackend 가운데 쓰는 부분) */
+export interface HostedBackend extends Backend {
+  /** 실행 중인 것을 새로 묻는다 */
+  activity(): Promise<BackendActivity>;
+  onActivity(listener: (activity: BackendActivity) => void): () => void;
+  stopAndroid(): Promise<void>;
+}
+
 /** main 과의 제어 통로로 받는 것. 백엔드를 만들 때 넘긴다 */
 export interface HostServices {
+  /**
+   * 끝낼 때 안드로이드도 중지할지. main 이 shutdown 에 stopAndroid 를 실어 보낸 경우만 true
+   * ("모두 중지하고 종료", 운영체제 종료). runtime 영역의 stopOnShutdown 으로 넘긴다
+   */
+  stopAndroidOnShutdown(): boolean;
   /**
    * main 의 safeStorage 에 비밀값을 묻는다. 답의 모양 검사는 @iris-box/backend 의 channelSecretStore 가 한다.
    * 값은 이 통로(main ↔ 백엔드)로만 오가고 화면에는 가지 않는다.
@@ -71,11 +85,12 @@ export function startBackendHost(
   create: (
     environment: BackendEnvironment,
     services: HostServices
-  ) => Promise<Backend>,
+  ) => Promise<HostedBackend>,
   exit: (code: number) => void
 ): void {
-  let backend: Backend | undefined;
+  let backend: HostedBackend | undefined;
   let started = false;
+  let stopAndroid = false;
   const waiting: PortLike[] = [];
   const grants = new Map<string, { kind: PickKind; path: string }>();
   const secrets = new Map<number, PendingSecret>();
@@ -93,7 +108,14 @@ export function startBackendHost(
       return entry?.kind === kind ? entry.path : undefined;
     },
     consumeGrant: (grant) => void grants.delete(grant),
+    stopAndroidOnShutdown: () => stopAndroid,
   };
+
+  const report = (activity: BackendActivity) =>
+    parent.postMessage({ type: 'activity', activity });
+  /** 새로 물어 알린다. 묻다가 실패하면 알리지 않는다 (main 은 마지막으로 받은 값을 쓴다) */
+  const refresh = (target: HostedBackend) =>
+    target.activity().then(report, () => {});
 
   parent.on('message', (event) => {
     const message = event.data as HostMessage | { type?: undefined } | null;
@@ -107,6 +129,10 @@ export function startBackendHost(
             created.attach(toBackendPort(port));
           }
           parent.postMessage({ type: 'ready' });
+          // 실행 중인 것이 바뀔 때마다 main 에 알린다 (트레이의 상태 줄, 창을 닫을 때의 판단).
+          // 처음 한 번은 드라이버에게 새로 묻는다 — 예전 실행이 남긴 VM·컨테이너도 여기서 찾는다
+          created.onActivity(report);
+          void refresh(created);
         },
         () => exit(1)
       );
@@ -128,7 +154,17 @@ export function startBackendHost(
       if ('error' in message)
         pending?.reject(new IrisBoxError('config', message.error));
       else pending?.resolve(message.answer);
+    } else if (message?.type === 'activity') {
+      if (backend) void refresh(backend);
+    } else if (message?.type === 'stop-android') {
+      const target = backend;
+      // 이미 다른 켜기·끄기가 진행 중이면(runtime 오류) 그 일에 맡긴다. 끝나면 바뀐 상태를 알린다
+      void target
+        ?.stopAndroid()
+        .catch(() => {})
+        .then(() => refresh(target));
     } else if (message?.type === 'shutdown') {
+      stopAndroid = message.stopAndroid === true;
       void (backend?.close() ?? Promise.resolve()).then(() => exit(0));
     }
     // 그 밖의 값은 버린다

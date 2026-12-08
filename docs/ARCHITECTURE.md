@@ -282,11 +282,13 @@ Electron main ── 창·메뉴·트레이, 파일 고르기 창, safeStorage(�
 | 일 | 동작 |
 |---|---|
 | 앱 시작 | main → 백엔드 띄움 → 백엔드가 `hello` 를 보내면 창을 연다. 백엔드가 이미 떠 있는 VM·컨테이너를 찾아 상태를 맞춘다. 봇은 자동으로 시작하지 않는다(설정으로 바꿀 수 있음) |
-| 창 닫기 | 봇이나 안드로이드가 돌고 있으면 트레이에 남는다(처음 한 번 알림). 아무것도 돌고 있지 않으면 끝낸다 |
-| 끝내기 | 봇 정지 → scrcpy 닫기 → (설정에 따라) VM 정지 → 백엔드 종료 → main 종료. 기본은 "VM 은 켜 둔다"가 아니라 **"끈다"** 이고, 끄기 전에 한 번 묻는다 |
+| 실행 중인 것 | 백엔드(backend-host)가 안드로이드 단계와 실행 중인 봇 수를 main 에 알린다(`activity` 보고 — 바뀔 때마다, 시작할 때 한 번 드라이버에 새로 물어서). main 은 그것으로 트레이의 상태 두 줄을 그리고, 실행 중인 것이 있는 동안 30초마다 다시 묻는다. 판단은 [`apps/desktop/src/main/background.ts`](../apps/desktop/src/main/background.ts) |
+| 창 닫기 | 안드로이드(VM·컨테이너, 단계가 `absent`·`stopped` 가 아니면)나 봇이 실행 중이면 창만 숨기고 백그라운드에서 계속한다(실행마다 처음 한 번 운영체제 알림). 백엔드·봇·Iris-EX 는 창과 상관없이 돈다. 아무것도 실행 중이 아니면 끝낸다(macOS 도 Dock 에 남지 않고 끝낸다). 다시 열기: 트레이(macOS 메뉴 막대)의 "Iris-Box 열기", macOS Dock 아이콘, 앱을 다시 실행(앱은 하나만 — 숨긴 창을 앞으로 부른다) |
+| 끝내기 (Cmd+Q, 트레이·앱 메뉴의 종료) | 먼저 실행 중인 것을 새로 묻는다(3초까지, 넘으면 마지막 값). 없으면 그냥 끝낸다(안드로이드는 건드리지 않음). 있으면 설정(설정 → 앱 종료, 기본 **묻기**)대로: 묻기 창 "백그라운드에서 계속 실행 / 모두 중지하고 종료 / 취소"(기본 단추는 백그라운드, "다시 묻지 않기"를 고르면 그 답을 설정에 남김). 모두 중지: 창에 "종료 중" 띠 → 봇 정지 → scrcpy 닫기 → 안드로이드 정지 → 백엔드 종료 → main 종료. 백엔드를 90초까지 기다리고 넘으면 강제로 끝낸다 |
+| 운영체제 종료·로그아웃 | macOS·Linux 는 `powerMonitor` 의 `shutdown`, Windows 는 창의 `session-end`. 묻지 않고 모두 중지를 시도하되 10초까지만 기다린다(운영체제를 붙잡지 않는다). 앱 안에서 갱신을 설치하는 길은 없다(알림만, [7장](#7-포장과-배포)) |
 | 백엔드가 죽음 | main 이 감지해 60초 안에 3번까지 다시 띄운다. 창에는 띠로 알리고, 포트를 새로 만들어 다시 잇는다. 봇은 IPC 가 끊겨 스스로 끝나 있으므로 상태는 `stopped` |
 | 화면이 죽음 | 창을 다시 읽는다. 상태는 백엔드에 있어 잃지 않는다 |
-| main 이 죽음 | 백엔드·봇이 함께 끝난다. 떼어 놓은 VM·컨테이너는 남고 다음 시작 때 다시 붙는다 |
+| main 이 죽음 | 백엔드·봇이 함께 끝난다. 떼어 놓은 VM·컨테이너는 남고 다음 시작 때 다시 붙는다(드라이버가 VM 의 pid 파일·컨테이너로 찾는다 — 트레이·홈에 실행 중으로 보이고 "안드로이드 중지"로 끌 수 있다) |
 
 ### 로그
 
@@ -409,9 +411,10 @@ MCP 를 백엔드에 얹지 않는 이유: MCP 클라이언트는 명령을 직�
 | 이름 | 방향 | 뜻 |
 |---|---|---|
 | `iris-box:port` | main → 화면 | 백엔드와 이어진 MessagePort 를 넘긴다 (창이 뜰 때, 백엔드를 다시 띄웠을 때) |
-| `iris-box:backend-state` | main → 화면 | `starting` / `ready` / `restarting` / `failed` |
+| `iris-box:backend-state` | main → 화면 | `starting` / `ready` / `restarting` / `failed`, 모두 중지하고 종료하는 중이면 `stopping` |
 | `iris-box:pick` | 화면 → main (`invoke`) | 파일·폴더 고르기 창을 띄운다. 인자는 종류(`apk` / `project-dir` / `backup-file`)뿐이고, **돌려주는 것은 경로가 아니라 표(grant)** 다. 고른 경로는 main 이 백엔드에 직접 알린다 |
 | `iris-box:window` | 화면 → main (`invoke`) | 창 최소화·닫기·테마(`light` / `dark` / `system`) |
+| `iris-box:quit-behavior` | 화면 → main (`invoke`) | 끝낼 때 안드로이드·봇이 실행 중이면 어떻게 할지 읽기(인자 없음)·바꾸기(`{ behavior: 'ask' \| 'background' \| 'stop' }`). 값은 main 이 `<설정 폴더>/quit.json` 에 둔다 |
 
 이 밖의 채널은 없다. main 은 모든 `ipcMain` 처리기에서 보낸 쪽(`senderFrame`)이 우리 창의 최상위 프레임인지 확인한다.
 
@@ -743,7 +746,7 @@ Node 는 22 · 24 · 26 (지금과 같음). 데스크톱 빌드는 Electron 이 
 | 백엔드 runtime · iris 처리기와 데스크톱 연결: backend-host 가 core 의 드라이버(`createRuntimeDrivers`)·내려받기·화면 보기(scrcpy, `createProcessHost`)·Iris-EX 클라이언트를 꽂고, 고른 APK 경로는 main → backend-host 의 표로만 오가며, `runtime.up` 뒤 그 인스턴스를 `local` 접속 정보로 등록(토큰은 비밀값 통로로) | 있음. 단위 테스트 100%(가짜 드라이버, 127.0.0.1 의 가짜 Iris-EX). **실제 docker·VM·Iris-EX 로 데스크톱에서 켜 본 적은 없다.** 데스크톱이 띄운 인스턴스의 토큰은 SecretStore(main 의 safeStorage)에만 두고 드라이버에 넘긴다 — `<설정 폴더>/.env` 에는 토큰이 없고, 예전 `.env` 에 남은 토큰은 처음 쓸 때 옮긴 뒤 지운다. 비밀값을 암호화할 수 없는 컴퓨터에서는 이 인스턴스를 켤 수 없다(config 오류). 이미지 만들기·켜기·끄기의 docker 명령은 백엔드를 막지 않는 자식 프로세스로 돈다 |
 | 검증·문구 엔진·코드 생성·손수정 감지(WP-04·05), Studio 런타임(WP-06), studio·bot 처리기(WP-09) | 있음. 단위 테스트 100%. Studio 는 새 봇 프로젝트 만들기(새 폴더)와 이미 있는 프로젝트 열기(`studio.createProject` · `studio.openProject`), 새 프로젝트의 `vendor/` 에 앱에 든 Studio 런타임 묶음(`.tgz`) 넣기([STUDIO.md 3장](STUDIO.md#3-만들어지는-프로젝트)). 봇은 앱에 든 Node·npm(기본) 또는 이 컴퓨터의 Node.js 로 설치·빌드·실행(`bot.runner` · `bot.setRunner`, [4장](#4-프로세스-구성)). 묶음으로 만든 프로젝트를 빌드·실행하고 샌드박스로 답을 보는 끝에서 끝 시험이 있다. **실제 Iris-EX·카카오톡과는 미확인** |
 | 가상화 가속과 Windows 의 vm 제어 채널: `runtime.accelerator` · `runtime.enableAccelerator`, `runtime.controlChannel` · `runtime.setControlChannel`, 설정·처음 설정 점검 화면의 두 칸, CLI 의 `iris-box accel [enable]` · `iris-box init --tcp-control` | 있음. 단위 테스트 100%, 화면 비교. `accel` 은 Linux 에서만 실행. **Windows·macOS 에서는 아무도 돌려 보지 않았다** (절차: [WINDOWS-TEST.md](WINDOWS-TEST.md), [MACOS-TEST.md](MACOS-TEST.md)) |
-| main 의 나머지: 백엔드 다시 띄우기(60초 안 3번, 1·2·4초 뒤)와 상태 채널, 앱 하나만, 창 위치 기억, 트레이(창 열기·끝내기), 비밀값(safeStorage, `secrets.json`)과 main ↔ 백엔드 제어 통로, 파일 고르기 창과 표(grant), 보낸 쪽 확인, 끝낼 때 백엔드를 기다림 | 있음. 단위 테스트 100% + e2e(포장 전 앱). `safeStorage` 는 가짜로만 확인했다 — 실제 키체인(macOS Keychain, Windows DPAPI, Linux libsecret)에 쓰고 읽어 본 적은 없다(CI 의 Linux 실행기는 암호화를 쓸 수 없는 환경). 비밀값 통로는 backend-host 가 백엔드의 저장소 자리에 `channelSecretStore` 로 잇는다. e2e 가 화면에서 넣은 접속 토큰이 main 으로만 가고 화면으로 돌아온 봉투·DOM·로그·설정 폴더의 파일·프로세스 출력에 글자 그대로 없음을 확인한다(암호화할 수 없는 환경에서는 저장하지 않고 config 오류 한 문장). 봇·안드로이드가 돌 때 트레이에 남기는 판단은 백엔드가 그 상태를 알려 줄 때(WP-08·09) |
+| main 의 나머지: 백엔드 다시 띄우기(60초 안 3번, 1·2·4초 뒤)와 상태 채널, 앱 하나만, 창 위치 기억, 트레이(열기·실행 상태·안드로이드 중지·종료), 비밀값(safeStorage, `secrets.json`)과 main ↔ 백엔드 제어 통로, 파일 고르기 창과 표(grant), 보낸 쪽 확인, 끝낼 때 백엔드를 기다림 | 있음. 단위 테스트 100% + e2e(포장 전 앱). `safeStorage` 는 가짜로만 확인했다 — 실제 키체인(macOS Keychain, Windows DPAPI, Linux libsecret)에 쓰고 읽어 본 적은 없다(CI 의 Linux 실행기는 암호화를 쓸 수 없는 환경). 비밀값 통로는 backend-host 가 백엔드의 저장소 자리에 `channelSecretStore` 로 잇는다. e2e 가 화면에서 넣은 접속 토큰이 main 으로만 가고 화면으로 돌아온 봉투·DOM·로그·설정 폴더의 파일·프로세스 출력에 글자 그대로 없음을 확인한다(암호화할 수 없는 환경에서는 저장하지 않고 config 오류 한 문장). 창 닫기·끝내기 판단(실행 중이면 백그라운드에 남기, 끝낼 때 묻기, 운영체제 종료)은 단위 테스트로만 확인했다 — 실제 트레이·메뉴 막대·묻기 창을 Mac·Windows·Linux 실기에서 본 적은 아직 없다 |
 | 갱신 확인 (WP-14) | 있음 — **알림만**: 시작할 때와 24시간마다 GitHub Releases 를 보고 새 판이면 트레이·알림으로 알리고 Releases 페이지를 연다(끌 수 있음). 받거나 설치하지 않는다 |
 | 서명, 자동 갱신 | **없음** |
 | 실제 컴퓨터에서의 확인 | 이 문서가 새로 정한 것(앱, Studio, 패키지 구조) 가운데 실기에서 확인한 것은 **없음**. 소유자가 앱으로 따라 할 절차는 [MACOS-TEST.md](MACOS-TEST.md) · [WINDOWS-TEST.md](WINDOWS-TEST.md). CLI 의 두 드라이버 확인 결과는 [VERIFICATION.md](VERIFICATION.md) 에 있다 |

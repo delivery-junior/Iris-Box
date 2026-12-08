@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fileURLToPath } from 'node:url';
 import type {
-  Backend,
+  BackendActivity,
   BackendEnvironment,
   BackendOptions,
   BackendPort,
@@ -9,6 +9,7 @@ import type {
 import {
   startBackendHost,
   toBackendPort,
+  type HostedBackend,
   type HostServices,
   type ParentPortLike,
   type PortLike,
@@ -56,13 +57,32 @@ function fakeParent() {
   };
 }
 
+const IDLE: BackendActivity = { android: null, bots: 0 };
+
 function fakeBackend() {
   const attached: BackendPort[] = [];
-  const backend: Backend = {
-    attach: (port) => void attached.push(port),
+  const watchers: ((activity: BackendActivity) => void)[] = [];
+  const state = { activity: IDLE, failActivity: false };
+  const backend = {
+    attach: (port: BackendPort) => void attached.push(port),
     close: vi.fn(async () => {}),
+    activity: vi.fn(async () => {
+      if (state.failActivity) throw new Error('상태를 읽지 못함');
+      return state.activity;
+    }),
+    onActivity: (listener: (activity: BackendActivity) => void) => {
+      watchers.push(listener);
+      return () => {};
+    },
+    stopAndroid: vi.fn(async () => {}),
+  } satisfies HostedBackend;
+  return {
+    backend,
+    attached,
+    state,
+    changed: (activity: BackendActivity) =>
+      watchers.forEach((listener) => listener(activity)),
   };
-  return { backend, attached };
 }
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
@@ -112,8 +132,13 @@ describe('startBackendHost', () => {
       requestSecret: expect.any(Function),
       resolveGrant: expect.any(Function),
       consumeGrant: expect.any(Function),
+      stopAndroidOnShutdown: expect.any(Function),
     });
-    expect(host.posted).toEqual([{ type: 'ready' }]);
+    // 뜬 뒤 실행 중인 것을 한 번 새로 물어 알린다
+    expect(host.posted).toEqual([
+      { type: 'ready' },
+      { type: 'activity', activity: IDLE },
+    ]);
 
     host.send({ type: 'attach' }, [fakePort().port]);
     expect(attached).toHaveLength(1);
@@ -146,6 +171,89 @@ describe('startBackendHost', () => {
     await settle();
     expect(backend.close).toHaveBeenCalledTimes(1);
     expect(exit).toHaveBeenCalledWith(0);
+  });
+
+  it('shutdown의 stopAndroid가 참일 때만 끝낼 때 안드로이드도 중지한다', async () => {
+    for (const [message, expected] of [
+      [{ type: 'shutdown' }, false],
+      [{ type: 'shutdown', stopAndroid: false }, false],
+      [{ type: 'shutdown', stopAndroid: 'yes' }, false],
+      [{ type: 'shutdown', stopAndroid: true }, true],
+    ] as const) {
+      const host = fakeParent();
+      let services!: HostServices;
+      const { backend } = fakeBackend();
+      startBackendHost(
+        host.parent,
+        async (_environment, given) => {
+          services = given;
+          return backend;
+        },
+        vi.fn()
+      );
+      host.send({ type: 'init', environment });
+      await settle();
+      expect(services.stopAndroidOnShutdown()).toBe(false);
+      host.send(message);
+      expect(services.stopAndroidOnShutdown(), JSON.stringify(message)).toBe(
+        expected
+      );
+    }
+  });
+
+  it('실행 중인 것: 바뀔 때마다 알리고, 물으면 새로 물어 답하고, 읽지 못하면 답하지 않는다', async () => {
+    const host = fakeParent();
+    const fake = fakeBackend();
+    startBackendHost(host.parent, async () => fake.backend, vi.fn());
+    // 뜨기 전에 온 요청은 버린다
+    host.send({ type: 'activity' });
+    host.send({ type: 'stop-android' });
+    await settle();
+    expect(host.posted).toEqual([]);
+
+    host.send({ type: 'init', environment });
+    await settle();
+    host.posted.length = 0;
+    fake.changed({ android: 'ready', bots: 2 });
+    expect(host.posted).toEqual([
+      { type: 'activity', activity: { android: 'ready', bots: 2 } },
+    ]);
+
+    fake.state.activity = { android: 'booting', bots: 0 };
+    host.send({ type: 'activity' });
+    await settle();
+    expect(host.posted.at(-1)).toEqual({
+      type: 'activity',
+      activity: { android: 'booting', bots: 0 },
+    });
+
+    fake.state.failActivity = true;
+    host.posted.length = 0;
+    host.send({ type: 'activity' });
+    await settle();
+    expect(host.posted).toEqual([]);
+  });
+
+  it('stop-android: 안드로이드를 중지한 뒤(실패해도) 바뀐 상태를 알린다', async () => {
+    const host = fakeParent();
+    const fake = fakeBackend();
+    startBackendHost(host.parent, async () => fake.backend, vi.fn());
+    host.send({ type: 'init', environment });
+    await settle();
+    host.posted.length = 0;
+    fake.state.activity = { android: 'stopped', bots: 0 };
+    host.send({ type: 'stop-android' });
+    await settle();
+    expect(fake.backend.stopAndroid).toHaveBeenCalledTimes(1);
+    expect(host.posted).toEqual([
+      { type: 'activity', activity: { android: 'stopped', bots: 0 } },
+    ]);
+
+    fake.backend.stopAndroid.mockRejectedValueOnce(new Error('진행 중'));
+    host.send({ type: 'stop-android' });
+    await settle();
+    expect(fake.backend.stopAndroid).toHaveBeenCalledTimes(2);
+    expect(host.posted).toHaveLength(2);
   });
 
   it('백엔드가 뜨기 전에 shutdown이 와도 끝난다', async () => {
@@ -185,6 +293,7 @@ describe('startBackendHost', () => {
     const second = services.requestSecret({ op: 'list' });
     expect(host.posted).toEqual([
       { type: 'ready' },
+      { type: 'activity', activity: IDLE },
       { type: 'secret', id: 1, request: { op: 'get', name: 'iris-token' } },
       { type: 'secret', id: 2, request: { op: 'list' } },
     ]);
@@ -315,7 +424,10 @@ describe('진입 파일 (backend-host/main.ts)', () => {
       fileURLToPath(new URL('../../../', import.meta.url))
     );
     expect(options.processHost).toBeDefined();
-    expect(host.posted).toEqual([{ type: 'ready' }]);
+    expect(host.posted).toEqual([
+      { type: 'ready' },
+      { type: 'activity', activity: IDLE },
+    ]);
     host.send({ type: 'shutdown' });
     await settle();
     expect(exit).toHaveBeenCalledWith(0);

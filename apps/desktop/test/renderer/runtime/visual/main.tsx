@@ -242,5 +242,7 @@ createRoot(document.getElementById('root') as HTMLElement).render(
           : 'home'
     }
     pick={async () => ({ canceled: true })}
+    // 설정의 "앱 종료" (main 의 설정) — 기본값 묻기
+    quitBehavior={{ get: async () => 'ask', set: async (value) => value }}
   />
 );
