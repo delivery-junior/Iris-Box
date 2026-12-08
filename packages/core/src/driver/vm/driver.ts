@@ -51,7 +51,8 @@ import {
   sh,
   type AndroidStatus,
 } from './flows.ts';
-import { ensureIrisApk, irisApkSpec } from '../iris-apk.ts';
+import { ensureIrisApk } from '../iris-apk.ts';
+import { irisApkSpecFor } from '../iris-update.ts';
 import { redroidImage } from '../redroid.ts';
 import {
   guestExec,
@@ -128,7 +129,7 @@ const IMAGE_REF =
 export interface VmDriverOptions {
   /** QMP·게스트 에이전트에 물을 때 기다리는 시간 (테스트에서 줄인다) */
   pingTimeoutMs?: number;
-  /** 내려받을 Iris-EX APK (기본: artifacts 목록의 고정 값) */
+  /** 내려받을 Iris-EX APK (기본: artifacts 목록의 고정 값, 사용자가 더 새 판으로 업데이트했으면 그 판 — iris-update.ts) */
   irisApk?: ArtifactSpec;
   /** QEMU·게스트 이미지를 받아 두는 곳 (기본: <home>/artifacts 에 앱의 목록) */
   artifacts?: LocalArtifactStore;
@@ -206,7 +207,7 @@ export function createVmDriver(
   home: string,
   {
     pingTimeoutMs = PING_TIMEOUT_MS,
-    irisApk: apkSpec = irisApkSpec(),
+    irisApk,
     artifacts,
     freePort = freeLoopbackPort,
     capture = syncCapture(sys),
@@ -427,7 +428,8 @@ export function createVmDriver(
 
   /**
    * 게스트에 넘길 Iris-EX APK. 사용자가 고른 것(설정의 IRIS_BOX_IRIS_APK, `iris-box build <파일>`)은 그대로 쓴다.
-   * 받아 둔 것은 켤 때마다 고정 판(크기·SHA-256)과 맞춰 보고, 다르면(앞 버전의 Iris-Box 가 받은 옛 Iris-EX) 새로 받아 바꾼다.
+   * 받아 둔 것은 켤 때마다 쓸 판(고정 판, 또는 사용자가 업데이트한 더 새 판 — 크기·SHA-256)과 맞춰 보고, 다르면(앞 버전의
+   * Iris-Box 가 받은 옛 Iris-EX) 새로 받아 바꾼다.
    * 게스트는 넘겨받은 재료가 바뀌면 이미지를 다시 만든다(android-up).
    */
   async function irisApkBytes(config: Readonly<EnvValues>): Promise<Buffer> {
@@ -442,7 +444,7 @@ export function createVmDriver(
       // 사용자가 넣은 APK 가 없어졌으면 표시도 지운다 — 남겨 두면 이제 받을 고정 판을 사용자 것으로 보고 다시는 맞춰 보지 않는다
       rmSync(paths.apkMine, { force: true });
     }
-    await ensureIrisApk(sys, apkSpec, paths.apk);
+    await ensureIrisApk(sys, irisApk ?? irisApkSpecFor(home), paths.apk);
     return readFileSync(paths.apk);
   }
 

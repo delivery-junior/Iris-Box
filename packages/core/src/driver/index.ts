@@ -8,6 +8,7 @@ export * from './direct-backup.ts';
 export * from './host-ports.ts';
 export * from './iris-apk.ts';
 export * from './iris-info.ts';
+export * from './iris-update.ts';
 export * from './logs.ts';
 export * from './lock.ts';
 export * from './loopback.ts';

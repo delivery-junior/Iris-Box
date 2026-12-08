@@ -371,7 +371,7 @@ const BUSY = { android: 'ready', bots: 2 };
 /** 백엔드가 실행 중인 것을 알린다 (backend-host 의 activity 보고) */
 function report(
   fake: ReturnType<typeof fakeElectron>,
-  activity: { android: string | null; bots: number }
+  activity: { android: string | null; bots: number; irisExUpdate?: string }
 ) {
   fake.child().emit('message', { type: 'activity', activity });
 }
@@ -988,6 +988,13 @@ describe('startMain', () => {
     // 모양이 틀린 보고는 버린다
     report(fake, { android: 'ready', bots: -1 });
     expect(fake.menu()[2]).toMatchObject({ label: '안드로이드 중지됨' });
+    // Iris-EX 새 판이 있으면 봇 줄 아래에 한 줄 — 누르면 창을 연다
+    report(fake, { android: 'stopped', bots: 0, irisExUpdate: '0.3.1' });
+    expect(fake.menu()[4]).toMatchObject({
+      label: 'Iris-EX 새 버전 0.3.1 업데이트…',
+    });
+    fake.menu()[4]!.click!();
+    expect(fake.win.show).toHaveBeenCalled();
   });
 
   it('트레이: Windows는 아이콘을 클릭하면 창을 연다', async () => {

@@ -1,6 +1,7 @@
 // 지금 무엇이 실행 중인가 — 안드로이드의 단계와 실행 중인 봇 수. 데스크톱 main 이 창을 닫거나 앱을 끝낼 때
 // "백그라운드에서 계속 / 모두 중지하고 종료"를 묻고, 트레이에 상태 한 줄을 적는 데 쓴다 (docs/ARCHITECTURE.md "수명 주기").
-// 값은 이 백엔드가 이미 아는 것에서 만든다: 안드로이드는 마지막 runtime.statusChanged, 봇은 BotManager 의 상태.
+// 값은 이 백엔드가 이미 아는 것에서 만든다: 안드로이드는 마지막 runtime.statusChanged, 봇은 BotManager 의 상태,
+// Iris-EX 새 판은 마지막 runtime.irisExUpdateChanged.
 // refresh 는 드라이버에게 한 번 새로 묻는다 — 예전 판이 남긴 VM·컨테이너도 여기서 찾는다 (드라이버가 pid 파일·컨테이너로 본다).
 import type { RuntimePhase } from '@iris-box/core';
 import { merge } from 'rxjs';
@@ -11,6 +12,8 @@ export interface BackendActivity {
   android: RuntimePhase | null;
   /** 설치·시작·실행·정지 중인 봇의 수 */
   bots: number;
+  /** Iris-EX 의 새 판 (트레이에 한 줄). 없거나 모르면 없다 */
+  irisExUpdate?: string;
 }
 
 export interface ActivitySources {
@@ -34,10 +37,15 @@ export interface ActivityWatch {
 
 export function activityWatch(sources: ActivitySources): ActivityWatch {
   const { events, runtime, bots } = sources;
-  const snapshot = (): BackendActivity => ({
-    android: events.latest('runtime.statusChanged')?.phase ?? null,
-    bots: bots?.activeCount() ?? 0,
-  });
+  const snapshot = (): BackendActivity => {
+    const activity: BackendActivity = {
+      android: events.latest('runtime.statusChanged')?.phase ?? null,
+      bots: bots?.activeCount() ?? 0,
+    };
+    const update = events.latest('runtime.irisExUpdateChanged')?.latest;
+    if (update) activity.irisExUpdate = update.version;
+    return activity;
+  };
   return {
     snapshot,
     async refresh() {
@@ -48,7 +56,8 @@ export function activityWatch(sources: ActivitySources): ActivityWatch {
     watch(listener) {
       const subscription = merge(
         events.on('runtime.statusChanged'),
-        events.on('bot.statusChanged')
+        events.on('bot.statusChanged'),
+        events.on('runtime.irisExUpdateChanged')
       ).subscribe(() => listener(snapshot()));
       return () => subscription.unsubscribe();
     },

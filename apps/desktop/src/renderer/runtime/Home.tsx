@@ -1,4 +1,4 @@
-// 화면 2 — 홈(실행 상태). 안드로이드 · 카카오톡 · Iris-EX · 봇 네 칸, 연결 표, 점검, 활동 기록.
+// 화면 2 — 홈(실행 상태). 안드로이드 · 카카오톡 · Iris-EX · 봇 네 칸, Iris-EX 업데이트 알림, 연결 표, 점검, 활동 기록.
 // 처음 설정의 마지막 단계(연결 확인)를 마치기 전에는 홈 대신 설정 마법사를 1단계부터 보인다. 이번 실행에서 "나중에 하기"를
 // 눌렀으면 실행 상태 대신 설정이 어디까지 됐는지와 이어 할 단추를 보인다 (앱을 다시 열면 다시 마법사부터).
 // docs/STUDIO.md 7장 "화면 2".
@@ -43,6 +43,7 @@ import {
   WaitingNote,
 } from './parts.tsx';
 import { useAction, useCall, useEvent, type Load } from './rpc.ts';
+import { IrisUpdateNotice } from './IrisUpdate.tsx';
 import { SetupWizard, type PickApk } from './Setup.tsx';
 import {
   firstOpenStep,
@@ -382,6 +383,11 @@ function HomeView({
               sub={project ? HOME.project(project.name) : COMMON.none}
             />
           </KpiGrid>
+          <IrisUpdateNotice
+            client={client}
+            status={current}
+            onStatus={status.set}
+          />
         </>
       ) : null}
       {setupComplete && client && !empty ? (

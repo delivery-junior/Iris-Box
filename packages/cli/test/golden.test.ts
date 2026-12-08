@@ -63,6 +63,11 @@ const INIT_LINE =
   '  iris-box init                  설정과 접속 토큰 만들기 (~/.iris-box)';
 const TCP_CONTROL_LINE =
   '  iris-box init --tcp-control    Windows 의 vm 제어 채널(127.0.0.1 TCP, 인증 없음) 허용 — 혼자 쓰는 PC 에서만 (거두기: --no-tcp-control)';
+// Iris-EX 업데이트 명령이 생겼다
+const IRIS_RESTART_LINE =
+  '  iris-box iris-restart          Iris-EX 만 다시 시작';
+const UPDATE_IRIS_LINE =
+  '  iris-box update-iris [--check] Iris-EX 새 버전 확인(--check) / 다운로드해 SHA-256 확인 (다시 시작하면 적용)';
 const helpChanged = (o: Outcome): Outcome => ({
   ...o,
   out: o.out.map((l) =>
@@ -73,6 +78,7 @@ const helpChanged = (o: Outcome): Outcome => ({
       .replace(SHELL_LINE, `${SHELL_LINE}\n${SCREEN_LINE}`)
       .replace(DOCTOR_LINE, `${DOCTOR_LINE}\n${ACCEL_LINE}`)
       .replace(INIT_LINE, `${INIT_LINE}\n${TCP_CONTROL_LINE}\n${PORT_LINE}`)
+      .replace(IRIS_RESTART_LINE, `${IRIS_RESTART_LINE}\n${UPDATE_IRIS_LINE}`)
   ),
 });
 
@@ -717,6 +723,7 @@ it('기록: 모든 시나리오가 있고, 일부러 바꾼 것은 정말 달라
     NEW_BACKUP_LINE,
     SCREEN_LINE,
     TCP_CONTROL_LINE,
+    UPDATE_IRIS_LINE,
   ])
     assert.ok(HELP.includes(polishText(line)), line);
   assert.ok(golden.outcomes[0]!.out[0]!.includes(OLD_BUILD_LINE));

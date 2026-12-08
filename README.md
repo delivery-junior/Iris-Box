@@ -155,9 +155,12 @@ iris-box screen                       # 안드로이드 화면 보기 (PATH 의 
 iris-box bot my-bot                   # 이 환경에 연결된 봇 프로젝트 만들기
 ```
 
-그 밖에 `status`, `token`, `logs`, `shell`, `iris-restart`, `backup`, `restore`, `down`, `restart`, `accel`, `mcp`가 있습니다
+그 밖에 `status`, `token`, `logs`, `shell`, `iris-restart`, `update-iris`, `backup`, `restore`, `down`, `restart`, `accel`, `mcp`가 있습니다
 (전체 목록과 옵션: `iris-box help`). 상태를 바꾸는 명령(`build` · `up` · `down` · `restart` · `iris-restart` · `install-kakao` · `backup` · `restore`)은
 같은 설정 폴더에서 데스크톱 앱까지 통틀어 한 번에 하나만 돕니다 — 다른 작업이 하고 있으면 기다리지 않고 거절합니다.
+`iris-box update-iris --check`는 Iris-EX 새 버전이 있는지 GitHub 릴리스에 묻고, `--check` 없이 실행하면 그 판을 받아 릴리스의 SHA-256 두 곳
+(`Iris-EX.apk.SHA256` 파일과 GitHub 이 보여 주는 자산 digest)과 맞춰 본 뒤 설정 폴더에 둡니다. 안드로이드를 다시 시작할 때 적용됩니다
+(vm: `restart`, direct: `build` 뒤 `down`·`up`). 큰 변경(0.x 의 minor, 그 밖의 major)은 `--yes`를 붙여야 받습니다.
 `iris-box accel`은 vm 드라이버의 가상화 가속(KVM · WHPX · HVF)을 쓸 수 있는지, 없으면 왜인지 알려 주고, Windows에서는
 `iris-box accel enable`이 관리자 권한 창(UAC)을 띄워 "Windows 하이퍼바이저 플랫폼"을 켭니다(켠 뒤 다시 시작).
 `accel`은 Linux(WSL2의 중첩 가상화 없는 환경, KVM이 있는 호스트)에서만 실행해 봤고, Windows·macOS에서는 아직 아무도 실행해 보지 않았습니다.
