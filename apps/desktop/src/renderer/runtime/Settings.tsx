@@ -16,6 +16,8 @@ import {
 } from '@iris-box/ui/components';
 import { useEffect, useState } from 'react';
 import { AllowedHostsSection } from './AllowedHosts.tsx';
+import { KakaoSection } from './KakaoInstall.tsx';
+import type { PickApk } from './Setup.tsx';
 import { ConnectionForm, type ConnectionSummary } from './Connections.tsx';
 import { AcceleratorPanel } from './Accelerator.tsx';
 import { ControlChannelPanel } from './ControlChannel.tsx';
@@ -65,6 +67,8 @@ export interface SettingsScreenProps extends RuntimeScreenProps {
   focusAllowedHosts?: boolean;
   /** 끝낼 때 동작 설정 (main). 앱 밖이면 없음 — 그 칸을 그리지 않는다 */
   quitBehavior?: QuitBehaviorControl;
+  /** 파일 선택 창 (카카오톡 버전 변경). 앱 밖이면 없음 — 그 칸을 그리지 않는다 */
+  pick?: PickApk;
 }
 
 export function SettingsScreen(props: SettingsScreenProps) {
@@ -86,6 +90,7 @@ function SettingsView({
   store = window.localStorage,
   focusAllowedHosts = false,
   quitBehavior,
+  pick,
   onLicenses,
 }: SettingsScreenProps & { onLicenses: () => void }) {
   const ping = useCall(client, 'app.ping', { nonce: 'settings' });
@@ -111,6 +116,7 @@ function SettingsView({
         </SettingRow>
       </SettingSection>
       <DriverSection client={client} store={store} />
+      {client && pick ? <KakaoSection client={client} pick={pick} /> : null}
       <ConnectionsSection client={client} />
       <AllowedHostsSection client={client} focus={focusAllowedHosts} />
       <SettingSection

@@ -72,17 +72,21 @@ export function systemRoot(
 
 /**
  * main 이 알려 준 고른 경로로 카카오톡 APK 표를 바꾼다. 모르는 표·다른 종류의 표·같은 표 두 번이면 undefined 이고
- * 아무것도 잊지 않는다. 모두 알면 쓴 표를 잊는다 (같은 표로 두 번 설치하지 않는다).
+ * 아무것도 잊지 않는다. take 는 모두 알면 쓴 표를 잊는다 (같은 표로 두 번 설치하지 않는다). peek 은 잊지 않는다.
  */
 export function hostApkGrants(
   services: Pick<HostServices, 'resolveGrant' | 'consumeGrant'>
 ): ApkGrants {
+  const peek = (grants: readonly string[]): string[] | undefined => {
+    if (new Set(grants).size !== grants.length) return undefined;
+    const paths = grants.map((grant) => services.resolveGrant(grant, 'apk'));
+    return paths.every((path) => path !== undefined) ? paths : undefined;
+  };
   return {
+    peek,
     take(grants) {
-      if (new Set(grants).size !== grants.length) return undefined;
-      const paths = grants.map((grant) => services.resolveGrant(grant, 'apk'));
-      if (!paths.every((path) => path !== undefined)) return undefined;
-      for (const grant of grants) services.consumeGrant(grant);
+      const paths = peek(grants);
+      if (paths) for (const grant of grants) services.consumeGrant(grant);
       return paths;
     },
   };

@@ -683,9 +683,12 @@ describe('runtime.installKakaoTalk', () => {
     const split = apkGrants.grant('/picked/split_config.arm64.apk');
     const h = await start(driver, { apkGrants });
     const progress = await h.subscribe('runtime.progress');
-    const result = resultOf(
+    const outcome = resultOf(
       await h.call('runtime.installKakaoTalk', { files: [base, split] })
-    ) as RuntimeStatus;
+    ) as { status: RuntimeStatus; result: string };
+    expect(outcome.result).toBe('installed');
+    expect(driver.installOptions).toEqual([{ reinstall: false }]);
+    const result = outcome.status;
     expect(result.kakaoTalk).toEqual({
       installed: true,
       version: '25.1.0',
@@ -735,7 +738,7 @@ describe('runtime.installKakaoTalk', () => {
     await h.backend.close();
   });
 
-  it('설치가 실패하면 runtime 오류 한 줄 (IrisBoxError는 그 문구, 그 밖은 정해진 문구)', async () => {
+  it('설치가 실패하면 오류 한 줄 (파일 문제는 input, IrisBoxError는 그 문구, 그 밖은 정해진 문구) — 쓴 표는 지운다', async () => {
     const driver = fakeDriver(READY);
     const apkGrants = new ApkGrantTable();
     const h = await start(driver, { apkGrants });
@@ -749,7 +752,15 @@ describe('runtime.installKakaoTalk', () => {
           files: [apkGrants.grant('/a.apk')],
         })
       )
-    ).toEqual({ code: 'runtime', message: 'APK가 아닙니다.' });
+    ).toEqual({ code: 'input', message: 'APK가 아닙니다.' });
+    driver.fail.install = new IrisBoxError('runtime', '설치에 실패했습니다.');
+    expect(
+      errorOf(
+        await h.call('runtime.installKakaoTalk', {
+          files: [apkGrants.grant('/a.apk')],
+        })
+      )
+    ).toEqual({ code: 'runtime', message: '설치에 실패했습니다.' });
     driver.fail.install = new Error('adb: /private/path');
     expect(
       errorOf(
@@ -758,6 +769,74 @@ describe('runtime.installKakaoTalk', () => {
         })
       )
     ).toEqual({ code: 'runtime', message: RUNTIME_MESSAGES.installFailed });
+    await h.backend.close();
+  });
+  it('지우고 다시 설치해야 하면 표를 남겨 두고 needsReinstall, 확인한 뒤 같은 표로 reinstall', async () => {
+    const driver = fakeDriver(READY);
+    driver.needsReinstall = 'downgrade';
+    const apkGrants = new ApkGrantTable();
+    const grant = apkGrants.grant('/picked/old.apkm');
+    const h = await start(driver, { apkGrants });
+    const asked = resultOf(
+      await h.call('runtime.installKakaoTalk', { files: [grant] })
+    ) as { result: string; reason: string; status: RuntimeStatus };
+    expect(asked.result).toBe('needsReinstall');
+    expect(asked.reason).toBe('downgrade');
+    expect(driver.installed).toEqual([]);
+    const done = resultOf(
+      await h.call('runtime.installKakaoTalk', {
+        files: [grant],
+        reinstall: true,
+      })
+    ) as { result: string; status: RuntimeStatus };
+    expect(done.result).toBe('reinstalled');
+    expect(done.status.kakaoTalk.installed).toBe(true);
+    expect(driver.installOptions).toEqual([
+      { reinstall: false },
+      { reinstall: true },
+    ]);
+    expect(driver.installed).toEqual([['/picked/old.apkm']]);
+    // 다 쓴 표는 지운다
+    expect(
+      errorOf(await h.call('runtime.installKakaoTalk', { files: [grant] })).code
+    ).toBe('denied');
+    await h.backend.close();
+  });
+});
+
+describe('runtime.inspectKakaoTalk', () => {
+  it('표를 지우지 않고 계획을 돌려준다, 꺼져 있거나 표가 없으면 거절', async () => {
+    const driver = fakeDriver(READY);
+    const apkGrants = new ApkGrantTable();
+    const grant = apkGrants.grant('/picked/KakaoTalk.xapk');
+    const h = await start(driver, { apkGrants });
+    const plan = resultOf(
+      await h.call('runtime.inspectKakaoTalk', { files: [grant] })
+    );
+    expect(plan).toEqual({ ...driver.plan, parts: ['KakaoTalk.xapk'] });
+    expect(apkGrants.peek([grant])).toEqual(['/picked/KakaoTalk.xapk']);
+    expect(
+      errorOf(await h.call('runtime.inspectKakaoTalk', { files: ['nope'] }))
+        .code
+    ).toBe('denied');
+    driver.fail.inspect = new IrisBoxError(
+      'input',
+      '이 파일은 암호화되어 있어 설치할 수 없습니다.'
+    );
+    expect(
+      errorOf(await h.call('runtime.inspectKakaoTalk', { files: [grant] }))
+    ).toEqual({
+      code: 'input',
+      message: '이 파일은 암호화되어 있어 설치할 수 없습니다.',
+    });
+    driver.fail.inspect = new Error('boom');
+    expect(
+      errorOf(await h.call('runtime.inspectKakaoTalk', { files: [grant] }))
+    ).toEqual({ code: 'runtime', message: RUNTIME_MESSAGES.inspectFailed });
+    driver.current = status();
+    expect(
+      errorOf(await h.call('runtime.inspectKakaoTalk', { files: [grant] })).code
+    ).toBe('runtime');
     await h.backend.close();
   });
 });
@@ -773,6 +852,11 @@ describe('ApkGrantTable', () => {
     expect(table.take([b, a])).toEqual(['/b.apk', '/a.apk']);
     expect(table.take([a])).toBeUndefined();
     expect(noApkGrants.take([a])).toBeUndefined();
+    expect(noApkGrants.peek([a])).toBeUndefined();
+    const c = table.grant('/c.apk');
+    expect(table.peek([c, c])).toBeUndefined();
+    expect(table.peek([c])).toEqual(['/c.apk']);
+    expect(table.peek([c])).toEqual(['/c.apk']);
   });
 
   it('기본 표 이름은 겹치지 않는 무작위 값이고 경로를 담지 않는다', () => {

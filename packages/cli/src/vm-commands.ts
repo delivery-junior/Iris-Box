@@ -147,8 +147,8 @@ export const vmCommands: Readonly<Record<string, VmCommand>> = {
     return 0;
   },
 
-  async 'install-kakao'({ sys, driver, loadEnv }, ...files) {
-    await installKakao(sys, driver, loadEnv(), files);
+  async 'install-kakao'({ sys, driver, loadEnv, yes }, ...files) {
+    await installKakao(sys, driver, loadEnv(), files, yes);
     sys.out(
       '카카오톡을 설치했습니다. 화면에서 로그인하세요. 반드시 "서브로 사용하기"(보조 기기)를 선택하세요.'
     );

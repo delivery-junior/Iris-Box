@@ -9,7 +9,11 @@ import { main } from './helpers.ts';
 import type { ExecResult, EnvValues, VmStatus } from '@iris-box/core/driver';
 import { irisLogPoll, irisLogTail } from '@iris-box/core/driver';
 import type { Check } from '@iris-box/core/host';
-import type { FakeSystemOptions } from '@iris-box/testkit';
+import {
+  fakeApk,
+  fakeKakaoApk,
+  type FakeSystemOptions,
+} from '@iris-box/testkit';
 import { describeState, vmCommands as commands } from '../src/vm-commands.ts';
 import {
   execAgent,
@@ -83,8 +87,12 @@ const set = (target: object, props: Record<string, unknown>) =>
   Object.assign(target, props);
 
 /** 부른 순서를 적는 가짜 드라이버 */
-function fakeDriver(over: Over = {}): FakeDriver {
+function fakeDriver(
+  over: Over = {},
+  installed: [number, string] | null = null
+): FakeDriver {
   const log: unknown[] = [];
+  let kakao = installed;
   const driver: FakeDriver = {
     log,
     paths: {
@@ -111,19 +119,24 @@ function fakeDriver(over: Over = {}): FakeDriver {
     },
     async exec(env, argv, opts) {
       log.push(['exec', argv, opts]);
-      // install-kakao 가 설치 뒤 확인하는 목록. 나머지 명령에는 빈 출력.
-      return {
-        ok: true,
-        code: 0,
-        out:
-          argv.at(-1) === 'pm list packages com.kakao.talk'
-            ? 'package:com.kakao.talk'
-            : '',
-        err: '',
-      };
+      // install-kakao 가 묻는 것: 기기 값, 설치된 카카오톡(설치 스크립트가 성공하면 11.4.2), 지우기. 나머지 명령에는 빈 출력.
+      const command = argv.at(-1) as string;
+      const out = command.startsWith('getprop ro.product')
+        ? 'arm64-v8a\n240\nko-KR'
+        : command.startsWith('dumpsys')
+          ? kakao
+            ? `versionCode=${kakao[0]}\nversionName=${kakao[1]}`
+            : ''
+          : command === 'getprop init.svc.iris-ex'
+            ? 'running'
+            : command.startsWith('pm uninstall')
+              ? 'Success'
+              : '';
+      return { ok: true, code: 0, out, err: '' };
     },
     async guestExec(env, path, args, opts) {
       log.push(['guest', path, args, opts]);
+      if (path === '/bin/sh') kakao = [11_040_200, '11.4.2'];
       return { ok: true, code: 0, out: '', err: '' };
     },
     async upload(env, file, to) {
@@ -134,9 +147,13 @@ function fakeDriver(over: Over = {}): FakeDriver {
   return driver;
 }
 
-function ctx(driverOver?: Over, sysOver?: FakeSystemOptions) {
+function ctx(
+  driverOver?: Over,
+  sysOver?: FakeSystemOptions,
+  installed: [number, string] | null = null
+) {
   const sys = fakeSys(sysOver);
-  const driver = fakeDriver(driverOver);
+  const driver = fakeDriver(driverOver, installed);
   return {
     sys,
     driver,
@@ -367,7 +384,7 @@ it('install-kakao: 인자 검사', async () => {
   const c = ctx();
   await assert.rejects(
     vmCommands['install-kakao'](c),
-    isCli(/APK 파일을 지정하세요/)
+    isCli(/설치 파일을 지정하세요/)
   );
   await assert.rejects(
     vmCommands['install-kakao'](c, join(c.sys.base, 'nope.apk')),
@@ -376,87 +393,96 @@ it('install-kakao: 인자 검사', async () => {
   assert.deepEqual(c.driver.log, []);
 });
 
-it('install-kakao: APK 하나 — 게스트로 올린 뒤 크기를 알려 주고 pm에 흘려 넣는다', async () => {
+/** 로그에서 게스트로 올린 것과 마지막 설치 스크립트 */
+const uploads = (log: unknown[]) =>
+  (log as unknown[][]).filter((l) => l[0] === 'upload').map((l) => l.slice(1));
+const installScript = (log: unknown[]) =>
+  (
+    (log as unknown[][]).findLast(
+      (l) => l[0] === 'guest' && l[1] === '/bin/sh'
+    )![2] as string[]
+  )[1]!;
+
+it('install-kakao: APK 하나 — 게스트로 올린 뒤 크기를 알려 주고 pm 세션에 흘려 넣는다', async () => {
   const c = ctx();
   const apk = join(c.sys.base, "Kakao Talk'; rm -rf $HOME.apk");
-  writeFileSync(apk, 'x'.repeat(1234));
+  const data = fakeKakaoApk();
+  writeFileSync(apk, data);
   assert.equal(await vmCommands['install-kakao'](c, apk), 0);
-  assert.deepEqual(c.driver.log[0], [
+  assert.deepEqual(uploads(c.driver.log), [
+    [apk, '/var/lib/iris-box/tmp/kakao-0.apk'],
+  ]);
+  const guest = (c.driver.log as unknown[][]).find((l) => l[0] === 'guest');
+  assert.deepEqual(guest, [
     'guest',
     '/bin/mkdir',
     ['-p', '/var/lib/iris-box/tmp'],
     undefined,
   ]);
-  assert.deepEqual(c.driver.log[1], [
-    'upload',
-    apk,
-    '/var/lib/iris-box/tmp/kakao-0.apk',
-  ]);
-  const [, path, args, opts] = entry(c.driver.log, 2) as [
-    string,
-    string,
-    string[],
-    ExecOpts,
-  ];
-  assert.deepEqual(entry(c.driver.log, 3)[1], [
-    '/system/bin/sh',
-    '-c',
-    'pm list packages com.kakao.talk',
-  ]);
-  assert.equal(path, '/bin/sh');
-  assert.equal(
-    args[1],
-    "/usr/local/bin/iris-android /system/bin/sh -c 'pm install -r -S 1234' < /var/lib/iris-box/tmp/kakao-0.apk; rc=$?; rm -f /var/lib/iris-box/tmp/kakao-*.apk; exit $rc"
+  const script = installScript(c.driver.log);
+  assert.match(
+    script,
+    new RegExp(
+      `^session=\\$\\(/usr/local/bin/iris-android /system/bin/sh -c 'pm install-create -r -S ${data.length}' \\| sed -n `
+    )
   );
   assert.ok(
-    !args[1].includes('Kakao Talk'),
+    script.includes(
+      `pm install-write -S ${data.length} '"$session"' part0.apk -' < /var/lib/iris-box/tmp/kakao-0.apk`
+    )
+  );
+  assert.ok(
+    script.endsWith(
+      `pm install-commit '"$session"''; rc=$?; rm -f /var/lib/iris-box/tmp/kakao-*.apk; exit $rc`
+    )
+  );
+  assert.ok(
+    !script.includes('Kakao Talk'),
     '사용자가 준 파일 이름은 셸 문자열에 들어가지 않는다'
   );
-  assert.equal(opts.timeoutMs, 600_000);
+  const last = (c.driver.log as unknown[][]).findLast((l) => l[0] === 'guest')!;
+  assert.equal((last[3] as ExecOpts).timeoutMs, 600_000);
+  assert.equal(
+    c.sys.lines.out[0],
+    '카카오톡 11.4.2 (11040200)을(를) 설치합니다.'
+  );
+  assert.equal(
+    c.sys.lines.out[1],
+    `올리는 중: ${"Kakao Talk'; rm -rf $HOME.apk"}`
+  );
   assert.match(c.sys.lines.out.at(-2)!, /서브로 사용하기/);
 });
 
-it('install-kakao: 여러 파일은 분할 APK 세션으로 설치한다', async () => {
+it('install-kakao: 여러 파일은 이 기기에 맞는 분할만 한 세션으로 설치한다', async () => {
   const c = ctx();
-  const files = ['base.apk', 'split_config.arm64_v8a.apk'].map((n, i) => {
+  const files = (
+    [
+      ['base.apk', undefined],
+      ['split_config.arm64_v8a.apk', 'config.arm64_v8a'],
+      ['split_config.x86_64.apk', 'config.x86_64'],
+    ] as const
+  ).map(([n, split]) => {
     const f = join(c.sys.base, n);
-    writeFileSync(f, 'y'.repeat(100 * (i + 1)));
+    writeFileSync(f, fakeKakaoApk(11_040_200, '11.4.2', split));
     return f;
   });
   assert.equal(await vmCommands['install-kakao'](c, ...files), 0);
-  assert.deepEqual(
-    (c.driver.log as unknown[][])
-      .filter((l) => l[0] === 'upload')
-      .map((l) => l[2]),
-    ['/var/lib/iris-box/tmp/kakao-0.apk', '/var/lib/iris-box/tmp/kakao-1.apk']
-  );
-  const script = (
-    (c.driver.log as unknown[][]).findLast(
-      (l) => l[0] === 'guest'
-    )![2] as string[]
-  )[1]!;
-  assert.match(
-    script,
-    /^session=\$\(\/usr\/local\/bin\/iris-android \/system\/bin\/sh -c 'pm install-create -r -S 300' \| sed -n /
-  );
+  assert.deepEqual(uploads(c.driver.log), [
+    [files[0], '/var/lib/iris-box/tmp/kakao-0.apk'],
+    [files[1], '/var/lib/iris-box/tmp/kakao-1.apk'],
+  ]);
+  const script = installScript(c.driver.log);
   assert.match(script, /&& \[ -n "\$session" \] &&/);
   assert.ok(
-    script.includes(
-      `pm install-write -S 100 '"$session"' part0.apk -' < /var/lib/iris-box/tmp/kakao-0.apk`
-    )
+    script.includes(`part1.apk -' < /var/lib/iris-box/tmp/kakao-1.apk`)
   );
-  assert.ok(
-    script.includes(
-      `pm install-write -S 200 '"$session"' part1.apk -' < /var/lib/iris-box/tmp/kakao-1.apk`
-    )
-  );
-  assert.ok(script.includes(`pm install-commit '"$session"''; rc=$?`));
+  assert.ok(!script.includes('part2.apk'));
 });
 
 it('install-kakao: 설치가 실패하면 pm의 출력을 보여 준다', async () => {
   const apk = (c: ReturnType<typeof ctx>) => {
     const f = join(c.sys.base, 'k.apk');
-    writeFileSync(f, 'k');
+    writeFileSync(f, fakeKakaoApk());
     return f;
   };
   const failing = (r: ExecResult): Over => ({
@@ -483,19 +509,63 @@ it('install-kakao: 설치가 실패하면 pm의 출력을 보여 준다', async 
   );
 });
 
-it('install-kakao: 카카오톡이 아닌 APK면 설치됐어도 "설치했습니다"라고 하지 않는다', async () => {
-  const c = ctx({
-    async exec() {
-      return { ok: true, code: 0, out: '', err: '' };
-    },
-  });
+it('install-kakao: 카카오톡이 아닌 APK는 올리기 전에 거절한다', async () => {
+  const c = ctx();
   const f = join(c.sys.base, 'other.apk');
-  writeFileSync(f, 'o');
+  writeFileSync(f, fakeApk({ package: 'org.example' }));
   await assert.rejects(
     vmCommands['install-kakao'](c, f),
-    isCli(/카카오톡\(com\.kakao\.talk\)이 아닙니다/)
+    isCli(/카카오톡\(com\.kakao\.talk\) 설치 파일이 아닙니다/)
   );
+  assert.deepEqual(uploads(c.driver.log), []);
   assert.ok(!c.sys.lines.out.some((l) => l.includes('설치했습니다')));
+});
+
+it('install-kakao: 낮은 버전은 --yes 가 있어야 Iris-EX를 멈추고 삭제 후 다시 설치한다', async () => {
+  const write = (c: ReturnType<typeof ctx>) => {
+    const f = join(c.sys.base, 'k.apk');
+    writeFileSync(f, fakeKakaoApk());
+    return f;
+  };
+  const no = ctx(undefined, undefined, [11_050_000, '11.5.0']);
+  await assert.rejects(
+    vmCommands['install-kakao'](no, write(no)),
+    isCli(/계속하려면 --yes를 붙이세요/)
+  );
+  assert.deepEqual(uploads(no.driver.log), []);
+
+  const yes = ctx(undefined, undefined, [11_050_000, '11.5.0']);
+  assert.equal(
+    await vmCommands['install-kakao']({ ...yes, yes: true }, write(yes)),
+    0
+  );
+  const steps = (yes.driver.log as unknown[][])
+    .map((l) =>
+      l[0] === 'exec'
+        ? (l[1] as string[]).at(-1)
+        : l[0] === 'guest' && l[1] === '/bin/sh'
+          ? 'install'
+          : undefined
+    )
+    .filter((x) =>
+      [
+        'setprop ctl.stop iris-ex',
+        'pm uninstall com.kakao.talk',
+        'install',
+        'setprop ctl.start iris-ex',
+      ].includes(x as string)
+    );
+  assert.deepEqual(steps, [
+    'setprop ctl.stop iris-ex',
+    'pm uninstall com.kakao.talk',
+    'install',
+    'setprop ctl.start iris-ex',
+  ]);
+  assert.ok(
+    yes.sys.lines.out.includes(
+      "카카오톡을 다시 설치했습니다. 'iris-box screen'으로 화면을 열어 다시 로그인하세요."
+    )
+  );
 });
 
 it('build: 얹을 Iris-EX APK를 바꾸거나, 받아 둔 것을 지운다', async () => {

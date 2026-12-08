@@ -3,8 +3,10 @@
 import {
   ACCEL_REASONS,
   ACCELERATORS,
+  APK_FORMATS,
   ARTIFACT_IDS,
   DRIVER_IDS,
+  KAKAO_CHANGES,
   RUNTIME_PHASES,
 } from '@iris-box/core';
 import { Type } from 'typebox';
@@ -71,6 +73,24 @@ export const RuntimeStatus = Type.Object({
     realtimeMode: Type.Optional(Type.String()),
   }),
 });
+
+const KakaoVersion = Type.Object({
+  versionName: Type.String(),
+  versionCode: Type.Number(),
+});
+
+/** 고른 카카오톡 설치 파일로 무엇이 바뀌는지 (core 의 KakaoApkPlan). 설치 전에 보여 준다 */
+export const KakaoApkPlan = Type.Object({
+  format: Type.Enum(APK_FORMATS),
+  file: KakaoVersion,
+  installed: Type.Union([KakaoVersion, Type.Null()]),
+  change: Type.Enum(KAKAO_CHANGES),
+  parts: Type.Array(Type.String()),
+  skipped: Type.Array(Type.String()),
+});
+
+/** 고른 파일의 표 (runtime.installKakaoTalk 참고) */
+const ApkGrantList = Type.Array(Type.String(), { minItems: 1, maxItems: 20 });
 
 export const Progress = Type.Object({
   step: Type.String(),
@@ -143,16 +163,34 @@ export const runtimeMethods = {
   ),
   'runtime.down': method(Empty, RuntimeStatus),
   /**
-   * 사용자가 고른 카카오톡 APK 파일을 설치한다.
+   * 고른 카카오톡 설치 파일로 무엇이 바뀌는지 본다 (설치된 버전 → 파일의 버전). 아무것도 바꾸지 않고 표도 지우지 않는다.
+   * 카카오톡이 아니거나 읽을 수 없는 파일(암호화된 APKM 등)이면 'input' 오류.
+   */
+  'runtime.inspectKakaoTalk': method(
+    Type.Object({ files: ApkGrantList }, { additionalProperties: false }),
+    KakaoApkPlan
+  ),
+  /**
+   * 사용자가 고른 카카오톡 설치 파일(APK, 분할 APK 여러 개, 묶음 APKM·XAPK·APKS·zip 하나)로 설치·버전 바꾸기.
    * files 는 경로가 아니라 "고른 것"을 가리키는 표(grant)다: 파일 고르기 창은 main 프로세스가 띄우고,
    * 고른 경로는 main 이 백엔드에 직접 알려 준다. 화면이 임의의 경로를 넘길 수 없다.
+   * 낮은 버전·서명이 달라 지우고 다시 설치해야 하면(데이터가 지워진다) reinstall: true 일 때만 한다 — 아니면 아무것도 바꾸지 않고
+   * result: 'needsReinstall' 이고 표도 남겨 둔다(사용자가 확인한 뒤 같은 표로 다시 부른다). 그 밖에는 쓴 표를 지운다.
    */
   'runtime.installKakaoTalk': method(
     Type.Object(
-      { files: Type.Array(Type.String(), { minItems: 1, maxItems: 20 }) },
+      {
+        files: ApkGrantList,
+        reinstall: Type.Optional(Type.Boolean()),
+      },
       { additionalProperties: false }
     ),
-    RuntimeStatus
+    Type.Object({
+      status: RuntimeStatus,
+      result: Type.Enum(['installed', 'reinstalled', 'needsReinstall']),
+      reason: Type.Optional(Type.Enum(['downgrade', 'signature'])),
+      plan: KakaoApkPlan,
+    })
   ),
   /** scrcpy 창을 연다 */
   'runtime.openScreen': method(Empty, Type.Object({ opened: Type.Boolean() })),
