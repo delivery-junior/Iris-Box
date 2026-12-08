@@ -37,8 +37,8 @@ jobs:
   guest:
     name: guest (${{ matrix.arch }})
     runs-on: ${{ matrix.runner }}
-    # 커널(vm/guest/kernel)을 새로 빌드하면 한 시간 남짓 걸린다. 재료가 같으면 캐시에서 꺼내 몇 분이면 끝난다
-    timeout-minutes: 180
+    # 커널(vm/guest/kernel)을 새로 빌드하면 4코어 러너에서 두세 시간 걸린다(모듈까지 linux-lts 전체). 재료가 같으면 캐시에서 꺼내 몇 분이면 끝난다
+    timeout-minutes: 330
     strategy:
       fail-fast: false
       matrix:

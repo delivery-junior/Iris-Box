@@ -7,7 +7,7 @@
 # 다른 구조용으로 만들려면 ARCH=aarch64 처럼 주고, docker 가 그 구조의 컨테이너를 돌릴 수 있어야 한다(binfmt).
 # 만들어지는 것: vmlinuz, initramfs (QEMU 의 -kernel/-initrd 로 직접 부팅), rootfs.qcow2 (OS 디스크),
 #               manifest.txt (패키지 목록 — GPL 소스 제공 안내에 쓴다), SHA256SUMS.
-# 커널은 Alpine linux-lts 를 설정 하나만 더해 직접 빌드한다 (vm/guest/kernel/ — 4코어에서 한 시간 남짓).
+# 커널은 Alpine linux-lts 를 설정 하나만 더해 직접 빌드한다 (vm/guest/kernel/ — 모듈까지 전부라 4코어에서 두세 시간).
 # 만든 커널 패키지는 KERNEL_DIR(기본: 출력 폴더/kernel)에 두고, 재료(kernel/ 의 파일)가 같으면 다시 빌드하지 않는다.
 # 안드로이드(redroid) 이미지는 들어가지 않는다. 게스트가 처음 켜질 때 Docker Hub 에서 받는다.
 set -eu
