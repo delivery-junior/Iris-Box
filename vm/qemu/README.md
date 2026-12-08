@@ -102,7 +102,7 @@ Alpine `linux-lts` 설정에는 `CONFIG_DMABUF_HEAPS` 가 없어 게스트에 `/
   같은 결과가 나오지는 않는다. 빌드 도구(gcc 등)는 빌드할 때의 Alpine 3.23 저장소 판이다.
 - `vm/guest/build.sh` 가 먼저 이것을 돌려 `KERNEL_DIR` 에 패키지를 두고(재료의 해시가 같으면 다시 빌드하지 않음), `provision.sh` 가 그 파일 하나만
   서명 확인 없이(`--allow-untrusted`) 넣는다 — 빌드에서 만든 일회용 키로 서명돼 있다. CI 는 PR·main 에서 `KERNEL_DIR` 을 캐시하고, 태그(릴리스)에서는 새로 빌드한다.
-- 모듈까지 linux-lts 전체를 빌드하므로 처음 빌드는 4코어에서 두세 시간 걸린다(8코어 x86_64 에서 약 한 시간 반).
+- 모듈까지 linux-lts 전체를 빌드하므로 처음 빌드는 오래 걸린다 — GitHub 4코어 러너에서 x86_64 약 3시간 20분, aarch64 약 1시간 50분(8코어 x86_64 시험 서버 1시간 23분).
 
 커널·busybox 등이 GPL 이라 그 판의 소스를 같은 릴리스에 둔다(`guest-sources` 작업):
 

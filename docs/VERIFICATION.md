@@ -421,6 +421,25 @@ direct 도 같습니다: 위 C4A 에서 기본 이미지를 direct(`restart: unl
 - 막기가 실패했을 때 멈추는지: rc 에서 `sysrq-trigger` 또는 `/proc/sys/vm` 의 읽기 전용 줄을 뺀 이미지를 만들어 띄우자, 둘 다 `init` 단계의 확인에서
   멈춰 35초 뒤에도 `sys.boot_completed` 가 비어 있었습니다. 지금 rc 로는 그대로 부팅(x86_64 기본 이미지도 약 10초).
 
+### 게스트 2 — 게스트 커널에 dma-buf heap (2026-12-08)
+
+Apple Silicon Mac 의 vm 방식에서 화면 보기가 바로 닫히던 원인(64비트 전용 ARM64 이미지에 영상 인코더가 없음 — redroid 는
+`/dev/dma_heap/system` 이 있을 때만 Codec2 를 켠다)을 고친 게스트를 시험 서버에서 직접 빌드해 확인했습니다.
+게스트: `vm/guest/build.sh` (커널 `linux-irisbox` = aports `a2e37e2f` 의 linux-lts 6.18.67-r0 + `irisbox.config`, 커널 판 `6.18.67-0-irisbox`).
+빌드 시간: x86_64 8코어 1시간 23분, aarch64 4코어(GCP C4A) 2시간 32분. CI 의 `guest (aarch64)` 는 1시간 47분.
+
+- 빌드된 설정은 linux-lts 를 `olddefconfig` 한 것과 `CONFIG_DMABUF_HEAPS=y`·`CONFIG_DMABUF_HEAPS_SYSTEM=y`(aarch64 는 `# CONFIG_DMABUF_HEAPS_CMA is not set` 한 줄 더)만
+  다릅니다. `DMA_SHARED_BUFFER`·binder·binderfs 는 그대로 `=y`. `guest-srclist.py` 가 커널을 `linux-irisbox 6.18.67-r0 a2e37e2f…` 로 뽑습니다.
+- **x86_64 · vm · KVM** (Ubuntu 24.04, 중첩 KVM, rc.5 CLI 에 `IRIS_BOX_VM_GUEST`, 기존 데이터 디스크): 부팅 19초. 게스트와 컨테이너 안에
+  `/dev/dma_heap/system` (컨테이너에서 `cr--r--r-- system system` — redroid rc 가 바꾼 권한). x86_64 이미지(`a3e654ca…`)에는
+  `ro.boot.use_redroid_c2` 가 없어 `ccodec=0` 그대로이고, `iris-box screen`(scrcpy 5.0.1)은 전처럼 `OMX.google.h264.encoder` 로 8초 3.8 MB.
+  `ccodec=4` 로 바꾸고 미디어 서비스를 다시 띄우면 예전에는 실패하던(“work failed 14”) `c2.android.avc.encoder` 로 screenrecord 가 됩니다.
+- **aarch64 · vm · TCG** (GCP C4A, 중첩 가상화 없음 → `IRIS_BOX_VM_ACCEL=tcg`, `IRIS_BOX_VM_CPU=max`, 이 브랜치 CLI, 새 홈):
+  64비트 전용 이미지(`0a611199…`)를 받아 만들고 388초에 "안드로이드 부팅: 완료". `ro.boot.use_redroid_c2=1`, `debug.stagefright.ccodec=4`,
+  logcat `DMABUFHEAPS: Using DMA-BUF heap named: system`. screenrecord 26 KB(TCG 라 5초에 2프레임). `iris-box screen` 을 배포판 scrcpy 1.25
+  (Linux arm64 공식 파일이 없음)로 열어 `Using encoder: 'c2.android.avc.encoder'`, 25초 녹화 240 KB.
+- 확인하지 못한 것: Apple Silicon Mac(HVF)에서 실제 창으로 화면 보기, scrcpy 5.0.1 을 ARM64 게스트에 붙이는 것, CI 의 QEMU 묶음으로 새 게스트 부팅(이 PR 의 `QEMU` 워크플로).
+
 ## 내 환경에서 확인해 주기
 
 직접 돌려 보셨다면 결과를 [실기 확인 결과 이슈](https://github.com/delivery-junior/Iris-Box/issues/new?template=field-report.yml)로
