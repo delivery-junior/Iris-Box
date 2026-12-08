@@ -213,6 +213,30 @@ export const CONNECTIONS: MethodOutput<'iris.connections'> = {
 };
 
 /** 모든 것이 되는 백엔드 */
+type KakaoPlan = MethodOutput<'runtime.inspectKakaoTalk'>;
+
+/** 고른 카카오톡 설치 파일의 계획 (runtime.inspectKakaoTalk) */
+export function kakaoPlan(over: Partial<KakaoPlan> = {}): KakaoPlan {
+  return {
+    format: 'split',
+    file: { versionName: '26.10.0', versionCode: 2610000 },
+    installed: null,
+    change: 'install',
+    parts: ['base.apk', 'split_config.arm64_v8a.apk'],
+    skipped: [],
+    ...over,
+  };
+}
+
+/** runtime.installKakaoTalk 의 답 */
+export function kakaoInstalled(
+  next: Status,
+  result: 'installed' | 'reinstalled' | 'needsReinstall' = 'installed',
+  over: Partial<MethodOutput<'runtime.installKakaoTalk'>> = {}
+): MethodOutput<'runtime.installKakaoTalk'> {
+  return { status: next, result, plan: kakaoPlan(), ...over };
+}
+
 export function happyHandlers(over: Handlers = {}): Handlers {
   return {
     'runtime.status': () => status(),

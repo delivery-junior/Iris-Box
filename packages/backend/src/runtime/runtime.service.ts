@@ -16,6 +16,7 @@ import {
   type ControlChannelStatus,
   type EnableAcceleratorResult,
   isIrisBoxError,
+  type KakaoInstallResult,
   type ArtifactStore,
   type DriverId,
   type DriverSelector,
@@ -102,6 +103,7 @@ export const RUNTIME_MESSAGES = {
   notReady: '안드로이드가 실행 중일 때만 할 수 있습니다.',
   denied: '선택한 파일이 아닙니다. 파일을 다시 선택해 주세요.',
   installFailed: '카카오톡을 설치하지 못했습니다. 로그를 확인해 주세요.',
+  inspectFailed: '설치 파일을 확인하지 못했습니다. 로그를 확인해 주세요.',
   closing: '앱을 종료하는 중입니다.',
   driverUnusable: (driver: string) =>
     `이 컴퓨터에서는 ${driver} 방식을 사용할 수 없습니다. 점검 결과를 확인해 주세요.`,
@@ -121,6 +123,14 @@ const firstLine = (text: string) => text.split('\n', 1)[0] as string;
 /** 사용자에게 보여 줄 한 줄. IrisBoxError 가 아니면 정해진 문구 */
 function oneLine(error: unknown, fallback: string): string {
   return isIrisBoxError(error) ? firstLine(error.message) : fallback;
+}
+
+/** 설치 오류: 파일 문제(input — 카카오톡이 아님, 암호화됨 …)는 그대로, 나머지는 runtime 한 줄로 */
+function installError(error: unknown, fallback: string): IrisBoxError {
+  return new IrisBoxError(
+    isIrisBoxError(error) && error.code === 'input' ? 'input' : 'runtime',
+    oneLine(error, fallback)
+  );
 }
 
 export class RuntimeService {
@@ -400,27 +410,74 @@ export class RuntimeService {
     });
   }
 
-  installKakaoTalk(grants: readonly string[]): Promise<RuntimeStatus> {
+  /** 고른 설치 파일로 무엇이 바뀌는지. 표는 지우지 않는다 (사용자가 본 뒤 같은 표로 설치한다) */
+  inspectKakaoTalk(
+    grants: readonly string[]
+  ): Promise<MethodOutput<'runtime.inspectKakaoTalk'>> {
     return this.exclusive(async () => {
       const driver = await this.driver();
-      const before = this.remember(await driver.status());
-      if (before.phase !== 'ready') {
-        throw new IrisBoxError('runtime', RUNTIME_MESSAGES.notReady);
-      }
-      // 표는 켜져 있을 때만 쓴다 (꺼져 있어 못 한 설치 때문에 사용자가 파일을 다시 고르지 않게)
-      const files = (this.deps.apkGrants ?? noApkGrants).take(grants);
-      if (!files) throw new IrisBoxError('denied', RUNTIME_MESSAGES.denied);
+      const files = await this.grantedApks(driver, grants);
       try {
-        await driver.installApk(files, (progress) => this.progress(progress));
+        return await driver.inspectApk(files);
       } catch (error) {
-        this.log.error('카카오톡을 설치하지 못했습니다', { error });
-        throw new IrisBoxError(
-          'runtime',
-          oneLine(error, RUNTIME_MESSAGES.installFailed)
-        );
+        throw installError(error, RUNTIME_MESSAGES.inspectFailed);
       }
-      return this.remember(await driver.status());
     });
+  }
+
+  /**
+   * 설치·버전 바꾸기. 지우고 다시 설치해야 하는데 reinstall 이 아니면(needsReinstall) 표를 남겨 둔다 —
+   * 사용자가 "데이터가 지워진다"를 확인한 뒤 같은 표로 다시 부른다. 그 밖에는(성공·실패) 쓴 표를 지운다.
+   */
+  installKakaoTalk(
+    grants: readonly string[],
+    reinstall = false
+  ): Promise<MethodOutput<'runtime.installKakaoTalk'>> {
+    return this.exclusive(async () => {
+      const driver = await this.driver();
+      const files = await this.grantedApks(driver, grants);
+      let outcome: KakaoInstallResult;
+      try {
+        outcome = await driver.installApk(
+          files,
+          (progress) => {
+            this.progress(progress);
+          },
+          { reinstall }
+        );
+      } catch (error) {
+        this.apkGrants.take(grants);
+        this.log.error('카카오톡을 설치하지 못했습니다', { error });
+        throw installError(error, RUNTIME_MESSAGES.installFailed);
+      }
+      if (outcome.result !== 'needsReinstall') this.apkGrants.take(grants);
+      return {
+        ...outcome,
+        status: this.remember(await driver.status()),
+      };
+    });
+  }
+
+  /** 표를 받는 곳. 아직 없으면(데스크톱 연결 전, headless) 모든 표를 모른다 */
+  private get apkGrants(): ApkGrants {
+    return this.deps.apkGrants ?? noApkGrants;
+  }
+
+  /**
+   * 켜져 있을 때만 표를 경로로 바꾼다 (꺼져 있어 못 한 설치 때문에 사용자가 파일을 다시 고르지 않게).
+   * 표는 아직 지우지 않는다 (peek) — 지우는 것은 설치를 마친 뒤
+   */
+  private async grantedApks(
+    driver: RuntimeDriver,
+    grants: readonly string[]
+  ): Promise<string[]> {
+    const before = this.remember(await driver.status());
+    if (before.phase !== 'ready') {
+      throw new IrisBoxError('runtime', RUNTIME_MESSAGES.notReady);
+    }
+    const files = this.apkGrants.peek(grants);
+    if (!files) throw new IrisBoxError('denied', RUNTIME_MESSAGES.denied);
+    return files;
   }
 
   async artifacts(): Promise<MethodOutput<'runtime.artifacts'>> {

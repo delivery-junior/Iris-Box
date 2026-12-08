@@ -51,11 +51,21 @@ export class RuntimeController {
     return this.runtime.down();
   }
 
+  @MessagePattern('runtime.inspectKakaoTalk')
+  inspectKakaoTalk(
+    params: MethodInput<'runtime.inspectKakaoTalk'>
+  ): Promise<MethodOutput<'runtime.inspectKakaoTalk'>> {
+    return this.runtime.inspectKakaoTalk(params.files);
+  }
+
   @MessagePattern('runtime.installKakaoTalk')
   installKakaoTalk(
     params: MethodInput<'runtime.installKakaoTalk'>
   ): Promise<MethodOutput<'runtime.installKakaoTalk'>> {
-    return this.runtime.installKakaoTalk(params.files);
+    return this.runtime.installKakaoTalk(
+      params.files,
+      params.reinstall === true
+    );
   }
 
   @MessagePattern('runtime.openScreen')

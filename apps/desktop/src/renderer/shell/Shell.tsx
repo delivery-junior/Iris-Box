@@ -202,6 +202,7 @@ export function Shell({
               secretProtection={status?.secretProtection}
               quitBehavior={quitBehavior}
               focusAllowedHosts={focusAllowedHosts}
+              pick={pick}
             />
           ) : (
             // 나머지 길(기능 · 방 · 샌드박스 · 로그)은 Studio 화면이 맡는다

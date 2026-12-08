@@ -188,6 +188,61 @@ export type ProgressListener = (progress: Progress) => void;
 
 export type LogSource = 'iris-ex' | 'android' | 'vm';
 
+// ── 카카오톡 설치 (driver/kakao) ─────────────────────────────────────────────
+
+/** 고른 설치 파일의 형식. apk: APK 하나 · split: 분할 APK 여러 개 · 나머지: 묶음 파일 하나 (zip: 확장자가 다른 묶음) */
+export const APK_FORMATS = [
+  'apk',
+  'split',
+  'apkm',
+  'xapk',
+  'apks',
+  'zip',
+] as const;
+export type ApkFormat = (typeof APK_FORMATS)[number];
+
+export interface KakaoVersion {
+  versionName: string;
+  versionCode: number;
+}
+
+/** install: 설치된 것 없음 · upgrade: 새 버전 · same: 같은 버전 · downgrade: 낮은 버전 (지우고 다시 설치) */
+export const KAKAO_CHANGES = [
+  'install',
+  'upgrade',
+  'same',
+  'downgrade',
+] as const;
+export type KakaoChange = (typeof KAKAO_CHANGES)[number];
+
+/** 설치하면 무엇이 바뀌는지 (설치 전에 보여 준다) */
+export interface KakaoApkPlan {
+  format: ApkFormat;
+  file: KakaoVersion;
+  installed: KakaoVersion | null;
+  change: KakaoChange;
+  /** 설치할 파일 이름 (기본 APK 가 맨 앞) */
+  parts: string[];
+  /** 이 기기에 필요 없어 뺀 분할 (예: config.x86_64) */
+  skipped: string[];
+}
+
+/** downgrade: 낮은 버전 · signature: 설치된 카카오톡과 서명이 다름 */
+export type ReinstallReason = 'downgrade' | 'signature';
+
+/**
+ * installed: 덮어 설치함(데이터 유지) · reinstalled: 지우고 다시 설치함(다시 로그인 필요) ·
+ * needsReinstall: 지우고 다시 설치해야 하는데 허락받지 않아 아무것도 바꾸지 않음
+ */
+export type KakaoInstallResult =
+  | { result: 'installed' | 'reinstalled'; plan: KakaoApkPlan }
+  | { result: 'needsReinstall'; reason: ReinstallReason; plan: KakaoApkPlan };
+
+export interface InstallApkOptions {
+  /** 지우고 다시 설치해도 된다 — 사용자가 "데이터가 지워진다"는 확인을 거친 뒤에만 */
+  reinstall?: boolean;
+}
+
 /**
  * 같은 설정 폴더(~/.iris-box)에서 상태를 바꾸는 일(prepare · up · down · installApk · backup · restore)은 CLI·데스크톱을
  * 통틀어 한 번에 하나만 한다. 다른 프로세스(또는 같은 프로세스의 다른 호출)가 하고 있으면 기다리지 않고
@@ -214,13 +269,20 @@ export interface RuntimeDriver {
    */
   android(shellCommand: string): Promise<CaptureResult>;
   /**
-   * 사용자가 직접 받은 카카오톡 APK 설치. 여러 파일이면 분할 APK. 설치한 것이 카카오톡(com.kakao.talk)이 아니면
-   * IrisBoxError('input') — pm 은 어떤 APK 든 설치하므로 "설치했다"고 잘못 알리지 않으려는 것.
+   * 사용자가 직접 받은 카카오톡 설치 파일로 무엇이 바뀌는지 본다 (아무것도 바꾸지 않는다). 파일은 installApk 와 같다.
+   * 카카오톡(com.kakao.talk)이 아니거나 읽을 수 없으면 IrisBoxError('input').
+   */
+  inspectApk(files: readonly string[]): Promise<KakaoApkPlan>;
+  /**
+   * 사용자가 직접 받은 카카오톡 설치 파일로 설치·버전 바꾸기. APK 하나, 분할 APK 여러 개, 또는 묶음 파일 하나(APKM·XAPK·APKS·zip).
+   * 설치하기 전에 카카오톡(com.kakao.talk)인지 확인한다 (아니면 IrisBoxError('input')).
+   * 낮은 버전이거나 서명이 달라 지우고 다시 설치해야 하는데 options.reinstall 이 아니면 아무것도 바꾸지 않고 needsReinstall.
    */
   installApk(
     files: readonly string[],
-    onProgress?: ProgressListener
-  ): Promise<void>;
+    onProgress?: ProgressListener,
+    options?: InstallApkOptions
+  ): Promise<KakaoInstallResult>;
   /**
    * 로그를 줄 단위로. 기본은 최근 줄을 한 번 읽고 끝난다 (options.follow 는 LogOptions 를 본다).
    * signal 이 멈추면 더 내보내지 않고 끝난다. 'vm' 은 vm 드라이버에만 있다 (게스트 콘솔).

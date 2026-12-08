@@ -311,7 +311,7 @@ export function createCommands(deps: CommandDeps = {}): CliCommands {
     },
 
     async 'install-kakao'(ctx, ...files) {
-      await direct(ctx).installKakao(load(ctx), files);
+      await direct(ctx).installKakao(load(ctx), files, ctx.yes);
       for (const line of KAKAO_DONE) ctx.sys.out(line);
       return 0;
     },

@@ -29,7 +29,12 @@ import {
   type CommandDeps,
 } from '../src/commands.ts';
 import type { CaptureResult, RuntimeDriver } from '@iris-box/core';
-import type { FakeSystem, FakeSystemOptions } from '@iris-box/testkit';
+import {
+  fakeApk,
+  fakeKakaoApk,
+  type FakeSystem,
+  type FakeSystemOptions,
+} from '@iris-box/testkit';
 import { bad, dockerArgs, fakeSys, ok, writeConfig } from './helpers.ts';
 
 const IRIS_EX_RELEASE = 'https://example.invalid/Iris-EX.apk';
@@ -599,7 +604,7 @@ it('install-kakao: 인자 검사와 꺼진 컨테이너', async () => {
   const sys = fakeSys({ capture: stopped });
   writeConfig(sys);
   assert.equal(await main(['install-kakao'], sys), 1);
-  assert.match(lastErr(sys), /APK 파일을 지정하세요/);
+  assert.match(lastErr(sys), /설치 파일을 지정하세요/);
   assert.equal(
     await main(['install-kakao', join(sys.base, 'none.apk')], sys),
     1
@@ -608,137 +613,153 @@ it('install-kakao: 인자 검사와 꺼진 컨테이너', async () => {
   assert.equal(sys.calls.length, 0);
 
   const apk = join(sys.base, 'k.apk');
-  writeFileSync(apk, '12345');
+  writeFileSync(apk, fakeKakaoApk());
   assert.equal(await main(['install-kakao', apk], sys), 1);
   assert.match(lastErr(sys), /컨테이너가 중지되어 있습니다/);
   assert.ok(!sys.calls.some((c) => c.kind === 'pipe'));
 });
 
-it('install-kakao: APK 하나는 크기를 알려 주고 흘려 넣는다', async () => {
-  const sys = fakeSys();
+/**
+ * 카카오톡 설치에 답하는 안드로이드: 기기 값, 설치된 버전(dumpsys), pm 세션·지우기.
+ * 세션을 커밋하면 설치된 버전이 그 파일의 것(11.4.2)이 된다.
+ */
+function kakaoAndroid({
+  installed = null as [number, string] | null,
+  create = ok('Success: created install session [42]'),
+  commit = ok('Success'),
+} = {}): Cap {
+  let now = installed;
+  return (_cmd, args) => {
+    if (args[0] !== 'exec') return null;
+    const sh = shellOf(args);
+    if (sh.startsWith('getprop ro.product')) return ok('arm64-v8a\n240\nko-KR');
+    if (sh.startsWith('dumpsys'))
+      return ok(now ? `versionCode=${now[0]}\nversionName=${now[1]}` : '');
+    if (sh.startsWith('pm install-create')) return create;
+    if (sh.startsWith('pm install-commit')) {
+      if (commit.ok) now = [11_040_200, '11.4.2'];
+      return commit;
+    }
+    if (sh.startsWith('pm uninstall')) {
+      now = null;
+      return ok('Success');
+    }
+    if (sh === 'getprop init.svc.iris-ex') return ok('running');
+    return null;
+  };
+}
+
+const execShells = (sys: FakeSystem) =>
+  sys.calls
+    .filter((c) => c.args![0] === 'exec')
+    .map((c) =>
+      c.kind === 'pipe' ? `<pipe> ${shellOf(c.args!)}` : shellOf(c.args!)
+    );
+
+it('install-kakao: APK 하나도 pm 세션으로 흘려 넣고, 바뀌는 버전을 알린다', async () => {
+  const sys = fakeSys({ capture: kakaoAndroid() });
   writeConfig(sys, 'IRIS_TOKEN=abc\n'); // IRIS_BOX_NAME 이 없으면 기본 컨테이너 이름
   const apk = join(sys.base, 'k.apk');
-  writeFileSync(apk, '12345');
+  const data = fakeKakaoApk();
+  writeFileSync(apk, data);
   assert.equal(await main(['install-kakao', apk], sys), 0);
-  assert.deepEqual(
-    sys.calls.filter((c) => c.kind === 'pipe'),
-    [
-      {
-        kind: 'pipe',
-        file: apk,
-        cmd: 'docker',
-        args: [
-          'exec',
-          '-i',
-          'iris-box',
-          '/system/bin/sh',
-          '-c',
-          'pm install -r -S 5',
-        ],
-      },
-    ]
-  );
-  assert.match(sys.lines.out[0]!, /서브로 사용하기/);
-  assert.equal(
-    shellOf(sys.calls.at(-1)!.args!),
-    'pm list packages com.kakao.talk'
-  );
+  const [pipe] = sys.calls.filter((c) => c.kind === 'pipe');
+  assert.deepEqual(pipe, {
+    kind: 'pipe',
+    file: apk,
+    cmd: 'docker',
+    args: [
+      'exec',
+      '-i',
+      'iris-box',
+      '/system/bin/sh',
+      '-c',
+      `pm install-write -S ${data.length} 42 part0.apk -`,
+    ],
+  });
+  assert.deepEqual(execShells(sys), [
+    'getprop ro.product.cpu.abilist; getprop ro.sf.lcd_density; getprop persist.sys.locale',
+    "dumpsys package com.kakao.talk | grep -E 'versionCode=|versionName=' | head -2",
+    `pm install-create -r -S ${data.length}`,
+    `<pipe> pm install-write -S ${data.length} 42 part0.apk -`,
+    'pm install-commit 42',
+    "dumpsys package com.kakao.talk | grep -E 'versionCode=|versionName=' | head -2",
+  ]);
+  assert.deepEqual(sys.lines.out.slice(0, 2), [
+    '카카오톡 11.4.2 (11040200)을(를) 설치합니다.',
+    '카카오톡을 설치했습니다. 화면에서 로그인하세요. 반드시 "서브로 사용하기"(보조 기기)를 선택하세요.',
+  ]);
 
-  // 설치는 됐지만 카카오톡이 아닌 APK (비슷한 이름의 패키지에도 속지 않는다)
-  for (const listed of [
-    '',
-    'package:com.kakao.talk.fake\npackage:org.example',
-  ]) {
-    const other = fakeSys({
-      capture: (cmd, args) =>
-        args[0] === 'exec' && shellOf(args).startsWith('pm list')
-          ? ok(listed)
-          : null,
-    });
-    writeConfig(other);
-    writeFileSync(join(other.base, 'k.apk'), '1');
-    assert.equal(
-      await main(['install-kakao', join(other.base, 'k.apk')], other),
-      1
-    );
-    assert.match(lastErr(other), /카카오톡\(com\.kakao\.talk\)이 아닙니다/);
-    assert.deepEqual(other.lines.out, []);
-  }
-
-  const fails = fakeSys({ pipeFile: () => 1 });
-  writeConfig(fails);
-  writeFileSync(join(fails.base, 'k.apk'), '1');
-  assert.equal(
-    await main(['install-kakao', join(fails.base, 'k.apk')], fails),
-    1
+  // 카카오톡이 아닌 APK 는 설치하기 전에 거절한다
+  const other = fakeSys({ capture: kakaoAndroid() });
+  writeConfig(other);
+  const otherApk = join(other.base, 'k.apk');
+  writeFileSync(otherApk, fakeApk({ package: 'org.example' }));
+  assert.equal(await main(['install-kakao', otherApk], other), 1);
+  assert.match(
+    lastErr(other),
+    /카카오톡\(com\.kakao\.talk\) 설치 파일이 아닙니다/
   );
-  assert.equal(lastErr(fails), '오류: 설치에 실패했습니다.');
+  assert.ok(!other.calls.some((c) => c.kind === 'pipe'));
+  assert.deepEqual(other.lines.out, []);
 });
 
 function splitApks(sys: FakeSystem) {
   const a = join(sys.base, 'base.apk');
   const b = join(sys.base, 'split.apk');
-  writeFileSync(a, '123');
-  writeFileSync(b, '1234567');
-  return [a, b] as [string, string];
+  const c = join(sys.base, 'x86.apk');
+  writeFileSync(a, fakeKakaoApk());
+  writeFileSync(b, fakeKakaoApk(11_040_200, '11.4.2', 'config.arm64_v8a'));
+  writeFileSync(c, fakeKakaoApk(11_040_200, '11.4.2', 'config.x86_64'));
+  return [a, b, c] as [string, string, string];
 }
-/** pm install-create / install-commit 에 답하는 capture */
-const pm =
-  ({
-    create = ok('Success: created install session [42]'),
-    commit = ok('Success'),
-  } = {}): Cap =>
-  (_cmd, args) => {
-    const sh = args[0] === 'exec' ? shellOf(args) : '';
-    if (sh.startsWith('pm install-create')) return create;
-    if (sh.startsWith('pm install-commit')) return commit;
-    return null;
-  };
 
-it('install-kakao: 여러 파일은 분할 APK 세션으로 설치한다', async () => {
-  const sys = fakeSys({ capture: pm() });
+it('install-kakao: 여러 파일은 이 기기에 맞는 분할만 한 세션으로 설치한다', async () => {
+  const sys = fakeSys({ capture: kakaoAndroid() });
   writeConfig(sys);
-  const [a, b] = splitApks(sys);
-  assert.equal(await main(['install-kakao', a, b], sys), 0);
-  const shells = sys.calls
-    .filter((c) => c.args![0] === 'exec')
-    .map((c) => shellOf(c.args!));
-  assert.deepEqual(shells, [
-    'pm install-create -r -S 10',
-    'pm install-write -S 3 42 part0.apk -',
-    'pm install-write -S 7 42 part1.apk -',
-    'pm install-commit 42',
-    'pm list packages com.kakao.talk',
-  ]);
+  const files = splitApks(sys);
+  assert.equal(await main(['install-kakao', ...files], sys), 0);
+  const [a, b] = files.map((f) => statSync(f).size);
+  const shells = execShells(sys);
+  assert.ok(shells.includes(`pm install-create -r -S ${a! + b!}`));
+  assert.deepEqual(
+    sys.calls
+      .filter((c) => c.kind === 'pipe')
+      .map((c) => [c.file, shellOf(c.args!)]),
+    [
+      [files[0], `pm install-write -S ${a} 42 part0.apk -`],
+      [files[1], `pm install-write -S ${b} 42 part1.apk -`],
+    ]
+  );
 });
 
 it('install-kakao: 분할 설치가 단계마다 실패하는 경우', async () => {
   const cases: [FakeSystemOptions, RegExp][] = [
     [
-      { capture: pm({ create: ok('weird output') }) },
+      { capture: kakaoAndroid({ create: ok('weird output') }) },
       /설치 세션을 만들지 못했습니다: weird output/,
     ],
     [
-      { capture: pm({ create: bad('pm: not found') }) },
+      { capture: kakaoAndroid({ create: bad('pm: not found') }) },
       /설치 세션을 만들지 못했습니다: pm: not found/,
     ],
     [
       {
-        capture: pm(),
+        capture: kakaoAndroid(),
         pipeFile: (file: string) => (file.endsWith('split.apk') ? 1 : 0),
       },
-      /split\.apk를 올리지 못했습니다/,
+      /split\.apk을\(를\) 올리지 못했습니다/,
     ],
     [
       {
-        capture: pm({
+        capture: kakaoAndroid({
           commit: bad('', 'Failure [INSTALL_FAILED_INVALID_APK]'),
         }),
       },
       /설치에 실패했습니다: Failure \[INSTALL_FAILED_INVALID_APK\]/,
     ],
     [
-      { capture: pm({ commit: bad('device offline') }) },
+      { capture: kakaoAndroid({ commit: bad('device offline') }) },
       /설치에 실패했습니다: device offline/,
     ],
   ];
@@ -747,8 +768,46 @@ it('install-kakao: 분할 설치가 단계마다 실패하는 경우', async () 
     writeConfig(sys);
     assert.equal(await main(['install-kakao', ...splitApks(sys)], sys), 1);
     assert.match(lastErr(sys), message);
-    assert.deepEqual(sys.lines.out, []);
+    assert.equal(sys.lines.out.length, 1, '바뀌는 버전 안내 한 줄만');
   }
+  // 올리지 못하면 세션을 버린다
+  const sys = fakeSys({ capture: kakaoAndroid(), pipeFile: () => 1 });
+  writeConfig(sys);
+  await main(['install-kakao', ...splitApks(sys)], sys);
+  assert.ok(execShells(sys).includes('pm install-abandon 42'));
+});
+
+it('install-kakao: 낮은 버전은 --yes 가 있어야 삭제 후 다시 설치한다', async () => {
+  const sys = fakeSys({
+    capture: kakaoAndroid({ installed: [11_050_000, '11.5.0'] }),
+  });
+  writeConfig(sys);
+  const apk = join(sys.base, 'k.apk');
+  writeFileSync(apk, fakeKakaoApk());
+  assert.equal(await main(['install-kakao', apk], sys), 1);
+  assert.match(
+    lastErr(sys),
+    /낮은 버전\(11\.4\.2\)은 덮어 설치할 수 없습니다\. .* 계속하려면 --yes를 붙이세요\./
+  );
+  assert.ok(!execShells(sys).includes('pm uninstall com.kakao.talk'));
+
+  const yes = fakeSys({
+    capture: kakaoAndroid({ installed: [11_050_000, '11.5.0'] }),
+  });
+  writeConfig(yes);
+  const again = join(yes.base, 'k.apk');
+  writeFileSync(again, fakeKakaoApk());
+  assert.equal(await main(['install-kakao', again, '--yes'], yes), 0);
+  const shells = execShells(yes);
+  const at = (c: string) => shells.indexOf(c);
+  assert.ok(at('setprop ctl.stop iris-ex') < at('pm uninstall com.kakao.talk'));
+  assert.ok(at('pm uninstall com.kakao.talk') < at('pm install-commit 42'));
+  assert.ok(at('pm install-commit 42') < at('setprop ctl.start iris-ex'));
+  assert.ok(
+    yes.lines.out.includes(
+      "카카오톡을 다시 설치했습니다. 'iris-box screen'으로 화면을 열어 다시 로그인하세요."
+    )
+  );
 });
 
 it('logs, shell: 컨테이너가 켜져 있어야 하고 종료 코드를 그대로 돌려준다', async () => {

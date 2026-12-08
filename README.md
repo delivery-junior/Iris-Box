@@ -149,7 +149,7 @@ iris-box doctor                       # 이 컴퓨터에서 direct 드라이버�
 iris-box init                         # 설정과 접속 토큰 만들기 (~/.iris-box)
 iris-box build                        # redroid + Iris-EX 이미지 만들기 (Iris-EX 0.3.0 APK 를 받아 고정한 SHA-256 으로 확인. 직접 받은 APK 를 줄 수도 있음: build Iris-EX.apk)
 iris-box up                           # 안드로이드 켜기 (Iris-EX 는 부팅 때 자동 실행)
-iris-box install-kakao KakaoTalk.apk  # 내가 받은 카카오톡 APK 설치
+iris-box install-kakao KakaoTalk.apk  # 내가 받은 카카오톡 설치 (APK, 분할 APK 여러 개, 묶음 파일 .apkm·.xapk·.apks 모두 가능)
 iris-box open                         # 대시보드 주소
 iris-box screen                       # 안드로이드 화면 보기 (PATH 의 scrcpy, Ctrl+C 로 끝)
 iris-box bot my-bot                   # 이 환경에 연결된 봇 프로젝트 만들기

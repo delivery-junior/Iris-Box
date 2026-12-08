@@ -73,5 +73,6 @@ export interface FakeIris {
 }
 
 // 구현 (영역마다 한 파일. 이 패키지는 진입점이 하나뿐이라 여기서 다시 내보낸다)
+export * from './apk.ts';
 export * from './iris/index.ts';
 export * from './system/index.ts';
