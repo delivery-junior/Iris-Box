@@ -88,7 +88,7 @@ export interface VmSysOptions {
   alive?: (pid: number, asked: number) => boolean;
   /** 게스트 이미지 파일을 만들어 둔다 (기본 true) */
   guest?: boolean;
-  /** 받아 둔 Iris-EX APK 를 만들어 둔다 (기본 true) */
+  /** 사용자가 고른 Iris-EX APK 를 만들어 둔다 (표시 파일 Iris-EX.apk.mine 과 함께. 기본 true) */
   apk?: boolean;
 }
 
@@ -189,7 +189,11 @@ export function createVmSystem({
     for (const f of ['vmlinuz', 'initramfs', 'rootfs.qcow2'])
       writeFileSync(join(sys.guestDir, f), f);
   }
-  if (apk) writeFileSync(join(sys.home, 'Iris-EX.apk'), 'APK-BYTES');
+  if (apk) {
+    // 사용자가 `iris-box build <파일>` 로 넣은 APK 로 둔다 (표시 파일과 함께) — 고정 판과 맞춰 보지 않으므로 받지 않는다
+    writeFileSync(join(sys.home, 'Iris-EX.apk'), 'APK-BYTES');
+    writeFileSync(join(sys.home, 'Iris-EX.apk.mine'), '');
+  }
   for (const f of [
     'Dockerfile',
     'NOTICE',

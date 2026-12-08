@@ -51,7 +51,7 @@ import {
   sh,
   type AndroidStatus,
 } from './flows.ts';
-import { fetchIrisApk, irisApkSpec } from '../iris-apk.ts';
+import { ensureIrisApk, irisApkSpec } from '../iris-apk.ts';
 import { redroidImage } from '../redroid.ts';
 import {
   guestExec,
@@ -242,6 +242,8 @@ export function createVmDriver(
     /** 이 데이터 디스크로 마지막에 켠 안드로이드 바탕 이미지 (백업 메타데이터에 적는다) */
     image: join(dir, 'android-image'),
     apk: join(home, 'Iris-EX.apk'),
+    /** 있으면 apk 는 사용자가 `iris-box build <파일>` 로 넣은 것이다 — 고정 판과 달라도 바꾸지 않는다 */
+    apkMine: join(home, 'Iris-EX.apk.mine'),
   };
 
   const tools =
@@ -423,12 +425,24 @@ export function createVmDriver(
     ).catch(() => undefined);
   }
 
+  /**
+   * 게스트에 넘길 Iris-EX APK. 사용자가 고른 것(설정의 IRIS_BOX_IRIS_APK, `iris-box build <파일>`)은 그대로 쓴다.
+   * 받아 둔 것은 켤 때마다 고정 판(크기·SHA-256)과 맞춰 보고, 다르면(앞 버전의 Iris-Box 가 받은 옛 Iris-EX) 새로 받아 바꾼다.
+   * 게스트는 넘겨받은 재료가 바뀌면 이미지를 다시 만든다(android-up).
+   */
   async function irisApkBytes(config: Readonly<EnvValues>): Promise<Buffer> {
-    const file = config.IRIS_BOX_IRIS_APK || paths.apk;
-    if (existsSync(file)) return readFileSync(file);
-    if (config.IRIS_BOX_IRIS_APK)
-      fail(`Iris-EX APK 파일이 없습니다: ${file}`, 'config');
-    await fetchIrisApk(sys, apkSpec, paths.apk);
+    const own = config.IRIS_BOX_IRIS_APK;
+    if (own) {
+      if (!existsSync(own))
+        fail(`Iris-EX APK 파일이 없습니다: ${own}`, 'config');
+      return readFileSync(own);
+    }
+    if (existsSync(paths.apkMine)) {
+      if (existsSync(paths.apk)) return readFileSync(paths.apk);
+      // 사용자가 넣은 APK 가 없어졌으면 표시도 지운다 — 남겨 두면 이제 받을 고정 판을 사용자 것으로 보고 다시는 맞춰 보지 않는다
+      rmSync(paths.apkMine, { force: true });
+    }
+    await ensureIrisApk(sys, apkSpec, paths.apk);
     return readFileSync(paths.apk);
   }
 

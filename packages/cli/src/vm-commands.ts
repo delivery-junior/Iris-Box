@@ -1,6 +1,12 @@
 // vm 드라이버를 쓸 때의 iris-box 명령. 드라이버(@iris-box/core/driver)를 부르고 결과를 사람이 읽을 글로 바꾸는 일만 한다.
 // lib/vm/commands.mjs 를 옮겼다. 여러 단계짜리 흐름(켜기 순서, 카카오톡 설치, 상태 묻기)은 core 의 vm/flows.ts 에 있다.
-import { copyFileSync, existsSync, mkdirSync, rmSync } from 'node:fs';
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { IrisBoxError, type HostSystem } from '@iris-box/core';
 import { irisAddressLine, logFlags, printFollow } from './commands.ts';
 import {
@@ -55,7 +61,7 @@ export type VmCommandDriver = Pick<
   | 'upload'
   | 'backup'
   | 'restore'
-> & { paths: { apk: string } };
+> & { paths: { apk: string; apkMine: string } };
 
 export interface VmContext {
   sys: HostSystem;
@@ -159,8 +165,11 @@ export const vmCommands: Readonly<Record<string, VmCommand>> = {
       if (!existsSync(apkArg)) fail(`파일이 없습니다: ${apkArg}`);
       mkdirSync(home, { recursive: true });
       copyFileSync(apkArg, driver.paths.apk);
+      // 사용자가 고른 APK 라는 표시. 켤 때 고정 판과 다르다고 바꾸지 않는다
+      writeFileSync(driver.paths.apkMine, '');
       sys.out(`Iris-EX APK를 교체했습니다: ${driver.paths.apk}`);
     } else {
+      rmSync(driver.paths.apkMine, { force: true });
       rmSync(driver.paths.apk, { force: true });
       sys.out(
         '다운로드한 Iris-EX APK를 삭제했습니다. 다음에 시작할 때 고정 버전을 다운로드합니다.'

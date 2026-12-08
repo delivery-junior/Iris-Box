@@ -34,7 +34,7 @@ const okChecks: Check[] = [{ level: 'ok', title: 'QEMU', detail: 'v' }];
 type ExecOpts = { input?: string | Buffer; timeoutMs?: number };
 interface FakeDriver {
   log: unknown[];
-  paths: { apk: string };
+  paths: { apk: string; apkMine: string };
   detect(env: EnvValues): Check[];
   isRunning(env: EnvValues): Promise<boolean>;
   prepare(env: EnvValues): Promise<void>;
@@ -87,7 +87,10 @@ function fakeDriver(over: Over = {}): FakeDriver {
   const log: unknown[] = [];
   const driver: FakeDriver = {
     log,
-    paths: { apk: '/nowhere/Iris-EX.apk' },
+    paths: {
+      apk: '/nowhere/Iris-EX.apk',
+      apkMine: '/nowhere/Iris-EX.apk.mine',
+    },
     detect: () => okChecks,
     async isRunning() {
       return false;
@@ -498,13 +501,17 @@ it('install-kakao: 카카오톡이 아닌 APK면 설치됐어도 "설치했습�
 it('build: 얹을 Iris-EX APK를 바꾸거나, 받아 둔 것을 지운다', async () => {
   const c = ctx();
   c.driver.paths.apk = join(c.sys.home, 'Iris-EX.apk');
+  c.driver.paths.apkMine = join(c.sys.home, 'Iris-EX.apk.mine');
   const mine = join(c.sys.base, 'mine.apk');
   writeFileSync(mine, 'MINE');
   assert.equal(await vmCommands.build(c, mine), 0);
   assert.equal(readFileSync(c.driver.paths.apk, 'utf8'), 'MINE');
+  // 사용자가 고른 APK 라는 표시 — 켤 때 고정 판과 다르다고 바꾸지 않는다
+  assert.ok(existsSync(c.driver.paths.apkMine));
   assert.match(c.sys.lines.out[0]!, /APK를 교체했습니다/);
   assert.equal(await vmCommands.build(c), 0);
   assert.equal(existsSync(c.driver.paths.apk), false);
+  assert.equal(existsSync(c.driver.paths.apkMine), false);
   await assert.rejects(
     vmCommands.build(c, join(c.sys.base, 'nope.apk')),
     isCli(/파일이 없습니다/)

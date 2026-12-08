@@ -682,6 +682,89 @@ it('prepare: 받은 APK의 SHA-256이 고정 값과 다르면 두지 않고, 기
   assert.equal(pending.calls.filter((c) => c.kind === 'fetch').length, 0);
 });
 
+it('prepare: 받아 둔 APK가 고정 판과 다르면(앞 버전이 받은 옛 Iris-EX) 다시 받아 바꾸고, 같으면 받지 않는다', async () => {
+  const ok200 = async () =>
+    new Response(DOWNLOADED, {
+      status: 200,
+      headers: { 'content-length': String(DOWNLOADED.length) },
+    });
+  const { sys, driver } = make({ apk: false, fetch: ok200 });
+  mkdirSync(sys.home, { recursive: true });
+  writeFileSync(driver.paths.apk, 'OLD-IRIS-EX-0.1.0');
+  await driver.prepare(CONFIG);
+  assert.equal(sys.calls.filter((c) => c.kind === 'fetch').length, 1);
+  assert.equal(readFileSync(driver.paths.apk, 'utf8'), DOWNLOADED);
+  const payload = readFileSync(driver.paths.payload, 'latin1');
+  assert.ok(payload.includes(DOWNLOADED));
+  assert.ok(!payload.includes('OLD-IRIS-EX'));
+  assert.ok(
+    sys.lines.out.includes('Iris-EX를 v0.36 버전으로 업데이트했습니다.')
+  );
+  assert.equal(existsSync(`${driver.paths.apk}.part`), false);
+
+  // 이제 같으므로 다시 켤 때는 받지 않는다
+  await driver.prepare(CONFIG);
+  assert.equal(sys.calls.filter((c) => c.kind === 'fetch').length, 1);
+
+  // 크기가 같아도 내용(SHA-256)이 다르면 바꾼다
+  writeFileSync(driver.paths.apk, 'X'.repeat(DOWNLOADED.length));
+  await driver.prepare(CONFIG);
+  assert.equal(sys.calls.filter((c) => c.kind === 'fetch').length, 2);
+  assert.equal(readFileSync(driver.paths.apk, 'utf8'), DOWNLOADED);
+});
+
+it('prepare: 옛 APK를 바꾸려다 받지 못하면 옛 파일은 그대로 두고 오류', async () => {
+  const { sys, driver } = make({
+    apk: false,
+    fetch: async () => new Response(null, { status: 404 }),
+  });
+  mkdirSync(sys.home, { recursive: true });
+  writeFileSync(driver.paths.apk, 'OLD-IRIS-EX-0.1.0');
+  await assert.rejects(driver.prepare(CONFIG), isCli(/HTTP 404/));
+  assert.equal(readFileSync(driver.paths.apk, 'utf8'), 'OLD-IRIS-EX-0.1.0');
+  assert.ok(!sys.lines.out.some((l) => l.includes('업데이트했습니다')));
+});
+
+it('prepare: 사용자가 고른 APK(`iris-box build <파일>` 표시)와 고정 값이 "미정"일 때 둔 APK는 맞춰 보지 않고 그대로 쓴다', async () => {
+  const noFetch = { fetch: async () => assert.fail('받으면 안 됨') };
+  // vmSys 의 기본: 사용자가 고른 APK(APK-BYTES)와 표시 파일
+  const mine = make(noFetch);
+  await mine.driver.prepare(CONFIG);
+  assert.ok(
+    readFileSync(mine.driver.paths.payload, 'latin1').includes('APK-BYTES')
+  );
+
+  // 표시 파일만 있고 APK 가 없으면 고정 판을 받는다
+  const gone = make({
+    fetch: async () =>
+      new Response(DOWNLOADED, {
+        status: 200,
+        headers: { 'content-length': String(DOWNLOADED.length) },
+      }),
+  });
+  rmSync(gone.driver.paths.apk);
+  await gone.driver.prepare(CONFIG);
+  assert.equal(readFileSync(gone.driver.paths.apk, 'utf8'), DOWNLOADED);
+  // 남은 표시는 지운다 — 받은 고정 판은 다음 업데이트 때 다시 맞춰 본다
+  assert.equal(existsSync(gone.driver.paths.apkMine), false);
+
+  const pending = make(
+    { apk: false, ...noFetch },
+    {
+      ...SPEC,
+      version: '미정',
+      url: '미정',
+      sha256: '미정',
+    }
+  );
+  mkdirSync(pending.sys.home, { recursive: true });
+  writeFileSync(pending.driver.paths.apk, 'KEPT');
+  await pending.driver.prepare(CONFIG);
+  assert.ok(
+    readFileSync(pending.driver.paths.payload, 'latin1').includes('KEPT')
+  );
+});
+
 it('start: QEMU를 떼어 띄우고, 게스트 에이전트가 답할 때까지 기다린 뒤 시계를 맞춘다', async () => {
   let tries = 0;
   const { sys, driver } = make({ agent: () => (++tries < 3 ? {} : pingOnly) });
