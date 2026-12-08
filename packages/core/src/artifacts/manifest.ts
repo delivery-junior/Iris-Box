@@ -11,7 +11,7 @@
 // 다시 계산해도 같았다. GitHub 빌드 출처 증명(release.yml, 태그 ex-v0.3.0 의 커밋 030c5e4)을
 // `gh attestation verify` 로 확인했다 (2026-12-08).
 //
-// QEMU·게스트 이미지는 vm.ts 에 있다 (공개된 릴리스 qemu-v11.1.4-irisbox.1 의 값).
+// QEMU·게스트 이미지는 vm.ts 에 있다 (공개된 릴리스 qemu-v11.1.4-irisbox.2 의 값).
 //
 // 값이 아직 없는 항목은 해시를 비워 두지 않고 PENDING 으로 둔다. 설치하려 하면 실패한다
 // (검증된 값이 생길 때까지 내려받기가 실수로 돌지 않게 — docs/WORK-BREAKDOWN.md WP-03). 지금 기본 목록에는 없다.
