@@ -32,6 +32,8 @@ export const IRIS_UPDATE_MESSAGES = {
   checkFailed: 'Iris-EX 새 버전을 확인하지 못했습니다.',
   updateFailed: 'Iris-EX를 업데이트하지 못했습니다.',
   own: '직접 지정한 Iris-EX APK를 사용 중이라 업데이트하지 않습니다.',
+  restartFailed:
+    'Iris-EX 새 버전을 받았지만 안드로이드를 다시 시작하지 못했습니다. 안드로이드 화면의 오류를 확인해 주세요.',
 } as const;
 
 const firstLine = (text: string) => text.split('\n', 1)[0] as string;
@@ -130,16 +132,17 @@ export class IrisUpdates {
    * 실패해도 시작은 계속한다 — 지금 판으로 켠다.
    */
   async beforeStart(): Promise<void> {
-    await this.refresh(true);
-    const offer = this.latest;
-    if (this.deps.updater.mode() !== 'auto' || !offer || offer.major) return;
+    // 확인·설정 읽기·받기 어느 것이 실패해도 안드로이드는 지금 판으로 켠다 — 여기서는 절대 던지지 않는다
     try {
+      await this.refresh(true);
+      const offer = this.latest;
+      if (this.deps.updater.mode() !== 'auto' || !offer || offer.major) return;
       await this.install(offer.version);
       this.log.info('Iris-EX를 자동으로 업데이트했습니다', {
         version: offer.version,
       });
-    } catch {
-      // install 이 상태의 error 와 로그에 남겼다
+    } catch (error) {
+      this.log.warn('시작 전 Iris-EX 업데이트 확인을 건너뜁니다', { error });
     }
   }
 

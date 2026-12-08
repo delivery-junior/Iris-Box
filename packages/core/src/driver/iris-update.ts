@@ -17,6 +17,7 @@ import type { System } from '../api/system.ts';
 import { IRIS_EX_REPOSITORY, irisExArtifact } from '../artifacts/manifest.ts';
 import { fail, peekConfig, setConfigValue, type EnvValues } from './config.ts';
 import { fetchIrisApk, irisApkSpec } from './iris-apk.ts';
+import { withDriverLock } from './lock.ts';
 
 export const IRIS_EX_RELEASES_URL = `https://api.github.com/repos/${IRIS_EX_REPOSITORY}/releases?per_page=30`;
 /** 사용자에게 보여 줄 릴리스 페이지 (판 번호를 붙인다) */
@@ -394,17 +395,19 @@ export function createIrisUpdater(
       if (!release)
         fail(`Iris-EX ${version} 릴리스를 찾지 못했습니다.`, 'download');
       const spec = await irisReleaseSpec(sys.fetch, release);
-      const target = irisApkCache(home);
-      await fetchIrisApk(sys, spec, target);
-      const file = join(home, IRIS_CHOICE_FILE);
-      const choice: Choice = {
-        version: spec.version,
-        sha256: spec.sha256,
-        bytes: spec.bytes,
-      };
-      writeFileSync(`${file}.tmp`, `${JSON.stringify(choice)}\n`);
-      renameSync(`${file}.tmp`, file);
-      return spec;
+      // prepare·build 가 같은 APK 를 읽는 동안 바꾸지 않게 드라이버 잠금 안에서 받는다 (CLI·앱 공통)
+      return withDriverLock(home, 'update-iris', async () => {
+        await fetchIrisApk(sys, spec, irisApkCache(home));
+        const file = join(home, IRIS_CHOICE_FILE);
+        const choice: Choice = {
+          version: spec.version,
+          sha256: spec.sha256,
+          bytes: spec.bytes,
+        };
+        writeFileSync(`${file}.tmp`, `${JSON.stringify(choice)}\n`);
+        renameSync(`${file}.tmp`, file);
+        return spec;
+      });
     },
   };
 }

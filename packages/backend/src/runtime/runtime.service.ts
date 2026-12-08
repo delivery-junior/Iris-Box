@@ -34,6 +34,7 @@ import type { Redactor } from '../logging/redact.ts';
 import { notImplemented } from '../transport/errors.ts';
 import { noApkGrants, type ApkGrants } from './grants.ts';
 import {
+  IRIS_UPDATE_MESSAGES,
   IrisUpdates,
   type IrisExUpdateState,
   type IrisUpdateDeps,
@@ -463,8 +464,12 @@ export class RuntimeService {
       await iris.install(version);
       const driver = await this.driver();
       const now = this.remember(await driver.status());
-      if (now.phase !== 'absent' && now.phase !== 'stopped')
-        await this.restartNow();
+      if (now.phase !== 'absent' && now.phase !== 'stopped') {
+        // 받기는 됐어도 다시 시작이 실패하면 성공으로 돌려주지 않는다 (상태의 오류 한 줄은 런타임 상태에 이미 실렸다)
+        const after = await this.restartNow();
+        if (after.phase === 'error')
+          throw new IrisBoxError('runtime', IRIS_UPDATE_MESSAGES.restartFailed);
+      }
       return iris.snapshot();
     });
   }

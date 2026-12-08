@@ -11,6 +11,7 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { ArtifactSpec } from '../../src/index.ts';
+import { acquireDriverLock } from '../../src/driver/lock.ts';
 import {
   compareIrisVersions,
   createIrisUpdater,
@@ -389,6 +390,22 @@ describe('createIrisUpdater', () => {
     });
     expect(u.installed()).toEqual({ version: '0.3.1', own: false });
     expect(out.join('\n')).toContain('Iris-EX 0.3.1을 다운로드합니다');
+  });
+
+  it('install: 다른 작업이 드라이버를 잡고 있으면 APK 를 바꾸지 않는다', async () => {
+    const u = updater({
+      ...list(release('0.3.1')),
+      ...sums('0.3.1'),
+      ...apk('0.3.1'),
+    });
+    const lock = acquireDriverLock(home, 'prepare');
+    try {
+      await expect(u.install('0.3.1')).rejects.toThrow(/prepare|준비/);
+    } finally {
+      lock.release();
+    }
+    expect(existsSync(join(home, 'Iris-EX.apk'))).toBe(false);
+    expect(existsSync(join(home, IRIS_CHOICE_FILE))).toBe(false);
   });
 
   it('install: 받은 파일의 해시가 다르면 아무것도 바꾸지 않는다', async () => {

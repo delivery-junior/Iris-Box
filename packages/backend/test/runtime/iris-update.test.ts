@@ -215,6 +215,23 @@ describe('Iris-EX 업데이트 — runtime 영역', () => {
     await h.backend.close();
   });
 
+  it('업데이트: 받았어도 다시 시작이 실패하면 성공으로 답하지 않는다', async () => {
+    const driver = fakeDriver(READY);
+    driver.fail.up = new Error('boom');
+    const updater = fakeUpdater();
+    const h = await start(driver, updater);
+    expect(
+      errorOf(
+        await h.call('runtime.updateIrisEx', {
+          confirm: true,
+          version: '0.3.1',
+        })
+      ).message
+    ).toBe(IRIS_UPDATE_MESSAGES.restartFailed);
+    expect(updater.installs).toEqual(['0.3.1']);
+    await h.backend.close();
+  });
+
   it('업데이트가 실패하면 그 한 줄로 답하고 상태에 남긴다', async () => {
     const updater = fakeUpdater({
       installError: new IrisBoxError('download', 'SHA-256이 다릅니다.'),
@@ -301,6 +318,33 @@ describe('Iris-EX 업데이트 — runtime 영역', () => {
       expect(updater.installs).toEqual([]);
       await h.backend.close();
     }
+  });
+
+  it('시작할 때: 확인 여부를 읽지 못해도 지금 판으로 켠다', async () => {
+    const updater = fakeUpdater({ current: 'auto' });
+    const h = await startArea({
+      areas: {
+        runtime: RuntimeModule.register({
+          selector: fakeSelector(fakeDriver(status())),
+          artifacts: fakeArtifacts(),
+          screen: fakeScreen(),
+          irisUpdates: {
+            updater,
+            checksAllowed: async () => {
+              throw new Error('settings');
+            },
+          },
+        }),
+      },
+    });
+    expect(
+      (resultOf(await h.call('runtime.up')) as { phase: string }).phase
+    ).toBe('ready');
+    expect(updater.installs).toEqual([]);
+    expect(h.records.map((r) => r.message)).toContain(
+      '시작 전 Iris-EX 업데이트 확인을 건너뜁니다'
+    );
+    await h.backend.close();
   });
 
   it('바쁜 동안 업데이트는 거절된다', async () => {

@@ -36,7 +36,6 @@ import {
   loadConfig,
   peekConfig,
   recommendDriver,
-  withDriverLock,
   type PortProbe,
 } from '@iris-box/core/driver';
 import type { CliCommands, CliContext } from './index.ts';
@@ -443,9 +442,7 @@ export function createCommands(deps: CommandDeps = {}): CliCommands {
         );
         return 1;
       }
-      await withDriverLock(home, 'update-iris', () =>
-        updater.install(offer.version)
-      );
+      await updater.install(offer.version);
       const vm =
         chooseDriver(ctx.driverFlag, sys.env, peekConfig(home)) === 'vm';
       sys.out(
