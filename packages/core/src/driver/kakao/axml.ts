@@ -109,7 +109,7 @@ export function parseManifest(b: Buffer): ApkManifest {
     }
     at += size;
   }
-  return bad('<manifest> 요소가 없습니다');
+  return bad('manifest 요소가 없습니다');
 }
 
 function manifestElement(
@@ -122,7 +122,7 @@ function manifestElement(
   const str = (index: number): string =>
     index === NO_INDEX ? '' : (strings[index] ?? bad('없는 문자열 번호'));
   if (str(u32(b, ext + 4)) !== 'manifest')
-    bad('맨 위 요소가 <manifest>가 아닙니다');
+    bad('맨 위 요소가 manifest가 아닙니다');
   const attrStart = u16(b, ext + 8);
   const attrSize = u16(b, ext + 10);
   const attrCount = u16(b, ext + 12);

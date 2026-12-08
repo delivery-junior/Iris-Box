@@ -438,7 +438,9 @@ export function createDirectDriver(
       requireFiles(files);
       for (const f of files)
         if (!existsSync(f)) fail(`파일이 없습니다: ${f}`, 'input');
-      await installKakaoCli(kakaoTarget(config), files, yes, sys.out);
+      await installKakaoCli(kakaoTarget(config), files, yes, (line) => {
+        sys.out(line);
+      });
     },
 
     kakaoTarget,

@@ -250,7 +250,9 @@ export async function installKakaoCli(
 ): Promise<void> {
   const r = await installKakaoApks(target, files, {
     reinstall: yes,
-    onPlan: (plan) => out(describePlan(plan)),
+    onPlan: (plan) => {
+      out(describePlan(plan));
+    },
   });
   if (r.result === 'needsReinstall')
     fail(

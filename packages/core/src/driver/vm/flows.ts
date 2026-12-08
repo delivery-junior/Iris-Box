@@ -136,7 +136,9 @@ export async function installKakao(
     vmKakaoTarget(sys, driver, config),
     files,
     yes,
-    sys.out
+    (line) => {
+      sys.out(line);
+    }
   );
 }
 

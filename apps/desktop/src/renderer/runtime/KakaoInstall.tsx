@@ -72,9 +72,9 @@ export function KakaoInstall({
     choice: Chosen;
   } | null>(null);
   const [progress, setProgress] = useState<string | null>(null);
-  useEvent(client, 'runtime.progress', action.busy ? {} : null, (p) =>
-    setProgress(p.message)
-  );
+  useEvent(client, 'runtime.progress', action.busy ? {} : null, (p) => {
+    setProgress(p.message);
+  });
 
   const choose = async () => {
     setProgress(k.checking);
@@ -130,14 +130,14 @@ export function KakaoInstall({
           <Button
             variant="ink"
             disabled={action.busy}
-            onClick={() =>
-              downgrade
-                ? setConfirm({
-                    reason: reasonText('downgrade', chosen.plan),
-                    choice: chosen,
-                  })
-                : void install(chosen, false)
-            }
+            onClick={() => {
+              if (downgrade)
+                setConfirm({
+                  reason: reasonText('downgrade', chosen.plan),
+                  choice: chosen,
+                });
+              else void install(chosen, false);
+            }}
           >
             {downgrade ? k.reinstall : k.install}
           </Button>
@@ -155,7 +155,9 @@ export function KakaoInstall({
           title={k.confirmTitle}
           confirmLabel={k.confirm}
           onConfirm={() => void install(confirm.choice, true)}
-          onClose={() => setConfirm(null)}
+          onClose={() => {
+            setConfirm(null);
+          }}
         >
           <p>{confirm.reason}</p>
           <p>{k.confirmBody}</p>
@@ -181,13 +183,13 @@ export function KakaoSection({
         <KakaoInstall
           client={client}
           pick={pick}
-          onInstalled={(outcome) =>
+          onInstalled={(outcome) => {
             setDone(
               outcome.result === 'reinstalled'
                 ? k.reinstalled
                 : k.installed(outcome.status.kakaoTalk.version)
-            )
-          }
+            );
+          }}
         />
       </SettingRow>
     </SettingSection>

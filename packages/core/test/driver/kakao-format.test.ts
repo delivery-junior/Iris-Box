@@ -244,7 +244,7 @@ describe('AndroidManifest.xml', () => {
       [patched(8 + 28, 0xfffff), /문자열이 표 밖으로/],
       [
         axml([{ name: 'package', value: 'p' }], { element: 'x' }),
-        /<manifest>가 아닙니다/,
+        /manifest가 아닙니다/,
       ],
       [axml([{ name: 'versionName', value: 'v' }]), /패키지 이름이 없습니다/],
     ];
@@ -268,7 +268,7 @@ describe('AndroidManifest.xml', () => {
     header.writeUInt16LE(3, 0);
     header.writeUInt16LE(8, 2);
     header.writeUInt32LE(8, 4);
-    assert.throws(() => parseManifest(header), /<manifest> 요소가 없습니다/);
+    assert.throws(() => parseManifest(header), /manifest 요소가 없습니다/);
     assert.ok(new ManifestError('x').message.includes('AndroidManifest.xml'));
   });
 

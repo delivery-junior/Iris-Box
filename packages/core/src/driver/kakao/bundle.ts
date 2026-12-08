@@ -260,9 +260,13 @@ export function configOf(
   if (ABIS.has(value)) return { kind: 'abi', value };
   if (Object.hasOwn(DENSITIES, value)) return { kind: 'density', value };
   // ko, en, pt_BR, b+sr+Latn
-  const lang = /^(?:b\+)?([a-z]{2,3})(?:[_+-][A-Za-z0-9]+)*$/.exec(value);
-  if (lang) return { kind: 'language', value: lang[1] as string };
-  return { kind: 'other', value };
+  const pieces = value.replace(/^b\+/, '').split(/[_+-]/);
+  const isLanguage = pieces.every((piece, i) =>
+    (i === 0 ? /^[a-z]{2,3}$/ : /^[A-Za-z0-9]+$/).test(piece)
+  );
+  return isLanguage
+    ? { kind: 'language', value: pieces[0] as string }
+    : { kind: 'other', value };
 }
 
 /** 묶음에 있는 화면 밀도 가운데 이 기기에 쓸 것: 기기 값 이상인 가장 작은 것, 없으면 가장 큰 것 */

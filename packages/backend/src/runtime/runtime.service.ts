@@ -440,7 +440,9 @@ export class RuntimeService {
       try {
         outcome = await driver.installApk(
           files,
-          (progress) => this.progress(progress),
+          (progress) => {
+            this.progress(progress);
+          },
           { reinstall }
         );
       } catch (error) {

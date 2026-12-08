@@ -420,10 +420,9 @@ it('install-kakao: APK 하나 — 게스트로 올린 뒤 크기를 알려 주�
     undefined,
   ]);
   const script = installScript(c.driver.log);
-  assert.match(
-    script,
-    new RegExp(
-      `^session=\\$\\(/usr/local/bin/iris-android /system/bin/sh -c 'pm install-create -r -S ${data.length}' \\| sed -n `
+  assert.ok(
+    script.startsWith(
+      `session=$(/usr/local/bin/iris-android /system/bin/sh -c 'pm install-create -r -S ${data.length}' | sed -n `
     )
   );
   assert.ok(
