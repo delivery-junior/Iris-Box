@@ -34,7 +34,9 @@ redroid 는 가상 머신이 아니라 호스트 커널을 그대로 쓰는 컨�
 
 시제품에서 정한 것 (시제품 단계의 결정이라 바뀔 수 있다):
 
-- **게스트**: Alpine 3.23 + 배포판의 `linux-lts` 커널(binder·binderfs 가 켜져 있음. `linux-virt` 에는 없음) + podman/crun. 약 89 MB(x86_64).
+- **게스트**: Alpine 3.23 + 커널 `linux-irisbox` + podman/crun. 약 89 MB(x86_64). 커널은 배포판의 `linux-lts`(binder·binderfs 가 켜져 있음.
+  `linux-virt` 에는 없음)를 같은 APKBUILD 로, dma-buf heap(`/dev/dma_heap/system`) 설정만 더해 직접 빌드한다 — 게스트 2부터,
+  redroid 의 화면 인코더(Codec2)에 필요하다 ([`vm/qemu/README.md`](../vm/qemu/README.md#커널-linux-irisbox)).
   커널을 직접 부팅(`-kernel`)해서 부트로더·UEFI 가 필요 없고, 로그인 경로(SSH·getty)는 없으며 조작은 QEMU 게스트 에이전트로만 한다.
 - **QEMU**: **사용자가 설치하지 않는다** (소유자 결정 — Homebrew·설치 프로그램·PATH 를 손으로 다루게 하면 처음 쓰는 사람이 틀린다).
   이 저장소의 CI 가 공식 소스로 운영체제·구조마다 빌드해([`vm/qemu/`](../vm/qemu/README.md)) 이 저장소의 릴리스에 GPL 소스와 함께 올리고,
@@ -210,8 +212,9 @@ redroid 는 속성을 컨테이너 실행 인자로 받으므로 시스템 이�
   ([메인테이너](https://github.com/remote-android/redroid-doc/issues/534)).
 - ws-scrcpy 는 adb 와 별도 서버가 필요하고 자체 인증이 없다.
 - scrcpy 는 adb 연결이 필요하다. adb 는 `127.0.0.1` 에만, 화면을 보는 동안만 연다 (위 2 — 2026-12-07 두 드라이버에서 확인).
-- 화면 인코더는 호스트의 `/dev/dma_heap/system` 이 없으면 동작하지 않을 수 있다 (`doctor` 가 주의로 알림).
-  소프트웨어 렌더링(`redroid_gpu_mode=guest`)에서 scrcpy 가 실제로 되는지는 미확인.
+- 화면 인코더는 `/dev/dma_heap/system` 이 없으면 동작하지 않을 수 있다. redroid 는 이것(또는 `/dev/ion`)이 있을 때만 Codec2 를 켠다.
+  x86_64 이미지는 없어도 32비트 OMX 인코더로 되지만, 64비트 전용 ARM64 이미지는 영상 인코더가 하나도 없게 된다.
+  direct 는 호스트 커널에 따른다(`doctor` 가 주의로 알림). vm 은 게스트 2부터 게스트 커널에 들어 있다.
 - scrcpy 는 앱이 고정한 판(v5.0.1, SHA-256 확인)을 받아 쓰고, 받아 둔 것이 없으면 PATH 의 scrcpy 를 찾는다. CLI 는 PATH 의 scrcpy 만 쓴다.
 - 명령줄에서는 `iris-box screen` 이 연다(PATH 의 scrcpy — 없으면 설치 방법을 안내). 화면 보기([`viewer.ts`](../packages/core/src/screen/viewer.ts))에
   드라이버의 `openAdb` 와 실제 자식 프로세스(`createProcessHost`)를 넘기고, 창을 닫거나 Ctrl+C 를 누르면 scrcpy → adb 서버 → adb 순으로 닫고 끝난다.

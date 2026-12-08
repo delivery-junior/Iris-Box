@@ -10,12 +10,18 @@ printf '%s\n' "$ALPINE_MIRROR/$ALPINE_BRANCH/main" "$ALPINE_MIRROR/$ALPINE_BRANC
 # initramfs 에는 루트 디스크를 찾는 데 필요한 것만 넣는다.
 echo 'features="base ext4 virtio"' > "$R/etc/mkinitfs/mkinitfs.conf"
 
-# linux-lts: Alpine 커널 중 binder(CONFIG_ANDROID_BINDER_IPC=y, BINDERFS=y)가 켜진 것. linux-virt 에는 없다.
 # shellcheck disable=SC2086
 apk add --root "$R" --initdb --no-cache $REPOS \
-  alpine-base linux-lts linux-firmware-none e2fsprogs e2fsprogs-extra \
+  alpine-base mkinitfs linux-firmware-none e2fsprogs e2fsprogs-extra \
   podman \
   qemu-guest-agent chrony
+# 커널: Alpine linux-lts(binder·binderfs 가 켜진 것 — linux-virt 에는 없다)에 dma-buf heap 을 더해 직접 빌드한 것
+# (vm/guest/kernel/, build.sh 가 /kernel 로 넘긴다). 이 빌드에서 만든 키로 서명돼 있어 이 파일 하나만 서명 확인 없이 넣는다.
+# 의존성(initramfs-generator=mkinitfs, linux-firmware-any=linux-firmware-none)은 위에서 이미 들어갔다.
+KAPK=$(ls /kernel/linux-*.apk)
+case "$KAPK" in '' | *[[:space:]]*) echo "커널 패키지를 하나로 정하지 못했습니다: '$KAPK'" >&2; exit 1 ;; esac
+apk add --root "$R" --no-cache --no-network --allow-untrusted "$KAPK"
+FLAVOR=$(ls "$R/usr/share/kernel")
 
 cp -a /overlay/. "$R/"
 chmod 755 "$R"/etc/init.d/iris-box* "$R"/usr/local/lib/iris-box/mount-data "$R"/usr/local/lib/iris-box/android-up \
@@ -66,8 +72,8 @@ apk info --root "$R" -v 2>/dev/null | sort > /out/manifest.txt
 # 패키지마다 origin·aports 커밋·파일이 든 설치 기록 — GPL 소스 모으기(vm/qemu/guest-srclist.py)에 쓴다. 묶음에는 넣지 않는다
 cp "$R/lib/apk/db/installed" /out/apk-installed
 echo "kernel $KVER" >> /out/manifest.txt
-cp "$R/boot/vmlinuz-lts" /out/vmlinuz
-cp "$R/boot/initramfs-lts" /out/initramfs
+cp "$R/boot/vmlinuz-$FLAVOR" /out/vmlinuz
+cp "$R/boot/initramfs-$FLAVOR" /out/initramfs
 rm -rf "${R:?}/boot"/* "${R:?}/var/cache/apk"/*
 du -sh "$R" "$R/lib/modules" "$R/usr/bin" 2>/dev/null || true
 

@@ -37,7 +37,9 @@ jobs:
   guest:
     name: guest (${{ matrix.arch }})
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 30
+    # 커널(vm/guest/kernel)을 새로 빌드하면 모듈까지 linux-lts 전체라 오래 걸린다(4코어 러너 x86_64 약 3시간 20분, aarch64 약 1시간 50분).
+    # 재료가 같으면 캐시에서 꺼내 몇 분이면 끝난다. 360분은 GitHub 호스트 러너의 상한
+    timeout-minutes: 360
     strategy:
       fail-fast: false
       matrix:
@@ -50,8 +52,16 @@ jobs:
           persist-credentials: false
       - name: Tools
         run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends qemu-utils
+      # 게스트 커널 패키지. 열쇠 = 재료(vm/guest/kernel)와 빌드 스크립트. build.sh 도 재료의 해시를 다시 보고, 다르면 새로 빌드한다.
+      # 릴리스(태그)에서는 캐시를 쓰지 않고 새로 빌드한다 — 내보내는 커널은 그 실행에서 만든 것이어야 출처 증명과 맞는다
+      - name: Guest kernel cache
+        if: ${{ !startsWith(github.ref, 'refs/tags/') }}
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/kernel
+          key: guest-kernel-${{ matrix.arch }}-${{ hashFiles('vm/guest/kernel/**', 'vm/guest/build.sh') }}
       - name: Build guest image
-        run: ARCH=${{ matrix.arch }} vm/guest/build.sh "$RUNNER_TEMP/guest"
+        run: ARCH=${{ matrix.arch }} KERNEL_DIR="$RUNNER_TEMP/kernel" vm/guest/build.sh "$RUNNER_TEMP/guest"
       - name: Pack
         run: bash vm/qemu/guest-pack.sh "$RUNNER_TEMP/guest" ${{ matrix.arch }} "$RUNNER_TEMP/out"
       - name: Source list (origin · version · aports commit)
@@ -59,6 +69,8 @@ jobs:
           mkdir -p "$RUNNER_TEMP/srclist"
           python3 -I vm/qemu/guest-srclist.py "$RUNNER_TEMP/guest/apk-installed" > "$RUNNER_TEMP/srclist/guest-srclist-${{ matrix.arch }}.txt"
           cat "$RUNNER_TEMP/srclist/guest-srclist-${{ matrix.arch }}.txt"
+          # 빌드된 커널의 최종 설정 — GPL 소스 묶음에 함께 넣는다 (guest-sources.sh)
+          cp "$RUNNER_TEMP/kernel/config-irisbox-${{ matrix.arch }}" "$RUNNER_TEMP/srclist/kernel-config-${{ matrix.arch }}"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: guest-${{ matrix.arch }}
@@ -93,8 +105,8 @@ jobs:
           BRANCH=$(sed -n 's/^ALPINE_BRANCH=\${ALPINE_BRANCH:-\(v[0-9.]*\)}$/\1/p' vm/guest/build.sh)
           test -n "$BUILDER" && test -n "$BRANCH"
           mkdir -p "$RUNNER_TEMP/out"
-          docker run --rm --platform linux/amd64 -e ALPINE_BRANCH="$BRANCH" \
-            -v "$PWD/vm/qemu:/q:ro" -v "$RUNNER_TEMP/srclist:/l:ro" -v "$RUNNER_TEMP/out:/out" \
+          docker run --rm --platform linux/amd64 -e ALPINE_BRANCH="$BRANCH" -e KERNEL_DIR=/k \
+            -v "$PWD/vm/qemu:/q:ro" -v "$PWD/vm/guest/kernel:/k:ro" -v "$RUNNER_TEMP/srclist:/l:ro" -v "$RUNNER_TEMP/out:/out" \
             "$BUILDER" sh -c 'sh /q/guest-sources.sh /out /l/guest-srclist-*.txt && chown -R '"$(id -u):$(id -g)"' /out'
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -321,7 +333,7 @@ jobs:
             echo
             echo "- 원본: $QEMU_URL (sha256 $QEMU_SHA256) — 같은 파일을 qemu-$QEMU_VERSION-source.tar.xz 로 함께 올립니다 (GPL-2.0 소스 제공)."
             echo "- 빌드 스크립트: iris-box-qemu-build-scripts.tar.gz. 함께 넣은 라이브러리의 소스: third-party-sources-*.tar"
-            echo "- 게스트 이미지(iris-box-guest-$GUEST_VERSION-*.tar.gz, Alpine Linux + linux-lts): 든 패키지의 소스는 iris-box-guest-$GUEST_VERSION-sources.tar"
+            echo "- 게스트 이미지(iris-box-guest-$GUEST_VERSION-*.tar.gz, Alpine Linux + Alpine linux-lts 에 dma-buf heap 설정만 더해 빌드한 커널 linux-irisbox): 든 패키지와 커널(설정 조각·최종 설정 포함)의 소스는 iris-box-guest-$GUEST_VERSION-sources.tar"
             echo "- macOS 묶음은 하이퍼바이저 권한을 넣어 임시 서명(ad-hoc)했습니다. 정식 서명·공증은 하지 않았습니다."
             echo "- 확인: sha256sum -c SHA256SUMS, gh attestation verify <파일> -R ${{ github.repository }}"
           } > "$RUNNER_TEMP/notes.md"
