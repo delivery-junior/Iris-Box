@@ -3,7 +3,7 @@
 // golden/cli-session.golden.json 과 비교한다. lib/ 가 남아 있는 동안은 옛 main 도 다시 돌려 기록이 옛 것에서 나왔음을 확인한다.
 //
 // 일부러 바꾼 것은 아래 CHANGES 에만 있다 (그 밖의 차이는 모두 실패):
-// - Iris-EX APK 를 "최신 릴리스"가 아니라 목록에 고정한 판(0.3.0)의 주소에서 받고 SHA-256 으로 확인한다 (#13 리뷰).
+// - Iris-EX APK 를 "최신 릴리스"가 아니라 목록에 고정한 판(0.3.1)의 주소에서 받고 SHA-256 으로 확인한다 (#13 리뷰).
 //   그래서 도움말의 build 줄, build(APK 없이)의 받는 주소·안내, vm build(받아 둔 APK 지우기)의 안내가 바뀌었다.
 // - logs 에 -f(흘려 읽기)를 더했고, vm 드라이버에 backup·restore 가 생겼다 (도움말 두 줄, vm backup·restore 의 안내).
 // - IRIS_BOX_BIND 가 127.0.0.1 밖(0.0.0.0 등)이면 up 이 표준 오류에 경고하고, doctor 가 두 드라이버 모두에 [주의] 를 단다 (#13 리뷰).
@@ -151,7 +151,7 @@ const then =
     fs.reduce((x, f) => f(x), o);
 
 const PINNED_APK =
-  'https://github.com/delivery-junior/Iris-EX/releases/download/ex-v0.3.0/Iris-EX.apk';
+  'https://github.com/delivery-junior/Iris-EX/releases/download/ex-v0.3.1/Iris-EX.apk';
 
 const BIND_WARNING =
   'IRIS_BOX_BIND=0.0.0.0 — Iris-EX 포트가 이 컴퓨터 밖(같은 네트워크의 다른 기기)에서도 열립니다. 접속 토큰 하나만 막고 있습니다. 필요하지 않다면 설정(~/.iris-box/.env)에서 127.0.0.1 로 되돌리세요.';
@@ -241,7 +241,7 @@ const CHANGES: Record<string, (o: Outcome) => Outcome> = {
   'prototype name': helpChanged,
   'build without apk (download)': (o) => ({
     ...o,
-    out: [`Iris-EX 0.3.0 을 받습니다: ${PINNED_APK}`],
+    out: [`Iris-EX 0.3.1 을 받습니다: ${PINNED_APK}`],
     err: [
       '오류: 내려받지 못했습니다 (github.com, HTTP 404). APK 파일을 직접 지정하세요: iris-box build <Iris-EX.apk>',
     ],
@@ -582,8 +582,8 @@ const COPY_LINES = new Map<string, string>([
     '[실패] VM: vm 방식은 이 환경(freebsd x64)을 아직 지원하지 않습니다.',
   ],
   [
-    'Iris-EX 0.3.0 을 받습니다: https://github.com/delivery-junior/Iris-EX/releases/download/ex-v0.3.0/Iris-EX.apk',
-    'Iris-EX 0.3.0을 다운로드합니다: https://github.com/delivery-junior/Iris-EX/releases/download/ex-v0.3.0/Iris-EX.apk',
+    'Iris-EX 0.3.1 을 받습니다: https://github.com/delivery-junior/Iris-EX/releases/download/ex-v0.3.1/Iris-EX.apk',
+    'Iris-EX 0.3.1을 다운로드합니다: https://github.com/delivery-junior/Iris-EX/releases/download/ex-v0.3.1/Iris-EX.apk',
   ],
   [
     '오류: 내려받지 못했습니다 (github.com, HTTP 404). APK 파일을 직접 지정하세요: iris-box build <Iris-EX.apk>',

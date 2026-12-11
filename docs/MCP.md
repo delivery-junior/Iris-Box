@@ -155,7 +155,7 @@ Iris-EX 가 JSON 숫자로 보내는 64비트 값(`/search` 의 `id`, 멤버의 
 
    어느 쪽이든 `enqueued: true` 는 `/reply` 가 성공한 뒤에만 돌려줍니다 (`/reply` 가 확인 시간보다 오래 걸려도 끝까지 기다림).
    감사 로그의 `enqueued` 줄에는 `state` 도 남고, 같은 `request_id` 로 다시 부르면 그 결과를 돌려줍니다.
-   Iris-Box 가 고정해 설치하는 Iris-EX 는 [ex-v0.3.0](https://github.com/delivery-junior/Iris-EX/releases/tag/ex-v0.3.0) 입니다
+   Iris-Box 가 고정해 설치하는 Iris-EX 는 [ex-v0.3.1](https://github.com/delivery-junior/Iris-EX/releases/tag/ex-v0.3.1) 입니다
    (Iris-EX 쪽에서도 보낸 결과 확인은 아직 실제 카카오톡으로 확인하지 않은 기능).
 
 ## 안전 모델
