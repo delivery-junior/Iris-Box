@@ -141,9 +141,9 @@ macOS 는 인터넷에서 받은 파일에 **"격리 표시"**(quarantine — "�
 
 - 위에 초록 **"사용 가능"** 과 **"이 컴퓨터에서는 vm 방식으로 실행합니다."**
 - **vm** 칸: "사용 가능", "선택됨", "가속 hvf". 그 아래 점검 줄:
-  - 정상 · QEMU — "처음 시작할 때 Iris-Box가 다운로드합니다: QEMU 11.1.4-irisbox.2 (7 MB, GPL-2.0-only, 소스: https://github.com/delivery-junior/Iris-Box/releases/tag/qemu-v11.1.4-irisbox.2)"
+  - 정상 · QEMU — "처음 시작할 때 Iris-Box가 다운로드합니다: QEMU 11.1.4-irisbox.3 (7 MB, GPL-2.0-only, 소스: https://github.com/delivery-junior/Iris-Box/releases/tag/qemu-v11.1.4-irisbox.3)"
   - 정상 · 가상화 가속 — "Hypervisor.framework(HVF) — Apple Silicon에서는 따로 설치하거나 켤 것이 없습니다."
-  - 정상 · 게스트 이미지 — "처음 시작할 때 Iris-Box가 다운로드합니다: 게스트 이미지 2 (75 MB, GPL-2.0-only, 소스: …)"
+  - 정상 · 게스트 이미지 — "처음 시작할 때 Iris-Box가 다운로드합니다: 게스트 이미지 3 (65 MB, GPL-2.0-only, 소스: …)"
   - 주의 · 검증 상태 — "vm 방식은 지금까지 Linux x86_64 + KVM에서만 실제로 실행해 보았습니다. darwin arm64는 미검증입니다" (정상 — 이번 시험이 그것을 확인하는 일입니다)
 - **direct** 칸: "사용 불가" — **Mac 에서는 정상입니다.** (direct 는 Linux 전용 방식)
 - **가상화 가속** 칸: 초록 "사용 가능", "Hypervisor.framework(HVF)".
@@ -161,17 +161,17 @@ macOS 는 인터넷에서 받은 파일에 **"격리 표시"**(quarantine — "�
 
 | 항목 | 표에 보일 크기 | 출처 |
 |---|---|---|
-| QEMU 11.1.4-irisbox.2 (macOS arm64) | 7.8MB | Iris-Box 릴리스 `qemu-v11.1.4-irisbox.2` |
-| 게스트 이미지 2 (aarch64) | 78.8MB | 같은 릴리스 |
+| QEMU 11.1.4-irisbox.3 (macOS arm64) | 7.8MB | Iris-Box 릴리스 `qemu-v11.1.4-irisbox.3` |
+| 게스트 이미지 3 (aarch64) | 67.9MB | 같은 릴리스 |
 | scrcpy 5.0.1 | 12.6MB | scrcpy 공식 릴리스 |
-| Iris-EX APK 0.1.0 | 20.3MB | Iris-EX 릴리스 |
+| Iris-EX APK 0.3.1 | 20.5MB | Iris-EX 릴리스 |
 | 안드로이드 이미지 (redroid) | 약 0.87GB | Docker Hub — VM 안에서 받습니다 |
 
 (점검 화면과 진행 글은 같은 파일을 1024 단위로 세어 "7 MB", "75 MB" 로 보입니다. 같은 파일입니다.)
 
 1. **"위 파일의 라이선스와 출처를 확인했으며, 이 컴퓨터에 다운로드하는 데 동의합니다."** 를 체크합니다.
 2. **"다운로드 시작"** 을 누릅니다.
-3. 진행 막대와 글이 바뀝니다. 예: "QEMU 11.1.4-irisbox.2을(를) 다운로드하는 중 (7 MB)" → "게스트 이미지 2을(를) 다운로드하는 중 (75 MB)" → VM 이 켜지고
+3. 진행 막대와 글이 바뀝니다. 예: "QEMU 11.1.4-irisbox.3을(를) 다운로드하는 중 (7 MB)" → "게스트 이미지 3을(를) 다운로드하는 중 (65 MB)" → VM 이 켜지고
    안드로이드 이미지를 받는 동안("안드로이드 이미지를 다운로드하는 중 … 처음 한 번만 하며 몇 분 걸립니다") 몇 분 걸립니다.
    Linux 에서는 `up` 부터 안드로이드가 켜지기까지 약 1분이었지만, Mac 에서는 인터넷 속도에 따라 더 걸릴 수 있습니다. 창을 닫지 말고 기다려 주세요.
    VM 을 켠 뒤에는 막대에 숫자(%) 없이 짧은 띠가 오가고, 글이 "게스트 부팅 중" → "안드로이드 이미지를 다운로드하는 중 (처음 한 번, 약 0.87GB …)" →

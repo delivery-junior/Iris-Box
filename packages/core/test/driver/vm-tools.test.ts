@@ -508,7 +508,7 @@ it('게스트 이미지: 설정 → 받은 것 → 직접 둔 ~/.iris-box/vm/gue
   const fresh = make({ guest: false }, (base) => fakeStore(base, [guest]));
   assert.match(
     (await check(fresh.driver, '게스트 이미지')).detail,
-    /^처음 시작할 때 Iris-Box가 다운로드합니다: 게스트 이미지 2 \(90 MB, GPL-2\.0-only, 소스: https:\/\/github\.com\/delivery-junior\/Iris-Box\/releases\/tag\/qemu-v11\.1\.4-irisbox\.2\)$/
+    /^처음 시작할 때 Iris-Box가 다운로드합니다: 게스트 이미지 3 \(90 MB, GPL-2\.0-only, 소스: https:\/\/github\.com\/delivery-junior\/Iris-Box\/releases\/tag\/qemu-v11\.1\.4-irisbox\.3\)$/
   );
   await assert.rejects(
     fresh.driver.start(CONFIG),

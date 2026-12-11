@@ -77,7 +77,7 @@ QEMU 는 GPL-2.0 이다(일부 LGPL·BSD 등). 우리가 바이너리를 배포�
 4. 초안을 확인하고 공개한다.
 5. 공개한 릴리스의 `SHA256SUMS` 값과 파일 크기(QEMU 다섯 묶음, 게스트 두 묶음)를 `artifacts/vm.ts` 의 `sha256`·`bytes` 자리에,
    판(`QEMU_REVISION`·`GUEST_VERSION`)을 `qemu.env` 와 같게 넣는 PR 을 낸다. 그 PR 이 병합되어야 앱이 새 판을 받는다.
-   지금 값은 `qemu-v11.1.4-irisbox.2` 의 것이다.
+   지금 값은 `qemu-v11.1.4-irisbox.3` 의 것이다.
 
 확인 방법: `sha256sum -c SHA256SUMS`, `gh attestation verify <파일> -R delivery-junior/Iris-Box`.
 

@@ -6,8 +6,8 @@
 // 같은 릴리스에 정확히 그 소스 묶음, 빌드 스크립트, 함께 넣은 라이브러리의 소스, 게스트에 든 Alpine 패키지의 소스를
 // 함께 올린다 (vm/qemu/README.md).
 //
-// 아래 SHA-256 과 크기는 공개된 릴리스 qemu-v11.1.4-irisbox.2
-// (https://github.com/delivery-junior/Iris-Box/releases/tag/qemu-v11.1.4-irisbox.2)에서 가져왔다 (2026-12-08):
+// 아래 SHA-256 과 크기는 공개된 릴리스 qemu-v11.1.4-irisbox.3
+// (https://github.com/delivery-junior/Iris-Box/releases/tag/qemu-v11.1.4-irisbox.3)에서 가져왔다 (2026-12-11):
 //   - SHA-256: 릴리스의 SHA256SUMS 와 GitHub 이 보여 주는 자산 digest 가 같다 (일곱 묶음 모두)
 //   - 크기: GitHub 릴리스 API 의 자산 크기
 // 판을 올리면 새 릴리스의 값으로 모두 바꾼다 (test/artifacts/vm.test.ts 가 "미정"이 남지 않았는지 확인한다).
@@ -16,13 +16,13 @@ import type { ArtifactEntry } from './manifest.ts';
 /** 빌드에 쓴 QEMU 공식 판 (vm/qemu/qemu.env 의 QEMU_VERSION 과 같아야 한다 — 테스트가 확인) */
 export const QEMU_VERSION = '11.1.4';
 /** 같은 QEMU 판을 우리 빌드 방법만 바꿔 다시 낸 횟수 (qemu.env 의 IRISBOX_REVISION) */
-export const QEMU_REVISION = 2;
+export const QEMU_REVISION = 3;
 /** 받은 묶음의 판 이름. 설치 폴더 이름에도 쓴다 */
 export const QEMU_BUILD = `${QEMU_VERSION}-irisbox.${QEMU_REVISION}`;
 export const QEMU_TAG = `qemu-v${QEMU_BUILD}`;
 
 /** 게스트 이미지(vm/guest/build.sh 로 만든 Alpine + linux-lts)의 판. 묶음 이름에 쓴다 — 릴리스는 QEMU 와 같은 QEMU_TAG */
-export const GUEST_VERSION = '2';
+export const GUEST_VERSION = '3';
 
 const RELEASES = 'https://github.com/delivery-junior/Iris-Box/releases';
 /** QEMU 와 게스트 이미지, 그 소스가 모두 있는 릴리스 페이지 (두 항목의 sourceUrl) */
@@ -112,32 +112,32 @@ export const QEMU_ARTIFACTS: readonly ArtifactEntry[] = Object.freeze([
   qemu(
     'darwin',
     'arm64',
-    7_790_090,
-    '2c60fcee27ba9dcaefcdba1a0bde2b0da55259b0d29de7d45cb89ea8a85b6f2d'
+    7_790_034,
+    '698b6c97b0d48b72a97196b3ddd6d15c9d1310323fa2215fca47510305f77a6f'
   ),
   qemu(
     'darwin',
     'x64',
-    6_320_475,
-    '3a3182acd0d40a682ee01f686628bb8c1c9ed32a42d985c20e64f9ae0720510b'
+    6_320_507,
+    '638ade687cee10fbd0fe3ec1c92e1f8d7e2bf7b757f3719354b9ac6673e37694'
   ),
   qemu(
     'win32',
     'x64',
-    30_494_074,
-    '9f8cb958c74b9627a63d296010806fd8be1c860cf630072186d7dcac3f70c5ca'
+    30_494_060,
+    '015a57dded42521bd65741076aab07c06332665c8b76b08e132b49d75c393530'
   ),
   qemu(
     'linux',
     'x64',
-    30_651_582,
-    '8795933b42f7a1ee6f68391133a559d8672b1c3d7efe1563181a09c00b7d5b94'
+    30_651_594,
+    '8e700d4083f8ff989284a76b22ffdc8644d8460caf91edfa91b9a53b58e95d00'
   ),
   qemu(
     'linux',
     'arm64',
-    43_995_545,
-    '8c3e81ab59d0826ff00647e27630e58b1ffee526c254ef478aa260ac1652b6ec'
+    43_996_758,
+    'fa66b0fa4271483711e8bfad748a777c8474c3b9b74437b4678dcfa0c6f82a9e'
   ),
 ]);
 
@@ -145,12 +145,12 @@ export const QEMU_ARTIFACTS: readonly ArtifactEntry[] = Object.freeze([
 export const GUEST_ARTIFACTS: readonly ArtifactEntry[] = Object.freeze([
   guest(
     'x64',
-    87_726_793,
-    'ea9f7d07311f3b9cc16d3b652450847754c2dcd126e5a532afd9104ceed484f2'
+    76_515_677,
+    '23eee86e18b8d17e52a6e541a4deae3f02fd3d450d2b418ec5905e1186def0f9'
   ),
   guest(
     'arm64',
-    78_772_686,
-    '35a8cb3b05f5f3de5e284d212295475bf67cad634518861fa5a3d30bb6ffd6ca'
+    67_912_458,
+    '680237cbaf75c151d09d76006a183585e6a04378a4705c428021232ab0962f01'
   ),
 ]);

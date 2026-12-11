@@ -6,12 +6,12 @@
 //     와 GitHub 이 보여 주는 자산 digest 가 같고, 실제로 받아 sha256sum 으로 다시 계산해도 같았다 (2026-12-07).
 //   - 묶음 폴더·실행 파일 이름: 받은 묶음의 목록을 직접 열어 본 것
 //
-// Iris-EX APK 의 값은 Iris-EX 릴리스 ex-v0.3.0(https://github.com/delivery-junior/Iris-EX/releases/tag/ex-v0.3.0)에서
+// Iris-EX APK 의 값은 Iris-EX 릴리스 ex-v0.3.1(https://github.com/delivery-junior/Iris-EX/releases/tag/ex-v0.3.1)에서
 // 가져왔다: 주소·크기는 릴리스 자산 목록, SHA-256 은 릴리스의 Iris-EX.apk.SHA256 과 같고, 실제로 받아 sha256sum 으로
-// 다시 계산해도 같았다. GitHub 빌드 출처 증명(release.yml, 태그 ex-v0.3.0 의 커밋 030c5e4)을
-// `gh attestation verify` 로 확인했다 (2026-12-08).
+// 다시 계산해도 같았다. GitHub 빌드 출처 증명(release.yml, 태그 ex-v0.3.1 의 커밋 49c7e9b)을
+// `gh attestation verify` 로 확인했다 (2026-12-11).
 //
-// QEMU·게스트 이미지는 vm.ts 에 있다 (공개된 릴리스 qemu-v11.1.4-irisbox.2 의 값).
+// QEMU·게스트 이미지는 vm.ts 에 있다 (공개된 릴리스 qemu-v11.1.4-irisbox.3 의 값).
 //
 // 값이 아직 없는 항목은 해시를 비워 두지 않고 PENDING 으로 둔다. 설치하려 하면 실패한다
 // (검증된 값이 생길 때까지 내려받기가 실수로 돌지 않게 — docs/WORK-BREAKDOWN.md WP-03). 지금 기본 목록에는 없다.
@@ -115,7 +115,7 @@ export const SCRCPY_ARTIFACTS: readonly ArtifactEntry[] = Object.freeze([
   ),
 ]);
 
-export const IRIS_EX_VERSION = '0.3.0';
+export const IRIS_EX_VERSION = '0.3.1';
 /** Iris-EX 의 릴리스가 올라가는 저장소. 태그는 ex-v<판> */
 export const IRIS_EX_REPOSITORY = 'delivery-junior/Iris-EX';
 
@@ -153,16 +153,16 @@ export function irisExArtifact(
 }
 
 /**
- * Iris-EX 릴리스 0.3.0. 안드로이드 안에서 app_process 로 도는 APK 하나라 운영체제·CPU 와 상관없다.
- * 0.2.0·0.3.0 에서 더한 기능(보낸 결과 확인, 파일 로그, 전체 방 목록·멤버 역할, 닉네임 변경 이벤트 등)은
- * Iris-EX 쪽에서도 아직 실제 카카오톡으로 확인하지 않았다(릴리스 노트).
+ * Iris-EX 릴리스 0.3.1. 안드로이드 안에서 app_process 로 도는 APK 하나라 운영체제·CPU 와 상관없다.
+ * 0.2.0·0.3.0·0.3.1 에서 더하거나 고친 것(보낸 결과 확인, 파일 로그, 전체 방 목록·멤버 역할, 닉네임 변경 이벤트,
+ * 로그인 뒤 봇 계정 ID 다시 찾기 등)은 Iris-EX 쪽에서도 아직 실제 카카오톡으로 확인하지 않았다(릴리스 노트).
  * 이 APK 는 root 로 돌므로 고정한 SHA-256 과 같을 때만 쓴다. 이 고정 판은 "확인된 가장 낮은 판"이다 —
  * 사용자가 앱에서 더 새 판으로 업데이트하면(driver/iris-update.ts) 더 높은 고정 판이 든 Iris-Box 가 올 때까지 그 판을 쓴다.
  */
 export const IRIS_EX_ARTIFACT: ArtifactEntry = irisExArtifact(
   IRIS_EX_VERSION,
-  '2c23a64e4f85d3c6660b02f7c494f6f957534b0dd4e95855604ce6d81f0d550f',
-  20_457_217
+  'd076a9d19d1d7f32b856969b0baebe3a49e4576be162649d0001a637b34ec51a',
+  20_473_601
 );
 
 export const DEFAULT_MANIFEST: readonly ArtifactEntry[] = Object.freeze([
